@@ -2288,6 +2288,10 @@
     stroke-width: 0;
     cursor: pointer;
     pointer-events: fill;
+    /* The browser draws its focus ring around the path before the horizontal zoom
+       scales it, which stretches the ring's rounded ends far past the ribbon. The
+       :focus-visible stroke below marks keyboard focus instead. */
+    outline: none;
   }
   .ribbon-hit:focus-visible {
     stroke: var(--selection-focus);
