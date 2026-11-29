@@ -550,7 +550,6 @@ fn turn_duration_matches_its_branch_without_requiring_the_marker_on_the_branch()
     let loaded = load_text(&records.join("\n")).expect("turns");
     let turns = &loaded.session.turns;
     assert_eq!(turns.len(), 3);
-    assert_eq!(turns[2].status, Some(crate::domain::TurnStatus::Unfinished));
     assert_eq!((turns[0].first_call, turns[0].last_call), (1, 1));
     assert_eq!(turns[0].prompt.as_deref(), Some("hi"));
     assert_eq!(turns[0].duration_ms, Some(3000));
@@ -558,6 +557,126 @@ fn turn_duration_matches_its_branch_without_requiring_the_marker_on_the_branch()
     assert_eq!(turns[1].duration_ms, Some(2000));
     assert_eq!(turns[1].status, None);
     assert!(turns[..2].iter().all(|turn| !turn.duration_estimated));
+}
+
+fn turn_test_record(kind: &str, id: &str, parent: Option<&str>, second: u32) -> serde_json::Value {
+    serde_json::json!({"type":kind,"uuid":id,"parentUuid":parent,"sessionId":"s","cwd":"/synthetic",
+        "timestamp":format!("2026-10-01T00:00:{second:02}.000Z")})
+}
+
+fn turn_test_prompt(id: &str, parent: Option<&str>, second: u32) -> serde_json::Value {
+    let mut record = turn_test_record("user", id, parent, second);
+    record["message"] = serde_json::json!({"role":"user","content":"hi"});
+    record
+}
+
+fn turn_test_reply(id: &str, parent: &str, second: u32, stop: &str) -> serde_json::Value {
+    let mut record = turn_test_record("assistant", id, Some(parent), second);
+    let content = if stop == "tool_use" {
+        serde_json::json!([{"type":"tool_use","id":"tool","name":"Read","input":{}}])
+    } else {
+        serde_json::json!([{"type":"text","text":"Done"}])
+    };
+    record["message"] = serde_json::json!({"id":id,"role":"assistant","model":"claude-sonnet-4-6","stop_reason":stop,"content":content});
+    record
+}
+
+fn turn_test_marker(id: &str, parent: &str) -> serde_json::Value {
+    let mut record = turn_test_record("system", id, Some(parent), 8);
+    record["subtype"] = serde_json::json!("turn_duration");
+    record["durationMs"] = serde_json::json!(3000);
+    record
+}
+
+fn turn_test_load(records: &[serde_json::Value]) -> crate::domain::NormalizedSession {
+    load_text(
+        &records
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"),
+    )
+    .expect("turns")
+    .session
+}
+
+#[test]
+fn last_prompt_without_a_reply_has_no_turn() {
+    for cli in [false, true] {
+        let mut records = vec![
+            turn_test_prompt("u1", None, 0),
+            turn_test_reply("a1", "u1", 3, "end_turn"),
+        ];
+        if cli {
+            records.push(turn_test_marker("end1", "a1"));
+        }
+        records.push(turn_test_prompt("u2", Some("a1"), 10));
+        let session = turn_test_load(&records);
+        assert_eq!(session.turns.len(), 1);
+        assert_eq!(
+            (session.turns[0].first_call, session.turns[0].last_call),
+            (1, 1)
+        );
+        assert_eq!(session.turns[0].duration_ms, Some(3000));
+        assert_eq!(session.turns[0].duration_estimated, !cli);
+    }
+}
+
+#[test]
+fn cli_last_turn_without_a_marker_is_unfinished() {
+    let mut result = turn_test_record("user", "r2", Some("a2"), 15);
+    result["message"] = serde_json::json!({"role":"user","content":[{"type":"tool_result","tool_use_id":"tool","content":"ok"}]});
+    let session = turn_test_load(&[
+        turn_test_prompt("u1", None, 0),
+        turn_test_reply("a1", "u1", 3, "end_turn"),
+        turn_test_marker("end1", "a1"),
+        turn_test_prompt("u2", Some("a1"), 10),
+        turn_test_reply("a2", "u2", 12, "tool_use"),
+        result,
+    ]);
+    assert_eq!(session.turns.len(), 2);
+    let turn = &session.turns[1];
+    assert_eq!((turn.first_call, turn.last_call), (2, 2));
+    assert_eq!(turn.status, Some(crate::domain::TurnStatus::Unfinished));
+    assert!(turn.duration_estimated);
+    assert_eq!(turn.duration_ms, Some(5000));
+}
+
+#[test]
+fn cli_last_turn_with_two_matching_markers_is_omitted() {
+    let session = turn_test_load(&[
+        turn_test_prompt("u1", None, 0),
+        turn_test_reply("a1", "u1", 3, "end_turn"),
+        turn_test_marker("end1", "a1"),
+        turn_test_marker("end2", "a1"),
+    ]);
+    assert_eq!(session.model_calls.len(), 1);
+    assert!(session.turns.is_empty());
+}
+
+#[test]
+fn sdk_last_turn_with_an_api_error_is_failed() {
+    let mut reply = turn_test_reply("a1", "u1", 3, "stop_sequence");
+    reply["isApiErrorMessage"] = serde_json::json!(true);
+    let session = turn_test_load(&[turn_test_prompt("u1", None, 0), reply]);
+    assert_eq!(session.turns.len(), 1);
+    assert_eq!(
+        session.turns[0].status,
+        Some(crate::domain::TurnStatus::Failed)
+    );
+}
+
+#[test]
+fn sdk_last_turn_with_end_turn_is_completed() {
+    let session = turn_test_load(&[
+        turn_test_prompt("u1", None, 0),
+        turn_test_reply("a1", "u1", 3, "end_turn"),
+    ]);
+    assert_eq!(session.turns.len(), 1);
+    assert_eq!(
+        session.turns[0].status,
+        Some(crate::domain::TurnStatus::Completed)
+    );
 }
 
 #[test]

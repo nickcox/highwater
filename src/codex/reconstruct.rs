@@ -1423,6 +1423,43 @@ mod tests {
     }
 
     #[test]
+    fn unfinished_turn_without_a_user_message_has_a_heartbeat_starter() {
+        let records = [
+            r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}"#,
+            r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Working"}]}}"#,
+        ];
+        let session = reconstruct(&records.join("\n"), "test").unwrap().session;
+        assert_eq!(session.turns.len(), 1);
+        let turn = &session.turns[0];
+        assert_eq!(turn.prompt, None);
+        assert_eq!(turn.starter.as_deref(), Some("heartbeat"));
+        assert_eq!(turn.status, Some(TurnStatus::Unfinished));
+        assert!(turn.duration_estimated);
+    }
+
+    #[test]
+    fn completed_turn_followed_by_an_unfinished_turn() {
+        let records = [
+            r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"t1"}}"#,
+            r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done"}]}}"#,
+            r#"{"type":"event_msg","payload":{"type":"task_complete","turn_id":"t1","duration_ms":3000}}"#,
+            r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"t2"}}"#,
+            r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Working"}]}}"#,
+        ];
+        let session = reconstruct(&records.join("\n"), "test").unwrap().session;
+        assert_eq!(session.turns.len(), 2);
+        let first = &session.turns[0];
+        assert_eq!((first.first_call, first.last_call), (1, 1));
+        assert_eq!(first.status, Some(TurnStatus::Completed));
+        assert_eq!(first.duration_ms, Some(3000));
+        assert!(!first.duration_estimated);
+        let second = &session.turns[1];
+        assert_eq!((second.first_call, second.last_call), (2, 2));
+        assert_eq!(second.status, Some(TurnStatus::Unfinished));
+        assert!(second.duration_estimated);
+    }
+
+    #[test]
     fn unfinished_turn_uses_the_start_and_latest_entry_timestamps() {
         let start = r#"{"timestamp":"2026-10-01T00:00:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}"#;
         assert!(reconstruct(&format!("{start}\n"), "test")
