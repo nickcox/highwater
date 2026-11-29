@@ -139,3 +139,23 @@ export async function fetchThreadAnalysis(
     'bb could not load this Highwater analysis. Retry the request.',
   );
 }
+
+export async function fetchThreadLabels(
+  pluginId: string,
+  threadIds: string[],
+  signal: AbortSignal,
+): Promise<Record<string, string>> {
+  const response = await fetch(`/api/v1/plugins/${encodeURIComponent(pluginId)}/rpc/threadLabels`, {
+    method: 'POST',
+    signal,
+    credentials: 'same-origin',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ threadIds }),
+  });
+  const body = z
+    .object({ ok: z.literal(true), result: z.record(z.string(), z.string()) })
+    .parse(await response.json());
+  if (!response.ok) throw new Error('Could not load thread titles.');
+  return body.result;
+}

@@ -1,12 +1,17 @@
 import { useEffect, useRef } from 'react';
-import { experimental_useCodeTheme, experimental_useTabVisible } from '@get-bb/plugin-sdk/app';
+import {
+  useBbNavigate,
+  experimental_useCodeTheme,
+  experimental_useTabVisible,
+} from '@get-bb/plugin-sdk/app';
 import { mountHighwater, sectionPresets, type HighwaterEmbed } from '../vendor/highwater-embed';
 import { useThreadAnalysis } from './use-thread-analysis';
 import { ContextState } from './ContextState';
-import { fetchThreadItemContent } from './client';
+import { fetchThreadLabels, fetchThreadItemContent } from './client';
 import pinned from '../host/binary-release.json';
 
 export function ContextTab({ threadId }: { threadId: string }) {
+  const navigate = useBbNavigate();
   const visible = experimental_useTabVisible();
   const { mode } = experimental_useCodeTheme();
   const { thread, snapshot, pluginId } = useThreadAnalysis(threadId, visible);
@@ -26,6 +31,8 @@ export function ContextTab({ threadId }: { threadId: string }) {
       preferencesKey: `${pluginId}.highwater.presentation.v1`,
       theme: theme.current,
       sections: sectionPresets.panel,
+      resolveThreadLabels: (ids, signal) => fetchThreadLabels(pluginId, ids, signal),
+      openThread: (id) => navigate.toThread(id, { split: true }),
       density: 'compact',
       // Following shows recent calls, so scale the River to them.
       defaultVerticalScale: 'visible',

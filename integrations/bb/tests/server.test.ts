@@ -629,3 +629,19 @@ describe('summary, settings and signals', () => {
     expect(host.harness.registrations.schedules).toHaveLength(0);
   });
 });
+
+it('batches thread labels and leaves unresolved IDs out', async () => {
+  const resolveMentions = vi.fn(async ({ threadIds }: { threadIds: string[] }) =>
+    threadIds
+      .filter((id) => id !== 'thr_missing')
+      .map((threadId) => ({ threadId, label: 'Worker', projectId: 'proj_test' })),
+  );
+  const host = setup({ sdk: { threads: { resolveMentions } } });
+  const ids = [...Array.from({ length: 205 }, (_, i) => `thr_worker${i}`), 'thr_missing'];
+  const result = await host.harness.behavior.callRpc('threadLabels', { threadIds: ids });
+  expect(resolveMentions.mock.calls.map(([args]) => args.threadIds.length)).toEqual([100, 100, 6]);
+  expect(Object.keys(result as Record<string, string>)).toHaveLength(205);
+  await expect(
+    host.harness.behavior.callRpc('threadLabels', { threadIds: ['../bad'] }),
+  ).rejects.toThrow();
+});

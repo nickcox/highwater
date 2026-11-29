@@ -143,6 +143,17 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
   );
 
   bb.rpc.register(rpcContract, {
+    async threadLabels({ threadIds }) {
+      const labels: Record<string, string> = {};
+      const ids = [...new Set(threadIds)];
+      for (let start = 0; start < ids.length; start += 100) {
+        const resolved = await bb.sdk.threads.resolveMentions({
+          threadIds: ids.slice(start, start + 100),
+        });
+        for (const thread of resolved) labels[thread.threadId] = thread.label;
+      }
+      return labels;
+    },
     async threadSummary({ threadId, ifNoneMatch }, context) {
       const signal = AbortSignal.any([context.experimental_signal, lifecycle.signal]);
       try {

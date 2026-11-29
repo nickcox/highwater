@@ -1,6 +1,7 @@
 import { defineRpcContract } from '@get-bb/plugin-sdk';
 import { z } from 'zod';
 import {
+  threadIdSchema,
   itemContentInputSchema,
   itemContentPageSchema,
   summarySchema,
@@ -40,6 +41,10 @@ const notModified = z.object({ status: z.literal('notModified'), etag: z.string(
 const transferId = z.string().uuid();
 
 export const rpcContract = defineRpcContract({
+  threadLabels: {
+    input: z.object({ threadIds: z.array(threadIdSchema) }).strict(),
+    output: z.record(z.string(), z.string()),
+  },
   threadSummary: { input: threadRequestSchema, output: threadSummaryResultSchema },
 });
 
