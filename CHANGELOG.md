@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- User labels join standalone bracketed tags to the next content line. bb system and inter-thread messages are recognised as harness messages, not user turns. The Turn prompt opens its starting message and shows a two-line preview.
+
 - The Call inspector shows the last turn with calls but no recorded end for Claude Code, Codex, Pi and VS Code Copilot. Counts are labelled so far, and elapsed time stops at the latest recorded entry.
 
 ## 0.6.0 – 2026-11-28

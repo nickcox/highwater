@@ -78,6 +78,12 @@ For Pi's built-in APIs that Highwater has checked, a positive interval between t
 
 ### User turns
 
+User labels and turn prompts join a short bracketed tag alone on the first non-empty line to the next non-empty line. The tag contains 1–80 characters without nested brackets; other first lines stay unchanged. This rule does not apply to assistant text, commands or paths.
+
+bb messages whose first non-empty line is exactly `[bb system]` or starts with `[bb message from thread:` and ends with `]` carry `sentBy: harness` and `turnStarter: bbSystem` or `agentMessage`. They do not count as user turns or reset carried-context age.
+
+Recorded turns include `promptItemId`, the ID of the user message item that started the turn, or null when none exists. Older analyses can omit this field. The Turn section uses it to open the starting message.
+
 The report combines recorded turns with the first call to read each new, non-inherited user message, unless that call is inside a recorded turn. Starts at the same call are one turn; the session's first call always starts a turn. Every call belongs to exactly one turn. A turn is a user turn only when a user-written message first appears at its start. Harness messages carry `sentBy: harness` and `turnStarter` metadata. Recorded turns without a user message retain their harness starter. The carried-context age counts user turns only.
 
 When the source identifies user turns, the analysis can include `turns`: ordered, disjoint inclusive ranges of one-based model call indexes (`firstCall`, `lastCall`). Each has an optional prompt preview, whole-turn `durationMs` and outcome `status` (each `null` if unknown). `durationEstimated` is `true` when Highwater estimated `durationMs` from the prompt's and final reply's timestamps; analyses from Highwater 0.5.6 and earlier leave it out. `combinedCalls` indicates that a call entry represents more than one model call. A call outside these ranges has no identified turn.
