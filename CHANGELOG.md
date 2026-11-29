@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.7.0 – 2026-11-29
+
 - Show bb thread titles in Context tab mentions and open linked threads in a split pane.
 
 - Add previous and next turn buttons and shortcuts, turn-start ticks and pinned-turn shading on the Context River.
