@@ -247,10 +247,10 @@ describe('CallDetails change lists', () => {
     const turn = screen.getByRole('region', { name: 'Turn' });
     for (const text of [
       'No end recorded',
-      'Elapsed so far',
+      'Elapsed',
       '≥ 2 s',
-      'Model calls so far',
-      'Tool calls so far',
+      'Model calls',
+      'Tool calls',
       'Call 1 of 1 so far in this turn',
     ]) {
       expect(turn).toHaveTextContent(text);

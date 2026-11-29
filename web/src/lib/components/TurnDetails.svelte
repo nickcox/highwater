@@ -48,17 +48,21 @@
 <section class="turn" aria-label="Turn">
   <div class="heading">
     <h4>Turn</h4>
-    {#if turn.status}<span class="status">{statuses[turn.status]}</span>{/if}
-    {#if unfinished}<InfoPopover id={`${timingId}-status`} label="About this turn's status"
-        >The harness has not recorded the end of this turn. It may still be running, or it may have
-        stopped without one, for example after an interruption.</InfoPopover
-      >{/if}
+    {#if turn.status}
+      <span class="status-group">
+        <span class="status">{statuses[turn.status]}</span>
+        {#if unfinished}<InfoPopover id={`${timingId}-status`} label="About this turn's status"
+            >The harness has not recorded the end of this turn. It may still be running, or it may
+            have stopped without one, for example after an interruption.</InfoPopover
+          >{/if}
+      </span>
+    {/if}
   </div>
   {#if turn.prompt}<p class="prompt">{turn.prompt}</p>{/if}
   <dl>
     <div>
       <dt>
-        {unfinished ? 'Elapsed so far' : 'Elapsed'}{#if turn.durationMs !== null}<InfoPopover
+        Elapsed{#if turn.durationMs !== null}<InfoPopover
             id={`${timingId}-elapsed`}
             label="What turn elapsed time measures">{timingNote}</InfoPopover
           >{/if}
@@ -75,18 +79,12 @@
     </div>
     <div>
       <dt>
-        {turn.combinedCalls
-          ? unfinished
-            ? 'Call entries so far'
-            : 'Call entries'
-          : unfinished
-            ? 'Model calls so far'
-            : 'Recorded model calls'}
+        {turn.combinedCalls ? 'Call entries' : 'Model calls'}
       </dt>
       <dd>{count}</dd>
     </div>
     <div>
-      <dt>{unfinished ? 'Tool calls so far' : 'Recorded tool calls'}</dt>
+      <dt>Tool calls</dt>
       <dd>{tools}</dd>
     </div>
   </dl>
@@ -118,6 +116,11 @@
     justify-content: space-between;
     gap: 0.4rem;
   }
+  .status-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
   h4,
   p {
     margin: 0;
@@ -137,6 +140,15 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: 0.4rem;
     margin: 0.5rem 0;
+  }
+  dl > div {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+  dt {
+    display: flex;
+    align-items: center;
   }
   dd {
     margin: 0.15rem 0 0;

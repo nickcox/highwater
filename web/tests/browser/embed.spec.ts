@@ -1,3 +1,4 @@
+import { checkTurnLayout } from './turn-layout';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Page } from '@playwright/test';
 import { testAnalysis } from '../../src/lib/context-river/test-data';
@@ -614,3 +615,29 @@ test('legends stay in view while a zoomed chart is scrolled to recent calls', as
   await expect(app.locator('.group-type-legend')).toBeVisible();
   expect(await inView('.group-type-legend')).toBe(true);
 });
+
+for (const status of ['unfinished', 'completed'] as const) {
+  test(`turn layout embed ${status}`, async ({ page }) => {
+    test.skip(integrated, 'This layout regression uses generated mocked data.');
+    const analysis = testAnalysis();
+    analysis.turns = [
+      {
+        firstCall: 1,
+        lastCall: 4,
+        prompt: 'Run the tests',
+        durationMs: 2000,
+        status,
+        combinedCalls: false,
+      },
+    ];
+    await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+    await page.evaluate(
+      (analysis) => window.highwaterHarness.replace(analysis),
+      toWireAnalysis(analysis),
+    );
+    const turn = page.getByRole('region', { name: 'Turn', exact: true });
+    await expect(turn).toContainText(status === 'unfinished' ? 'No end recorded' : 'Completed');
+    if (status === 'unfinished') await checkTurnLayout(turn);
+    await turn.screenshot({ path: '../target/turn-embed-' + status + '.png' });
+  });
+}

@@ -7203,9 +7203,9 @@ function rp(e) {
 }
 //#endregion
 //#region src/lib/components/TurnDetails.svelte
-var ip = /* @__PURE__ */ W("<span class=\"status svelte-1nxhbxv\"> </span>"), ap = /* @__PURE__ */ W("<p class=\"prompt svelte-1nxhbxv\"> </p>"), op = /* @__PURE__ */ W("<p class=\"note svelte-1nxhbxv\">Some model calls are recorded together, so the exact count is unavailable.</p>"), sp = /* @__PURE__ */ W("<span class=\"track svelte-1nxhbxv\" aria-hidden=\"true\"><span class=\"marker svelte-1nxhbxv\"></span></span>"), cp = /* @__PURE__ */ W("<section class=\"turn svelte-1nxhbxv\" aria-label=\"Turn\"><div class=\"heading svelte-1nxhbxv\"><h4 class=\"svelte-1nxhbxv\">Turn</h4> <!> <!></div> <!> <dl class=\"svelte-1nxhbxv\"><div><dt class=\"svelte-1nxhbxv\"> <!></dt> <dd> </dd></div> <div><dt class=\"svelte-1nxhbxv\"> </dt> <dd class=\"svelte-1nxhbxv\"> </dd></div> <div><dt class=\"svelte-1nxhbxv\"> </dt> <dd class=\"svelte-1nxhbxv\"> </dd></div></dl> <!> <p class=\"position svelte-1nxhbxv\"><span class=\"position-label svelte-1nxhbxv\"> </span> <!></p></section>"), lp = {
+var ip = /* @__PURE__ */ W("<span class=\"status-group svelte-1nxhbxv\"><span class=\"status svelte-1nxhbxv\"> </span> <!></span>"), ap = /* @__PURE__ */ W("<p class=\"prompt svelte-1nxhbxv\"> </p>"), op = /* @__PURE__ */ W("<p class=\"note svelte-1nxhbxv\">Some model calls are recorded together, so the exact count is unavailable.</p>"), sp = /* @__PURE__ */ W("<span class=\"track svelte-1nxhbxv\" aria-hidden=\"true\"><span class=\"marker svelte-1nxhbxv\"></span></span>"), cp = /* @__PURE__ */ W("<section class=\"turn svelte-1nxhbxv\" aria-label=\"Turn\"><div class=\"heading svelte-1nxhbxv\"><h4 class=\"svelte-1nxhbxv\">Turn</h4> <!></div> <!> <dl class=\"svelte-1nxhbxv\"><div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\">Elapsed<!></dt> <dd> </dd></div> <div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\"> </dt> <dd class=\"svelte-1nxhbxv\"> </dd></div> <div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\">Tool calls</dt> <dd class=\"svelte-1nxhbxv\"> </dd></div></dl> <!> <p class=\"position svelte-1nxhbxv\"><span class=\"position-label svelte-1nxhbxv\"> </span> <!></p></section>"), lp = {
 	hash: "svelte-1nxhbxv",
-	code: ".turn.svelte-1nxhbxv {border-block-start:1px solid var(--separator);margin-block-start:0.75rem;padding-block-start:0.75rem;}.heading.svelte-1nxhbxv {display:flex;align-items:center;justify-content:space-between;gap:0.4rem;}h4.svelte-1nxhbxv,\n  p.svelte-1nxhbxv {margin:0;}.status.svelte-1nxhbxv,\n  .note.svelte-1nxhbxv,\n  dt.svelte-1nxhbxv {font-size:0.75rem;color:var(--muted);}.prompt.svelte-1nxhbxv {margin-block-start:0.4rem;overflow-wrap:anywhere;}dl.svelte-1nxhbxv {display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:0.4rem;margin:0.5rem 0;}dd.svelte-1nxhbxv {margin:0.15rem 0 0;font-variant-numeric:tabular-nums;font-weight:600;}.duration.svelte-1nxhbxv {white-space:nowrap;}.position.svelte-1nxhbxv {display:flex;align-items:center;gap:0.75rem;margin-block-start:0.5rem;font-size:0.75rem;color:var(--muted);}.position-label.svelte-1nxhbxv {flex:0 1 auto;}.track.svelte-1nxhbxv {flex:1 1 2rem;min-width:2rem;position:relative;height:2px;margin-inline:4px;background:var(--control-border);}.marker.svelte-1nxhbxv {position:absolute;top:50%;width:8px;height:8px;border-radius:50%;background:var(--accent);transform:translate(-50%, -50%);}"
+	code: ".turn.svelte-1nxhbxv {border-block-start:1px solid var(--separator);margin-block-start:0.75rem;padding-block-start:0.75rem;}.heading.svelte-1nxhbxv {display:flex;align-items:center;justify-content:space-between;gap:0.4rem;}.status-group.svelte-1nxhbxv {display:inline-flex;align-items:center;gap:0.25rem;}h4.svelte-1nxhbxv,\n  p.svelte-1nxhbxv {margin:0;}.status.svelte-1nxhbxv,\n  .note.svelte-1nxhbxv,\n  dt.svelte-1nxhbxv {font-size:0.75rem;color:var(--muted);}.prompt.svelte-1nxhbxv {margin-block-start:0.4rem;overflow-wrap:anywhere;}dl.svelte-1nxhbxv {display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:0.4rem;margin:0.5rem 0;}dl.svelte-1nxhbxv > div:where(.svelte-1nxhbxv) {display:flex;flex-direction:column;justify-content:space-between;}dt.svelte-1nxhbxv {display:flex;align-items:center;}dd.svelte-1nxhbxv {margin:0.15rem 0 0;font-variant-numeric:tabular-nums;font-weight:600;}.duration.svelte-1nxhbxv {white-space:nowrap;}.position.svelte-1nxhbxv {display:flex;align-items:center;gap:0.75rem;margin-block-start:0.5rem;font-size:0.75rem;color:var(--muted);}.position-label.svelte-1nxhbxv {flex:0 1 auto;}.track.svelte-1nxhbxv {flex:1 1 2rem;min-width:2rem;position:relative;height:2px;margin-inline:4px;background:var(--control-border);}.marker.svelte-1nxhbxv {position:absolute;top:50%;width:8px;height:8px;border-radius:50%;background:var(--accent);transform:translate(-50%, -50%);}"
 };
 function up(e, t) {
 	let n = Vr();
@@ -7221,38 +7221,36 @@ function up(e, t) {
 		unfinished: "No end recorded"
 	};
 	var d = cp(), f = L(d), p = B(L(f), 2), m = (e) => {
-		var n = ip(), r = z(n, !0);
-		V(() => K(r, u[t.turn.status])), G(e, n);
+		var i = ip(), a = L(i), o = z(a, !0), s = B(a, 2), c = (e) => {
+			{
+				let t = /* @__PURE__ */ P(() => `${n}-status`);
+				ba(e, {
+					get id() {
+						return H(t);
+					},
+					label: "About this turn's status",
+					children: (e, t) => {
+						be(), G(e, zr("The harness has not recorded the end of this turn. It may still be running, or it may\n            have stopped without one, for example after an interruption."));
+					},
+					$$slots: { default: !0 }
+				});
+			}
+		};
+		q(s, (e) => {
+			H(r) && e(c);
+		}), N(i), V(() => K(o, u[t.turn.status])), G(e, i);
 	};
 	q(p, (e) => {
 		t.turn.status && e(m);
-	});
-	var h = B(p, 2), g = (e) => {
-		{
-			let t = /* @__PURE__ */ P(() => `${n}-status`);
-			ba(e, {
-				get id() {
-					return H(t);
-				},
-				label: "About this turn's status",
-				children: (e, t) => {
-					be(), G(e, zr("The harness has not recorded the end of this turn. It may still be running, or it may have\n        stopped without one, for example after an interruption."));
-				},
-				$$slots: { default: !0 }
-			});
-		}
-	};
-	q(h, (e) => {
-		H(r) && e(g);
 	}), N(f);
-	var _ = B(f, 2), v = (e) => {
+	var h = B(f, 2), g = (e) => {
 		var n = ap(), r = z(n, !0);
 		V(() => K(r, t.turn.prompt)), G(e, n);
 	};
-	q(_, (e) => {
-		t.turn.prompt && e(v);
+	q(h, (e) => {
+		t.turn.prompt && e(g);
 	});
-	var y = B(_, 2), b = L(y), x = L(b), S = L(x, !0), C = B(S), w = (e) => {
+	var _ = B(h, 2), v = L(_), y = L(v), b = B(L(y)), x = (e) => {
 		{
 			let t = /* @__PURE__ */ P(() => `${n}-elapsed`);
 			ba(e, {
@@ -7269,32 +7267,32 @@ function up(e, t) {
 			});
 		}
 	};
-	q(C, (e) => {
-		t.turn.durationMs !== null && e(w);
-	}), N(x);
-	var T = B(x, 2);
-	let E;
-	var D = z(T);
-	N(b);
-	var O = B(b, 2), k = L(O), A = z(k, !0), ee = z(B(k, 2), !0);
-	N(O);
-	var j = B(O, 2), te = L(j), ne = z(te, !0), re = z(B(te, 2), !0);
-	N(j), N(y);
-	var ie = B(y, 2), ae = (e) => {
+	q(b, (e) => {
+		t.turn.durationMs !== null && e(x);
+	}), N(y);
+	var S = B(y, 2);
+	let C;
+	var w = z(S);
+	N(v);
+	var T = B(v, 2), E = L(T), D = z(E, !0), O = z(B(E, 2), !0);
+	N(T);
+	var k = B(T, 2), A = z(B(L(k), 2), !0);
+	N(k), N(_);
+	var ee = B(_, 2), j = (e) => {
 		G(e, op());
 	};
-	q(ie, (e) => {
-		t.turn.combinedCalls && e(ae);
+	q(ee, (e) => {
+		t.turn.combinedCalls && e(j);
 	});
-	var oe = B(ie, 2), se = L(oe), ce = z(se), le = B(se, 2), ue = (e) => {
+	var te = B(ee, 2), ne = L(te), re = z(ne), ie = B(ne, 2), ae = (e) => {
 		var t = sp(), n = L(t);
 		let r;
 		N(t), V(() => r = yi(n, "", r, { left: `${H(s)}%` })), G(e, t);
 	};
-	q(le, (e) => {
-		H(i) > 1 && e(ue);
-	}), N(oe), N(d), V((e) => {
-		K(S, H(r) ? "Elapsed so far" : "Elapsed"), E = _i(T, 1, "svelte-1nxhbxv", null, E, { duration: t.turn.durationMs !== null }), K(D, `${t.turn.durationMs === null ? "" : H(r) ? "≥ " : H(c) ? "≈ " : ""}${e ?? ""}`), K(A, t.turn.combinedCalls ? H(r) ? "Call entries so far" : "Call entries" : H(r) ? "Model calls so far" : "Recorded model calls"), K(ee, H(i)), K(ne, H(r) ? "Tool calls so far" : "Recorded tool calls"), K(re, H(a)), K(ce, `${t.turn.combinedCalls ? "Entry" : "Call"}
+	q(ie, (e) => {
+		H(i) > 1 && e(ae);
+	}), N(te), N(d), V((e) => {
+		C = _i(S, 1, "svelte-1nxhbxv", null, C, { duration: t.turn.durationMs !== null }), K(w, `${t.turn.durationMs === null ? "" : H(r) ? "≥ " : H(c) ? "≈ " : ""}${e ?? ""}`), K(D, t.turn.combinedCalls ? "Call entries" : "Model calls"), K(O, H(i)), K(A, H(a)), K(re, `${t.turn.combinedCalls ? "Entry" : "Call"}
       ${H(o) ?? ""} of ${H(i) ?? ""}${H(r) ? " so far" : ""} in this turn`);
 	}, [() => np(t.turn.durationMs)]), G(e, d), Ve();
 }

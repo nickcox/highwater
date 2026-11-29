@@ -1,3 +1,4 @@
+import { checkTurnLayout } from './turn-layout';
 import { emptyCompactionDetails } from '../../src/lib/compaction-details';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -3283,3 +3284,29 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
   await expect(page).toHaveURL(/#session=pi-[0-9a-f]{12}/);
   expect(pageErrors).toEqual([]);
 });
+
+for (const status of ['unfinished', 'completed'] as const) {
+  test(`turn layout smoke ${status}`, async ({ page }) => {
+    test.skip(integrated, 'This layout regression uses generated mocked data.');
+    const analysis = testAnalysis();
+    analysis.turns = [
+      {
+        firstCall: 1,
+        lastCall: 4,
+        prompt: 'Run the tests',
+        durationMs: 2000,
+        status,
+        combinedCalls: false,
+      },
+    ];
+    await mockApi(page, analysis);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await page.goto('/');
+    await assertLoaded(page);
+    await page.getByRole('button', { name: 'Pin model call 4', exact: true }).click();
+    const turn = page.getByRole('region', { name: 'Turn', exact: true });
+    await expect(turn).toContainText(status === 'unfinished' ? 'No end recorded' : 'Completed');
+    if (status === 'unfinished') await checkTurnLayout(turn);
+    await turn.screenshot({ path: '../target/turn-smoke-' + status + '.png' });
+  });
+}
