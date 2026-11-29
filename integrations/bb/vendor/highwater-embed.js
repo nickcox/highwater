@@ -13104,6 +13104,16 @@ function ib(e) {
 				"unfinished"
 			].includes(r.status) || r.durationEstimated !== void 0 && typeof r.durationEstimated != "boolean" || typeof r.combinedCalls != "boolean") throw new $("Invalid turn details");
 			for (let e = r.firstCall; e <= r.lastCall; e++) if (!t.has(e)) throw new $("Turn references a missing call");
+			if (r.summary !== void 0) {
+				let e = r.summary;
+				if (ab(e.reportedUsageCoverage, "Turn usage"), Yy(e.costSummary), ![
+					e.reportedPromptTokens,
+					e.reportedCompletionTokens,
+					e.reportedReasoningTokens,
+					e.firstCallInputTokens,
+					e.lastCallInputTokens
+				].every((e) => e === null || Number.isSafeInteger(e) && e >= 0)) throw new $("Invalid turn summary");
+			}
 			n = r.lastCall;
 		}
 	}

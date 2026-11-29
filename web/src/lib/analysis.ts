@@ -114,6 +114,23 @@ function validateEnvelope(input: SessionAnalysis): void {
       for (let call = turn.firstCall; call <= turn.lastCall; call++) {
         if (!indexes.has(call)) throw new AnalysisValidationError('Turn references a missing call');
       }
+      if (turn.summary !== undefined) {
+        const summary = turn.summary;
+        assertRecordedCallCoverage(summary.reportedUsageCoverage, 'Turn usage');
+        assertCostSummary(summary.costSummary);
+        const tokens = [
+          summary.reportedPromptTokens,
+          summary.reportedCompletionTokens,
+          summary.reportedReasoningTokens,
+          summary.firstCallInputTokens,
+          summary.lastCallInputTokens,
+        ];
+        if (
+          !tokens.every((value) => value === null || (Number.isSafeInteger(value) && value >= 0))
+        ) {
+          throw new AnalysisValidationError('Invalid turn summary');
+        }
+      }
       previous = turn.lastCall;
     }
   }

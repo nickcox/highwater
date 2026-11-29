@@ -122,7 +122,7 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
                 } else {
                     None
                 },
-                recorded,
+                recorded: recorded.map(|turn| &turn.turn),
             }
         })
         .collect()

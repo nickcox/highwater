@@ -45,7 +45,7 @@ pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 // Bump this when serialized analysis output can change without a schema change.
-pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 3;
+pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 4;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AnalysisConfig {
@@ -861,6 +861,34 @@ fn assemble_analysis(
             stats.payloads_fingerprinted,
         );
     }
+    let turns = session
+        .turns
+        .iter()
+        .map(|turn| {
+            let calls = &session.model_calls[turn.first_call - 1..turn.last_call];
+            let usage = session_usage_subtotals(calls);
+            let costs: Vec<_> = calls
+                .iter()
+                .map(|call| assess_cost(call, session.source.kind))
+                .collect();
+            crate::api::AnalysisTurn {
+                turn: turn.clone(),
+                summary: crate::api::TurnSummary {
+                    reported_prompt_tokens: usage.prompt,
+                    reported_completion_tokens: usage.completion,
+                    reported_reasoning_tokens: usage.reasoning,
+                    reported_usage_coverage: usage.usage_coverage,
+                    cost_summary: pricing::summarize(&costs, pricing::embedded()),
+                    first_call_input_tokens: model_calls
+                        .get(turn.first_call - 1)
+                        .and_then(|call| call.reported_prompt_tokens),
+                    last_call_input_tokens: model_calls
+                        .get(turn.last_call - 1)
+                        .and_then(|call| call.reported_prompt_tokens),
+                },
+            }
+        })
+        .collect();
     Analysis {
         schema_version: ANALYSIS_SCHEMA_VERSION,
         reconstruction: None,
@@ -897,7 +925,7 @@ fn assemble_analysis(
         },
         display_weight_unit: chart_unit.as_str().into(),
         model_calls,
-        turns: session.turns.clone(),
+        turns,
         context_items,
         compactions: session
             .compactions

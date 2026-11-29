@@ -238,6 +238,19 @@ describe('live production Rust -> indexAnalysis contract', () => {
       expect(summary.apiEquivalent.high).toBe(cost.amountHigh);
     }
   });
+  it('keeps tool figures on calls rather than in turn summaries', () => {
+    const raw = rawOutput('fixture-failed-tool-auto');
+    expect(raw.turns![0].summary).not.toHaveProperty('mostRunTools');
+    expect(raw.turns![0].summary).not.toHaveProperty('toolCalls');
+    expect(raw.turns![0].summary).not.toHaveProperty('failedToolCalls');
+    const captured = JSON.parse(
+      readFileSync(join(process.cwd(), '../fixtures/analysis/failed-tool.json'), 'utf8'),
+    );
+    expect(captured).toEqual(raw);
+    expect(raw.modelCalls.some((call) => call.toolCallsAfter.some((tool) => tool.failed))).toBe(
+      true,
+    );
+  });
   it('keeps the browser system-context fixture equal to the production Rust response', () => {
     const captured = JSON.parse(
       readFileSync(join(process.cwd(), '../fixtures/analysis/system-context.json'), 'utf8'),
@@ -410,7 +423,7 @@ describe('live production Rust -> indexAnalysis contract', () => {
 
   it('records Rust-side rejection and current versions instead of sending bad successes to TS', () => {
     expect(manifest.schemaVersion).toBe(ANALYSIS_SCHEMA_VERSION);
-    expect(manifest.outputVersion).toBe(3);
+    expect(manifest.outputVersion).toBe(4);
     expect(manifest.rejections).toEqual([
       { name: 'dangling-normalized-reference', category: 'invalid-session' },
       { name: 'unsafe-normalized-usage', category: 'invalid-session' },

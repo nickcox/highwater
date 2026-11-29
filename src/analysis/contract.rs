@@ -115,6 +115,28 @@ fn export_live_contract() {
         starter: None,
         combined_calls: false,
     });
+    let checked = analyze(unfinished.clone(), config(TokenizationPolicy::Heuristic)).unwrap();
+    let summary = &checked.turns[0].summary;
+    assert_eq!(
+        summary.reported_prompt_tokens,
+        checked.session.reported_prompt_tokens
+    );
+    assert_eq!(
+        summary.reported_completion_tokens,
+        checked.session.reported_completion_tokens
+    );
+    assert_eq!(
+        summary.reported_reasoning_tokens,
+        checked.session.reported_reasoning_tokens
+    );
+    assert_eq!(
+        serde_json::to_value(summary.reported_usage_coverage).unwrap(),
+        serde_json::to_value(checked.session.reported_usage_coverage).unwrap()
+    );
+    assert_eq!(
+        serde_json::to_value(&summary.cost_summary).unwrap(),
+        serde_json::to_value(&checked.session.cost_summary).unwrap()
+    );
     push(
         &mut cases,
         "unfinished-turn",

@@ -145,6 +145,14 @@ fn fixture_outputs_match_pinned_digest() {
                     // A cost is priced by the call's time, so it depends on the clock too.
                     call.remove("costAssessment");
                 }
+                if let Some(turns) = value["turns"].as_array_mut() {
+                    for turn in turns {
+                        turn["summary"]
+                            .as_object_mut()
+                            .expect("summary")
+                            .remove("costSummary");
+                    }
+                }
                 value["session"]
                     .as_object_mut()
                     .expect("session")
@@ -163,6 +171,6 @@ fn fixture_outputs_match_pinned_digest() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "64a0886ef927ace78b6d3a820983ecf26c36a0fafef46f6ec38d11a4f166a05d"
+        "cee75e2508df9ea6539f16bbb824d1ac600c072d6fae039ee1ddcfd33c684644"
     );
 }

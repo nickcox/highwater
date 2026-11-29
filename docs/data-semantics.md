@@ -78,6 +78,10 @@ For Pi's built-in APIs that Highwater has checked, a positive interval between t
 
 ### User turns
 
+Each recognised analysis turn has a `summary`. `reportedPromptTokens`, `reportedCompletionTokens` and `reportedReasoningTokens` use the session subtotal rules over that turn's calls. `reportedUsageCoverage` counts calls with recorded usage, failed attempts excluded from the subtotal and calls without usage; no coverage gives a null subtotal, not zero. `costSummary` uses the session pricing rules, with billed and API-equivalent amounts kept separate and unknown and failed-attempt counts retained.
+
+`firstCallInputTokens` and `lastCallInputTokens` are the reported input of the first and last calls, or null when unavailable. They are not the sum of input across calls. Tool counts are not part of `summary`; the viewer counts tool calls and failures from each turn's calls' `toolCallsAfter` entries. Unfinished summaries cover only calls recorded so far. Analysis output version 4 adds these summaries without changing the reader's turn ranges. Older analyses can omit `summary`.
+
 User labels and turn prompts join a short bracketed tag alone on the first non-empty line to the next non-empty line. The tag contains 1–80 characters without nested brackets; other first lines stay unchanged. This rule does not apply to assistant text, commands or paths.
 
 bb messages whose first non-empty line is exactly `[bb system]` or starts with `[bb message from thread:` and ends with `]` carry `sentBy: harness` and `turnStarter: bbSystem` or `agentMessage`. They do not count as user turns or reset carried-context age.

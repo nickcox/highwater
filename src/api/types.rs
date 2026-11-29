@@ -14,10 +14,55 @@ pub(crate) struct Analysis {
     pub display_weight_unit: String,
     pub model_calls: Vec<ModelCall>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub turns: Vec<crate::domain::RecordedTurn>,
+    pub turns: Vec<AnalysisTurn>,
     pub context_items: Vec<ContextItem>,
     pub compactions: Vec<Compaction>,
     pub lineage: Vec<Lineage>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct AnalysisTurn {
+    #[serde(flatten)]
+    pub turn: crate::domain::RecordedTurn,
+    pub summary: TurnSummary,
+}
+
+#[cfg(test)]
+impl From<crate::domain::RecordedTurn> for AnalysisTurn {
+    fn from(turn: crate::domain::RecordedTurn) -> Self {
+        Self {
+            turn,
+            summary: TurnSummary {
+                reported_prompt_tokens: None,
+                reported_completion_tokens: None,
+                reported_reasoning_tokens: None,
+                reported_usage_coverage: RecordedCallCoverage::default(),
+                cost_summary: crate::pricing::summarize(&[], crate::pricing::embedded()),
+                first_call_input_tokens: None,
+                last_call_input_tokens: None,
+            },
+        }
+    }
+}
+
+impl std::ops::Deref for AnalysisTurn {
+    type Target = crate::domain::RecordedTurn;
+    fn deref(&self) -> &Self::Target {
+        &self.turn
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TurnSummary {
+    pub reported_prompt_tokens: Option<u64>,
+    pub reported_completion_tokens: Option<u64>,
+    pub reported_reasoning_tokens: Option<u64>,
+    pub reported_usage_coverage: RecordedCallCoverage,
+    pub cost_summary: CostSummary,
+    pub first_call_input_tokens: Option<u64>,
+    pub last_call_input_tokens: Option<u64>,
 }
 
 #[derive(Debug, Clone, Serialize)]

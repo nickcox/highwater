@@ -417,7 +417,18 @@ export interface ReconstructionCoverage {
   explanationCodes: string[];
 }
 
+export interface TurnSummary {
+  reportedPromptTokens: number | null;
+  reportedCompletionTokens: number | null;
+  reportedReasoningTokens: number | null;
+  reportedUsageCoverage: RecordedCallCoverage;
+  costSummary: CostSummary;
+  firstCallInputTokens: number | null;
+  lastCallInputTokens: number | null;
+}
+
 export interface RecordedTurn {
+  summary?: TurnSummary;
   promptItemId?: string | null;
   firstCall: number;
   lastCall: number;

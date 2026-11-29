@@ -535,7 +535,8 @@ fn messages_inside_a_recorded_turn_do_not_split_it() {
         duration_estimated: false,
         status: None,
         combined_calls: false,
-    }];
+    }
+    .into()];
     let turns = super::build::report_turns(&analysis);
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0].recorded.unwrap().duration_ms, Some(123));
@@ -1637,17 +1638,20 @@ fn turn_figures_rank_sum_and_preserve_unknowns() {
         call.reported_prompt_tokens = Some(100 + i as u64);
         call.timing.recorded_at_ms = Some(i as i64 * 2500);
         call.timing.started_at_ms = None;
-        analysis.turns.push(crate::domain::RecordedTurn {
-            prompt_item_id: None,
-            first_call: i + 1,
-            last_call: i + 1,
-            starter: None,
-            prompt: None,
-            duration_ms: None,
-            duration_estimated: false,
-            status: None,
-            combined_calls: false,
-        });
+        analysis.turns.push(
+            crate::domain::RecordedTurn {
+                prompt_item_id: None,
+                first_call: i + 1,
+                last_call: i + 1,
+                starter: None,
+                prompt: None,
+                duration_ms: None,
+                duration_estimated: false,
+                status: None,
+                combined_calls: false,
+            }
+            .into(),
+        );
     }
     let (totals, expensive) = super::figures::turns(&analysis);
     assert_eq!(totals["compaction"].turns, 4);
@@ -1722,17 +1726,20 @@ fn session_turn_rows_use_report_bounds_costs_and_break_threshold() {
         call.reported_prompt_tokens = Some(100 + i as u64);
         call.timing.recorded_at_ms = Some([0, 300_000, 601_000, 9_241_000][i]);
         call.timing.started_at_ms = None;
-        analysis.turns.push(crate::domain::RecordedTurn {
-            prompt_item_id: None,
-            first_call: i + 1,
-            last_call: i + 1,
-            starter: None,
-            prompt: None,
-            duration_ms: None,
-            duration_estimated: false,
-            status: None,
-            combined_calls: false,
-        });
+        analysis.turns.push(
+            crate::domain::RecordedTurn {
+                prompt_item_id: None,
+                first_call: i + 1,
+                last_call: i + 1,
+                starter: None,
+                prompt: None,
+                duration_ms: None,
+                duration_estimated: false,
+                status: None,
+                combined_calls: false,
+            }
+            .into(),
+        );
     }
     let rows = serde_json::to_value(super::turns::rows(session, &normalized, &analysis)).unwrap();
     assert_eq!(rows.as_array().unwrap().len(), 4);
