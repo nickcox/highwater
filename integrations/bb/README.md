@@ -88,3 +88,5 @@ For local development, install from the repository root with `bb plugin install 
 ## Scope
 
 The Rust server uses no bb code or services. It only knows where bb's Pi provider stores sessions, so that `highwater serve` lists them by default. Its existing listening-line format is tested as an external startup contract. The TypeScript package depends only on public bb SDK surfaces and ordinary runtime dependencies. `skills: []` prevents adding agent instructions to every thread.
+
+Thread mentions in the Context tab show resolved titles. Select a mention in a content preview to open the thread in a split pane. Unknown or deleted threads keep their IDs. Titles are cached only while the tab is open.

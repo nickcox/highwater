@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Show bb thread titles in Context tab mentions and open linked threads in a split pane.
+
 - Add previous and next turn buttons and shortcuts, turn-start ticks and pinned-turn shading on the Context River.
 
 - Recognised turns include usage and cost summaries. The Call inspector's closed **Whole turn** disclosure shows cost, first and last call input, output tokens and failed tool calls. Unfinished turns use **So far**.

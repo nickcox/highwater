@@ -105,3 +105,5 @@ Build the release binary first.
 - `python3 scripts/benchmark-claude-code.py` generates a synthetic transcript as large as the largest seen locally, reports cold, cached and conditional request times and peak sampled server memory, then removes it.
 
 To try OpenCode support against a real database, run `node scripts/accept-opencode-readonly.mjs /path/to/opencode.db`. It opens the database through the read-only server and checks one representative session, without taking screenshots or traces, printing transcripts, or writing to the database.
+
+The embed accepts optional `resolveThreadLabels(threadIds, signal)` and `openThread(threadId)` callbacks. Resolved mentions show titles in quotation marks; without a resolver the viewer keeps the original IDs. The lookup cache lasts for one mount.
