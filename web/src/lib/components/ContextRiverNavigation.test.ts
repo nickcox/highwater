@@ -311,3 +311,28 @@ it('steps between recognised turns and hides the buttons without turns', async (
   await view.rerender({ turns: [] });
   expect(screen.queryByRole('button', { name: 'Next turn' })).toBeNull();
 });
+
+it.each([
+  ['Previous turn', 6, 2],
+  ['Next turn', 2, 6],
+] as const)('moves focus when %s becomes disabled', async (name, start, end) => {
+  const view = render(ContextRiverNavigation, {
+    props: {
+      ...navigationCallbacks(),
+      callIndices: [2, 3, 6, 7],
+      viewport: zoomedViewport,
+      pinnedCallIndex: start,
+      turns: [
+        { firstCall: 2, lastCall: 3 },
+        { firstCall: 6, lastCall: 7 },
+      ],
+    },
+  });
+  const button = screen.getByRole('button', { name });
+  button.focus();
+  await view.rerender({ pinnedCallIndex: end });
+  expect(button).toBeDisabled();
+  expect(document.activeElement).not.toBe(button);
+  expect(document.activeElement?.tagName).toBe('BUTTON');
+  expect(document.activeElement).not.toBeDisabled();
+});

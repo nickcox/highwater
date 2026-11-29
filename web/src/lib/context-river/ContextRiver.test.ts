@@ -1647,3 +1647,44 @@ describe('ContextRiver continuous viewport integration', () => {
     expect(Number(host.querySelector('svg')?.getAttribute('width'))).toBeGreaterThan(oldWidth);
   });
 });
+
+describe('River turn marks', () => {
+  it('shades only the pinned turn and removes shading without a pin', async () => {
+    const analysis = testAnalysis();
+    analysis.turns = [1, 3].map((firstCall) => ({
+      firstCall,
+      lastCall: firstCall + 1,
+      prompt: `Turn ${firstCall}`,
+      durationMs: null,
+      status: 'completed',
+      combinedCalls: false,
+    }));
+    const view = render(ContextRiver, {
+      props: { indexed: indexTestAnalysis(analysis), pinnedCallIndex: 1, ...callbacks() },
+    });
+    expect(view.container.querySelectorAll('.turn-boundary')).toHaveLength(2);
+    const firstX = view.container.querySelector('.turn-shading')!.getAttribute('x');
+    expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(1);
+    await view.rerender({ pinnedCallIndex: 3 });
+    expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(1);
+    expect(view.container.querySelector('.turn-shading')!.getAttribute('x')).not.toBe(firstX);
+    await view.rerender({ pinnedCallIndex: null });
+    expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(0);
+  });
+  it('hides turn starts less than five pixels apart', () => {
+    riverClientWidth = 70;
+    const analysis = testAnalysis();
+    analysis.turns = analysis.modelCalls.map((call) => ({
+      firstCall: call.index,
+      lastCall: call.index,
+      prompt: 'Crowded turn',
+      durationMs: null,
+      status: 'completed',
+      combinedCalls: false,
+    }));
+    const view = render(ContextRiver, {
+      props: { indexed: indexTestAnalysis(analysis), ...callbacks() },
+    });
+    expect(view.container.querySelectorAll('.turn-boundary')).toHaveLength(1);
+  });
+});

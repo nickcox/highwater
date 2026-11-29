@@ -748,6 +748,49 @@ for (const density of ['standard', 'compact'] as const) {
     await expect(app.locator('.turn-shading')).toHaveCount(1);
     await app.getByRole('button', { name: 'Next turn', exact: true }).click();
     await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
+    await app.getByRole('button', { name: 'Previous turn', exact: true }).focus();
+    for (const [key, call] of [
+      ['Shift+ArrowLeft', 1],
+      ['Shift+ArrowRight', 3],
+      ['H', 1],
+      ['L', 3],
+    ] as const) {
+      const step = app.getByRole('button', {
+        name: call === 1 ? 'Previous turn' : 'Next turn',
+        exact: true,
+      });
+      await step.focus();
+      await expect(step).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(app.locator('#pinned-call-summary')).toHaveText(`Pinned call ${call}`);
+    }
+    const callNumber = app.getByRole('spinbutton', { name: 'Call number' });
+    await callNumber.focus();
+    await page.keyboard.press('H');
+    await page.keyboard.press('L');
+    await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
+    await app.evaluate((el) => {
+      const input = document.createElement('input');
+      input.id = 'turn-test-input';
+      el.append(input);
+    });
+    await app.locator('#turn-test-input').focus();
+    await page.keyboard.press('H');
+    await page.keyboard.press('L');
+    await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
+    await app.locator('#turn-test-input').evaluate((el) => el.remove());
+    const hit = app.locator('.turn-boundary-hit').last();
+    await expect(hit.locator('title')).toHaveText('Second turn');
+    await expect(hit).toHaveAttribute('width', '10');
+    await expect(hit).toHaveAttribute('height', '10');
+    await hit.hover();
+    await expect(hit).toBeVisible();
+    await page.waitForTimeout(1500);
+    await page.screenshot({ path: `../target/turn-tick-hover-${density}.png`, fullPage: true });
+    await app.getByRole('button', { name: 'First call', exact: true }).click();
+    await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
+    await app.getByRole('button', { name: 'Pin model call 3', exact: true }).click();
+    await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
     const tops = await app
       .locator('.step-call')
       .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().top));

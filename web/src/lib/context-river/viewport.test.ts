@@ -3,6 +3,7 @@ import {
   captureViewportAnchor,
   comfortableCallScroll,
   stepCallTarget,
+  stepTurnTarget,
   clampScrollLeft,
   latestScrollTarget,
   resolveJumpCallIndex,
@@ -161,5 +162,47 @@ describe('Context River viewport math', () => {
     expect(resolveJumpCallIndex('2.5', [1, 2, 3])).toBeNull();
     expect(resolveJumpCallIndex('', [1])).toBeNull();
     expect(resolveJumpCallIndex('1', [])).toBeNull();
+  });
+});
+
+describe('turn navigation targets', () => {
+  const turns = [
+    { firstCall: 2, lastCall: 4 },
+    { firstCall: 6, lastCall: 8 },
+  ];
+  const viewport = {
+    ready: true,
+    isFitAll: false,
+    zoomFactor: 2,
+    canZoomIn: true,
+    canZoomOut: true,
+    totalCallCount: 9,
+    firstVisibleCallIndex: 2,
+    lastVisibleCallIndex: 8,
+    centerCallIndex: 3,
+  };
+  it.each([
+    [3, -1, 2],
+    [3, 1, 6],
+    [6, -1, 2],
+    [6, 1, null],
+    [2, -1, null],
+    [2, 1, 6],
+    [8, -1, 6],
+    [8, 1, null],
+    [5, -1, 2],
+    [5, 1, 6],
+    [1, -1, null],
+    [1, 1, 2],
+    [null, -1, 2],
+    [null, 1, 6],
+  ] as const)('from %s in direction %s targets %s', (pin, direction, expected) => {
+    expect(stepTurnTarget(turns, pin, viewport, direction)).toBe(expected);
+  });
+  it('starts at the first turn in Fit all and handles unavailable turns or viewport', () => {
+    expect(stepTurnTarget(turns, null, { ...viewport, isFitAll: true }, 1)).toBe(2);
+    expect(stepTurnTarget(turns, null, { ...viewport, isFitAll: true }, -1)).toBeNull();
+    expect(stepTurnTarget([], 3, viewport, 1)).toBeNull();
+    expect(stepTurnTarget(turns, 3, { ...viewport, ready: false }, 1)).toBeNull();
   });
 });

@@ -1686,8 +1686,18 @@
               stroke="var(--secondary)"
               stroke-width="2"
             >
-              <title>{region.turn.prompt ?? 'Turn start'}</title>
             </line>
+            <rect
+              class="turn-boundary-hit"
+              x={region.left - 5}
+              y={height - margin.bottom}
+              width="10"
+              height="10"
+              fill="transparent"
+              pointer-events="all"
+            >
+              <title>{region.turn.prompt ?? 'Turn start'}</title>
+            </rect>
           {/each}
           {#each river.compactions as compaction (compaction.compactionId)}
             <g
