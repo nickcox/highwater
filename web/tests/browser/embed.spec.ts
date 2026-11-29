@@ -710,3 +710,48 @@ test('long starting message in compact embed', async ({ page }) => {
   await expect(turn.locator('.preview')).toHaveCount(0);
   await turn.screenshot({ path: '../target/bb-turn-long-review.png' });
 });
+
+for (const density of ['standard', 'compact'] as const) {
+  test(`turn navigation and River marks ${density}`, async ({ page }) => {
+    await open(page, ['summary', 'call', 'chart', 'details'], density);
+    await page.evaluate(async () => {
+      const analysis = window.highwaterPayload!;
+      analysis.turns = [
+        {
+          firstCall: 1,
+          lastCall: 2,
+          prompt: 'First turn',
+          durationMs: null,
+          status: 'completed',
+          combinedCalls: false,
+        },
+        {
+          firstCall: 3,
+          lastCall: 4,
+          prompt: 'Second turn',
+          durationMs: null,
+          status: 'completed',
+          combinedCalls: false,
+        },
+      ];
+      window.highwaterHarness.replace(analysis);
+    });
+    await page.setViewportSize({ width: density === 'compact' ? 380 : 1400, height: 1100 });
+    const app = page.locator('#embed');
+    if (density === 'standard')
+      await app.evaluate((el) => {
+        el.style.width = '1300px';
+        el.style.maxWidth = 'none';
+      });
+    await expect(app.locator('.turn-boundary')).toHaveCount(2);
+    await app.getByRole('button', { name: 'First call', exact: true }).click();
+    await expect(app.locator('.turn-shading')).toHaveCount(1);
+    await app.getByRole('button', { name: 'Next turn', exact: true }).click();
+    await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
+    const tops = await app
+      .locator('.step-call')
+      .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().top));
+    expect(new Set(tops).size).toBe(1);
+    await page.screenshot({ path: `../target/turn-river-${density}.png`, fullPage: true });
+  });
+}

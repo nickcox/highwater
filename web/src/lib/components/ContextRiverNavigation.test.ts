@@ -285,3 +285,29 @@ describe('ContextRiverNavigation', () => {
     expect(screen.getByTestId('visible-call-range')).toHaveTextContent('No model calls');
   });
 });
+
+it('steps between recognised turns and hides the buttons without turns', async () => {
+  const callbacks = navigationCallbacks();
+  const view = render(ContextRiverNavigation, {
+    props: {
+      ...callbacks,
+      callIndices: [1, 2, 3, 4, 5, 6, 7],
+      viewport: { ...zoomedViewport, centerCallIndex: 4 },
+      pinnedCallIndex: 4,
+      turns: [
+        { firstCall: 2, lastCall: 4 },
+        { firstCall: 6, lastCall: 7 },
+      ],
+    },
+  });
+  await fireEvent.click(screen.getByRole('button', { name: 'Previous turn' }));
+  expect(callbacks.onSelectCall).toHaveBeenLastCalledWith(2);
+  await fireEvent.click(screen.getByRole('button', { name: 'Next turn' }));
+  expect(callbacks.onSelectCall).toHaveBeenLastCalledWith(6);
+  await view.rerender({ pinnedCallIndex: 2 });
+  expect(screen.getByRole('button', { name: 'Previous turn' })).toBeDisabled();
+  await view.rerender({ pinnedCallIndex: 6 });
+  expect(screen.getByRole('button', { name: 'Next turn' })).toBeDisabled();
+  await view.rerender({ turns: [] });
+  expect(screen.queryByRole('button', { name: 'Next turn' })).toBeNull();
+});

@@ -403,6 +403,26 @@
   let verticalAxisAccessibleLabel = $derived(
     `Vertical axis. ${verticalAxisDescription} Tick values: ${verticalAxisTicks.map(formatVerticalTick).join(', ')}.`,
   );
+  let turnRegions = $derived(
+    (indexed.analysis.turns ?? []).flatMap((turn) => {
+      const first = river.columns.findIndex((column) => column.callIndex === turn.firstCall);
+      const last = river.columns.findIndex((column) => column.callIndex === turn.lastCall);
+      if (first < 0 || last < 0) return [];
+      const start = river.columns[first].x;
+      const end = river.columns[last].x;
+      const left = first > 0 ? (river.columns[first - 1].x + start) / 2 : margin.left;
+      const right =
+        last + 1 < river.columns.length
+          ? (end + river.columns[last + 1].x) / 2
+          : width - margin.right;
+      return [{ turn, left, right }];
+    }),
+  );
+  let visibleTurnBoundaries = $derived(
+    turnRegions.filter(
+      (region, index) => index === 0 || region.left - turnRegions[index - 1].left >= 5,
+    ),
+  );
   let columnByCall = $derived(new Map(river.columns.map((column) => [column.callIndex, column])));
   // Individual-item ribbons only; grouped Item types bands have no item emphasis.
   let ribbonByItemId = $derived(
@@ -1514,8 +1534,10 @@
         >Context items flow horizontally through model calls. Tab reaches one context item and one
         call label; Up and Down arrows move between items in the stack, Home and End move to its
         bottom and top, Left and Right arrows move between calls, and Enter selects. Dashed vertical
-        markers indicate compaction. In individual-item view, colour-blended connections show lossy
-        summarization, not conserved tokens or source contributions to the summary. {verticalAxisDescription}.
+        markers indicate compaction. Solid ticks mark turn starts; crowded ticks are hidden. A light
+        background shades the pinned call’s turn. In individual-item view, colour-blended
+        connections show lossy summarization, not conserved tokens or source contributions to the
+        summary. {verticalAxisDescription}.
         {inputComparison.size > 0
           ? 'The dashed reported-input reference is recorded after each call. Hatched unreconciled input is its approximate excess over reconstructed content, not recovered items or cost attribution. Where a session does not record its system prompt or tools, an Unrecorded request context item is measured from the reported input at the first call and after each compaction or model change, so the hatching shows change since then. Scaling includes the reference. Missing comparisons break the line.'
           : ''}
@@ -1640,6 +1662,33 @@
               />{/if}
           {/each}
 
+          {#each turnRegions as region}
+            {#if pinnedCallIndex !== null && pinnedCallIndex >= region.turn.firstCall && pinnedCallIndex <= region.turn.lastCall}
+              <rect
+                class="turn-shading"
+                x={region.left}
+                y={margin.top}
+                width={region.right - region.left}
+                height={river.innerHeight}
+                fill="var(--primary)"
+                opacity="0.07"
+                pointer-events="none"
+              />
+            {/if}
+          {/each}
+          {#each visibleTurnBoundaries as region}
+            <line
+              class="turn-boundary"
+              x1={region.left}
+              x2={region.left}
+              y1={height - margin.bottom}
+              y2={height - margin.bottom + 10}
+              stroke="var(--secondary)"
+              stroke-width="2"
+            >
+              <title>{region.turn.prompt ?? 'Turn start'}</title>
+            </line>
+          {/each}
           {#each river.compactions as compaction (compaction.compactionId)}
             <g
               class="compaction-marker"
