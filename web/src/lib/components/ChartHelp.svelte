@@ -3,11 +3,8 @@
   let {
     isVisible = true,
     source,
-    compact = false,
   }: {
     isVisible?: boolean;
-    /** Show the trigger as a small "?" button; its accessible name is unchanged. */
-    compact?: boolean;
     /** The session's source; the System and tools section is about Pi sessions only. */
     source: string;
   } = $props();
@@ -95,10 +92,10 @@
     aria-expanded={expanded}
     aria-controls="chart-help-popover"
     title="Chart help"
-    class:compact
     onclick={toggleHelp}
   >
-    {compact ? '?' : 'Chart help'}
+    <!-- The Context River header shows one of these labels, depending on its width. -->
+    <span class="long-label">Chart help</span><span class="short-label">?</span>
   </button>
   <div
     id="chart-help-popover"
@@ -126,8 +123,8 @@
       <li>Drag across a range to zoom; scroll horizontally or Shift-drag to pan.</li>
       <li>Use pinch or modifier-wheel zoom; ordinary page scrolling remains available.</li>
       <li>
-        Use Go to call beside the zoom controls to pin a call without changing zoom. Drag an area to
-        zoom to a range.
+        Type a call number between the call buttons and press Enter to pin it without changing zoom.
+        Use « and » to pin the first and latest calls. Drag an area to zoom to a range.
       </li>
       <li>The lifespan list spans the full session; filter or search it to locate an item.</li>
       <li>Use Find in lifespans from Composition to open and focus a selected item's row.</li>

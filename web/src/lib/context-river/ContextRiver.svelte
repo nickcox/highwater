@@ -742,7 +742,6 @@
 
   function currentStatus(): RiverViewportStatus {
     const clientWidth = measuredClientWidth();
-    const scrollWidth = measuredScrollWidth();
     const ready = hasObservedWidth || clientWidth > 0;
     // Every caller has just measured the offset in syncScaleViewportMetrics.
     const contentOffsetX = measuredChartOffsetX;
@@ -756,7 +755,6 @@
       canZoomIn,
       canZoomOut,
       totalCallCount: callCount,
-      hasOverflow: ready && scrollWidth > clientWidth + 1,
       centerCallIndex: ready
         ? nearestCallIndex(host.scrollLeft + clientWidth / 2 - contentOffsetX, river.columns)
         : null,

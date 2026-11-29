@@ -18,7 +18,6 @@ export interface RiverViewportStatus extends VisibleCallRange {
   canZoomIn: boolean;
   canZoomOut: boolean;
   totalCallCount: number;
-  hasOverflow: boolean;
   /** Nearest real call to the measured viewport centre. */
   centerCallIndex?: number | null;
 }

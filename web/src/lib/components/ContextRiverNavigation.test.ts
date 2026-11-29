@@ -15,21 +15,17 @@ const zoomedViewport: RiverViewportStatus = {
   totalCallCount: 73,
   firstVisibleCallIndex: 1,
   lastVisibleCallIndex: 15,
-  hasOverflow: true,
 };
 
 const navigationCallbacks = () => ({
-  onJumpToCall: vi.fn<(callIndex: number) => void>(),
-  onLatest: vi.fn<() => void>(),
   onFitAll: vi.fn<() => void>(),
   onZoomIn: vi.fn<() => void>(),
   onZoomOut: vi.fn<() => void>(),
   onSelectCall: vi.fn<(index: number) => void>(),
-  onDone: vi.fn<() => void>(),
 });
 
 describe('ContextRiverNavigation', () => {
-  it('shows the visible call range, zoom controls, and manual navigation', () => {
+  it('shows the visible call range, zoom controls, and call navigation', () => {
     const { container } = render(ContextRiverNavigation, {
       props: {
         viewport: zoomedViewport,
@@ -37,16 +33,19 @@ describe('ContextRiverNavigation', () => {
         ...navigationCallbacks(),
       },
     });
-    expect(screen.getByTestId('visible-call-range')).toHaveTextContent('Calls 1–15 of 73');
+    expect(screen.getByTestId('visible-call-range')).toHaveTextContent('Showing 1–15');
     expect(screen.queryByText('Drag a range to zoom · scroll or Shift-drag to pan.')).toBeNull();
     expect(screen.getByRole('button', { name: 'Fit all calls' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Zoom out' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Latest' })).toBeEnabled();
-    expect(screen.getByText('Zoom 3.2×')).toBeInTheDocument();
+    expect(screen.getByText('3.2×')).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: 'Call number' })).toHaveValue(null);
+    expect(screen.getByText('/ 73')).toBeInTheDocument();
     expect(screen.queryByText('Go to…')).toBeNull();
     expect(container.querySelector('.go-to-disclosure')).toBeNull();
     expect(screen.getByRole('button', { name: 'Next call' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'First call' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Latest call' })).toBeEnabled();
   });
 
   it('moves focus to the other step button when the focused one reaches the end', async () => {
@@ -69,18 +68,58 @@ describe('ContextRiverNavigation', () => {
     expect(next).toHaveFocus();
   });
 
-  it('places the jump beside zoom controls and cancels editing without navigating', async () => {
+  it('moves focus from First or Latest call to an enabled call button', async () => {
+    const view = render(ContextRiverNavigation, {
+      props: {
+        viewport: zoomedViewport,
+        callIndices: [1, 2, 3],
+        pinnedCallIndex: 2,
+        ...navigationCallbacks(),
+      },
+    });
+    const last = screen.getByRole('button', { name: 'Latest call' });
+    const first = screen.getByRole('button', { name: 'First call' });
+    last.focus();
+    await view.rerender({ pinnedCallIndex: 3 });
+    expect(last).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Previous call' })).toHaveFocus();
+    first.focus();
+    await view.rerender({ pinnedCallIndex: 1 });
+    expect(first).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Next call' })).toHaveFocus();
+  });
+
+  it('pins the first and latest calls', async () => {
     const callbacks = navigationCallbacks();
-    render(ContextRiverNavigation, {
+    const view = render(ContextRiverNavigation, {
+      props: { viewport: zoomedViewport, callIndices: [1, 4, 8], pinnedCallIndex: 4, ...callbacks },
+    });
+    await fireEvent.click(screen.getByRole('button', { name: 'First call' }));
+    expect(callbacks.onSelectCall).toHaveBeenLastCalledWith(1);
+    await fireEvent.click(screen.getByRole('button', { name: 'Latest call' }));
+    expect(callbacks.onSelectCall).toHaveBeenLastCalledWith(8);
+    await view.rerender({ pinnedCallIndex: 8 });
+    expect(screen.getByRole('button', { name: 'Latest call' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'First call' })).toBeEnabled();
+    await view.rerender({ isVisible: false });
+    expect(screen.getByRole('button', { name: 'First call' })).toBeDisabled();
+  });
+
+  it('places the call number between the call buttons and cancels editing without navigating', async () => {
+    const callbacks = navigationCallbacks();
+    const view = render(ContextRiverNavigation, {
       props: { viewport: zoomedViewport, callIndices: [1, 4, 8], ...callbacks },
     });
-    const controls = screen.getByRole('group', { name: 'Chart zoom and navigation' });
-    const input = screen.getByRole('spinbutton', { name: 'Call number' });
+    const controls = screen.getByRole('group', { name: 'Call selection' });
+    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Call number' });
     expect(controls).toContainElement(input);
     await fireEvent.input(input, { target: { value: '5' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Go' }));
-    expect(callbacks.onJumpToCall).toHaveBeenCalledWith(4);
+    await fireEvent.submit(input.form!);
+    expect(callbacks.onSelectCall).toHaveBeenCalledWith(4);
     expect(screen.getByRole('status')).toHaveTextContent('moving to call 4');
+    await view.rerender({ pinnedCallIndex: 4 });
+    expect(input).toHaveValue(4);
+    await fireEvent.input(input, { target: { value: '6' } });
     const composingEscape = new KeyboardEvent('keydown', {
       key: 'Escape',
       bubbles: true,
@@ -89,50 +128,60 @@ describe('ContextRiverNavigation', () => {
     });
     await fireEvent(input, composingEscape);
     expect(composingEscape.defaultPrevented).toBe(false);
-    expect(input).toHaveValue(5);
+    expect(input).toHaveValue(6);
     expect(screen.getByRole('status')).toHaveTextContent('moving to call 4');
     const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
     await fireEvent(input, escape);
     expect(escape.defaultPrevented).toBe(true);
-    expect(input).toHaveValue(null);
+    expect(input).toHaveValue(4);
     expect(screen.queryByRole('status')).toBeNull();
-    expect(callbacks.onJumpToCall).toHaveBeenCalledTimes(1);
-    expect(callbacks.onSelectCall).not.toHaveBeenCalled();
+    expect(callbacks.onSelectCall).toHaveBeenCalledTimes(1);
   });
 
   it('validates and clamps jump requests to available call indices', async () => {
     const callbacks = navigationCallbacks();
-    render(RiverCallJump, {
-      props: { ready: true, callIndices: [1, 4, 8], ...callbacks },
+    render(ContextRiverNavigation, {
+      props: { viewport: zoomedViewport, callIndices: [1, 4, 8], ...callbacks },
     });
-    const input = screen.getByRole('spinbutton', { name: 'Call number' });
+    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Call number' });
     await fireEvent.input(input, { target: { value: '99' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Go' }));
-    expect(callbacks.onJumpToCall).toHaveBeenCalledWith(8);
+    await fireEvent.submit(input.form!);
+    expect(callbacks.onSelectCall).toHaveBeenCalledWith(8);
     expect(screen.getByRole('status')).toHaveTextContent('moving to call 8');
 
     await fireEvent.input(input, { target: { value: '5' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Go' }));
-    expect(callbacks.onJumpToCall).toHaveBeenLastCalledWith(4);
+    await fireEvent.submit(input.form!);
+    expect(callbacks.onSelectCall).toHaveBeenLastCalledWith(4);
 
     await fireEvent.input(input, { target: { value: '2.5' } });
-    await fireEvent.click(screen.getByRole('button', { name: 'Go' }));
+    await fireEvent.submit(input.form!);
     expect(screen.getByRole('status')).toHaveTextContent('Enter a whole-number call index');
-    expect(callbacks.onJumpToCall).toHaveBeenCalledTimes(2);
-    expect(callbacks.onDone).toHaveBeenCalledTimes(2);
+    expect(callbacks.onSelectCall).toHaveBeenCalledTimes(2);
   });
 
-  it('offers only a call jump and disables it until calls are ready', async () => {
+  it('shows the pinned call until a number is typed, and again after leaving the field', async () => {
     const view = render(RiverCallJump, {
-      props: { ready: false, callIndices: [1, 4, 8], ...navigationCallbacks() },
+      props: { ready: true, callIndices: [1, 4, 8], current: 4, onJumpToCall: vi.fn() },
     });
-    expect(screen.queryByText('Precise navigation')).toBeNull();
-    expect(screen.queryByRole('spinbutton', { name: 'Range start call' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Go' })).toBeDisabled();
+    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Call number' });
+    expect(input).toHaveValue(4);
+    await fireEvent.input(input, { target: { value: '7' } });
+    await view.rerender({ current: 8 });
+    expect(input).toHaveValue(7);
+    await fireEvent.blur(input);
+    expect(input).toHaveValue(8);
+  });
+
+  it('disables the call number until calls are ready', async () => {
+    const view = render(RiverCallJump, {
+      props: { ready: false, callIndices: [1, 4, 8], onJumpToCall: vi.fn() },
+    });
+    const input = screen.getByRole<HTMLInputElement>('spinbutton', { name: 'Call number' });
+    expect(input).toBeDisabled();
     await view.rerender({ ready: true });
-    expect(screen.getByRole('button', { name: 'Go' })).toBeEnabled();
+    expect(input).toBeEnabled();
     await view.rerender({ callIndices: [] });
-    expect(screen.getByRole('button', { name: 'Go' })).toBeDisabled();
+    expect(input).toBeDisabled();
   });
 
   it('steps from the pin or viewport centre, starts at the first call in Fit all, and disables boundaries', async () => {
@@ -160,7 +209,7 @@ describe('ContextRiverNavigation', () => {
     expect(screen.getByRole('button', { name: 'Next call' })).toBeDisabled();
   });
 
-  it('requests zoom, Fit all, and Latest without changing call selection', async () => {
+  it('requests zoom and Fit all without changing call selection', async () => {
     const callbacks = navigationCallbacks();
     render(ContextRiverNavigation, {
       props: { viewport: zoomedViewport, callIndices: [1, 2], ...callbacks },
@@ -168,11 +217,10 @@ describe('ContextRiverNavigation', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Zoom out' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Fit all calls' }));
-    await fireEvent.click(screen.getByRole('button', { name: 'Latest' }));
     expect(callbacks.onZoomIn).toHaveBeenCalledOnce();
     expect(callbacks.onZoomOut).toHaveBeenCalledOnce();
     expect(callbacks.onFitAll).toHaveBeenCalledOnce();
-    expect(callbacks.onLatest).toHaveBeenCalledOnce();
+    expect(callbacks.onSelectCall).not.toHaveBeenCalled();
   });
 
   it('disables zoom-out and Fit all at the overview while keeping zoom-in available', () => {
@@ -183,7 +231,6 @@ describe('ContextRiverNavigation', () => {
           isFitAll: true,
           zoomFactor: 1,
           canZoomOut: false,
-          hasOverflow: false,
           firstVisibleCallIndex: 1,
           lastVisibleCallIndex: 73,
         },
@@ -194,7 +241,7 @@ describe('ContextRiverNavigation', () => {
     expect(screen.getByRole('button', { name: 'Fit all calls' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Zoom out' })).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Zoom in' })).toBeEnabled();
-    expect(screen.getByRole('button', { name: 'Latest' })).toBeDisabled();
+    expect(screen.getByTestId('visible-call-range')).toHaveTextContent('Showing all');
   });
 
   it('updates the visible range as viewport measurement and scrolling change', async () => {
@@ -216,21 +263,22 @@ describe('ContextRiverNavigation', () => {
       callIndices: Array.from({ length: 73 }, (_, index) => index + 1),
       ...navigationCallbacks(),
     });
-    expect(screen.getByTestId('visible-call-range')).toHaveTextContent('Calls 3–19 of 73');
+    expect(screen.getByTestId('visible-call-range')).toHaveTextContent('Showing 3–19');
   });
 
   it('does not claim a visible range for empty sessions', () => {
     const view = render(ContextRiverNavigation, {
       props: {
-        viewport: { ...zoomedViewport, ready: false, totalCallCount: 0, hasOverflow: false },
+        viewport: { ...zoomedViewport, ready: false, totalCallCount: 0 },
         callIndices: [],
         ...navigationCallbacks(),
       },
     });
     expect(screen.getByTestId('visible-call-range')).toHaveTextContent('No model calls');
-    expect(screen.getByRole('button', { name: 'Latest' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Latest call' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'First call' })).toBeDisabled();
     view.rerender({
-      viewport: { ...zoomedViewport, ready: true, totalCallCount: 0, hasOverflow: false },
+      viewport: { ...zoomedViewport, ready: true, totalCallCount: 0 },
       callIndices: [],
       ...navigationCallbacks(),
     });

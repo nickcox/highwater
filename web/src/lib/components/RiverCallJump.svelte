@@ -2,20 +2,22 @@
   import { resolveJumpCallIndex } from '../context-river/viewport';
   let {
     callIndices,
+    current = null,
     ready = false,
+    showLabel = true,
     onJumpToCall,
-    onDone = () => {},
     message = $bindable(''),
-    hideMessage = false,
   }: {
     callIndices: number[];
+    /** The pinned call, shown when nothing has been typed. */
+    current?: number | null;
     ready?: boolean;
+    showLabel?: boolean;
     onJumpToCall: (index: number) => void;
-    onDone?: () => void;
     message?: string;
-    hideMessage?: boolean;
   } = $props();
-  let jumpValue: string | number = $state('');
+  // What has been typed since the last jump. Null shows the current call.
+  let draft: string | null = $state(null);
   let disabled = $derived(!ready || callIndices.length === 0);
   let first = $derived(callIndices[0] ?? 1);
   let last = $derived(callIndices[callIndices.length - 1] ?? 1);
@@ -28,69 +30,82 @@
     }
     event.preventDefault();
     event.stopPropagation();
-    jumpValue = '';
+    draft = null;
     message = '';
   }
   function jump(event: SubmitEvent) {
     event.preventDefault();
-    const target = resolveJumpCallIndex(String(jumpValue), callIndices);
+    const entered = draft ?? (current === null ? '' : String(current));
+    const target = resolveJumpCallIndex(entered, callIndices);
     if (target === null) {
       message = 'Enter a whole-number call index.';
       return;
     }
     message =
-      Number(jumpValue) === target
+      Number(entered) === target
         ? ''
-        : `Call ${jumpValue} is not available; moving to call ${target}.`;
+        : `Call ${entered} is not available; moving to call ${target}.`;
+    draft = null;
     onJumpToCall(target);
-    onDone();
   }
 </script>
 
-<div class="call-jump">
-  <form onsubmit={jump} novalidate>
-    <label
-      >Go to call <input
-        aria-label="Call number"
-        type="number"
-        inputmode="numeric"
-        step="1"
-        min={first}
-        max={last}
-        bind:value={jumpValue}
-        onkeydown={cancelEntry}
-        {disabled}
-      /></label
-    >
-    <button type="submit" {disabled} title="Pin this call without changing zoom">Go</button>
-  </form>
-  {#if message && !hideMessage}<p role="status">{message}</p>{/if}
-</div>
+<form class="call-jump" onsubmit={jump} novalidate>
+  <label
+    >{#if showLabel}Call{/if}
+    <input
+      aria-label="Call number"
+      title="Type a call number and press Enter to pin it without changing zoom"
+      type="number"
+      inputmode="numeric"
+      step="1"
+      min={first}
+      max={last}
+      placeholder="–"
+      style:--digits={String(last).length}
+      value={draft ?? current ?? ''}
+      oninput={(event) => (draft = event.currentTarget.value)}
+      onblur={() => (draft = null)}
+      onkeydown={cancelEntry}
+      {disabled}
+    /></label
+  >
+  <span class="total">/ {callIndices.length}</span>
+</form>
 
 <style>
   .call-jump {
-    min-width: 0;
-    margin-left: 7px;
-  }
-  form {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 7px;
+    gap: 5px;
+    min-width: 0;
+    margin: 0 4px;
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    white-space: nowrap;
   }
   label {
     display: flex;
     align-items: center;
-    gap: 6px;
-    font-size: var(--text-sm);
+    gap: 5px;
   }
   input {
-    width: 64px;
+    width: calc(max(var(--digits), 3) * 1ch + 18px);
+    height: var(--control-size);
     min-width: 0;
-    padding: 5px;
+    padding: 0 8px;
+    font-size: inherit;
+    font-weight: 600;
+    text-align: center;
+    appearance: textfield;
   }
-  p {
+  input::-webkit-inner-spin-button,
+  input::-webkit-outer-spin-button {
+    margin: 0;
+    appearance: none;
+  }
+  .total {
     color: var(--secondary);
-    font-size: var(--text-sm);
+    font-weight: 500;
   }
 </style>

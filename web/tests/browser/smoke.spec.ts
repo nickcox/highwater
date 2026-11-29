@@ -407,7 +407,7 @@ test('mocked app loads a session, selects an item, and navigates the chart', asy
     await captureBaselineState(page, screenshotDirectory, 'desktop-session-details-expanded');
     await page.setViewportSize({ width: 390, height: 844 });
     await captureBaselineState(page, screenshotDirectory, 'narrow-selected-pinned');
-    // Back to desktop width, where Zoom in is not inside the Zoom & jump menu.
+    // Back to desktop width, where Zoom in is not inside the Zoom menu.
     await page.setViewportSize({ width: 1280, height: 900 });
   }
   // Selection never dims other ribbons; they keep their normal fill opacity.
@@ -421,7 +421,7 @@ test('mocked app loads a session, selects an item, and navigates the chart', asy
     )
     .toBe('0.88');
   await page.getByRole('button', { name: 'Zoom in' }).click();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.5×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.5×');
   expect(pageErrors).toEqual([]);
 });
 
@@ -1300,7 +1300,7 @@ test('Previous/Next select calls without dropping the item, changing zoom, or ne
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
   await expect(page.locator('#selected-item-summary')).toHaveText('bash: npm test');
   await expect(page.getByText(/not present at pinned call 3/)).toBeVisible();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
   await next.click();
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 4');
   await expect(next).toBeDisabled();
@@ -1309,7 +1309,7 @@ test('Previous/Next select calls without dropping the item, changing zoom, or ne
   await expect(page.locator('.go-to-disclosure')).toHaveCount(0);
 });
 
-test('Go to call pins its target and preserves Fit all, zoom and independent item selection', async ({
+test('the call number pins its target and preserves Fit all, zoom and independent item selection', async ({
   page,
 }) => {
   test.skip(integrated, 'Uses a deterministic long session.');
@@ -1320,7 +1320,7 @@ test('Go to call pins its target and preserves Fit all, zoom and independent ite
   const selected = await page.locator('#selected-item-summary').textContent();
   const jump = async (value: string, index: number) => {
     await expect(
-      page.getByRole('group', { name: 'Chart zoom and navigation' }).getByLabel('Call number'),
+      page.getByRole('group', { name: 'Call selection' }).getByLabel('Call number'),
     ).toBeVisible();
     await expect(page.getByLabel('Range start call')).toHaveCount(0);
     await expect(page.getByText('Precise navigation', { exact: true })).toHaveCount(0);
@@ -1331,7 +1331,7 @@ test('Go to call pins its target and preserves Fit all, zoom and independent ite
     await expect(page.getByLabel('Call number')).toBeFocused();
   };
   await jump('80', 80);
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
   for (let i = 0; i < 4; i++)
     await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
   const zoom = await page.locator('.zoom-level').textContent();
@@ -1872,10 +1872,10 @@ test('chart gestures finish outside the plot and cancel on pointercancel or wind
   await page.mouse.move(outsideX, y, { steps: 2 });
   await page.mouse.up();
   await expect(page.locator('.zoom-selection')).toHaveCount(0);
-  await expect(page.locator('.zoom-level')).not.toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).not.toHaveText('1.0×');
 
   await page.getByRole('button', { name: 'Fit all calls' }).click();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
   await page.mouse.move(startX, y);
   await page.mouse.down();
   await page.mouse.move(endX, y, { steps: 4 });
@@ -1891,7 +1891,7 @@ test('chart gestures finish outside the plot and cancel on pointercancel or wind
   });
   await expect(page.locator('.zoom-selection')).toHaveCount(0);
   await page.mouse.up();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
 
   await page.getByRole('button', { name: 'Zoom in' }).click();
   const beforePan = await host.evaluate((element) => element.scrollLeft);
@@ -1930,9 +1930,9 @@ test('wheel, injected pinch and lost capture preserve item selection and the pin
   await page.keyboard.down('Control');
   await page.mouse.wheel(0, -160);
   await page.keyboard.up('Control');
-  await expect(page.locator('.zoom-level')).not.toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).not.toHaveText('1.0×');
   await page.getByRole('button', { name: 'Fit all calls' }).click();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
   await host.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
     const x = bounds.left + bounds.width / 2;
@@ -1954,7 +1954,7 @@ test('wheel, injected pinch and lost capture preserve item selection and the pin
     ),
   );
   await expect(page.locator('.zoom-selection')).toHaveCount(0);
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
   await host.evaluate((element) => {
     const bounds = element.getBoundingClientRect();
     const x = bounds.left + bounds.width / 2;
@@ -1979,7 +1979,7 @@ test('wheel, injected pinch and lost capture preserve item selection and the pin
       new PointerEvent('pointerup', { ...options, pointerId: 91, clientX: x - 30 }),
     );
   });
-  await expect(page.locator('.zoom-level')).not.toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).not.toHaveText('1.0×');
   await expect(item).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('region', { name: 'Pinned call 2' })).toBeVisible();
 });
@@ -1997,7 +1997,7 @@ test('vertical scale controls explain local ribbon heights and keep the axis anc
   const axisBefore = await axis.boundingBox();
   expect(axisBefore).not.toBeNull();
   await page.getByRole('button', { name: 'Zoom in' }).click();
-  await page.getByRole('button', { name: 'Latest' }).click();
+  await page.getByRole('button', { name: 'Latest call' }).click();
   await expect.poll(() => host.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
   const axisAfter = await axis.boundingBox();
   expect(axisAfter).not.toBeNull();
@@ -2045,7 +2045,7 @@ test('vertical scale controls explain local ribbon heights and keep the axis anc
   );
 });
 
-test('Go to call remains with the zoom controls without overflow across toolbar sizes', async ({
+test('the call number stays between the call buttons without overflow across toolbar sizes', async ({
   page,
 }) => {
   test.skip(integrated, 'Uses sanitized API responses.');
@@ -2054,12 +2054,10 @@ test('Go to call remains with the zoom controls without overflow across toolbar 
   await assertLoaded(page);
   for (const width of [1440, 800, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    const controls = page.getByRole('group', { name: 'Chart zoom and navigation' });
-    // A narrow view keeps Go to call in the Zoom & jump menu.
-    if (width <= 390) await page.locator('summary', { hasText: 'Zoom & jump' }).click();
+    const controls = page.getByRole('group', { name: 'Call selection' });
     const input = controls.getByLabel('Call number');
     await expect(input).toBeVisible();
-    await expect(controls.getByRole('button', { name: 'Go', exact: true })).toBeEnabled();
+    await expect(input).toBeEnabled();
     const box = (await controls.boundingBox())!;
     const field = (await input.boundingBox())!;
     expect(field.x).toBeGreaterThanOrEqual(box.x - 1);
@@ -2072,6 +2070,66 @@ test('Go to call remains with the zoom controls without overflow across toolbar 
   }
 });
 
+test('the Context River header buttons stay on one row by shortening their labels', async ({
+  page,
+}) => {
+  test.skip(integrated, 'This header-layout regression uses deterministic long-session data.');
+  await mockApi(page, sessionScenario('longSession'));
+  await page.goto('/');
+  await assertLoaded(page);
+  const copy = page.getByRole('button', { name: 'Copy view link' });
+  // Read every position at once: the summary above can still move the header after a resize.
+  const tops = () =>
+    page.evaluate(() =>
+      [
+        '.river-panel h2',
+        '[aria-label="Chart help"]',
+        '[aria-label="Copy view link"]',
+        '.mobile-view-details',
+        '[aria-label^="Clear selected"]',
+      ].map((selector) => document.querySelector(selector)!.getBoundingClientRect().top),
+    );
+  // Below 1050px the View details link joins the header; just above and below each label
+  // change, the title and Chart help share a row, and so do the other buttons.
+  for (const [width, label] of [
+    [1040, 'Copy view link'],
+    [620, 'Copy view link'],
+    [600, 'Copy link'],
+    [450, 'Copy link'],
+    [430, 'Copy link'],
+    [390, 'Copy link'],
+  ] as const) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(copy).toHaveText(label, { useInnerText: true });
+    const [title, help, copyTop, details, clear] = await tops();
+    expect(Math.abs(help - title)).toBeLessThan(10);
+    expect(Math.abs(details - copyTop)).toBeLessThan(10);
+    expect(Math.abs(clear - copyTop)).toBeLessThan(10);
+  }
+});
+
+test('the visible range is dropped before the navigation needs a second row', async ({ page }) => {
+  test.skip(integrated, 'This navigation-layout regression uses deterministic long-session data.');
+  await mockApi(page, sessionScenario('longSession'));
+  await page.goto('/');
+  await assertLoaded(page);
+  const range = page.getByTestId('visible-call-range');
+  // Read both positions at once: the summary above can still move the row after a resize.
+  const rowOffset = () =>
+    page.evaluate(() => {
+      const top = (label: string) =>
+        document.querySelector(`[aria-label="${label}"]`)!.getBoundingClientRect().top;
+      return Math.abs(top('Fit all calls') - top('First call'));
+    });
+  for (const width of [1280, 640, 600]) {
+    await page.setViewportSize({ width, height: 900 });
+    if (width === 1280) await expect(range).toBeVisible();
+    else await expect(range).toBeHidden();
+    // Buttons on the same row can differ by a fraction of a pixel.
+    expect(await rowOffset()).toBeLessThan(2);
+  }
+});
+
 test('navigation controls keep their slot when the visible-range status changes', async ({
   page,
 }) => {
@@ -2081,7 +2139,7 @@ test('navigation controls keep their slot when the visible-range status changes'
   await assertLoaded(page);
 
   const range = page.getByTestId('visible-call-range');
-  const controls = page.locator('.viewport-navigation .controls');
+  const controls = page.getByRole('button', { name: 'Zoom out' });
   async function zoomAndCheckStablePosition(): Promise<void> {
     const beforeRange = await range.textContent();
     const before = await controls.boundingBox();
@@ -2111,10 +2169,10 @@ test('navigation controls keep their slot when the visible-range status changes'
   expect(Math.abs(controlsAfterHelp!.y - controlsBeforeHelp!.y)).toBeLessThan(1);
   await helpTrigger.click();
   await page.setViewportSize({ width: 390, height: 844 });
-  // A narrow view keeps zoom and Fit all in the Zoom & jump menu, which stays open while zooming.
-  await page.locator('summary', { hasText: 'Zoom & jump' }).click();
+  // A narrow view keeps zoom and Fit all in the Zoom menu, which stays open while zooming.
+  await page.locator('summary', { hasText: 'Zoom' }).click();
   await page.getByRole('button', { name: 'Fit all calls' }).click();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
   await zoomAndCheckStablePosition();
 });
 
@@ -2132,7 +2190,7 @@ test('chart help opens within a narrow touch viewport without moving navigation'
     await touchPage.goto('/');
     await assertLoaded(touchPage);
 
-    const controls = touchPage.locator('.viewport-navigation .controls');
+    const controls = touchPage.locator('.viewport-navigation .call-controls');
     const before = await controls.boundingBox();
     const trigger = touchPage.getByRole('button', { name: 'Chart help' });
     await trigger.tap();
@@ -2228,7 +2286,8 @@ test('range zoom keeps every requested marker visible at desktop, narrow, and re
   await mockApi(page, sessionScenario('longSession'));
   await page.goto('/');
   await assertLoaded(page);
-  await expect(page.getByTestId('visible-call-range')).toContainText('160');
+  await expect(page.getByTestId('visible-call-range')).toHaveText('Showing all');
+  await expect(page.locator('.call-jump .total')).toHaveText('/ 160');
 
   const chart = page.getByRole('application', { name: 'Context River' });
   const host = page.getByTestId('river-host');
@@ -2329,9 +2388,10 @@ test('native disclosures, Escape navigation, and exact-item emphasis work in a b
 
   const callInput = page.getByLabel('Call number');
   await expect(callInput).toBeVisible();
+  const pinned = await callInput.inputValue();
   await callInput.fill('3');
   await callInput.press('Escape');
-  await expect(callInput).toHaveValue('');
+  await expect(callInput).toHaveValue(pinned);
   await expect(page.getByText('Selected item', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Pin model call 1' }).click();
@@ -2423,9 +2483,9 @@ test('narrow workspace provides deliberate View details navigation', async ({ pa
   await page.goto('/');
   await assertLoaded(page);
 
-  const link = page.getByRole('link', { name: 'View details' }).first();
-  await expect(link).toBeVisible();
-  await link.click();
+  const viewDetails = page.locator('.river-panel').getByRole('button', { name: 'View details' });
+  await expect(viewDetails).toBeVisible();
+  await viewDetails.click();
   const inspector = page.locator('#inspector');
   await expect(inspector).toBeFocused();
   await expect(inspector).toBeInViewport();
@@ -2479,7 +2539,7 @@ test('economics overlays stay contained while the River pans and zooms', async (
 
   for (let count = 0; count < 3; count += 1)
     await page.getByRole('button', { name: 'Zoom in' }).click();
-  await page.getByRole('button', { name: 'Latest' }).click();
+  await page.getByRole('button', { name: 'Latest call' }).click();
   await expect(cluster).toBeVisible();
   await cluster.locator('.event-hit').click();
   await expect(dialog).toBeVisible();
@@ -2487,7 +2547,9 @@ test('economics overlays stay contained while the River pans and zooms', async (
     element.scrollLeft = 0;
   });
   await expect(dialog).toHaveCount(0);
-  await page.getByRole('button', { name: 'Latest' }).click();
+  await host.evaluate((element) => {
+    element.scrollLeft = element.scrollWidth;
+  });
   const call = page.locator('#economics-call-160');
   await call.focus();
   await expect(page.locator('.economics-readout')).toContainText('Call 160');
@@ -2647,7 +2709,7 @@ test('dense economics annotations fit their lane and keep the readout in flow', 
   }
   for (let count = 0; count < 3; count += 1)
     await page.getByRole('button', { name: 'Zoom in' }).click();
-  await page.getByRole('button', { name: 'Latest' }).click();
+  await page.getByRole('button', { name: 'Latest call' }).click();
   await page.locator('#economics-call-1000').focus();
   await expect(page.locator('.economics-readout')).toContainText('Call 1000');
   record('zoomed and panned');
@@ -2742,15 +2804,15 @@ test('Escape collapses economics before item, pin and Fit all stages', async ({ 
   await expect(page.locator('.economics-track-svg')).toHaveCount(0);
   await expect(page.locator('#selected-item-summary')).toHaveText('bash: npm test');
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.5×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.5×');
   await page.keyboard.press('Escape');
   await expect(page.locator('#selected-item-summary')).toHaveCount(0);
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
   await page.keyboard.press('Escape');
   await expect(page.locator('#pinned-call-summary')).toHaveCount(0);
-  await expect(page.locator('.zoom-level')).not.toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).not.toHaveText('1.0×');
   await page.keyboard.press('Escape');
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.0×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.0×');
   await expandEconomics(page);
   await expect(page.getByRole('button', { name: 'Share (%)', exact: true })).toHaveAttribute(
     'aria-pressed',
@@ -3037,12 +3099,11 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
       width,
       height: width === 1440 ? 1000 : width === 390 ? 844 : 900,
     });
-    // A phone-width view keeps Latest in the Zoom & jump menu; waiting for the menu also waits for the
-    // narrow layout, which is applied in the frame after a resize.
+    // A phone-width view puts the zoom controls in the Zoom menu; waiting for the menu also waits
+    // for the narrow layout, which is applied in the frame after a resize.
     const narrow = width <= 390;
-    if (narrow) await page.locator('summary', { hasText: 'Zoom & jump' }).click();
-    await expect(page.getByRole('button', { name: 'Latest', exact: true })).toBeVisible();
-    if (narrow) await page.keyboard.press('Escape');
+    if (narrow) await expect(page.locator('summary', { hasText: 'Zoom' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Latest call', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,
     );
@@ -3161,7 +3222,7 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
     (await page.getByRole('button', { name: /^Session:/ }).getAttribute('data-session-id'))!,
   );
   const chart = page.getByRole('application', { name: 'Context River' });
-  await expect(page.getByTestId('visible-call-range')).toContainText('of');
+  await expect(page.getByTestId('visible-call-range')).toContainText('Showing');
   const ribbon = chart.locator('.ribbon-hit').first();
   await expect(ribbon).toBeVisible();
   await ribbon.click();
@@ -3169,7 +3230,7 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
   await expect(page.getByText('Selected item', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Zoom in' }).click();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.5×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.5×');
 
   await expandEconomics(page);
   await page.getByRole('button', { name: 'Cache', exact: true }).click();
@@ -3201,7 +3262,7 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
   await page.getByRole('tab', { name: 'River' }).click();
   await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Pinned call 8' })).toBeVisible();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.5×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.5×');
   for (const palette of Object.values(palettes)) {
     await selectTheme(page, palette.id);
     await expect(page.locator('html')).toHaveAttribute('data-theme', palette.id);
@@ -3211,7 +3272,7 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
         .evaluate((root) => getComputedStyle(root).getPropertyValue('--plot').trim()),
     ).toBe(palette.tokens.plot);
     await expect(page.getByRole('region', { name: 'Pinned call 8' })).toBeVisible();
-    await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.5×');
+    await expect(page.locator('.zoom-level')).toHaveText('1.5×');
   }
   await page.reload();
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');

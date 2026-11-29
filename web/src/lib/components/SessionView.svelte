@@ -109,7 +109,6 @@
     totalCallCount: 0,
     firstVisibleCallIndex: null,
     lastVisibleCallIndex: null,
-    hasOverflow: false,
   });
   let viewportStatus = $state.raw(initialViewportStatus());
   let hoveredItemPoint = $state.raw<{ x: number; y: number } | null>(null);
@@ -124,9 +123,9 @@
   function measureWidth(width: number): void {
     const next = width > 0 && (compact ? width <= 540 : width <= 520);
     if (next !== compact) compact = next;
-    // The full navigation and the scale and display toggles each need one row of about 540px
-    // at the standard density and 500px at the compact density. Below that they would wrap, so
-    // the menu stays until then.
+    // The scale and display toggles need one row of about 540px at the standard density and
+    // 500px at the compact density. Below that they would wrap, so the navigation keeps its
+    // menu until then. The full navigation fits in less, because its range text is hidden first.
     const navigationLimit = density === 'compact' ? 510 : 540;
     compactNavigation =
       width > 0 && (compactNavigation ? width <= navigationLimit + 20 : width <= navigationLimit);
@@ -726,7 +725,6 @@
                 <ChartHelp
                   isVisible={visualizationView === 'river'}
                   source={indexed.analysis.session.source}
-                  {compact}
                 />
               {/if}
             </div>
@@ -736,17 +734,19 @@
                   type="button"
                   aria-label="Copy view link"
                   onclick={onCopyViewLink}
-                  disabled={copyDisabled}>{compact ? 'Copy link' : 'Copy view link'}</button
+                  disabled={copyDisabled}
+                  ><span class="long-label">Copy view link</span><span class="short-label"
+                    >Copy link</span
+                  ></button
                 >
               {/if}
-              <a
+              <button
+                type="button"
                 class="mobile-view-details"
-                href="#selected-item-summary"
                 aria-label="View details"
-                onclick={(event) => {
-                  event.preventDefault();
-                  viewSelectedItemDetails();
-                }}>{compact ? 'Details' : 'View details'}</a
+                onclick={viewSelectedItemDetails}
+                ><span class="long-label">View details</span><span class="short-label">Details</span
+                ></button
               >
               <button
                 type="button"
@@ -756,7 +756,10 @@
                   : 'Clears the selected item and pinned call'}
                 disabled={interaction.selectedItemId === null &&
                   (keepPin || interaction.pinnedCallIndex === null)}
-                onclick={clearSelection}>{compact ? 'Clear' : 'Clear selection'}</button
+                onclick={clearSelection}
+                ><span class="long-label">Clear selection</span><span class="short-label"
+                  >Clear</span
+                ></button
               >
             </div>
           </div>
@@ -801,7 +804,6 @@
                   {callIndices}
                   pinnedCallIndex={interaction.pinnedCallIndex}
                   onSelectCall={stepToCall}
-                  onLatest={() => navigate('latest')}
                   onFitAll={() => navigate('fit')}
                   onZoomIn={() => navigate('zoom-in')}
                   onZoomOut={() => navigate('zoom-out')}
@@ -983,16 +985,6 @@
   }
   .mobile-view-details {
     display: none;
-    padding: var(--control-padding);
-    border: 1px solid var(--separator);
-    border-radius: var(--control-radius);
-    background: var(--surface);
-    color: var(--text);
-    text-decoration: none;
-    white-space: nowrap;
-  }
-  .mobile-view-details:hover {
-    background: var(--surface-raised);
   }
   #inspector {
     scroll-margin-top: 16px;
@@ -1104,8 +1096,28 @@
   }
   @container highwater (max-width: 1050px) {
     .mobile-view-details {
-      display: inline-flex;
-      align-items: center;
+      display: inline-block;
+    }
+  }
+  /* With View details shown, the header fits on one row in about 595px of app width with the full
+     labels, and in about 420px with the short ones. Below that the buttons go on their own row
+     under the title. */
+  /* Chart help's trigger has the same two labels, so it switches with the other buttons. */
+  .panel-head :global(.short-label) {
+    display: none;
+  }
+  @container highwater (max-width: 610px) {
+    .panel-head :global(.long-label) {
+      display: none;
+    }
+    .panel-head :global(.short-label) {
+      display: inline;
+    }
+  }
+  @container highwater (max-width: 440px) {
+    .river-panel > .panel-head {
+      flex-direction: column;
+      gap: 8px;
     }
   }
   @container highwater (max-width: 850px) {

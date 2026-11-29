@@ -26,7 +26,6 @@ describe('Context River viewport math', () => {
       canZoomIn: true,
       canZoomOut: true,
       totalCallCount: 3,
-      hasOverflow: true,
       firstVisibleCallIndex: 4,
       lastVisibleCallIndex: 8,
       centerCallIndex: 4,

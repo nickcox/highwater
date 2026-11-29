@@ -104,7 +104,7 @@ test('built module uses its container and theme without changing the host page o
   await expect(group).toBeFocused();
   await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   await app.getByRole('button', { name: 'Clear selected item and pinned call' }).click();
-  // In the compact view this button is inside the closed Zoom & jump menu.
+  // In the compact view this button is inside the closed Zoom menu.
   await expect(app.locator('button[aria-label="Fit all calls"]')).toBeDisabled();
   await app.getByRole('application', { name: 'Context River' }).focus();
   await page.evaluate(() =>
@@ -184,7 +184,9 @@ test('Follow latest moves to the newest calls after a replacement and can be res
   const live = app.getByTitle('Live', { exact: true });
   await expect(live).toBeVisible();
   await expect(app.getByRole('status').filter({ hasText: 'Live' })).toHaveCount(1);
-  await expect(app.getByTestId('visible-call-range')).toContainText(String(last));
+  await expect(app.getByTestId('visible-call-range')).toHaveText(
+    new RegExp(`^Showing (all|.*–${last})$`),
+  );
   await app.getByRole('button', { name: 'Pin model call ' + last, exact: true }).focus();
   await page.keyboard.press('Enter');
   const follow = app.getByRole('button', { name: 'Follow latest' });
@@ -193,7 +195,9 @@ test('Follow latest moves to the newest calls after a replacement and can be res
   await follow.click();
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await expect(live).toBeVisible();
-  await expect(app.getByTestId('visible-call-range')).toContainText(String(last));
+  await expect(app.getByTestId('visible-call-range')).toHaveText(
+    new RegExp(`^Showing (all|.*–${last})$`),
+  );
 });
 
 test('two views keep their DOM lookups and focus independent', async ({ page }) => {
@@ -351,11 +355,11 @@ test('the compact density shows the full River navigation from a narrower width'
   // At 536px each row fits; the standard density would still use the menu.
   await setWidth(560);
   await expect(fitAll).toBeVisible();
-  expect(await rowTop('Go')).toBe(await rowTop('Fit all calls'));
+  expect(await rowTop('Latest call')).toBe(await rowTop('Fit all calls'));
   expect(await rowTop('Item types')).toBe(await rowTop('Visible calls'));
 });
 
-test('a narrow panel keeps view controls visible and puts zoom and jump controls in a menu', async ({
+test('a narrow panel keeps view controls visible and puts zoom controls in a menu', async ({
   page,
 }) => {
   await open(page, ['summary', 'call', 'chart', 'details', 'lifespans']);
@@ -371,12 +375,16 @@ test('a narrow panel keeps view controls visible and puts zoom and jump controls
       .evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length);
   expect(await listColumns()).toBe(1);
   await expect(app.locator('.primary-metrics')).toHaveCount(0);
-  await expect(app.getByRole('button', { name: 'Chart help' })).toHaveText('?');
-  await expect(app.getByRole('button', { name: 'Clear selected item' })).toHaveText('Clear');
+  await expect(app.getByRole('button', { name: 'Chart help' })).toHaveText('?', {
+    useInnerText: true,
+  });
+  await expect(app.getByRole('button', { name: 'Clear selected item' })).toHaveText('Clear', {
+    useInnerText: true,
+  });
 
   const fitAll = app.getByRole('button', { name: 'Fit all calls' });
   await expect(fitAll).toBeHidden();
-  await app.locator('summary', { hasText: 'Zoom & jump' }).click();
+  await app.locator('summary', { hasText: 'Zoom' }).click();
   await expect(fitAll).toBeVisible();
   await app.getByRole('application', { name: 'Context River' }).focus();
   await page.keyboard.press('Escape');
@@ -393,13 +401,15 @@ test('a narrow panel keeps view controls visible and puts zoom and jump controls
     .evaluate((el) => el.getBoundingClientRect().top);
   expect(chartTop).toBeLessThan(900);
 
-  // The chart header expands before navigation, which waits until its controls and the
-  // scale and display toggles each fit on one row.
-  await page.setViewportSize({ width: 640, height: 900 });
+  // The navigation waits until its controls and the scale and display toggles each fit on one
+  // row. The chart header keeps its short labels until the full ones fit on one row too.
+  await page.setViewportSize({ width: 700, height: 900 });
   await app.evaluate((el) => {
     el.style.width = '575px';
   });
-  await expect(app.getByRole('button', { name: 'Chart help' })).not.toHaveText('?');
+  await expect(app.getByRole('button', { name: 'Chart help' })).toHaveText('?', {
+    useInnerText: true,
+  });
   await expect(fitAll).toBeHidden();
   await app.evaluate((el) => {
     el.style.width = '600px';
@@ -409,10 +419,16 @@ test('a narrow panel keeps view controls visible and puts zoom and jump controls
     app
       .getByRole('button', { name, exact: true })
       .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(await rowTop('Go')).toBe(await rowTop('Fit all calls'));
+  expect(await rowTop('Latest call')).toBe(await rowTop('Fit all calls'));
   expect(await rowTop('Item types')).toBe(await rowTop('Visible calls'));
   await expect(app.locator('.compact-metrics')).toBeVisible();
   expect(await listColumns()).toBe(1);
+  await app.evaluate((el) => {
+    el.style.width = '640px';
+  });
+  await expect(app.getByRole('button', { name: 'Chart help' })).not.toHaveText('?', {
+    useInnerText: true,
+  });
   await page.setViewportSize({ width: 900, height: 900 });
   // The summary and the call overview's lists change together.
   await app.evaluate((el) => {
@@ -442,7 +458,7 @@ test('the compact bb panel uses smaller controls, List view, a lifespans filter 
     el.style.width = '420px';
   });
   const clear = app.getByRole('button', { name: 'Clear selected item' });
-  await expect(clear).toHaveText('Clear');
+  await expect(clear).toHaveText('Clear', { useInnerText: true });
   expect((await clear.boundingBox())!.height).toBeLessThanOrEqual(25);
   await expect(clear).toHaveCSS('font-size', '12px');
 
@@ -479,8 +495,9 @@ test('the compact bb panel uses smaller controls, List view, a lifespans filter 
   );
   const last = long.modelCalls[long.modelCalls.length - 1].index;
   const range = app.getByTestId('visible-call-range');
-  await expect(range).toContainText(`–${last} of ${long.modelCalls.length}`);
-  await expect(range).not.toContainText('Calls 1–');
+  await expect(range).toContainText(`–${last}`);
+  await expect(range).not.toContainText('Showing 1–');
+  await expect(range).not.toContainText('Showing all');
 
   await app.getByRole('tab', { name: 'Composition' }).click();
   await expect(app.getByRole('button', { name: 'List', exact: true })).toHaveAttribute(

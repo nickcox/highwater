@@ -120,7 +120,7 @@ test('switching palettes preserves chart state, geometry, URLs and requests', as
   await item.click();
   await page.getByRole('button', { name: 'Pin model call 1', exact: true }).click();
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.5×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.5×');
   await page.getByRole('button', { name: 'Cache & cost', exact: true }).click();
   await expect(page.locator('.economics-track-svg')).toBeVisible();
   await page.locator('.call-details .usage-breakdown > summary').click();
@@ -142,7 +142,7 @@ test('switching palettes preserves chart state, geometry, URLs and requests', as
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   await expect(item).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
-  await expect(page.locator('.zoom-level')).toHaveText('Zoom 1.5×');
+  await expect(page.locator('.zoom-level')).toHaveText('1.5×');
   await expect(page.getByRole('button', { name: 'Cache & cost', exact: true })).toHaveAttribute(
     'aria-expanded',
     'true',

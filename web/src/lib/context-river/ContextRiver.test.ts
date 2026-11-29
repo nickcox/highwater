@@ -782,7 +782,7 @@ describe('ContextRiver continuous viewport integration', () => {
     });
     await waitFor(() => expect(host.scrollLeft).toBe(0));
     expect(handlers.onViewportChange).toHaveBeenLastCalledWith(
-      expect.objectContaining({ isFitAll: true, hasOverflow: false }),
+      expect.objectContaining({ isFitAll: true }),
     );
 
     await view.rerender({
@@ -818,7 +818,7 @@ describe('ContextRiver continuous viewport integration', () => {
     const host = view.container.querySelector('.river-scroll') as HTMLDivElement;
     await waitFor(() =>
       expect(handlers.onViewportChange).toHaveBeenLastCalledWith(
-        expect.objectContaining({ isFitAll: true, totalCallCount: 160, hasOverflow: false }),
+        expect.objectContaining({ isFitAll: true, totalCallCount: 160 }),
       ),
     );
     expect(host.querySelector('svg')?.getAttribute('width')).toBe('300');

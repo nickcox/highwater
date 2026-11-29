@@ -10,8 +10,6 @@
     callIndices,
     pinnedCallIndex = null,
     onSelectCall = () => {},
-    onJumpToCall = (index) => onSelectCall(index),
-    onLatest,
     onFitAll,
     onZoomIn,
     onZoomOut,
@@ -22,129 +20,140 @@
     callIndices: number[];
     pinnedCallIndex?: number | null;
     onSelectCall?: (index: number) => void;
-    onJumpToCall?: (index: number) => void;
-    onLatest: () => void;
     onFitAll: () => void;
     onZoomIn: () => void;
     onZoomOut: () => void;
     isVisible?: boolean;
-    /** One row: the step buttons and range, with the other controls in a menu. */
+    /** One row: the call controls, with the view controls in a menu. */
     compact?: boolean;
   } = $props();
   let jumpMessage = $state('');
   let noCalls = $derived(callIndices.length === 0);
+  let firstCall = $derived(callIndices[0] ?? null);
+  let lastCall = $derived(callIndices[callIndices.length - 1] ?? null);
   let previous = $derived(
     viewport.ready ? stepCallTarget(callIndices, pinnedCallIndex, viewport, -1) : null,
   );
   let next = $derived(
     viewport.ready ? stepCallTarget(callIndices, pinnedCallIndex, viewport, 1) : null,
   );
-  let previousButton: HTMLButtonElement;
-  let nextButton: HTMLButtonElement;
+  // Each button pins its target call, and is disabled when there is none to pin.
+  let steps = $derived([
+    { label: 'First call', symbol: '«', target: pinnedCallIndex === firstCall ? null : firstCall },
+    { label: 'Previous call', symbol: '‹', target: previous, keys: 'ArrowLeft h', hint: '← / h' },
+    { label: 'Next call', symbol: '›', target: next, keys: 'ArrowRight l', hint: '→ / l' },
+    { label: 'Latest call', symbol: '»', target: pinnedCallIndex === lastCall ? null : lastCall },
+  ]);
+  let stepDisabled = $derived(
+    steps.map((step) => !viewport.ready || !isVisible || step.target === null),
+  );
+  const stepButtons: HTMLButtonElement[] = [];
   // A focused button that becomes disabled leaves focus on the page, where the single-letter
-  // h and l shortcuts do nothing. Moving focus to the other step button keeps them working at
-  // the first and last calls. The focused button is checked before the buttons update, and the
-  // other one is focused after, once it is enabled.
+  // h and l shortcuts do nothing. Moving focus to another call button keeps them working at
+  // the first and last calls: the other button in the same direction if it is still enabled,
+  // otherwise one in the opposite direction. The focused button is checked before the buttons
+  // update, and the other one is focused after, once it is enabled.
   $effect.pre(() => {
-    if (next === null && previous !== null && domRoot(nextButton).activeElement === nextButton)
-      void tick().then(() => previousButton.focus());
-    if (
-      previous === null &&
-      next !== null &&
-      domRoot(previousButton).activeElement === previousButton
-    )
-      void tick().then(() => nextButton.focus());
+    // Read before any early return, so the effect runs again whenever a button changes.
+    const disabled = stepDisabled;
+    const focused = stepButtons.findIndex((button) => domRoot(button).activeElement === button);
+    if (focused < 0 || !disabled[focused]) return;
+    const order = focused < 2 ? [1, 0, 2, 3] : [2, 3, 1, 0];
+    void tick().then(() =>
+      order
+        .map((index) => stepButtons[index])
+        .find((b) => !b.disabled)
+        ?.focus(),
+    );
   });
+  // Room for the longest range, so the zoom buttons do not move as the range text changes.
+  let rangeWidth = $derived(`Showing ${lastCall ?? 0}–${lastCall ?? 0}`.length);
   let rangeText = $derived(
     noCalls
       ? 'No model calls'
       : !viewport.ready
         ? 'Measuring chart viewport…'
         : viewport.firstVisibleCallIndex === null || viewport.lastVisibleCallIndex === null
-          ? `No call markers visible of ${callIndices.length}`
-          : viewport.firstVisibleCallIndex === viewport.lastVisibleCallIndex
-            ? `Call ${viewport.firstVisibleCallIndex} of ${callIndices.length}`
-            : `Calls ${viewport.firstVisibleCallIndex}–${viewport.lastVisibleCallIndex} of ${callIndices.length}`,
+          ? 'No calls visible'
+          : viewport.firstVisibleCallIndex === firstCall &&
+              viewport.lastVisibleCallIndex === lastCall
+            ? 'Showing all'
+            : viewport.firstVisibleCallIndex === viewport.lastVisibleCallIndex
+              ? `Showing call ${viewport.firstVisibleCallIndex}`
+              : `Showing ${viewport.firstVisibleCallIndex}–${viewport.lastVisibleCallIndex}`,
   );
 </script>
 
-{#snippet previousStep()}
+{#snippet stepButton(index: number)}
+  {@const step = steps[index]}
   <button
     type="button"
     class="step-call"
-    bind:this={previousButton}
-    aria-label="Previous call"
-    aria-keyshortcuts="ArrowLeft h"
-    title="Previous call (← / h)"
-    disabled={previous === null || !isVisible}
-    onclick={() => previous !== null && onSelectCall(previous)}>‹</button
+    bind:this={stepButtons[index]}
+    aria-label={step.label}
+    aria-keyshortcuts={step.keys}
+    title={step.hint ? `${step.label} (${step.hint})` : step.label}
+    disabled={stepDisabled[index]}
+    onclick={() => step.target !== null && onSelectCall(step.target)}>{step.symbol}</button
   >
 {/snippet}
-{#snippet nextStep()}
-  <button
-    type="button"
-    class="step-call"
-    bind:this={nextButton}
-    aria-label="Next call"
-    aria-keyshortcuts="ArrowRight l"
-    title="Next call (→ / l)"
-    disabled={next === null || !isVisible}
-    onclick={() => next !== null && onSelectCall(next)}>›</button
-  >
-{/snippet}
-{#snippet secondaryControls()}
-  <span class="zoom-level">Zoom {viewport.zoomFactor.toFixed(1)}×</span>
-  <button
-    type="button"
-    aria-label="Zoom out"
-    title="Zoom out"
-    disabled={!viewport.ready || noCalls || !viewport.canZoomOut}
-    onclick={onZoomOut}>−</button
-  >
-  <button
-    type="button"
-    aria-label="Zoom in"
-    title="Zoom in"
-    disabled={!viewport.ready || noCalls || !viewport.canZoomIn}
-    onclick={onZoomIn}>+</button
-  >
-  <button
-    type="button"
-    aria-label="Fit all calls"
-    title="Fit all calls"
-    disabled={!viewport.ready || noCalls || viewport.isFitAll}
-    onclick={onFitAll}>Fit all</button
-  >
-  <button
-    type="button"
-    disabled={!viewport.ready || noCalls || !viewport.hasOverflow}
-    onclick={onLatest}>Latest</button
-  >
-  <RiverCallJump
-    {callIndices}
-    ready={viewport.ready && isVisible}
-    {onJumpToCall}
-    bind:message={jumpMessage}
-    hideMessage={true}
-  />
+
+{#snippet viewControls()}
+  <span class="range-block">
+    <span
+      class="range"
+      style:min-width="{rangeWidth}ch"
+      aria-live="polite"
+      data-testid="visible-call-range">{rangeText}</span
+    >
+    <span class="separator" aria-hidden="true"></span>
+  </span>
+  <span class="zoom-group">
+    <button
+      type="button"
+      aria-label="Zoom out"
+      title="Zoom out"
+      disabled={!viewport.ready || noCalls || !viewport.canZoomOut}
+      onclick={onZoomOut}>−</button
+    >
+    <span class="zoom-level" title="Zoom">{viewport.zoomFactor.toFixed(1)}×</span>
+    <button
+      type="button"
+      aria-label="Zoom in"
+      title="Zoom in"
+      disabled={!viewport.ready || noCalls || !viewport.canZoomIn}
+      onclick={onZoomIn}>+</button
+    >
+    <button
+      type="button"
+      aria-label="Fit all calls"
+      title="Fit all calls"
+      disabled={!viewport.ready || noCalls || viewport.isFitAll}
+      onclick={onFitAll}>Fit all</button
+    >
+  </span>
 {/snippet}
 
 <div class="viewport-navigation" class:compact role="group" aria-label="Context River navigation">
+  <div class="call-controls" role="group" aria-label="Call selection">
+    {@render stepButton(0)}
+    {@render stepButton(1)}
+    <RiverCallJump
+      {callIndices}
+      current={pinnedCallIndex}
+      ready={viewport.ready && isVisible}
+      showLabel={!compact}
+      onJumpToCall={onSelectCall}
+      bind:message={jumpMessage}
+    />
+    {@render stepButton(2)}
+    {@render stepButton(3)}
+  </div>
   {#if compact}
-    <div class="controls" role="group" aria-label="Chart zoom and navigation">
-      {@render previousStep()}
-      <span class="range" aria-live="polite" data-testid="visible-call-range">{rangeText}</span>
-      {@render nextStep()}
-      <CompactMenu label="Zoom & jump">{@render secondaryControls()}</CompactMenu>
-    </div>
+    <CompactMenu label="Zoom">{@render viewControls()}</CompactMenu>
   {:else}
-    <div class="viewport-status">
-      <span class="range" aria-live="polite" data-testid="visible-call-range">{rangeText}</span>
-    </div>
-    <div class="controls" role="group" aria-label="Chart zoom and navigation">
-      {@render previousStep()}
-      {@render nextStep()}
-      {@render secondaryControls()}
+    <div class="view-controls" role="group" aria-label="Chart zoom">
+      {@render viewControls()}
     </div>
   {/if}
   {#if jumpMessage}<p class="jump-message" role="status">{jumpMessage}</p>{/if}
@@ -155,27 +164,39 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
+    justify-content: space-between;
     gap: 6px 12px;
     margin: 8px 0 12px;
     min-width: 0;
   }
-  .viewport-status {
+  .call-controls,
+  .view-controls,
+  .range-block,
+  .zoom-group {
     display: flex;
-    align-items: center;
-    min-width: 0;
-    margin-inline-end: auto;
-  }
-  .range {
-    color: var(--text);
-    font-variant-numeric: tabular-nums;
-    font-weight: 600;
-  }
-  .controls {
-    display: flex;
-    flex-wrap: wrap;
     align-items: center;
     gap: 7px;
     min-width: 0;
+  }
+  .call-controls {
+    flex: none;
+    gap: 4px;
+  }
+  .view-controls {
+    margin-inline-start: auto;
+  }
+  .range {
+    text-align: end;
+    color: var(--secondary);
+    font-size: var(--text-sm);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .separator {
+    width: 1px;
+    height: 20px;
+    margin: 0 4px;
+    background: var(--separator);
   }
   .jump-message {
     flex-basis: 100%;
@@ -192,21 +213,24 @@
     line-height: 1;
   }
   .zoom-level {
+    min-width: 5ch;
+    text-align: center;
     color: var(--secondary);
     font-size: var(--text-sm);
     font-variant-numeric: tabular-nums;
   }
-  .compact .controls {
-    flex-basis: 100%;
-    flex-wrap: nowrap;
+  /* The compact layout has no container: it would confine the Zoom menu's stacking order. */
+  .viewport-navigation:not(.compact) {
+    container-type: inline-size;
   }
-  .compact .range {
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+  /* The x-axis labels show the visible calls too, so the range is dropped before it would push
+     the zoom controls onto a second row. 620px fits sessions of up to 9,999 calls. */
+  @container (max-width: 620px) {
+    .range-block {
+      display: none;
+    }
   }
-  .compact :global(.compact-menu) {
-    margin-left: auto;
+  .compact .separator {
+    display: none;
   }
 </style>

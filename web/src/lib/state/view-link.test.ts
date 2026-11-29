@@ -110,7 +110,6 @@ describe('bounded unversioned v1 view links', () => {
       canZoomIn: true,
       canZoomOut: true,
       totalCallCount: 3,
-      hasOverflow: true,
       firstVisibleCallIndex: null,
       lastVisibleCallIndex: null,
       centerCallIndex: 3,
