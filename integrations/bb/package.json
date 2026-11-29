@@ -8,6 +8,13 @@
     "bb": ">=0.49",
     "bbPluginSdk": ">=0.6.132"
   },
+  "bbMarketplace": {
+    "category": "token-usage-and-limits",
+    "screenshots": [
+      "./screenshots/highwater/context-summary.jpg",
+      "./screenshots/highwater/context-tab.jpg"
+    ]
+  },
   "bb": {
     "name": "Highwater [Experimental]",
     "description": "See how a coding-agent thread uses its context window, call by call.",
