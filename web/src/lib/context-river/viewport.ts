@@ -52,6 +52,20 @@ export function stepCallTarget(
   return calls[position + direction] ?? null;
 }
 
+export function stepTurnTarget(
+  turns: readonly { firstCall: number; lastCall: number }[],
+  pinned: number | null,
+  viewport: RiverViewportStatus,
+  direction: -1 | 1,
+): number | null {
+  if (!viewport.ready || !turns.length) return null;
+  if (pinned === null && viewport.isFitAll) return direction === 1 ? turns[0].firstCall : null;
+  const reference = pinned ?? viewport.centerCallIndex;
+  if (reference == null) return null;
+  if (direction === 1) return turns.find((turn) => turn.firstCall > reference)?.firstCall ?? null;
+  return [...turns].reverse().find((turn) => turn.firstCall < reference)?.firstCall ?? null;
+}
+
 /** Scroll only enough to place the target within a 15% inset; never change spacing. */
 export function comfortableCallScroll(
   x: number,

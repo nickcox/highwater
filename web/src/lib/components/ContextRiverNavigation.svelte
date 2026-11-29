@@ -2,12 +2,13 @@
   import { tick } from 'svelte';
   import { domRoot } from '../dom-root';
   import type { RiverViewportStatus } from '../context-river/viewport';
-  import { stepCallTarget } from '../context-river/viewport';
+  import { stepCallTarget, stepTurnTarget } from '../context-river/viewport';
   import RiverCallJump from './RiverCallJump.svelte';
   import CompactMenu from './CompactMenu.svelte';
   let {
     viewport,
     callIndices,
+    turns = [],
     pinnedCallIndex = null,
     onSelectCall = () => {},
     onFitAll,
@@ -18,6 +19,7 @@
   }: {
     viewport: RiverViewportStatus;
     callIndices: number[];
+    turns?: { firstCall: number; lastCall: number }[];
     pinnedCallIndex?: number | null;
     onSelectCall?: (index: number) => void;
     onFitAll: () => void;
@@ -40,8 +42,30 @@
   // Each button pins its target call, and is disabled when there is none to pin.
   let steps = $derived([
     { label: 'First call', symbol: '«', target: pinnedCallIndex === firstCall ? null : firstCall },
+    ...(turns.length
+      ? [
+          {
+            label: 'Previous turn',
+            symbol: '⇤',
+            target: stepTurnTarget(turns, pinnedCallIndex, viewport, -1),
+            keys: 'Shift+ArrowLeft H',
+            hint: 'Shift+← / H',
+          },
+        ]
+      : []),
     { label: 'Previous call', symbol: '‹', target: previous, keys: 'ArrowLeft h', hint: '← / h' },
     { label: 'Next call', symbol: '›', target: next, keys: 'ArrowRight l', hint: '→ / l' },
+    ...(turns.length
+      ? [
+          {
+            label: 'Next turn',
+            symbol: '⇥',
+            target: stepTurnTarget(turns, pinnedCallIndex, viewport, 1),
+            keys: 'Shift+ArrowRight L',
+            hint: 'Shift+→ / L',
+          },
+        ]
+      : []),
     { label: 'Latest call', symbol: '»', target: pinnedCallIndex === lastCall ? null : lastCall },
   ]);
   let stepDisabled = $derived(
@@ -58,7 +82,13 @@
     const disabled = stepDisabled;
     const focused = stepButtons.findIndex((button) => domRoot(button).activeElement === button);
     if (focused < 0 || !disabled[focused]) return;
-    const order = focused < 2 ? [1, 0, 2, 3] : [2, 3, 1, 0];
+    const middle = steps.findIndex((step) => step.label === 'Next call');
+    const before = steps
+      .map((_, i) => i)
+      .slice(0, middle)
+      .reverse();
+    const after = steps.map((_, i) => i).slice(middle);
+    const order = focused < middle ? [...before, ...after] : [...after, ...before];
     void tick().then(() =>
       order
         .map((index) => stepButtons[index])
@@ -136,8 +166,9 @@
 
 <div class="viewport-navigation" class:compact role="group" aria-label="Context River navigation">
   <div class="call-controls" role="group" aria-label="Call selection">
-    {@render stepButton(0)}
-    {@render stepButton(1)}
+    {#each steps.slice(0, turns.length ? 3 : 2) as _, index}
+      {@render stepButton(index)}
+    {/each}
     <RiverCallJump
       {callIndices}
       current={pinnedCallIndex}
@@ -146,8 +177,9 @@
       onJumpToCall={onSelectCall}
       bind:message={jumpMessage}
     />
-    {@render stepButton(2)}
-    {@render stepButton(3)}
+    {#each steps.slice(turns.length ? 3 : 2) as _, index}
+      {@render stepButton(index + (turns.length ? 3 : 2))}
+    {/each}
   </div>
   {#if compact}
     <CompactMenu label="Zoom">{@render viewControls()}</CompactMenu>

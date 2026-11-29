@@ -12,7 +12,7 @@
   import { escapeInteraction, reconcileInteraction, resetInteraction } from '../state/interaction';
   import type { IndexedAnalysis, InteractionState } from '../types';
   import type { RiverNavigationCommand, RiverViewportStatus } from '../context-river/viewport';
-  import { stepCallTarget } from '../context-river/viewport';
+  import { stepCallTarget, stepTurnTarget } from '../context-river/viewport';
   import { viewLinkRange, type ViewLinkState } from '../state/view-link';
   import CallComposition from './CallComposition.svelte';
   import ContextRiverNavigation from './ContextRiverNavigation.svelte';
@@ -627,14 +627,13 @@
       event.ctrlKey ||
       event.metaKey ||
       event.altKey ||
-      event.shiftKey ||
       visualizationView !== 'river'
     )
       return;
     const direction =
-      event.key === 'ArrowLeft' || event.key === 'h'
+      event.key === 'ArrowLeft' || event.key === 'h' || event.key === 'H'
         ? -1
-        : event.key === 'ArrowRight' || event.key === 'l'
+        : event.key === 'ArrowRight' || event.key === 'l' || event.key === 'L'
           ? 1
           : null;
     if (direction === null) return;
@@ -647,7 +646,7 @@
     const owner = keyboardOwner ?? appRoot;
     if (!bodyTarget && !owner?.contains(target)) return;
     // Single-letter shortcuts are active only while the workspace has focus.
-    if ((event.key === 'h' || event.key === 'l') && bodyTarget) return;
+    if (['h', 'l', 'H', 'L'].includes(event.key) && bodyTarget) return;
     if (
       target.closest(
         'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="tab"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [role="menu"], [role="radio"]',
@@ -658,12 +657,11 @@
       keyboardScope === 'root'
         ? target.closest('[data-call-index]')?.getAttribute('data-call-index')
         : null;
-    const callIndex = stepCallTarget(
-      callIndices,
-      focusedCallIndex ? Number(focusedCallIndex) : interaction.pinnedCallIndex,
-      viewportStatus,
-      direction,
-    );
+    const turnStep = event.shiftKey || event.key === 'H' || event.key === 'L';
+    const reference = focusedCallIndex ? Number(focusedCallIndex) : interaction.pinnedCallIndex;
+    const callIndex = turnStep
+      ? stepTurnTarget(indexed.analysis.turns ?? [], reference, viewportStatus, direction)
+      : stepCallTarget(callIndices, reference, viewportStatus, direction);
     // Consume even at boundaries so an arrow cannot unexpectedly pan the chart.
     event.preventDefault();
     if (callIndex !== null) {
@@ -798,6 +796,7 @@
             {#if indexed.analysis.modelCalls.length > 0}
               {#key sessionId}
                 <ContextRiverNavigation
+                  turns={indexed.analysis.turns}
                   compact={compactNavigation}
                   isVisible={visualizationView === 'river'}
                   viewport={viewportStatus}
