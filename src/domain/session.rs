@@ -133,6 +133,7 @@ pub(crate) enum TurnStatus {
     Completed,
     Failed,
     Interrupted,
+    Unfinished,
 }
 
 pub(crate) fn turn_duration_ms(value: u64) -> Option<u64> {

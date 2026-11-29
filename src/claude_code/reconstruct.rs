@@ -191,11 +191,13 @@ pub(super) fn reconstruct(
                 first_call,
                 prompt: user.label.strip_prefix("User · ").map(str::to_owned),
                 prompt_at_ms: timestamp_ms(record),
+                latest_at_ms: timestamp_ms(record),
                 last_assistant: index,
                 candidates: Vec::new(),
             });
         }
         if let Some(turn) = pending.as_mut() {
+            turn.latest_at_ms = timestamp_ms(record).or(turn.latest_at_ms);
             if record.kind() == "assistant" {
                 turn.last_assistant = turn.last_assistant.max(index);
             }
@@ -209,7 +211,7 @@ pub(super) fn reconstruct(
         }
     }
     if let Some(turn) = pending {
-        state.turns.extend(turn.finish(
+        state.turns.extend(turn.finish_last(
             state.calls.len(),
             records.len(),
             recorded_durations,
@@ -235,12 +237,54 @@ struct PendingTurn {
     first_call: usize,
     prompt: Option<String>,
     prompt_at_ms: Option<i64>,
+    latest_at_ms: Option<i64>,
     last_assistant: usize,
     /// Marker position, call count at its parent, and recorded duration.
     candidates: Vec<(usize, usize, u64)>,
 }
 
 impl PendingTurn {
+    fn finish_last(
+        self,
+        end: usize,
+        next_prompt: usize,
+        recorded_durations: bool,
+        records: &[Record],
+    ) -> Option<RecordedTurn> {
+        let ended = if recorded_durations {
+            self.candidates.iter().any(|&(index, calls, _)| {
+                calls == end && index > self.last_assistant && index < next_prompt
+            })
+        } else {
+            let last = &records[self.last_assistant];
+            last.flag("isApiErrorMessage")
+                || matches!(
+                    last.message()
+                        .and_then(|message| message.get("stop_reason"))
+                        .and_then(Value::as_str),
+                    Some("end_turn" | "stop_sequence")
+                )
+        };
+        if ended || end <= self.first_call {
+            return self.finish(end, next_prompt, recorded_durations, records);
+        }
+        Some(RecordedTurn {
+            first_call: self.first_call + 1,
+            last_call: end,
+            prompt: self.prompt,
+            duration_ms: self
+                .latest_at_ms
+                .zip(self.prompt_at_ms)
+                .and_then(|(end, start)| end.checked_sub(start))
+                .and_then(|duration| u64::try_from(duration).ok())
+                .and_then(turn_duration_ms),
+            starter: None,
+            duration_estimated: true,
+            status: Some(TurnStatus::Unfinished),
+            combined_calls: false,
+        })
+    }
+
     fn finish(
         self,
         end: usize,

@@ -85,7 +85,12 @@ pub(super) fn reconstruct(
             .get(position + 1)
             .and_then(|next| next.get("timestamp"))
             .and_then(Value::as_i64);
-        state.apply_request(request, position, window_end)?;
+        state.apply_request(
+            request,
+            position,
+            window_end,
+            position + 1 == requests.len(),
+        )?;
     }
     if state.calls.iter().any(|call| !call.tool_loadout_known) {
         state
@@ -267,6 +272,7 @@ impl<'t> State<'t> {
         request: &Value,
         position: usize,
         window_end: Option<i64>,
+        last_request: bool,
     ) -> Result<(), SourceError> {
         let request_id = text(request.get("requestId")).unwrap_or_else(|| format!("{position}"));
         let mut rounds = rounds(request, &request_id)?;
@@ -354,6 +360,13 @@ impl<'t> State<'t> {
             self.credits += credits;
         }
         let results = metadata.and_then(|metadata| metadata.get("toolCallResults"));
+        let latest_round_ms = rounds.last().and_then(|round| {
+            if round.trace.is_some() || round.id != format!("{request_id}:response") {
+                round.recorded_at_ms
+            } else {
+                None
+            }
+        });
         let last = rounds.len() - 1;
         let first_call = self.calls.len();
         let combined_calls = rounds[0].combined;
@@ -412,6 +425,8 @@ impl<'t> State<'t> {
             Some(TurnStatus::Failed)
         } else if state == Some(1) {
             Some(TurnStatus::Completed)
+        } else if state == Some(0) && last_request {
+            Some(TurnStatus::Unfinished)
         } else {
             None
         };
@@ -427,6 +442,12 @@ impl<'t> State<'t> {
                 )
                 .filter(|(start, end)| *start > 0 && turn_duration_ms(*end).is_some())
                 .and_then(|(start, end)| end.checked_sub(start))
+        } else if status == Some(TurnStatus::Unfinished) {
+            latest_round_ms
+                .zip(request.get("timestamp").and_then(Value::as_i64))
+                .and_then(|(end, start)| end.checked_sub(start))
+                .and_then(|duration| u64::try_from(duration).ok())
+                .and_then(turn_duration_ms)
         } else {
             None
         };
@@ -436,7 +457,7 @@ impl<'t> State<'t> {
             last_call: self.calls.len(),
             prompt: first_nonempty_line(message),
             duration_ms,
-            duration_estimated: false,
+            duration_estimated: status == Some(TurnStatus::Unfinished),
             status,
             combined_calls,
         });

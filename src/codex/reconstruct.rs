@@ -31,6 +31,8 @@ struct TurnStart {
     id: String,
     first_call: usize,
     prompt: Option<String>,
+    started_at_ms: Option<i64>,
+    latest_at_ms: Option<i64>,
 }
 
 #[derive(Default)]
@@ -130,6 +132,9 @@ fn text(value: &Value, key: &str) -> Option<String> {
 
 impl State {
     fn apply(&mut self, line: usize, record: &Value) {
+        if let Some(turn) = self.pending_turn.as_mut() {
+            turn.latest_at_ms = timestamp_ms(record).or(turn.latest_at_ms);
+        }
         let payload = record.get("payload").unwrap_or(&Value::Null);
         let kind = payload.get("type").and_then(Value::as_str).unwrap_or("");
         match record.get("type").and_then(Value::as_str) {
@@ -149,6 +154,8 @@ impl State {
                         id,
                         first_call: self.calls.len(),
                         prompt: None,
+                        started_at_ms: timestamp_ms(record),
+                        latest_at_ms: timestamp_ms(record),
                     });
                     // Turn and thread IDs are UUIDv7, which sort in the order they were made.
                     if let (true, Some(turn), Some(thread)) =
@@ -184,6 +191,16 @@ impl State {
             return;
         };
         let first_call = turn.first_call;
+        let (prompt, starter) = self.turn_prompt(turn);
+        self.pending_turn = None;
+        if first_call == self.calls.len() {
+            return;
+        }
+        self.push_turn(first_call, prompt, starter, payload, kind);
+    }
+
+    fn turn_prompt(&self, turn: &TurnStart) -> (Option<String>, Option<String>) {
+        let first_call = turn.first_call;
         let prompt = turn.prompt.clone().or_else(|| {
             self.items[self.turn_start..]
                 .iter()
@@ -191,11 +208,7 @@ impl State {
                 .and_then(|item| item.label.strip_prefix("User · "))
                 .map(str::to_owned)
         });
-        self.pending_turn = None;
-        if first_call == self.calls.len() {
-            return;
-        }
-        let starter = if prompt.is_none() {
+        let starter = if prompt.is_none() && first_call < self.calls.len() {
             Some(
                 if self.calls[first_call].stop_reason.as_deref() == Some("compaction-call") {
                     "compaction"
@@ -207,6 +220,17 @@ impl State {
         } else {
             None
         };
+        (prompt, starter)
+    }
+
+    fn push_turn(
+        &mut self,
+        first_call: usize,
+        prompt: Option<String>,
+        starter: Option<String>,
+        payload: &Value,
+        kind: &str,
+    ) {
         self.turns.push(RecordedTurn {
             starter,
             first_call: first_call + 1,
@@ -216,8 +240,10 @@ impl State {
                 .get("duration_ms")
                 .and_then(Value::as_u64)
                 .and_then(turn_duration_ms),
-            duration_estimated: false,
-            status: Some(if kind == "turn_aborted" {
+            duration_estimated: kind == "unfinished",
+            status: Some(if kind == "unfinished" {
+                TurnStatus::Unfinished
+            } else if kind == "turn_aborted" {
                 TurnStatus::Interrupted
             } else if payload.get("error").is_some_and(|error| !error.is_null()) {
                 TurnStatus::Failed
@@ -962,11 +988,29 @@ impl State {
     }
 
     fn finish(
-        self,
+        mut self,
         id: String,
         working_directory: Option<String>,
         source: SourceDescriptor,
     ) -> NormalizedSession {
+        if let Some(turn) = self.pending_turn.take() {
+            if turn.first_call < self.calls.len() {
+                let (prompt, starter) = self.turn_prompt(&turn);
+                let duration = turn
+                    .latest_at_ms
+                    .zip(turn.started_at_ms)
+                    .and_then(|(end, start)| end.checked_sub(start))
+                    .and_then(|duration| u64::try_from(duration).ok())
+                    .and_then(turn_duration_ms);
+                self.push_turn(
+                    turn.first_call,
+                    prompt,
+                    starter,
+                    &serde_json::json!({"duration_ms": duration}),
+                    "unfinished",
+                );
+            }
+        }
         let Self {
             mut items,
             calls,
@@ -1384,12 +1428,34 @@ mod tests {
         ];
         let session = reconstruct(&records.join("\n"), "session").unwrap().session;
         assert_eq!(session.model_calls.len(), 2);
-        assert_eq!(session.turns.len(), 1);
+        assert_eq!(session.turns.len(), 2);
+        assert_eq!(session.turns[1].status, Some(TurnStatus::Unfinished));
         let turn = &session.turns[0];
         assert_eq!((turn.first_call, turn.last_call), (1, 1));
         assert_eq!(turn.prompt.as_deref(), Some("Try it"));
         assert_eq!(turn.duration_ms, Some(1500));
         assert_eq!(turn.status, Some(TurnStatus::Completed));
+    }
+
+    #[test]
+    fn unfinished_turn_uses_the_start_and_latest_entry_timestamps() {
+        let start = r#"{"timestamp":"2026-10-01T00:00:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}"#;
+        assert!(reconstruct(&format!("{start}\n"), "test")
+            .unwrap()
+            .session
+            .turns
+            .is_empty());
+        let prompt = r#"{"type":"event_msg","payload":{"type":"user_message","message":"Try it"}}"#;
+        let call = r#"{"timestamp":"2026-10-01T00:00:02Z","type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Working"}]}}"#;
+        let latest = r#"{"timestamp":"2026-10-01T00:00:05Z","type":"event_msg","payload":{"type":"notice"}}"#;
+        let session = reconstruct(&format!("{start}\n{prompt}\n{call}\n{latest}\n"), "test")
+            .unwrap()
+            .session;
+        let turn = &session.turns[0];
+        assert_eq!(turn.prompt.as_deref(), Some("Try it"));
+        assert_eq!(turn.duration_ms, Some(5000));
+        assert_eq!(turn.status, Some(TurnStatus::Unfinished));
+        assert!(turn.duration_estimated);
     }
 
     /// Two turns with one response each; the first response reasons.

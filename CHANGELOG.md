@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Call inspector shows the last turn with calls but no recorded end for Claude Code, Codex, Pi and VS Code Copilot. Counts are labelled so far, and elapsed time stops at the latest recorded entry.
+
 ## 0.6.0 – 2026-11-28
 
 - `highwater session list` finds sessions by scope and catalogue text, with references, child counts and JSON output, without analysing them.

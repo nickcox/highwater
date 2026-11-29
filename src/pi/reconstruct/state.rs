@@ -32,6 +32,7 @@ struct TurnStart {
     first_call: usize,
     prompt: Option<String>,
     recorded_at_ms: Option<i64>,
+    latest_at_ms: Option<i64>,
 }
 
 /// Authoritative stable-index storage. Nothing is filtered or reordered until
@@ -85,15 +86,22 @@ impl ReconstructionState {
         item: &NormalizedContextItem,
         recorded_at: Option<chrono::DateTime<chrono::FixedOffset>>,
     ) {
-        self.finish_turn();
+        self.finish_turn(false);
         self.pending_turn = Some(TurnStart {
             first_call: self.calls.len() + 1,
             prompt: item.label.strip_prefix("User · ").map(str::to_owned),
             recorded_at_ms: recorded_at.map(|time| time.timestamp_millis()),
+            latest_at_ms: recorded_at.map(|time| time.timestamp_millis()),
         });
     }
 
-    fn finish_turn(&mut self) {
+    pub(super) fn record_timestamp(&mut self, at: Option<i64>) {
+        if let Some(turn) = self.pending_turn.as_mut() {
+            turn.latest_at_ms = at.or(turn.latest_at_ms);
+        }
+    }
+
+    fn finish_turn(&mut self, last_turn: bool) {
         let Some(turn) = self.pending_turn.take() else {
             return;
         };
@@ -105,16 +113,21 @@ impl ReconstructionState {
         else {
             return;
         };
-        if last.stop_reason.as_deref() != Some("stop") {
+        let unfinished = last.stop_reason.as_deref() != Some("stop");
+        if unfinished
+            && (!last_turn || matches!(last.stop_reason.as_deref(), Some("error" | "aborted")))
+        {
             return;
         }
-        let duration_ms = last
-            .timestamps
-            .recorded_at_ms
-            .zip(turn.recorded_at_ms)
-            .and_then(|(end, start)| end.checked_sub(start))
-            .and_then(|duration| u64::try_from(duration).ok())
-            .and_then(turn_duration_ms);
+        let duration_ms = (if unfinished {
+            turn.latest_at_ms
+        } else {
+            last.timestamps.recorded_at_ms
+        })
+        .zip(turn.recorded_at_ms)
+        .and_then(|(end, start)| end.checked_sub(start))
+        .and_then(|duration| u64::try_from(duration).ok())
+        .and_then(turn_duration_ms);
         self.turns.push(RecordedTurn {
             starter: None,
             first_call: turn.first_call,
@@ -122,7 +135,11 @@ impl ReconstructionState {
             prompt: turn.prompt,
             duration_ms,
             duration_estimated: true,
-            status: Some(TurnStatus::Completed),
+            status: Some(if unfinished {
+                TurnStatus::Unfinished
+            } else {
+                TurnStatus::Completed
+            }),
             combined_calls: false,
         });
     }
@@ -422,7 +439,7 @@ impl ReconstructionState {
 
     /// Visibility filtering, pruning, and output ordering happen only here.
     pub(super) fn finish(mut self) -> NormalizedSession {
-        self.finish_turn();
+        self.finish_turn(true);
         NormalizedSession {
             harness_session_cost: None,
             turns: self.turns,

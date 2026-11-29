@@ -143,6 +143,37 @@ fn parse_records(records: &[Value]) -> NormalizedSession {
         .expect("normalized test session")
 }
 
+#[test]
+fn unfinished_turn_includes_tool_result_time_but_not_error_or_aborted_calls() {
+    use serde_json::json;
+    for stop in ["toolUse", "error", "aborted"] {
+        let mut prompt = message_record("u", None, json!({"role":"user","content":"Try it"}));
+        prompt["timestamp"] = json!("2026-10-01T00:00:00Z");
+        let mut reply = message_record(
+            "a",
+            Some("u"),
+            json!({"role":"assistant","stopReason":stop}),
+        );
+        reply["timestamp"] = json!("2026-10-01T00:00:02Z");
+        let mut result = message_record(
+            "r",
+            Some("a"),
+            json!({"role":"toolResult","toolCallId":"t","toolName":"read","content":"ok"}),
+        );
+        result["timestamp"] = json!("2026-10-01T00:00:05Z");
+        let session = parse_records(&[prompt, reply, result]);
+        if stop == "toolUse" {
+            assert_eq!(session.turns[0].duration_ms, Some(5000));
+            assert_eq!(
+                session.turns[0].status,
+                Some(crate::domain::TurnStatus::Unfinished)
+            );
+        } else {
+            assert!(session.turns.is_empty());
+        }
+    }
+}
+
 fn message_record(id: &str, parent: Option<&str>, message: Value) -> Value {
     serde_json::json!({
         "type": "message",
@@ -267,7 +298,7 @@ fn normalized_fixture_parity() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "faa4e754f3f56ca6e1a75b2b3abf6551179372f0c88d3744e349d3ac224ac6d1"
+        "624a804b8ac928f3a5c8de94d9e1b28fa69b380aa455fc9b9a9b0c7d0cb33936"
     );
 }
 
@@ -475,7 +506,7 @@ fn a_completed_turn_needs_no_timing_but_a_tool_request_is_not_a_completed_turn()
             .iter()
             .map(|turn| (turn.first_call, turn.last_call, turn.duration_ms))
             .collect::<Vec<_>>(),
-        [(1, 1, None), (2, 2, None)]
+        [(1, 1, None), (2, 2, None), (3, 3, None)]
     );
 }
 

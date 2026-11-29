@@ -122,6 +122,7 @@ fn reconstruct_selected(
     let mut state = ReconstructionState::new(id, working_directory, source);
 
     for entry_index in &selected {
+        state.record_timestamp(timestamp(&entries[*entry_index]).map(|at| at.timestamp_millis()));
         let inherited = forked_at.is_some_and(|forked_at| {
             timestamp(&entries[*entry_index]).is_some_and(|at| at < forked_at)
         });

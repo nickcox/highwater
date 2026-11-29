@@ -163,6 +163,6 @@ fn fixture_outputs_match_pinned_digest() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "a8eebeda47d05a4c83123844210d37e65f481156942d3813f635411a866976c2"
+        "14b5fb6ba41425d2b4c10bf08368d6deb5bd4109938a7be2a4c78310343f1e90"
     );
 }

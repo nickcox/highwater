@@ -6,6 +6,26 @@ use crate::domain::{
 use serde_json::json;
 use std::{fs, path::PathBuf};
 
+#[test]
+fn only_the_last_pending_request_is_unfinished() {
+    let request = |id: &str| json!({"requestId":id,"timestamp":1000,"message":{"text":"Try it"},"modelState":{"value":0},"response":[{"value":"Working"}]});
+    let session = super::reconstruct::reconstruct(
+        &json!({"sessionId":"pending","requests":[request("a"),request("b")]}),
+        None,
+        None,
+    )
+    .unwrap()
+    .session;
+    assert_eq!(session.turns.len(), 2);
+    assert_eq!(session.turns[0].status, None);
+    assert_eq!(
+        session.turns[1].status,
+        Some(crate::domain::TurnStatus::Unfinished)
+    );
+    assert_eq!(session.turns[1].duration_ms, None);
+    assert!(session.turns[1].duration_estimated);
+}
+
 fn user_dir() -> PathBuf {
     fs::canonicalize("fixtures/vscode-copilot/User").expect("fixture folder")
 }

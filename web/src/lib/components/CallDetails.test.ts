@@ -229,6 +229,38 @@ describe('CallDetails change lists', () => {
     expect(screen.getByText(/Estimated from the user message/)).toBeVisible();
   });
 
+  it('shows the last turn with no recorded end', async () => {
+    const analysis = testAnalysis();
+    analysis.turns = [
+      {
+        firstCall: 1,
+        lastCall: 1,
+        prompt: 'Run the tests',
+        durationMs: 2000,
+        durationEstimated: true,
+        status: 'unfinished',
+        combinedCalls: false,
+      },
+    ];
+    const indexed = indexTestAnalysis(analysis);
+    render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });
+    const turn = screen.getByRole('region', { name: 'Turn' });
+    for (const text of [
+      'No end recorded',
+      'Elapsed so far',
+      '≥ 2 s',
+      'Model calls so far',
+      'Tool calls so far',
+      'Call 1 of 1 so far in this turn',
+    ]) {
+      expect(turn).toHaveTextContent(text);
+    }
+    await fireEvent.click(screen.getByRole('button', { name: "About this turn's status" }));
+    expect(screen.getByText(/It may still be running/)).toBeVisible();
+    await fireEvent.click(screen.getByRole('button', { name: 'What turn elapsed time measures' }));
+    expect(screen.getByText(/latest recorded entry in this turn/)).toBeVisible();
+  });
+
   it('shows a recorded Claude Code turn duration without the estimate mark', async () => {
     const analysis = testAnalysis();
     analysis.session.source = 'claude-code';

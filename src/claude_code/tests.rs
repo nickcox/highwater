@@ -549,14 +549,15 @@ fn turn_duration_matches_its_branch_without_requiring_the_marker_on_the_branch()
     ];
     let loaded = load_text(&records.join("\n")).expect("turns");
     let turns = &loaded.session.turns;
-    assert_eq!(turns.len(), 2);
+    assert_eq!(turns.len(), 3);
+    assert_eq!(turns[2].status, Some(crate::domain::TurnStatus::Unfinished));
     assert_eq!((turns[0].first_call, turns[0].last_call), (1, 1));
     assert_eq!(turns[0].prompt.as_deref(), Some("hi"));
     assert_eq!(turns[0].duration_ms, Some(3000));
     assert_eq!((turns[1].first_call, turns[1].last_call), (2, 2));
     assert_eq!(turns[1].duration_ms, Some(2000));
     assert_eq!(turns[1].status, None);
-    assert!(turns.iter().all(|turn| !turn.duration_estimated));
+    assert!(turns[..2].iter().all(|turn| !turn.duration_estimated));
 }
 
 #[test]
@@ -618,9 +619,10 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
             "stop_sequence",
             r#""isApiErrorMessage":true,"#,
         ),
-        // Still running: call 6 is not in a turn yet.
+        // The last turn has no recorded end.
         prompt("u5", "\"a5\"", 40, "", "fourth"),
         reply("a6", "u5", 41, "tool_use", ""),
+        tool_result("r6", "a6", 44, "tool-a6"),
     ];
     let loaded = load_text(&records.join("\n")).expect("turns");
     let turns = &loaded.session.turns;
@@ -648,6 +650,13 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
                 Some(TurnStatus::Completed)
             ),
             (5, 5, Some("third"), Some(1000), Some(TurnStatus::Failed)),
+            (
+                6,
+                6,
+                Some("fourth"),
+                Some(4000),
+                Some(TurnStatus::Unfinished)
+            ),
         ]
     );
     assert!(turns.iter().all(|turn| turn.duration_estimated));

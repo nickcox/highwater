@@ -103,6 +103,23 @@ fn assert_safe_raw_integers(value: &serde_json::Value) {
 #[test]
 fn export_live_contract() {
     let mut cases = Vec::new();
+    let mut unfinished = fake_session();
+    unfinished.turns.push(RecordedTurn {
+        first_call: 1,
+        last_call: unfinished.model_calls.len(),
+        prompt: Some("Unfinished prompt".into()),
+        duration_ms: Some(2000),
+        duration_estimated: true,
+        status: Some(TurnStatus::Unfinished),
+        starter: None,
+        combined_calls: false,
+    });
+    push(
+        &mut cases,
+        "unfinished-turn",
+        unfinished,
+        TokenizationPolicy::Heuristic,
+    );
     for fixture in [
         "aborted-assistant",
         "branch",
@@ -807,7 +824,7 @@ fn export_live_contract() {
         }
         manifest.push(serde_json::json!({ "name": name, "file": file }));
     }
-    assert_eq!(manifest.len(), 137);
+    assert_eq!(manifest.len(), 138);
     if let Some(directory) = export {
         let manifest = serde_json::json!({ "schemaVersion": ANALYSIS_SCHEMA_VERSION, "outputVersion": ANALYSIS_OUTPUT_VERSION,
             "cases": manifest, "rejections": [

@@ -13,6 +13,7 @@
     callIndex: number;
     indexed: IndexedAnalysis;
   } = $props();
+  let unfinished = $derived(turn.status === 'unfinished');
   let count = $derived(turn.lastCall - turn.firstCall + 1);
   let tools = $derived.by(() => {
     let total = 0;
@@ -28,41 +29,64 @@
     turn.durationEstimated ?? isPiSource(indexed.analysis.session.source),
   );
   let timingNote = $derived(
-    estimatedElapsed
-      ? 'Estimated from the user message and final assistant response timestamps, including tool work.'
-      : indexed.analysis.session.source === 'vscode-copilot'
-        ? 'From the saved request and completion timestamps, including tool work.'
-        : 'Whole-turn time reported by the harness, including tool work.',
+    unfinished
+      ? 'From the user message to the latest recorded entry in this turn, including tool work.'
+      : estimatedElapsed
+        ? 'Estimated from the user message and final assistant response timestamps, including tool work.'
+        : indexed.analysis.session.source === 'vscode-copilot'
+          ? 'From the saved request and completion timestamps, including tool work.'
+          : 'Whole-turn time reported by the harness, including tool work.',
   );
-  const statuses = { completed: 'Completed', failed: 'Failed', interrupted: 'Interrupted' };
+  const statuses = {
+    completed: 'Completed',
+    failed: 'Failed',
+    interrupted: 'Interrupted',
+    unfinished: 'No end recorded',
+  };
 </script>
 
 <section class="turn" aria-label="Turn">
   <div class="heading">
     <h4>Turn</h4>
     {#if turn.status}<span class="status">{statuses[turn.status]}</span>{/if}
+    {#if unfinished}<InfoPopover id={`${timingId}-status`} label="About this turn's status"
+        >The harness has not recorded the end of this turn. It may still be running, or it may have
+        stopped without one, for example after an interruption.</InfoPopover
+      >{/if}
   </div>
   {#if turn.prompt}<p class="prompt">{turn.prompt}</p>{/if}
   <dl>
     <div>
       <dt>
-        Elapsed{#if turn.durationMs !== null}<InfoPopover
+        {unfinished ? 'Elapsed so far' : 'Elapsed'}{#if turn.durationMs !== null}<InfoPopover
             id={`${timingId}-elapsed`}
             label="What turn elapsed time measures">{timingNote}</InfoPopover
           >{/if}
       </dt>
       <dd class:duration={turn.durationMs !== null}>
-        {estimatedElapsed && turn.durationMs !== null ? '≈ ' : ''}{responseDuration(
-          turn.durationMs,
-        )}
+        {turn.durationMs !== null
+          ? unfinished
+            ? '≥ '
+            : estimatedElapsed
+              ? '≈ '
+              : ''
+          : ''}{responseDuration(turn.durationMs)}
       </dd>
     </div>
     <div>
-      <dt>{turn.combinedCalls ? 'Call entries' : 'Recorded model calls'}</dt>
+      <dt>
+        {turn.combinedCalls
+          ? unfinished
+            ? 'Call entries so far'
+            : 'Call entries'
+          : unfinished
+            ? 'Model calls so far'
+            : 'Recorded model calls'}
+      </dt>
       <dd>{count}</dd>
     </div>
     <div>
-      <dt>Recorded tool calls</dt>
+      <dt>{unfinished ? 'Tool calls so far' : 'Recorded tool calls'}</dt>
       <dd>{tools}</dd>
     </div>
   </dl>
@@ -71,7 +95,8 @@
     </p>{/if}
   <p class="position">
     <span class="position-label"
-      >{turn.combinedCalls ? 'Entry' : 'Call'} {position} of {count} in this turn</span
+      >{turn.combinedCalls ? 'Entry' : 'Call'}
+      {position} of {count}{unfinished ? ' so far' : ''} in this turn</span
     >
     {#if count > 1}
       <span class="track" aria-hidden="true"
