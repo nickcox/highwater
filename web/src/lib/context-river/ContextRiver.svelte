@@ -3,11 +3,15 @@
 </script>
 
 <script lang="ts">
+  import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
+  const { labels: threadLabels } = useThreadMentions();
+  const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
+    formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   const mergeId = `compaction-merge-${nextMergeId++}`;
   import { onMount, untrack } from 'svelte';
   import { domRoot } from '../dom-root';
   import type { IndexedAnalysis, ContextItemKind } from '../types';
-  import { displayItemLabel } from '../item-label';
+  import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { kindGroupLabel } from '../kind-labels';
   import InfoPopover from '../components/InfoPopover.svelte';
   import {
@@ -1696,7 +1700,9 @@
               fill="transparent"
               pointer-events="all"
             >
-              <title>{region.turn.prompt ?? 'Turn start'}</title>
+              <title
+                >{formatThreadMentions(region.turn.prompt ?? 'Turn start', $threadLabels)}</title
+              >
             </rect>
           {/each}
           {#each river.compactions as compaction (compaction.compactionId)}

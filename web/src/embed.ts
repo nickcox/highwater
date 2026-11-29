@@ -23,6 +23,8 @@ export interface HighwaterEmbedOptions {
   target: HTMLElement;
   loadAnalysis: AnalysisLoader;
   loadItemContent?: ItemContentLoader;
+  resolveThreadLabels?: import('./lib/thread-mentions').ThreadLabelResolver;
+  openThread?: (threadId: string) => void;
   preferencesKey: string;
   theme: 'light' | 'dark';
   /** The River's vertical scale until the user chooses one; defaults to `session`. */
@@ -76,6 +78,8 @@ export function mountHighwater(options: HighwaterEmbedOptions): HighwaterEmbed {
       target: container,
       props: {
         loadAnalysis: options.loadAnalysis,
+        resolveThreadLabels: options.resolveThreadLabels,
+        openThread: options.openThread,
         loadItemContent: options.loadItemContent,
         preferencesKey: options.preferencesKey,
         sections: options.sections,

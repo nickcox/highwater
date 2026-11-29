@@ -1,8 +1,15 @@
 <script lang="ts">
+  import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
+  const { labels: threadLabels } = useThreadMentions();
+  const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
+    formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   import CompactMenu from './CompactMenu.svelte';
   import { onDestroy, tick } from 'svelte';
   import type { ContextItem, ContextItemKind, IndexedAnalysis, PresenceRange } from '../types';
-  import { conciseLifespanLabels, displayItemLabel } from '../item-label';
+  import {
+    conciseLifespanLabels,
+    displayItemLabel as originalDisplayItemLabel,
+  } from '../item-label';
   import { kindLabel } from '../kind-labels';
   import { itemColor } from '../context-river/colors';
   import { activePalette } from '../theme/controller';
@@ -248,7 +255,7 @@
   }
 
   function itemLabel(item: IndexedAnalysis['analysis']['contextItems'][number]): string {
-    return conciseLabels.get(item.id) ?? fullItemLabel(item);
+    return formatThreadMentions(conciseLabels.get(item.id) ?? fullItemLabel(item), $threadLabels);
   }
 
   function fullItemLabel(item: IndexedAnalysis['analysis']['contextItems'][number]): string {

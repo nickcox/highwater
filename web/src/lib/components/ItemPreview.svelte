@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ThreadMentionText from './ThreadMentionText.svelte';
   import { onDestroy } from 'svelte';
   import type { ItemContentLoader } from '../api/client';
   import type { ContextItemPreview } from '../types';
@@ -76,7 +77,7 @@
       <p class="preview-note">Expanded preview truncated.</p>
     {/if}
   {:else if preview?.text}
-    <p class="content-preview"><b>Content preview</b> {preview.text}</p>
+    <p class="content-preview"><b>Content preview</b> <ThreadMentionText text={preview.text} /></p>
   {:else}
     <p class="preview-note">No content preview is available.</p>
   {/if}

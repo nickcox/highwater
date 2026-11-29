@@ -798,3 +798,60 @@ for (const density of ['standard', 'compact'] as const) {
     await page.screenshot({ path: `../target/turn-river-${density}.png`, fullPage: true });
   });
 }
+
+test('resolved completion mentions at compact density', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.highwaterThreadLabels = { thr_worker: 'Whole-turn figures' };
+  });
+  await open(page, ['summary', 'call', 'chart', 'details'], 'compact');
+  await page.evaluate(() => {
+    const analysis = window.highwaterPayload;
+    const item = analysis.contextItems.find((item) => item.kind === 'userMessage')!;
+    item.label = '[bb system] @thread:thr_worker completed:';
+    item.preview = {
+      kind: 'text',
+      text: '[bb system]\n@thread:thr_worker completed:\nWorker finished.',
+      truncated: false,
+    };
+    analysis.turns = [
+      {
+        firstCall: 1,
+        lastCall: analysis.modelCalls.length,
+        prompt: item.label,
+        promptItemId: item.id,
+        durationMs: null,
+        status: 'completed',
+        combinedCalls: false,
+      },
+    ];
+    window.highwaterHarness.replace(analysis);
+  });
+  const app = page.locator('#embed');
+  const prompt = app
+    .locator('.turn')
+    .getByRole('button', { name: '[bb system] “Whole-turn figures” completed:', exact: true })
+    .first();
+  await expect(prompt).toBeVisible();
+  await app.locator('.turn').screenshot({ path: '../target/thread-title-turn.png' });
+  await expect(prompt.locator('button')).toHaveCount(0);
+  await prompt.click();
+  await app
+    .locator('summary')
+    .filter({ hasText: /^Content preview$/ })
+    .click();
+  await expect(app.locator('button[title="thr_worker"]').first()).toBeVisible();
+  await app.screenshot({ path: '../target/thread-title-inspector.png' });
+  await app.locator('button[title="thr_worker"]').first().click();
+  expect(await page.evaluate(() => window.highwaterOpenedThreads)).toEqual(['thr_worker']);
+  await app.getByRole('button', { name: 'Close context item', exact: true }).click();
+  await app.evaluate((element) => {
+    element.style.width = '1200px';
+    element.style.maxWidth = 'none';
+  });
+  await app
+    .locator('.ribbon-hit[aria-label*="Whole-turn figures"]')
+    .first()
+    .dispatchEvent('pointerenter', { clientX: 180, clientY: 580 });
+  await expect(app.locator('.item-hover-card')).toBeVisible();
+  await app.screenshot({ path: '../target/thread-title-river.png' });
+});

@@ -1,11 +1,15 @@
 <script lang="ts">
+  import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
+  const { labels: threadLabels } = useThreadMentions();
+  const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
+    formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   import InfoPopover from './InfoPopover.svelte';
   import { claudeEstimateNote, estimateMethodLabel } from '../token-estimate';
   import type { ContextItem, IndexedAnalysis } from '../types';
   import type { ItemContentLoader, SessionListItem } from '../api/client';
   import ItemPreview from './ItemPreview.svelte';
   import { childSessionOf, sessionHref } from '../session-links';
-  import { displayItemLabel } from '../item-label';
+  import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { kindLabel } from '../kind-labels';
   import { systemPromptChange, versionChain } from '../item-versions';
   import { presenceCount } from '../context-river/lifespans';

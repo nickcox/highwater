@@ -60,3 +60,49 @@ describe('built embeddable session view', () => {
     await waitFor(() => expect(host.shadowRoot?.querySelector('.river-scroll')).not.toBeNull());
   });
 });
+
+it('caches resolved and unknown IDs across replacements and requests new IDs', async () => {
+  host = document.createElement('div');
+  document.body.append(host);
+  const analysis = testAnalysis();
+  analysis.contextItems[0].label = '@thread:thr_first @thread:thr_missing';
+  const resolveThreadLabels = vi.fn(async (_ids: string[], _signal: AbortSignal) => ({
+    thr_first: 'First worker',
+  }));
+  embed = mountHighwater({
+    target: host,
+    theme: 'light',
+    preferencesKey: 'mention-test',
+    loadAnalysis: async () => ({ status: 'ok', etag: null, analysis: toWireAnalysis(analysis) }),
+    resolveThreadLabels,
+  });
+  await waitFor(() => expect(resolveThreadLabels).toHaveBeenCalledTimes(1));
+  embed.refresh();
+  await waitFor(() => expect(host.shadowRoot?.textContent).toContain('First worker'));
+  expect(resolveThreadLabels).toHaveBeenCalledTimes(1);
+  analysis.contextItems[0].label += ' @thread:thr_next';
+  embed.refresh();
+  await waitFor(() => expect(resolveThreadLabels).toHaveBeenCalledTimes(2));
+  expect(resolveThreadLabels.mock.calls[1][0]).toEqual(['thr_next']);
+});
+
+it('keeps original IDs after a failed lookup and limits retries', async () => {
+  host = document.createElement('div');
+  document.body.append(host);
+  const analysis = testAnalysis();
+  analysis.contextItems[0].label = '@thread:thr_failed';
+  const resolveThreadLabels = vi.fn(async () => {
+    throw new Error('offline');
+  });
+  embed = mountHighwater({
+    target: host,
+    theme: 'light',
+    preferencesKey: 'failed-mention-test',
+    loadAnalysis: async () => ({ status: 'ok', etag: null, analysis: toWireAnalysis(analysis) }),
+    resolveThreadLabels,
+  });
+  await waitFor(() => expect(resolveThreadLabels).toHaveBeenCalledTimes(1));
+  embed.refresh();
+  await waitFor(() => expect(host.shadowRoot?.textContent).toContain('@thread:thr_failed'));
+  expect(resolveThreadLabels).toHaveBeenCalledTimes(1);
+});

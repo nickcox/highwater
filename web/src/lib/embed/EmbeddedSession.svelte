@@ -1,5 +1,12 @@
 <script lang="ts">
-  import { onMount, tick, untrack } from 'svelte';
+  import { setContext, onMount, tick, untrack } from 'svelte';
+  import { writable } from 'svelte/store';
+  import {
+    collectThreadIds,
+    threadMentionTexts,
+    threadMentionContext,
+    type ThreadLabelResolver,
+  } from '../thread-mentions';
   import SessionView from '../components/SessionView.svelte';
   import { createAnalysisController, type AnalysisLoader } from './analysis-controller';
   import type { ItemContentLoader } from '../api/client';
@@ -14,12 +21,16 @@
   let {
     loadAnalysis,
     loadItemContent,
+    resolveThreadLabels,
+    openThread,
     preferencesKey,
     sections,
     defaultVerticalScale = 'session',
     density = 'standard',
   }: {
     loadAnalysis: AnalysisLoader;
+    resolveThreadLabels?: ThreadLabelResolver;
+    openThread?: (id: string) => void;
     loadItemContent?: ItemContentLoader;
     preferencesKey: string;
     sections?: readonly SectionId[];
@@ -30,6 +41,29 @@
   const controller = createAnalysisController((signal, etag) =>
     untrack(() => loadAnalysis(signal, etag)),
   );
+  const labels = writable<Record<string, string>>({});
+  setContext(threadMentionContext, { labels, openThread: (id: string) => openThread?.(id) });
+  const requested = new Set<string>();
+  let retryAfter = 0;
+  $effect(() => {
+    const indexed = $controller.indexed;
+    if (!indexed || !resolveThreadLabels) return;
+    const ids = collectThreadIds(threadMentionTexts(indexed.analysis)).filter(
+      (id) => !requested.has(id),
+    );
+    if (!ids.length || Date.now() < retryAfter) return;
+    const request = new AbortController();
+    void resolveThreadLabels(ids, request.signal)
+      .then((result) => {
+        if (request.signal.aborted) return;
+        ids.forEach((id) => requested.add(id));
+        labels.update((previous) => ({ ...previous, ...result }));
+      })
+      .catch(() => {
+        if (!request.signal.aborted) retryAfter = Date.now() + 60_000;
+      });
+    return () => request.abort();
+  });
   let presentation = $state.raw<PresentationPreferences>(
     untrack(() => {
       const base = defaultPresentationPreferences();

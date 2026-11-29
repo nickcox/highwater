@@ -24,6 +24,8 @@ export interface HighwaterEmbedOptions {
   target: HTMLElement;
   loadAnalysis(signal: AbortSignal, etag: string | null): Promise<AnalysisFetchResult>;
   loadItemContent?: ItemContentLoader;
+  resolveThreadLabels?: (threadIds: string[], signal: AbortSignal) => Promise<Record<string, string>>;
+  openThread?: (threadId: string) => void;
   preferencesKey: string;
   theme: 'light' | 'dark';
   /** The River's vertical scale until the user chooses one; defaults to `session`. */

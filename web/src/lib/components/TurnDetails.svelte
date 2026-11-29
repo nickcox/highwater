@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
+  const { labels: threadLabels } = useThreadMentions();
+  import ThreadMentionText from './ThreadMentionText.svelte';
   import { sessionCost, sessionCostCoverage } from '../cost-assessment';
   import { recordedCoverageNote } from '../recorded-usage';
   import { isPiSource } from '../cost-basis';
@@ -99,13 +102,15 @@
       title="Show the message that started this turn"
       aria-describedby={`${timingId}-prompt-action`}
       onclick={() => onSelectItem(turn.promptItemId!)}
-      >{turn.prompt ?? 'Show starting message'}</button
+      >{formatThreadMentions(turn.prompt ?? 'Show starting message', $threadLabels)}</button
     >
     <span id={`${timingId}-prompt-action`} class="sr-only"
       >Show the message that started this turn</span
     >
-  {:else if turn.prompt}<p class="prompt">{turn.prompt}</p>{/if}
-  {#if preview}<p class="preview">{preview}</p>{/if}
+  {:else if turn.prompt}<p class="prompt">
+      {formatThreadMentions(turn.prompt, $threadLabels)}
+    </p>{/if}
+  {#if preview}<p class="preview"><ThreadMentionText text={preview} /></p>{/if}
   <dl>
     <div>
       <dt>

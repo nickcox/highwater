@@ -17,6 +17,8 @@ export interface EmbedHarness {
 declare global {
   interface Window {
     highwaterPayload: WireSessionAnalysis;
+    highwaterThreadLabels?: Record<string, string>;
+    highwaterOpenedThreads?: string[];
     /** Optional section order for the first view. */
     highwaterSections?: SectionId[];
     /** Optional density for the first view. */
@@ -49,6 +51,10 @@ const view = mountHighwater({
   theme,
   preferencesKey: 'test.highwater.presentation',
   loadAnalysis,
+  resolveThreadLabels: window.highwaterThreadLabels
+    ? async () => window.highwaterThreadLabels!
+    : undefined,
+  openThread: (id) => (window.highwaterOpenedThreads ??= []).push(id),
   sections: window.highwaterSections,
   density: window.highwaterDensity,
   defaultVerticalScale: window.highwaterVerticalScale,

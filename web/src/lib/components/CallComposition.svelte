@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
+  const { labels: threadLabels } = useThreadMentions();
   import { domRoot } from '../dom-root';
   import { estimateMethodLabel } from '../token-estimate';
   import InfoPopover from './InfoPopover.svelte';
@@ -201,7 +203,7 @@
       item.ageAtCall === null
         ? 'age unavailable'
         : `age ${item.ageAtCall} calls at the ${scope === 'atCall' ? 'inspected call' : 'scope endpoint'}`;
-    return `${item.label}, ${item.kindLabel}, ${estimate}, ${method}, ${coverage}${share ? `, ${share}` : ''}${contributionCoverage ? `, ${contributionCoverage}` : ''}${explanations ? `, ${explanations}` : ''}, ${age}`;
+    return `${formatThreadMentions(item.label, $threadLabels)}, ${item.kindLabel}, ${estimate}, ${method}, ${coverage}${share ? `, ${share}` : ''}${contributionCoverage ? `, ${contributionCoverage}` : ''}${explanations ? `, ${explanations}` : ''}, ${age}`;
   }
 
   function selectItem(item: CallCompositionItem): void {
@@ -597,7 +599,8 @@
                   <text
                     style:fill={textColorOn(itemColor(indexed, rectangle.item.id, $activePalette))}
                     x={rectangle.x + 5}
-                    y={rectangle.y + 16}>{rectangle.labelText}</text
+                    y={rectangle.y + 16}
+                    >{formatThreadMentions(rectangle.labelText, $threadLabels)}</text
                   >
                   {#if rectangle.height >= 49}
                     <text
@@ -649,7 +652,7 @@
               aria-hidden="true"
             ></span>
             <span class="row-label">
-              <b>{item.label}</b>
+              <b>{formatThreadMentions(item.label, $threadLabels)}</b>
               <small>
                 {item.kindLabel} · {item.estimateMethods.length > 1
                   ? 'Mixed estimate methods'
@@ -688,7 +691,7 @@
     {#if selectedItemId && selectedItem}
       <section class="selected-composition-item" aria-label="Selected item in Composition">
         <div class="selected-summary-copy">
-          <strong>{selectedItem.label}</strong>
+          <strong>{formatThreadMentions(selectedItem.label, $threadLabels)}</strong>
           {#if scopedSelectedItem}
             <span>{tokenValue(scopedSelectedItem)} · {shareLabel(scopedSelectedItem)}</span>
             {#if scopedSelectedItem.missingContributionCount > 0 || scopedSelectedItem.partialEstimateContributionCount > 0 || scopedSelectedItem.unavailableCoverageContributionCount > 0}

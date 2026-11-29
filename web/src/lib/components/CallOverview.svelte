@@ -1,6 +1,10 @@
 <script lang="ts">
+  import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
+  const { labels: threadLabels } = useThreadMentions();
+  const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
+    formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   import type { IndexedAnalysis, ModelCall } from '../types';
-  import { displayItemLabel } from '../item-label';
+  import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { formatAssessedCost } from '../cost-assessment';
   import { projectCallComposition, rankCompositionItems } from '../composition';
   import { formatInteger, formatMetric, formatPercent } from '../context-river/format';
@@ -172,7 +176,9 @@
           <ol role="list">
             {#each largest as item (item.id)}
               <li>
-                <button type="button" onclick={() => onSelectItem(item.id)}>{item.label}</button>
+                <button type="button" onclick={() => onSelectItem(item.id)}
+                  >{formatThreadMentions(item.label, $threadLabels)}</button
+                >
                 <span class="size"
                   >{formatMetric(item.tokens)}{item.share === null
                     ? ''

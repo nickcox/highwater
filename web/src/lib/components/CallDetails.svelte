@@ -13,10 +13,14 @@
 </script>
 
 <script lang="ts">
+  import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
+  const { labels: threadLabels } = useThreadMentions();
+  const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
+    formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   import { claudeEstimateNote, estimateMethodLabel } from '../token-estimate';
   import { sessionWideExplanationCodes } from '../estimate-quality';
   import type { IndexedAnalysis, ModelCall } from '../types';
-  import { displayItemLabel } from '../item-label';
+  import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { describeTokenDiagnostic } from '../diagnostics';
   import { describeEconomicsCode } from '../economics';
   import { describeCostBasis, isPiSource } from '../cost-basis';
