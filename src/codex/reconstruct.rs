@@ -7,7 +7,7 @@ use crate::{
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub(crate) struct Reconstruction {
     pub session: NormalizedSession,
@@ -170,7 +170,7 @@ impl State {
                             turn.prompt = payload
                                 .get("message")
                                 .and_then(Value::as_str)
-                                .and_then(first_nonempty_line);
+                                .and_then(crate::pi::reconstruct::user_message_line);
                         }
                     }
                 }
@@ -718,7 +718,10 @@ impl State {
             "message" => {
                 let role = payload.get("role").and_then(Value::as_str).unwrap_or("");
                 let content = message_content(payload.get("content"));
-                let first_line = content_first_line(&content);
+                let first_line = content.parts.iter().find_map(|part| match part {
+                    ContentPart::Text(text) => crate::pi::reconstruct::user_message_line(text),
+                    _ => None,
+                });
                 let harness = Some(role)
                     .filter(|role| *role != "assistant")
                     .and_then(|role| harness_label(role, first_line.as_deref()));

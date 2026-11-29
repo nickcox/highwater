@@ -340,7 +340,11 @@ fn assistant_tool_summary(message: &Value) -> Option<String> {
 fn message_text_line(message: &Value) -> Option<String> {
     let content = message.get("content")?;
     if let Some(text) = content.as_str() {
-        return first_nonempty_line(text);
+        return if message.get("role").and_then(Value::as_str) == Some("user") {
+            user_message_line(text)
+        } else {
+            first_nonempty_line(text)
+        };
     }
     let blocks = content.as_array()?;
     for block in blocks {
@@ -350,12 +354,32 @@ fn message_text_line(message: &Value) -> Option<String> {
                 .flatten()
         });
         if let Some(text) = text {
-            if let Some(line) = first_nonempty_line(text) {
+            if let Some(line) = if message.get("role").and_then(Value::as_str) == Some("user") {
+                user_message_line(text)
+            } else {
+                first_nonempty_line(text)
+            } {
                 return Some(line);
             }
         }
     }
     None
+}
+
+pub(crate) fn user_message_line(text: &str) -> Option<String> {
+    let mut lines = text
+        .split(['\r', '\n', '\u{2028}', '\u{2029}'])
+        .map(str::trim)
+        .filter(|line| !line.is_empty());
+    let first = lines.next()?;
+    if let Some(tag) = first.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
+        if (1..=80).contains(&tag.chars().count()) && !tag.contains(['[', ']']) {
+            if let Some(next) = lines.next() {
+                return Some(bounded_label(&format!("{first} {next}")));
+            }
+        }
+    }
+    Some(bounded_label(first))
 }
 
 pub(crate) fn first_nonempty_line(text: &str) -> Option<String> {
@@ -893,3 +917,18 @@ use std::collections::BTreeMap;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+#[test]
+fn user_message_tag_lines() {
+    for (text, expected) in [
+        ("[tag]\n\nhello", "[tag] hello"),
+        ("[tag]", "[tag]"),
+        ("[tag] hello\nmore", "[tag] hello"),
+        ("\n  [tag]\nhello", "[tag] hello"),
+    ] {
+        assert_eq!(user_message_line(text).as_deref(), Some(expected));
+    }
+    let long = format!("[{}]", "x".repeat(81));
+    assert_eq!(user_message_line(&format!("{long}\nhello")), Some(long));
+}

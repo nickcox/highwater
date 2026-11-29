@@ -473,3 +473,18 @@ fn recognises_vscode_copilot_tool_actions() {
     }
     assert_eq!(tool_action("mcp_read_file", &input), None);
 }
+
+#[test]
+fn standalone_user_tag_label() {
+    let session = super::reconstruct::reconstruct(
+        &json!({"sessionId":"synthetic","requests":[{"requestId":"a","timestamp":1000,"message":{"text":"[tag]\n\nSynthetic prompt"},"modelState":{"value":0},"response":[{"value":"Working"}]}]}), None, None,
+    ).unwrap().session;
+    assert!(session
+        .context_items
+        .iter()
+        .any(|item| item.label == "User · [tag] Synthetic prompt"));
+    assert_eq!(
+        session.turns[0].prompt.as_deref(),
+        Some("[tag] Synthetic prompt")
+    );
+}

@@ -327,7 +327,7 @@ impl<'t> State<'t> {
                 MessageContent::text(message)
             }
         };
-        let label = first_nonempty_line(message).map_or_else(
+        let label = crate::pi::reconstruct::user_message_line(message).map_or_else(
             || "User message".to_owned(),
             |line| format!("User · {line}"),
         );
@@ -455,7 +455,7 @@ impl<'t> State<'t> {
             starter: None,
             first_call: first_call + 1,
             last_call: self.calls.len(),
-            prompt: first_nonempty_line(message),
+            prompt: crate::pi::reconstruct::user_message_line(message),
             duration_ms,
             duration_estimated: status == Some(TurnStatus::Unfinished),
             status,

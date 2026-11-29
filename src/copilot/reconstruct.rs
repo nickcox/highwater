@@ -166,7 +166,7 @@ impl State {
             "skill.context_delivered_ref" => self.apply_skill_context(line, data),
             "system.notification" => {
                 if let Some(content) = text(data, "content") {
-                    let label = first_nonempty_line(&content).map_or_else(
+                    let label = crate::pi::reconstruct::user_message_line(&content).map_or_else(
                         || "Notification".into(),
                         |line| format!("Notification · {line}"),
                     );
@@ -315,7 +315,7 @@ impl State {
                 }
             }
         }
-        let label = first_nonempty_line(&typed)
+        let label = crate::pi::reconstruct::user_message_line(&typed)
             .map_or_else(|| "User message".into(), |line| format!("User · {line}"));
         let bytes = data.to_string().len() as u64;
         self.insert(item(

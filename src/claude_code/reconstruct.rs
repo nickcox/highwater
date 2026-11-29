@@ -1159,7 +1159,7 @@ fn content_text(content: &MessageContent) -> String {
 
 fn content_first_line(content: &MessageContent) -> Option<String> {
     content.parts.iter().find_map(|part| match part {
-        ContentPart::Text(text) => first_nonempty_line(text),
+        ContentPart::Text(text) => crate::pi::reconstruct::user_message_line(text),
         _ => None,
     })
 }

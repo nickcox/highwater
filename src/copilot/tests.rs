@@ -619,3 +619,26 @@ fn listing_branch_follows_resume_events_after_the_first_call() {
     assert_eq!(listing.git_branch.as_deref(), Some("second"));
     assert_eq!(listing.git_branches, ["first", "second"]);
 }
+
+#[test]
+fn standalone_user_tag_label() {
+    let source = fs::read_to_string(events("001")).unwrap();
+    let source = source
+        .lines()
+        .map(|line| {
+            let mut value: serde_json::Value = serde_json::from_str(line).unwrap();
+            if value["type"] == "user.message" {
+                value["data"]["content"] = json!("[tag]\n\nSynthetic prompt");
+            }
+            value.to_string()
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let session = super::reconstruct::reconstruct(&source, "synthetic")
+        .unwrap()
+        .session;
+    assert!(session
+        .context_items
+        .iter()
+        .any(|item| item.label == "User · [tag] Synthetic prompt"));
+}
