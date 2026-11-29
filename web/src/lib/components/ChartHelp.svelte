@@ -124,7 +124,9 @@
       <li>Use pinch or modifier-wheel zoom; ordinary page scrolling remains available.</li>
       <li>
         Type a call number between the call buttons and press Enter to pin it without changing zoom.
-        Use « and » to pin the first and latest calls. Drag an area to zoom to a range.
+        Use « and » to pin the first and latest calls. Use ⇤ and ⇥, Shift+← / Shift+→ or H / L to
+        move between recognised turns. Previous turn goes to the current turn’s start first. Drag an
+        area to zoom to a range.
       </li>
       <li>The lifespan list spans the full session; filter or search it to locate an item.</li>
       <li>Use Find in lifespans from Composition to open and focus a selected item's row.</li>
@@ -139,6 +141,10 @@
         independent totals.
       </p>
     {/if}
+    <p>
+      Solid ticks on the call axis mark recognised turn starts. Hover a tick for its prompt. Crowded
+      ticks are hidden. A light background shades the pinned call’s turn.
+    </p>
     <h4>Read the scale</h4>
     <p>
       Session scale keeps ribbon heights comparable across calls. Visible calls mode rescales to
