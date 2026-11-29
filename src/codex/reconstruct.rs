@@ -185,12 +185,14 @@ impl State {
     }
 
     fn record_turn(&mut self, payload: &Value, kind: &str) {
-        let Some(_) = self.pending_turn.as_ref().filter(|turn| {
+        if !self.pending_turn.as_ref().is_some_and(|turn| {
             payload.get("turn_id").and_then(Value::as_str) == Some(turn.id.as_str())
-        }) else {
+        }) {
+            return;
+        }
+        let Some(turn) = self.pending_turn.take() else {
             return;
         };
-        let turn = self.pending_turn.take().unwrap();
         let status = if kind == "turn_aborted" {
             TurnStatus::Interrupted
         } else if payload.get("error").is_some_and(|error| !error.is_null()) {
