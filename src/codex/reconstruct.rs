@@ -185,22 +185,38 @@ impl State {
     }
 
     fn record_turn(&mut self, payload: &Value, kind: &str) {
-        let Some(turn) = self.pending_turn.as_ref().filter(|turn| {
+        let Some(_) = self.pending_turn.as_ref().filter(|turn| {
             payload.get("turn_id").and_then(Value::as_str) == Some(turn.id.as_str())
         }) else {
             return;
         };
+        let turn = self.pending_turn.take().unwrap();
+        let status = if kind == "turn_aborted" {
+            TurnStatus::Interrupted
+        } else if payload.get("error").is_some_and(|error| !error.is_null()) {
+            TurnStatus::Failed
+        } else {
+            TurnStatus::Completed
+        };
+        let duration_ms = payload
+            .get("duration_ms")
+            .and_then(Value::as_u64)
+            .and_then(turn_duration_ms);
+        self.push_turn(turn, duration_ms, false, status);
+    }
+
+    /// Adds a turn that has at least one call. A turn with no calls is left out.
+    fn push_turn(
+        &mut self,
+        turn: TurnStart,
+        duration_ms: Option<u64>,
+        duration_estimated: bool,
+        status: TurnStatus,
+    ) {
         let first_call = turn.first_call;
-        let (prompt, starter) = self.turn_prompt(turn);
-        self.pending_turn = None;
         if first_call == self.calls.len() {
             return;
         }
-        self.push_turn(first_call, prompt, starter, payload, kind);
-    }
-
-    fn turn_prompt(&self, turn: &TurnStart) -> (Option<String>, Option<String>) {
-        let first_call = turn.first_call;
         let prompt = turn.prompt.clone().or_else(|| {
             self.items[self.turn_start..]
                 .iter()
@@ -208,7 +224,7 @@ impl State {
                 .and_then(|item| item.label.strip_prefix("User · "))
                 .map(str::to_owned)
         });
-        let starter = if prompt.is_none() && first_call < self.calls.len() {
+        let starter = if prompt.is_none() {
             Some(
                 if self.calls[first_call].stop_reason.as_deref() == Some("compaction-call") {
                     "compaction"
@@ -220,36 +236,14 @@ impl State {
         } else {
             None
         };
-        (prompt, starter)
-    }
-
-    fn push_turn(
-        &mut self,
-        first_call: usize,
-        prompt: Option<String>,
-        starter: Option<String>,
-        payload: &Value,
-        kind: &str,
-    ) {
         self.turns.push(RecordedTurn {
             starter,
             first_call: first_call + 1,
             last_call: self.calls.len(),
             prompt,
-            duration_ms: payload
-                .get("duration_ms")
-                .and_then(Value::as_u64)
-                .and_then(turn_duration_ms),
-            duration_estimated: kind == "unfinished",
-            status: Some(if kind == "unfinished" {
-                TurnStatus::Unfinished
-            } else if kind == "turn_aborted" {
-                TurnStatus::Interrupted
-            } else if payload.get("error").is_some_and(|error| !error.is_null()) {
-                TurnStatus::Failed
-            } else {
-                TurnStatus::Completed
-            }),
+            duration_ms,
+            duration_estimated,
+            status: Some(status),
             combined_calls: self.calls[first_call..].iter().any(|call| {
                 matches!(
                     call.stop_reason.as_deref(),
@@ -994,22 +988,13 @@ impl State {
         source: SourceDescriptor,
     ) -> NormalizedSession {
         if let Some(turn) = self.pending_turn.take() {
-            if turn.first_call < self.calls.len() {
-                let (prompt, starter) = self.turn_prompt(&turn);
-                let duration = turn
-                    .latest_at_ms
-                    .zip(turn.started_at_ms)
-                    .and_then(|(end, start)| end.checked_sub(start))
-                    .and_then(|duration| u64::try_from(duration).ok())
-                    .and_then(turn_duration_ms);
-                self.push_turn(
-                    turn.first_call,
-                    prompt,
-                    starter,
-                    &serde_json::json!({"duration_ms": duration}),
-                    "unfinished",
-                );
-            }
+            let duration = turn
+                .latest_at_ms
+                .zip(turn.started_at_ms)
+                .and_then(|(end, start)| end.checked_sub(start))
+                .and_then(|duration| u64::try_from(duration).ok())
+                .and_then(turn_duration_ms);
+            self.push_turn(turn, duration, true, TurnStatus::Unfinished);
         }
         let Self {
             mut items,
