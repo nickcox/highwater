@@ -418,6 +418,7 @@ export interface ReconstructionCoverage {
 }
 
 export interface RecordedTurn {
+  promptItemId?: string | null;
   firstCall: number;
   lastCall: number;
   prompt: string | null;

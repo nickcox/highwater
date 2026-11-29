@@ -526,6 +526,7 @@ fn messages_inside_a_recorded_turn_do_not_split_it() {
         .unwrap();
     let (_, mut analysis) = analyse(session.source_locator(), CONFIG).unwrap();
     analysis.turns = vec![crate::domain::RecordedTurn {
+        prompt_item_id: None,
         starter: None,
         first_call: 1,
         last_call: analysis.model_calls.len(),
@@ -1637,6 +1638,7 @@ fn turn_figures_rank_sum_and_preserve_unknowns() {
         call.timing.recorded_at_ms = Some(i as i64 * 2500);
         call.timing.started_at_ms = None;
         analysis.turns.push(crate::domain::RecordedTurn {
+            prompt_item_id: None,
             first_call: i + 1,
             last_call: i + 1,
             starter: None,
@@ -1721,6 +1723,7 @@ fn session_turn_rows_use_report_bounds_costs_and_break_threshold() {
         call.timing.recorded_at_ms = Some([0, 300_000, 601_000, 9_241_000][i]);
         call.timing.started_at_ms = None;
         analysis.turns.push(crate::domain::RecordedTurn {
+            prompt_item_id: None,
             first_call: i + 1,
             last_call: i + 1,
             starter: None,

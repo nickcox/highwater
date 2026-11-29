@@ -238,7 +238,12 @@ impl State {
         } else {
             None
         };
+        let prompt_item_id = self.items[self.turn_start..]
+            .iter()
+            .find(|item| item.kind == ContextItemKind::UserMessage)
+            .map(|item| item.id.clone());
         self.turns.push(RecordedTurn {
+            prompt_item_id,
             starter,
             first_call: first_call + 1,
             last_call: self.calls.len(),

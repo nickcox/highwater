@@ -8,11 +8,25 @@
     turn,
     callIndex,
     indexed,
+    onSelectItem = () => {},
   }: {
     turn: RecordedTurn;
     callIndex: number;
     indexed: IndexedAnalysis;
+    onSelectItem?: (id: string) => void;
   } = $props();
+  let preview = $derived.by(() => {
+    const text = indexed.itemById.get(turn.promptItemId ?? '')?.preview?.text ?? '';
+    const lines = text.split(/\r?\n/).filter((line) => line.trim());
+    let shown = (turn.prompt ?? '').replace(/…$/, '').trim();
+    while (lines.length && shown) {
+      const line = lines[0].trim();
+      if (!shown.startsWith(line) && !line.startsWith(shown)) break;
+      lines.shift();
+      shown = shown.slice(line.length).trim();
+    }
+    return lines.join('\n');
+  });
   let unfinished = $derived(turn.status === 'unfinished');
   let count = $derived(turn.lastCall - turn.firstCall + 1);
   let tools = $derived.by(() => {
@@ -58,7 +72,19 @@
       </span>
     {/if}
   </div>
-  {#if turn.prompt}<p class="prompt">{turn.prompt}</p>{/if}
+  {#if turn.promptItemId}
+    <button
+      class="prompt"
+      title="Show the message that started this turn"
+      aria-describedby={`${timingId}-prompt-action`}
+      onclick={() => onSelectItem(turn.promptItemId!)}
+      >{turn.prompt ?? 'Show starting message'}</button
+    >
+    <span id={`${timingId}-prompt-action`} class="sr-only"
+      >Show the message that started this turn</span
+    >
+  {:else if turn.prompt}<p class="prompt">{turn.prompt}</p>{/if}
+  {#if preview}<p class="preview">{preview}</p>{/if}
   <dl>
     <div>
       <dt>
@@ -134,6 +160,33 @@
   .prompt {
     margin-block-start: 0.4rem;
     overflow-wrap: anywhere;
+  }
+  button.prompt {
+    border: 0;
+    padding: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: start;
+    cursor: pointer;
+  }
+  button.prompt:hover,
+  button.prompt:focus-visible {
+    background-color: var(--surface-raised);
+    text-decoration: underline;
+  }
+  button.prompt:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+  .preview {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-line;
+    color: var(--muted);
+    margin-block-start: 0.4rem;
   }
   dl {
     display: grid;

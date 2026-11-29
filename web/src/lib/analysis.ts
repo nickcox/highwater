@@ -103,6 +103,7 @@ function validateEnvelope(input: SessionAnalysis): void {
         turn.lastCall < turn.firstCall ||
         turn.lastCall - turn.firstCall >= indexes.size ||
         (turn.prompt !== null && typeof turn.prompt !== 'string') ||
+        (turn.promptItemId != null && typeof turn.promptItemId !== 'string') ||
         (turn.durationMs !== null &&
           (!Number.isSafeInteger(turn.durationMs) || turn.durationMs < 0)) ||
         ![null, 'completed', 'failed', 'interrupted', 'unfinished'].includes(turn.status) ||

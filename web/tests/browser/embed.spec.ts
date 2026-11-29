@@ -641,3 +641,72 @@ for (const status of ['unfinished', 'completed'] as const) {
     await turn.screenshot({ path: '../target/turn-embed-' + status + '.png' });
   });
 }
+
+test('bb starting message in compact embed', async ({ page }) => {
+  const analysis = testAnalysis();
+  const item = analysis.contextItems[0];
+  item.preview = {
+    text: '[bb system]\n\n@thread:thr_example completed:\n\nWorktree: `/synthetic/project`\n\nBranch: `example`',
+    kind: 'text',
+    truncated: false,
+  };
+  item.label = 'User · [bb system] @thread:thr_example completed:';
+  analysis.turns = [
+    {
+      firstCall: 1,
+      lastCall: 4,
+      prompt: '[bb system] @thread:thr_example completed:',
+      promptItemId: item.id,
+      durationMs: 2000,
+      status: 'completed',
+      combinedCalls: false,
+    },
+  ];
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  await page.evaluate(
+    (analysis) => window.highwaterHarness.replace(analysis),
+    toWireAnalysis(analysis),
+  );
+  const turn = page.getByRole('region', { name: 'Turn', exact: true });
+  await expect(turn).toContainText('Worktree:');
+  const prompt = turn.getByRole('button', { name: '[bb system] @thread:thr_example completed:' });
+  await prompt.hover();
+  await expect(prompt).toHaveCSS('text-decoration-line', 'underline');
+  await page.mouse.move(0, 0);
+  await prompt.focus();
+  await expect(prompt).toHaveCSS('outline-style', 'solid');
+  await turn.screenshot({ path: '../target/bb-turn-tag-review.png' });
+  await prompt.click();
+});
+
+test('long starting message in compact embed', async ({ page }) => {
+  const analysis = testAnalysis();
+  const text =
+    'Review the synthetic layout and check that the prompt is not repeated below the starting message. '.repeat(
+      3,
+    );
+  const prompt = text.slice(0, 159) + '…';
+  const item = analysis.contextItems[0];
+  item.preview = { text: text.slice(0, 160), kind: 'text', truncated: true };
+  item.label = 'User · ' + prompt;
+  analysis.turns = [
+    {
+      firstCall: 1,
+      lastCall: 4,
+      prompt,
+      promptItemId: item.id,
+      durationMs: 2000,
+      status: 'completed',
+      combinedCalls: false,
+    },
+  ];
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  await page.evaluate(
+    (analysis) => window.highwaterHarness.replace(analysis),
+    toWireAnalysis(analysis),
+  );
+  const turn = page.getByRole('region', { name: 'Turn', exact: true });
+  await expect(turn.getByRole('button', { name: prompt })).toBeVisible();
+  await expect(turn.locator('.preview')).toHaveCount(0);
+  await turn.screenshot({ path: '../target/bb-turn-long-review.png' });
+});

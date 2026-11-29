@@ -452,6 +452,7 @@ impl<'t> State<'t> {
             None
         };
         self.turns.push(RecordedTurn {
+            prompt_item_id: Some(format!("vscode-copilot:user:{request_id}")),
             starter: None,
             first_call: first_call + 1,
             last_call: self.calls.len(),

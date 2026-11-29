@@ -298,7 +298,7 @@ fn normalized_fixture_parity() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "624a804b8ac928f3a5c8de94d9e1b28fa69b380aa455fc9b9a9b0c7d0cb33936"
+        "179043cb6a66f3757fd8f34c47beb2d8dcee6b7544373c6ecd14041bf9539331"
     );
 }
 

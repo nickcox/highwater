@@ -189,6 +189,7 @@ pub(super) fn reconstruct(
             }
             pending = Some(PendingTurn {
                 first_call,
+                prompt_item_id: Some(user.id.clone()),
                 prompt: user.label.strip_prefix("User · ").map(str::to_owned),
                 prompt_at_ms: timestamp_ms(record),
                 latest_at_ms: timestamp_ms(record),
@@ -236,6 +237,7 @@ pub(super) fn reconstruct(
 struct PendingTurn {
     first_call: usize,
     prompt: Option<String>,
+    prompt_item_id: Option<String>,
     prompt_at_ms: Option<i64>,
     latest_at_ms: Option<i64>,
     last_assistant: usize,
@@ -271,6 +273,7 @@ impl PendingTurn {
         Some(RecordedTurn {
             first_call: self.first_call + 1,
             last_call: end,
+            prompt_item_id: self.prompt_item_id,
             prompt: self.prompt,
             duration_ms: self
                 .latest_at_ms
@@ -313,6 +316,7 @@ impl PendingTurn {
         Some(RecordedTurn {
             first_call: self.first_call + 1,
             last_call: end,
+            prompt_item_id: self.prompt_item_id,
             prompt: self.prompt,
             duration_ms: Some(duration_ms),
             starter: None,
@@ -341,6 +345,7 @@ impl PendingTurn {
         Some(RecordedTurn {
             first_call: self.first_call + 1,
             last_call: end,
+            prompt_item_id: self.prompt_item_id,
             prompt: self.prompt,
             duration_ms,
             starter: None,

@@ -31,6 +31,7 @@ fn insert_item(
 struct TurnStart {
     first_call: usize,
     prompt: Option<String>,
+    prompt_item_id: Option<String>,
     recorded_at_ms: Option<i64>,
     latest_at_ms: Option<i64>,
 }
@@ -89,6 +90,7 @@ impl ReconstructionState {
         self.finish_turn(false);
         self.pending_turn = Some(TurnStart {
             first_call: self.calls.len() + 1,
+            prompt_item_id: Some(item.id.clone()),
             prompt: item.label.strip_prefix("User · ").map(str::to_owned),
             recorded_at_ms: recorded_at.map(|time| time.timestamp_millis()),
             latest_at_ms: recorded_at.map(|time| time.timestamp_millis()),
@@ -132,6 +134,7 @@ impl ReconstructionState {
             starter: None,
             first_call: turn.first_call,
             last_call: last.index,
+            prompt_item_id: turn.prompt_item_id,
             prompt: turn.prompt,
             duration_ms,
             duration_estimated: true,

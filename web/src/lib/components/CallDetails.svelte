@@ -341,7 +341,7 @@
         >{timingText}</span
       >{/if}
 
-    {#if turn}<TurnDetails {turn} callIndex={call.index} {indexed} />{/if}
+    {#if turn}<TurnDetails {turn} callIndex={call.index} {indexed} {onSelectItem} />{/if}
 
     {#if call.addedItemIds.length > 0 || call.droppedItemIds.length > 0}
       <details use:rememberSection={{ state: sections, key: 'changes' }}>

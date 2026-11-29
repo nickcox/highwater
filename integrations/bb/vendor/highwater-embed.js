@@ -7203,25 +7203,33 @@ function rp(e) {
 }
 //#endregion
 //#region src/lib/components/TurnDetails.svelte
-var ip = /* @__PURE__ */ W("<span class=\"status-group svelte-1nxhbxv\"><span class=\"status svelte-1nxhbxv\"> </span> <!></span>"), ap = /* @__PURE__ */ W("<p class=\"prompt svelte-1nxhbxv\"> </p>"), op = /* @__PURE__ */ W("<p class=\"note svelte-1nxhbxv\">Some model calls are recorded together, so the exact count is unavailable.</p>"), sp = /* @__PURE__ */ W("<span class=\"track svelte-1nxhbxv\" aria-hidden=\"true\"><span class=\"marker svelte-1nxhbxv\"></span></span>"), cp = /* @__PURE__ */ W("<section class=\"turn svelte-1nxhbxv\" aria-label=\"Turn\"><div class=\"heading svelte-1nxhbxv\"><h4 class=\"svelte-1nxhbxv\">Turn</h4> <!></div> <!> <dl class=\"svelte-1nxhbxv\"><div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\">Elapsed<!></dt> <dd> </dd></div> <div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\"> </dt> <dd class=\"svelte-1nxhbxv\"> </dd></div> <div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\">Tool calls</dt> <dd class=\"svelte-1nxhbxv\"> </dd></div></dl> <!> <p class=\"position svelte-1nxhbxv\"><span class=\"position-label svelte-1nxhbxv\"> </span> <!></p></section>"), lp = {
+var ip = /* @__PURE__ */ W("<span class=\"status-group svelte-1nxhbxv\"><span class=\"status svelte-1nxhbxv\"> </span> <!></span>"), ap = /* @__PURE__ */ W("<button class=\"prompt svelte-1nxhbxv\" title=\"Show the message that started this turn\"> </button> <span class=\"sr-only\">Show the message that started this turn</span>", 1), op = /* @__PURE__ */ W("<p class=\"prompt svelte-1nxhbxv\"> </p>"), sp = /* @__PURE__ */ W("<p class=\"preview svelte-1nxhbxv\"> </p>"), cp = /* @__PURE__ */ W("<p class=\"note svelte-1nxhbxv\">Some model calls are recorded together, so the exact count is unavailable.</p>"), lp = /* @__PURE__ */ W("<span class=\"track svelte-1nxhbxv\" aria-hidden=\"true\"><span class=\"marker svelte-1nxhbxv\"></span></span>"), up = /* @__PURE__ */ W("<section class=\"turn svelte-1nxhbxv\" aria-label=\"Turn\"><div class=\"heading svelte-1nxhbxv\"><h4 class=\"svelte-1nxhbxv\">Turn</h4> <!></div> <!> <!> <dl class=\"svelte-1nxhbxv\"><div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\">Elapsed<!></dt> <dd> </dd></div> <div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\"> </dt> <dd class=\"svelte-1nxhbxv\"> </dd></div> <div class=\"svelte-1nxhbxv\"><dt class=\"svelte-1nxhbxv\">Tool calls</dt> <dd class=\"svelte-1nxhbxv\"> </dd></div></dl> <!> <p class=\"position svelte-1nxhbxv\"><span class=\"position-label svelte-1nxhbxv\"> </span> <!></p></section>"), dp = {
 	hash: "svelte-1nxhbxv",
-	code: ".turn.svelte-1nxhbxv {border-block-start:1px solid var(--separator);margin-block-start:0.75rem;padding-block-start:0.75rem;}.heading.svelte-1nxhbxv {display:flex;align-items:center;justify-content:space-between;gap:0.4rem;}.status-group.svelte-1nxhbxv {display:inline-flex;align-items:center;gap:0.25rem;}h4.svelte-1nxhbxv,\n  p.svelte-1nxhbxv {margin:0;}.status.svelte-1nxhbxv,\n  .note.svelte-1nxhbxv,\n  dt.svelte-1nxhbxv {font-size:0.75rem;color:var(--muted);}.prompt.svelte-1nxhbxv {margin-block-start:0.4rem;overflow-wrap:anywhere;}dl.svelte-1nxhbxv {display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:0.4rem;margin:0.5rem 0;}dl.svelte-1nxhbxv > div:where(.svelte-1nxhbxv) {display:flex;flex-direction:column;justify-content:space-between;}dt.svelte-1nxhbxv {display:flex;align-items:center;}dd.svelte-1nxhbxv {margin:0.15rem 0 0;font-variant-numeric:tabular-nums;font-weight:600;}.duration.svelte-1nxhbxv {white-space:nowrap;}.position.svelte-1nxhbxv {display:flex;align-items:center;gap:0.75rem;margin-block-start:0.5rem;font-size:0.75rem;color:var(--muted);}.position-label.svelte-1nxhbxv {flex:0 1 auto;}.track.svelte-1nxhbxv {flex:1 1 2rem;min-width:2rem;position:relative;height:2px;margin-inline:4px;background:var(--control-border);}.marker.svelte-1nxhbxv {position:absolute;top:50%;width:8px;height:8px;border-radius:50%;background:var(--accent);transform:translate(-50%, -50%);}"
+	code: ".turn.svelte-1nxhbxv {border-block-start:1px solid var(--separator);margin-block-start:0.75rem;padding-block-start:0.75rem;}.heading.svelte-1nxhbxv {display:flex;align-items:center;justify-content:space-between;gap:0.4rem;}.status-group.svelte-1nxhbxv {display:inline-flex;align-items:center;gap:0.25rem;}h4.svelte-1nxhbxv,\n  p.svelte-1nxhbxv {margin:0;}.status.svelte-1nxhbxv,\n  .note.svelte-1nxhbxv,\n  dt.svelte-1nxhbxv {font-size:0.75rem;color:var(--muted);}.prompt.svelte-1nxhbxv {margin-block-start:0.4rem;overflow-wrap:anywhere;}button.prompt.svelte-1nxhbxv {border:0;padding:0;background:none;color:inherit;font:inherit;text-align:start;cursor:pointer;}button.prompt.svelte-1nxhbxv:hover,\n  button.prompt.svelte-1nxhbxv:focus-visible {background-color:var(--surface-raised);text-decoration:underline;}button.prompt.svelte-1nxhbxv:focus-visible {outline:2px solid var(--accent);outline-offset:3px;}.preview.svelte-1nxhbxv {display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line;color:var(--muted);margin-block-start:0.4rem;}dl.svelte-1nxhbxv {display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:0.4rem;margin:0.5rem 0;}dl.svelte-1nxhbxv > div:where(.svelte-1nxhbxv) {display:flex;flex-direction:column;justify-content:space-between;}dt.svelte-1nxhbxv {display:flex;align-items:center;}dd.svelte-1nxhbxv {margin:0.15rem 0 0;font-variant-numeric:tabular-nums;font-weight:600;}.duration.svelte-1nxhbxv {white-space:nowrap;}.position.svelte-1nxhbxv {display:flex;align-items:center;gap:0.75rem;margin-block-start:0.5rem;font-size:0.75rem;color:var(--muted);}.position-label.svelte-1nxhbxv {flex:0 1 auto;}.track.svelte-1nxhbxv {flex:1 1 2rem;min-width:2rem;position:relative;height:2px;margin-inline:4px;background:var(--control-border);}.marker.svelte-1nxhbxv {position:absolute;top:50%;width:8px;height:8px;border-radius:50%;background:var(--accent);transform:translate(-50%, -50%);}"
 };
-function up(e, t) {
+function fp(e, t) {
 	let n = Vr();
-	Be(t, !0), ui(e, lp);
-	let r = /* @__PURE__ */ P(() => t.turn.status === "unfinished"), i = /* @__PURE__ */ P(() => t.turn.lastCall - t.turn.firstCall + 1), a = /* @__PURE__ */ P(() => {
+	Be(t, !0), ui(e, dp);
+	let r = X(t, "onSelectItem", 3, () => {}), i = /* @__PURE__ */ P(() => {
+		let e = (t.indexed.itemById.get(t.turn.promptItemId ?? "")?.preview?.text ?? "").split(/\r?\n/).filter((e) => e.trim()), n = (t.turn.prompt ?? "").replace(/…$/, "").trim();
+		for (; e.length && n;) {
+			let t = e[0].trim();
+			if (!n.startsWith(t) && !t.startsWith(n)) break;
+			e.shift(), n = n.slice(t.length).trim();
+		}
+		return e.join("\n");
+	}), a = /* @__PURE__ */ P(() => t.turn.status === "unfinished"), o = /* @__PURE__ */ P(() => t.turn.lastCall - t.turn.firstCall + 1), s = /* @__PURE__ */ P(() => {
 		let e = 0;
 		for (let n = t.turn.firstCall; n <= t.turn.lastCall; n++) e += t.indexed.callByIndex.get(n)?.toolCallsAfter.length ?? 0;
 		return e;
-	}), o = /* @__PURE__ */ P(() => t.callIndex - t.turn.firstCall + 1), s = /* @__PURE__ */ P(() => H(i) > 1 ? (H(o) - 1) / (H(i) - 1) * 100 : 0), c = /* @__PURE__ */ P(() => t.turn.durationEstimated ?? sf(t.indexed.analysis.session.source)), l = /* @__PURE__ */ P(() => H(r) ? "From the user message to the latest recorded entry in this turn, including tool work." : H(c) ? "Estimated from the user message and final assistant response timestamps, including tool work." : t.indexed.analysis.session.source === "vscode-copilot" ? "From the saved request and completion timestamps, including tool work." : "Whole-turn time reported by the harness, including tool work."), u = {
+	}), c = /* @__PURE__ */ P(() => t.callIndex - t.turn.firstCall + 1), l = /* @__PURE__ */ P(() => H(o) > 1 ? (H(c) - 1) / (H(o) - 1) * 100 : 0), u = /* @__PURE__ */ P(() => t.turn.durationEstimated ?? sf(t.indexed.analysis.session.source)), d = /* @__PURE__ */ P(() => H(a) ? "From the user message to the latest recorded entry in this turn, including tool work." : H(u) ? "Estimated from the user message and final assistant response timestamps, including tool work." : t.indexed.analysis.session.source === "vscode-copilot" ? "From the saved request and completion timestamps, including tool work." : "Whole-turn time reported by the harness, including tool work."), f = {
 		completed: "Completed",
 		failed: "Failed",
 		interrupted: "Interrupted",
 		unfinished: "No end recorded"
 	};
-	var d = cp(), f = L(d), p = B(L(f), 2), m = (e) => {
-		var i = ip(), a = L(i), o = z(a, !0), s = B(a, 2), c = (e) => {
+	var p = up(), m = L(p), h = B(L(m), 2), g = (e) => {
+		var r = ip(), i = L(r), o = z(i, !0), s = B(i, 2), c = (e) => {
 			{
 				let t = /* @__PURE__ */ P(() => `${n}-status`);
 				ba(e, {
@@ -7237,20 +7245,32 @@ function up(e, t) {
 			}
 		};
 		q(s, (e) => {
-			H(r) && e(c);
-		}), N(i), V(() => K(o, u[t.turn.status])), G(e, i);
-	};
-	q(p, (e) => {
-		t.turn.status && e(m);
-	}), N(f);
-	var h = B(f, 2), g = (e) => {
-		var n = ap(), r = z(n, !0);
-		V(() => K(r, t.turn.prompt)), G(e, n);
+			H(a) && e(c);
+		}), N(r), V(() => K(o, f[t.turn.status])), G(e, r);
 	};
 	q(h, (e) => {
-		t.turn.prompt && e(g);
+		t.turn.status && e(g);
+	}), N(m);
+	var _ = B(m, 2), v = (e) => {
+		var i = ap(), a = R(i), o = z(a, !0), s = B(a, 2);
+		V(() => {
+			Y(a, "aria-describedby", `${n}-prompt-action`), K(o, t.turn.prompt ?? "Show starting message"), Y(s, "id", `${n}-prompt-action`);
+		}), U("click", a, () => r()(t.turn.promptItemId)), G(e, i);
+	}, y = (e) => {
+		var n = op(), r = z(n, !0);
+		V(() => K(r, t.turn.prompt)), G(e, n);
+	};
+	q(_, (e) => {
+		t.turn.promptItemId ? e(v) : t.turn.prompt && e(y, 1);
 	});
-	var _ = B(h, 2), v = L(_), y = L(v), b = B(L(y)), x = (e) => {
+	var b = B(_, 2), x = (e) => {
+		var t = sp(), n = z(t, !0);
+		V(() => K(n, H(i))), G(e, t);
+	};
+	q(b, (e) => {
+		H(i) && e(x);
+	});
+	var S = B(b, 2), C = L(S), w = L(C), T = B(L(w)), E = (e) => {
 		{
 			let t = /* @__PURE__ */ P(() => `${n}-elapsed`);
 			ba(e, {
@@ -7261,55 +7281,56 @@ function up(e, t) {
 				children: (e, t) => {
 					be();
 					var n = zr();
-					V(() => K(n, H(l))), G(e, n);
+					V(() => K(n, H(d))), G(e, n);
 				},
 				$$slots: { default: !0 }
 			});
 		}
 	};
-	q(b, (e) => {
-		t.turn.durationMs !== null && e(x);
-	}), N(y);
-	var S = B(y, 2);
-	let C;
-	var w = z(S);
-	N(v);
-	var T = B(v, 2), E = L(T), D = z(E, !0), O = z(B(E, 2), !0);
-	N(T);
-	var k = B(T, 2), A = z(B(L(k), 2), !0);
-	N(k), N(_);
-	var ee = B(_, 2), j = (e) => {
-		G(e, op());
-	};
-	q(ee, (e) => {
-		t.turn.combinedCalls && e(j);
-	});
-	var te = B(ee, 2), ne = L(te), re = z(ne), ie = B(ne, 2), ae = (e) => {
-		var t = sp(), n = L(t);
-		let r;
-		N(t), V(() => r = yi(n, "", r, { left: `${H(s)}%` })), G(e, t);
+	q(T, (e) => {
+		t.turn.durationMs !== null && e(E);
+	}), N(w);
+	var D = B(w, 2);
+	let O;
+	var k = z(D);
+	N(C);
+	var A = B(C, 2), ee = L(A), j = z(ee, !0), te = z(B(ee, 2), !0);
+	N(A);
+	var ne = B(A, 2), re = z(B(L(ne), 2), !0);
+	N(ne), N(S);
+	var ie = B(S, 2), ae = (e) => {
+		G(e, cp());
 	};
 	q(ie, (e) => {
-		H(i) > 1 && e(ae);
-	}), N(te), N(d), V((e) => {
-		C = _i(S, 1, "svelte-1nxhbxv", null, C, { duration: t.turn.durationMs !== null }), K(w, `${t.turn.durationMs === null ? "" : H(r) ? "≥ " : H(c) ? "≈ " : ""}${e ?? ""}`), K(D, t.turn.combinedCalls ? "Call entries" : "Model calls"), K(O, H(i)), K(A, H(a)), K(re, `${t.turn.combinedCalls ? "Entry" : "Call"}
-      ${H(o) ?? ""} of ${H(i) ?? ""}${H(r) ? " so far" : ""} in this turn`);
-	}, [() => np(t.turn.durationMs)]), G(e, d), Ve();
+		t.turn.combinedCalls && e(ae);
+	});
+	var oe = B(ie, 2), se = L(oe), ce = z(se), le = B(se, 2), ue = (e) => {
+		var t = lp(), n = L(t);
+		let r;
+		N(t), V(() => r = yi(n, "", r, { left: `${H(l)}%` })), G(e, t);
+	};
+	q(le, (e) => {
+		H(o) > 1 && e(ue);
+	}), N(oe), N(p), V((e) => {
+		O = _i(D, 1, "svelte-1nxhbxv", null, O, { duration: t.turn.durationMs !== null }), K(k, `${t.turn.durationMs === null ? "" : H(a) ? "≥ " : H(u) ? "≈ " : ""}${e ?? ""}`), K(j, t.turn.combinedCalls ? "Call entries" : "Model calls"), K(te, H(o)), K(re, H(s)), K(ce, `${t.turn.combinedCalls ? "Entry" : "Call"}
+      ${H(c) ?? ""} of ${H(o) ?? ""}${H(a) ? " so far" : ""} in this turn`);
+	}, [() => np(t.turn.durationMs)]), G(e, p), Ve();
 }
+kr(["click"]);
 //#endregion
 //#region src/lib/components/CallDetails.svelte
-var dp = 0;
-function fp(e, t, n) {
+var pp = 0;
+function mp(e, t, n) {
 	let r = t(e);
 	return e !== null && n ? `≈ ${r}` : r;
 }
-var pp = /* @__PURE__ */ W("<span class=\"retry-note svelte-1d84xhe\">Copilot recorded this call as a retry after an error.</span>"), mp = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\">The total of several requests: this response ran web searches, so it is not compared\n              with the context.</small>"), hp = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\">The compaction's own call, which wrote the summary that replaced the context.</small>"), gp = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\">The total of the compaction's requests, which wrote the summary that replaced the\n              context.</small>"), _p = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div>"), vp = /* @__PURE__ */ W("<p class=\"svelte-1d84xhe\"> </p>"), yp = /* @__PURE__ */ W("<div class=\"cost-explanation svelte-1d84xhe\"><p class=\"svelte-1d84xhe\"> </p> <!> <!> <!></div>"), bp = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\"> </small>"), xp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Provider usage</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div>"), Sp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Response time (approx.)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Effective output rate</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Cp = /* @__PURE__ */ W(" <!>", 1), wp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Timing</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div>"), Tp = /* @__PURE__ */ W("<span class=\"timing-explanation svelte-1d84xhe\"> </span>"), Ep = /* @__PURE__ */ W("<li class=\"svelte-1d84xhe\"><button type=\"button\" class=\"svelte-1d84xhe\"> <!></button></li>"), Dp = /* @__PURE__ */ W("<div class=\"change-list svelte-1d84xhe\"><h4 class=\"svelte-1d84xhe\"> </h4> <p class=\"change-baseline svelte-1d84xhe\">Share of estimated added tokens</p> <ul role=\"list\" class=\"svelte-1d84xhe\"></ul></div>"), Op = /* @__PURE__ */ W("<div class=\"change-list svelte-1d84xhe\"><h4 class=\"svelte-1d84xhe\"> </h4> <p class=\"change-baseline svelte-1d84xhe\"><!></p> <ul role=\"list\" class=\"svelte-1d84xhe\"></ul></div>"), kp = /* @__PURE__ */ W("<details class=\"svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\"> </summary> <div><!> <!></div></details>"), Ap = /* @__PURE__ */ W("<p> </p>"), jp = /* @__PURE__ */ W("<span> </span>"), Mp = /* @__PURE__ */ W("<div class=\"tool-summary svelte-1d84xhe\"><b>Tools invoked after this response</b> <div class=\"tool-list svelte-1d84xhe\"></div></div>"), Np = /* @__PURE__ */ W("<p class=\"economics-note svelte-1d84xhe\">Failed or aborted attempt: recorded zeros are placeholders, not measured usage. Actual\n          token consumption and cost are unavailable; partial output does not establish usage.</p> <h4 class=\"svelte-1d84xhe\">Raw recorded placeholders</h4> <dl class=\"detail-rows svelte-1d84xhe\" aria-label=\"Raw recorded placeholders\"><!> <!></dl>", 1), Pp = /* @__PURE__ */ W("<p class=\"economics-note svelte-1d84xhe\">These dollar figures do not measure Copilot subscription charges or premium requests.</p>"), Fp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Reported total tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Ip = /* @__PURE__ */ W("<div class=\"ratio-discontinuity svelte-1d84xhe\" role=\"note\"><b> </b> <p class=\"svelte-1d84xhe\"> <!></p> <button type=\"button\" class=\"svelte-1d84xhe\"> </button></div>"), Lp = /* @__PURE__ */ W("<b> </b> ", 1), Rp = /* @__PURE__ */ W("<b>Unrecognized economics explanation</b> — see the raw code in Technical identifiers.", 1), zp = /* @__PURE__ */ W("<li><!></li>"), Bp = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Economics notes</h4> <ul class=\"economics-explanations svelte-1d84xhe\"></ul>", 1), Vp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Known framing</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Calculated request</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Residual</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Hp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Reported − reconstructed (approximate)</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div>"), Up = /* @__PURE__ */ W("<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.", 1), Wp = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Diagnostic explanations</h4> <ul class=\"diagnostics svelte-1d84xhe\"></ul>", 1), Gp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Cache write 1h (source detail)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Output accounting</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Completion total (including reasoning)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Kp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Reconciliation status</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>"), qp = /* @__PURE__ */ W("<small class=\"metric-note svelte-1d84xhe\"> </small>"), Jp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Tokenization profile ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code> <!></dd></div>"), Yp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Economics policy ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code> <!></dd></div>"), Xp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Compaction before this call</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Compaction ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code></dd></div>", 1), Zp = /* @__PURE__ */ W("<span class=\"error-mark svelte-1d84xhe\">failed</span>"), Qp = /* @__PURE__ */ W("<li class=\"svelte-1d84xhe\"> <code class=\"svelte-1d84xhe\"> </code> <!> <!></li>"), $p = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Tool-call IDs</h4> <ul class=\"tool-identifiers svelte-1d84xhe\"></ul>", 1), em = /* @__PURE__ */ W("<li><code class=\"svelte-1d84xhe\"> </code></li>"), tm = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Raw diagnostic codes</h4> <ul class=\"svelte-1d84xhe\"></ul>", 1), nm = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Raw economics codes</h4> <ul class=\"svelte-1d84xhe\"></ul>", 1), rm = /* @__PURE__ */ W("<section class=\"call-details svelte-1d84xhe\"><header class=\"svelte-1d84xhe\"><div class=\"svelte-1d84xhe\"><h3 id=\"pinned-call-summary\" tabindex=\"-1\" class=\"svelte-1d84xhe\"> </h3> <span class=\"svelte-1d84xhe\"> </span> <!></div></header> <dl class=\"essential-metrics svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Input</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div> <!> <div><dt class=\"svelte-1d84xhe\">Cost</dt> <dd class=\"svelte-1d84xhe\"> <!><small class=\"svelte-1d84xhe\"> </small></dd></div> <!> <!></dl> <!> <!> <!> <!> <!> <details class=\"usage-breakdown svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Usage and economics</summary> <!> <!> <dl class=\"detail-rows svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cache-read share</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cache-write share</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!></dl> <!> <!></details> <details class=\"token-diagnostics svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Token estimates</summary> <dl class=\"detail-rows svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Visible context</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!> <div><dt class=\"svelte-1d84xhe\">Added tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Retained tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Dropped tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Oldest / median live age</dt> <dd class=\"svelte-1d84xhe\"> </dd></div></dl> <!></details> <details class=\"call-diagnostics svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Diagnostics</summary> <dl class=\"detail-rows svelte-1d84xhe\"><!> <div><dt class=\"svelte-1d84xhe\">Cumulative prompt</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cumulative completion (including reasoning)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cumulative reasoning</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cumulative usage completeness</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Estimate coverage</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!> <div><dt class=\"svelte-1d84xhe\">Model / tokenizer</dt> <dd class=\"svelte-1d84xhe\"><!></dd></div> <div><dt class=\"svelte-1d84xhe\">Token-weighted mean age</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Items aged ≥5 / ≥10 / ≥20 calls</dt> <dd class=\"svelte-1d84xhe\"> </dd></div></dl></details> <details class=\"technical-identifiers svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Technical identifiers</summary> <dl class=\"identifier-list svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Source record ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code> <!></dd></div> <!> <!></dl> <dl class=\"technical-values svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Stop reason</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!></dl> <!> <!> <!></details></section>"), im = {
+var hp = /* @__PURE__ */ W("<span class=\"retry-note svelte-1d84xhe\">Copilot recorded this call as a retry after an error.</span>"), gp = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\">The total of several requests: this response ran web searches, so it is not compared\n              with the context.</small>"), _p = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\">The compaction's own call, which wrote the summary that replaced the context.</small>"), vp = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\">The total of the compaction's requests, which wrote the summary that replaced the\n              context.</small>"), yp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div>"), bp = /* @__PURE__ */ W("<p class=\"svelte-1d84xhe\"> </p>"), xp = /* @__PURE__ */ W("<div class=\"cost-explanation svelte-1d84xhe\"><p class=\"svelte-1d84xhe\"> </p> <!> <!> <!></div>"), Sp = /* @__PURE__ */ W("<small class=\"svelte-1d84xhe\"> </small>"), Cp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Provider usage</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div>"), wp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Response time (approx.)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Effective output rate</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Tp = /* @__PURE__ */ W(" <!>", 1), Ep = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Timing</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div>"), Dp = /* @__PURE__ */ W("<span class=\"timing-explanation svelte-1d84xhe\"> </span>"), Op = /* @__PURE__ */ W("<li class=\"svelte-1d84xhe\"><button type=\"button\" class=\"svelte-1d84xhe\"> <!></button></li>"), kp = /* @__PURE__ */ W("<div class=\"change-list svelte-1d84xhe\"><h4 class=\"svelte-1d84xhe\"> </h4> <p class=\"change-baseline svelte-1d84xhe\">Share of estimated added tokens</p> <ul role=\"list\" class=\"svelte-1d84xhe\"></ul></div>"), Ap = /* @__PURE__ */ W("<div class=\"change-list svelte-1d84xhe\"><h4 class=\"svelte-1d84xhe\"> </h4> <p class=\"change-baseline svelte-1d84xhe\"><!></p> <ul role=\"list\" class=\"svelte-1d84xhe\"></ul></div>"), jp = /* @__PURE__ */ W("<details class=\"svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\"> </summary> <div><!> <!></div></details>"), Mp = /* @__PURE__ */ W("<p> </p>"), Np = /* @__PURE__ */ W("<span> </span>"), Pp = /* @__PURE__ */ W("<div class=\"tool-summary svelte-1d84xhe\"><b>Tools invoked after this response</b> <div class=\"tool-list svelte-1d84xhe\"></div></div>"), Fp = /* @__PURE__ */ W("<p class=\"economics-note svelte-1d84xhe\">Failed or aborted attempt: recorded zeros are placeholders, not measured usage. Actual\n          token consumption and cost are unavailable; partial output does not establish usage.</p> <h4 class=\"svelte-1d84xhe\">Raw recorded placeholders</h4> <dl class=\"detail-rows svelte-1d84xhe\" aria-label=\"Raw recorded placeholders\"><!> <!></dl>", 1), Ip = /* @__PURE__ */ W("<p class=\"economics-note svelte-1d84xhe\">These dollar figures do not measure Copilot subscription charges or premium requests.</p>"), Lp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Reported total tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Rp = /* @__PURE__ */ W("<div class=\"ratio-discontinuity svelte-1d84xhe\" role=\"note\"><b> </b> <p class=\"svelte-1d84xhe\"> <!></p> <button type=\"button\" class=\"svelte-1d84xhe\"> </button></div>"), zp = /* @__PURE__ */ W("<b> </b> ", 1), Bp = /* @__PURE__ */ W("<b>Unrecognized economics explanation</b> — see the raw code in Technical identifiers.", 1), Vp = /* @__PURE__ */ W("<li><!></li>"), Hp = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Economics notes</h4> <ul class=\"economics-explanations svelte-1d84xhe\"></ul>", 1), Up = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Known framing</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Calculated request</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Residual</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Wp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Reported − reconstructed (approximate)</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div>"), Gp = /* @__PURE__ */ W("<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.", 1), Kp = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Diagnostic explanations</h4> <ul class=\"diagnostics svelte-1d84xhe\"></ul>", 1), qp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Cache write 1h (source detail)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Output accounting</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Completion total (including reasoning)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>", 1), Jp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Reconciliation status</dt> <dd class=\"svelte-1d84xhe\"> </dd></div>"), Yp = /* @__PURE__ */ W("<small class=\"metric-note svelte-1d84xhe\"> </small>"), Xp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Tokenization profile ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code> <!></dd></div>"), Zp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Economics policy ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code> <!></dd></div>"), Qp = /* @__PURE__ */ W("<div><dt class=\"svelte-1d84xhe\">Compaction before this call</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Compaction ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code></dd></div>", 1), $p = /* @__PURE__ */ W("<span class=\"error-mark svelte-1d84xhe\">failed</span>"), em = /* @__PURE__ */ W("<li class=\"svelte-1d84xhe\"> <code class=\"svelte-1d84xhe\"> </code> <!> <!></li>"), tm = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Tool-call IDs</h4> <ul class=\"tool-identifiers svelte-1d84xhe\"></ul>", 1), nm = /* @__PURE__ */ W("<li><code class=\"svelte-1d84xhe\"> </code></li>"), rm = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Raw diagnostic codes</h4> <ul class=\"svelte-1d84xhe\"></ul>", 1), im = /* @__PURE__ */ W("<h4 class=\"svelte-1d84xhe\">Raw economics codes</h4> <ul class=\"svelte-1d84xhe\"></ul>", 1), am = /* @__PURE__ */ W("<section class=\"call-details svelte-1d84xhe\"><header class=\"svelte-1d84xhe\"><div class=\"svelte-1d84xhe\"><h3 id=\"pinned-call-summary\" tabindex=\"-1\" class=\"svelte-1d84xhe\"> </h3> <span class=\"svelte-1d84xhe\"> </span> <!></div></header> <dl class=\"essential-metrics svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Input</dt> <dd class=\"svelte-1d84xhe\"> <!></dd></div> <!> <div><dt class=\"svelte-1d84xhe\">Cost</dt> <dd class=\"svelte-1d84xhe\"> <!><small class=\"svelte-1d84xhe\"> </small></dd></div> <!> <!></dl> <!> <!> <!> <!> <!> <details class=\"usage-breakdown svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Usage and economics</summary> <!> <!> <dl class=\"detail-rows svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cache-read share</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cache-write share</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\"> </dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!></dl> <!> <!></details> <details class=\"token-diagnostics svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Token estimates</summary> <dl class=\"detail-rows svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Visible context</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!> <div><dt class=\"svelte-1d84xhe\">Added tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Retained tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Dropped tokens</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Oldest / median live age</dt> <dd class=\"svelte-1d84xhe\"> </dd></div></dl> <!></details> <details class=\"call-diagnostics svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Diagnostics</summary> <dl class=\"detail-rows svelte-1d84xhe\"><!> <div><dt class=\"svelte-1d84xhe\">Cumulative prompt</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cumulative completion (including reasoning)</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cumulative reasoning</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Cumulative usage completeness</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Estimate coverage</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!> <div><dt class=\"svelte-1d84xhe\">Model / tokenizer</dt> <dd class=\"svelte-1d84xhe\"><!></dd></div> <div><dt class=\"svelte-1d84xhe\">Token-weighted mean age</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <div><dt class=\"svelte-1d84xhe\">Items aged ≥5 / ≥10 / ≥20 calls</dt> <dd class=\"svelte-1d84xhe\"> </dd></div></dl></details> <details class=\"technical-identifiers svelte-1d84xhe\"><summary class=\"svelte-1d84xhe\">Technical identifiers</summary> <dl class=\"identifier-list svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Source record ID</dt> <dd class=\"svelte-1d84xhe\"><code class=\"svelte-1d84xhe\"> </code> <!></dd></div> <!> <!></dl> <dl class=\"technical-values svelte-1d84xhe\"><div><dt class=\"svelte-1d84xhe\">Stop reason</dt> <dd class=\"svelte-1d84xhe\"> </dd></div> <!></dl> <!> <!> <!></details></section>"), om = {
 	hash: "svelte-1d84xhe",
 	code: ".call-details.svelte-1d84xhe {color:var(--text);min-width:0;max-width:100%;}header.svelte-1d84xhe {position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;gap:16px;align-items:start;margin:-2px 0 8px;padding:4px 0 7px;background:var(--surface);}header.svelte-1d84xhe div:where(.svelte-1d84xhe) {display:flex;flex-direction:column;gap:2px;}header.svelte-1d84xhe h3:where(.svelte-1d84xhe) {margin:0;color:var(--text);font-size:var(--text-lg);}header.svelte-1d84xhe h3:where(.svelte-1d84xhe):focus {outline:2px solid var(--accent);outline-offset:2px;}header.svelte-1d84xhe span:where(.svelte-1d84xhe) {color:var(--secondary);font-size:var(--text-sm);overflow-wrap:anywhere;}header.svelte-1d84xhe .retry-note:where(.svelte-1d84xhe) {display:block;margin-top:2px;}.essential-metrics.svelte-1d84xhe,\n  .detail-rows.svelte-1d84xhe,\n  .technical-values.svelte-1d84xhe {display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:7px 14px;margin:0;}.cost-explanation.svelte-1d84xhe p:where(.svelte-1d84xhe) {margin:0;overflow-wrap:anywhere;}.cost-explanation.svelte-1d84xhe p:where(.svelte-1d84xhe) + p:where(.svelte-1d84xhe) {margin-top:6px;}.timing-explanation.svelte-1d84xhe {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;}dt.svelte-1d84xhe {color:var(--secondary);font-size:var(--text-sm);}dd.svelte-1d84xhe {margin:1px 0 0;color:var(--text-strong);overflow-wrap:anywhere;}dd.svelte-1d84xhe small:where(.svelte-1d84xhe) {display:block;color:var(--secondary);font-size:var(--text-sm);}.change-lists.svelte-1d84xhe {display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:8px 14px;margin-top:10px;}.change-lists.single.svelte-1d84xhe {grid-template-columns:minmax(0, 1fr);}details.svelte-1d84xhe {margin-top:10px;min-width:0;}.change-list.svelte-1d84xhe {min-width:0;}.change-lists.svelte-1d84xhe h4:where(.svelte-1d84xhe) {margin-top:0;}.change-lists.svelte-1d84xhe ul:where(.svelte-1d84xhe) {list-style:none;padding-left:0;}.change-lists.svelte-1d84xhe button:where(.svelte-1d84xhe) {width:100%;text-align:left;}.change-baseline.svelte-1d84xhe {margin:0 0 6px;color:var(--secondary);font-size:var(--text-xs);}summary.svelte-1d84xhe {color:var(--text);cursor:pointer;}.tool-summary.svelte-1d84xhe {margin-top:10px;}.tool-list.svelte-1d84xhe {display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:4px;}.tool-chip.svelte-1d84xhe {display:inline;color:var(--secondary);font-size:var(--text-sm);cursor:default;}.tool-chip.failed.svelte-1d84xhe {color:var(--error);}.detail-rows.svelte-1d84xhe,\n  .technical-values.svelte-1d84xhe {margin-top:8px;}.economics-note.svelte-1d84xhe,\n  .economics-explanations.svelte-1d84xhe {color:var(--secondary);font-size:var(--text-sm);line-height:1.4;}.economics-note.svelte-1d84xhe {margin:6px 0;}.ratio-discontinuity.svelte-1d84xhe {margin-top:9px;padding:8px 10px;border-left:3px solid var(--event-warning);border-radius:4px;background:var(--surface-raised);color:var(--text);font-size:var(--text-sm);}.ratio-discontinuity.svelte-1d84xhe p:where(.svelte-1d84xhe) {margin:4px 0 7px;color:var(--text);}h4.svelte-1d84xhe {margin:11px 0 4px;color:var(--text);font-size:var(--text-sm);}ul.svelte-1d84xhe {margin:4px 0 0;padding-left:18px;overflow-wrap:anywhere;}.diagnostics.svelte-1d84xhe {font-size:var(--text-sm);}.identifier-list.svelte-1d84xhe {display:grid;gap:7px;margin:8px 0 0;}.identifier-list.svelte-1d84xhe dd:where(.svelte-1d84xhe) {display:grid;justify-items:start;gap:4px;}.tool-identifiers.svelte-1d84xhe li:where(.svelte-1d84xhe) {margin-top:5px;}code.svelte-1d84xhe {color:var(--secondary);overflow-wrap:anywhere;user-select:all;}button.svelte-1d84xhe:not(.copy-control:where(.svelte-1d84xhe) button:where(.svelte-1d84xhe)) {max-width:100%;overflow-wrap:anywhere;}.error-mark.svelte-1d84xhe {color:var(--error);margin-left:6px;}\n  @container highwater (max-width: 520px) {.essential-metrics.svelte-1d84xhe,\n    .detail-rows.svelte-1d84xhe,\n    .technical-values.svelte-1d84xhe,\n    .change-lists.svelte-1d84xhe {grid-template-columns:1fr;}\n  }"
 };
-function am(e, t) {
-	Be(t, !0), ui(e, im);
-	let n = `call-contribution-${dp++}`, r = X(t, "sections", 19, Gi), i = X(t, "pinned", 3, !1), a = X(t, "onSelectItem", 3, () => {}), o = X(t, "onPinCall", 3, () => {}), s = /* @__PURE__ */ P(() => t.call?.tokenAnalysis.metricsIncludePartialEstimates ?? !1), c = /* @__PURE__ */ P(() => t.call ? Md(t.indexed, t.call) : null), l = /* @__PURE__ */ P(() => t.call?.compactionBefore ? t.indexed.compactionById.get(t.call.compactionBefore) ?? null : null), u = /* @__PURE__ */ P(() => (() => {
+function sm(e, t) {
+	Be(t, !0), ui(e, om);
+	let n = `call-contribution-${pp++}`, r = X(t, "sections", 19, Gi), i = X(t, "pinned", 3, !1), a = X(t, "onSelectItem", 3, () => {}), o = X(t, "onPinCall", 3, () => {}), s = /* @__PURE__ */ P(() => t.call?.tokenAnalysis.metricsIncludePartialEstimates ?? !1), c = /* @__PURE__ */ P(() => t.call ? Md(t.indexed, t.call) : null), l = /* @__PURE__ */ P(() => t.call?.compactionBefore ? t.indexed.compactionById.get(t.call.compactionBefore) ?? null : null), u = /* @__PURE__ */ P(() => (() => {
 		let e = /* @__PURE__ */ new Map();
 		for (let n of t.call?.toolCallsAfter ?? []) {
 			let t = e.get(n.name) ?? {
@@ -7357,25 +7378,25 @@ function am(e, t) {
 		return t.call ? t.call.economics.policyId === "openai-responses-cache-read-v1" || t.call.economics.policyId === "openai-codex-responses-cache-read-v1" ? "Unavailable; writes may be included in non-read input" : re(t.call.economics.freshRatio) : "Unknown";
 	}
 	var oe = Br(), se = R(oe), ce = (e) => {
-		var p = rm(), S = L(p), oe = L(S), se = L(oe), ce = z(se), le = B(se, 2), ue = z(le), de = B(le, 2), fe = (e) => {
-			G(e, pp());
+		var p = am(), S = L(p), oe = L(S), se = L(oe), ce = z(se), le = B(se, 2), ue = z(le), de = B(le, 2), fe = (e) => {
+			G(e, hp());
 		};
 		q(de, (e) => {
 			t.call.retried && e(fe);
 		}), N(oe), N(S);
 		var pe = B(S, 2), me = L(pe), he = B(L(me), 2), ge = L(he), _e = B(ge), M = (e) => {
-			G(e, mp());
-		}, ve = (e) => {
-			G(e, hp());
-		}, ye = (e) => {
 			G(e, gp());
+		}, ve = (e) => {
+			G(e, _p());
+		}, ye = (e) => {
+			G(e, vp());
 		};
 		q(_e, (e) => {
 			t.call.stopReason === "web-search-aggregate" ? e(M) : H(b) ? e(ve, 1) : t.call.stopReason === "compaction-aggregate" && e(ye, 2);
 		}), N(he), N(me);
 		var xe = B(me, 2);
 		J(xe, 17, () => H(d), ei, (e, t) => {
-			var n = _p(), r = L(n), i = z(r, !0), a = z(B(r, 2), !0);
+			var n = yp(), r = L(n), i = z(r, !0), a = z(B(r, 2), !0);
 			N(n), V(() => {
 				K(i, H(t).label), K(a, H(t).value);
 			}), G(e, n);
@@ -7389,22 +7410,22 @@ function am(e, t) {
 				},
 				label: "How this cost is worked out",
 				children: (e, n) => {
-					var r = yp(), i = L(r), a = z(i, !0), o = B(i, 2), s = (e) => {
-						var t = vp(), n = z(t, !0);
+					var r = xp(), i = L(r), a = z(i, !0), o = B(i, 2), s = (e) => {
+						var t = bp(), n = z(t, !0);
 						V(() => K(n, Tf)), G(e, t);
 					};
 					q(o, (e) => {
 						t.call.costAssessment.amountHigh !== null && e(s);
 					});
 					var c = B(o, 2), l = (e) => {
-						var t = vp(), n = z(t);
+						var t = bp(), n = z(t);
 						V(() => K(n, `Rate: ${H(C) ?? ""}.`)), G(e, t);
 					};
 					q(c, (e) => {
 						H(C) && e(l);
 					});
 					var u = B(c, 2), d = (e) => {
-						var t = vp(), n = z(t, !0);
+						var t = bp(), n = z(t, !0);
 						V(() => K(n, H(T))), G(e, t);
 					};
 					q(u, (e) => {
@@ -7417,8 +7438,8 @@ function am(e, t) {
 		var Ee = z(B(Te), !0);
 		N(Ce), N(Se);
 		var De = B(Se, 2), Oe = (e) => {
-			var n = xp(), r = B(L(n), 2), i = L(r, !0), a = B(i), o = (e) => {
-				var n = bp(), r = z(n);
+			var n = Cp(), r = B(L(n), 2), i = L(r, !0), a = B(i), o = (e) => {
+				var n = Sp(), r = z(n);
 				V(() => K(r, `Audited policy: ${t.call.economics.usageCompleteness ?? ""}`)), G(e, n);
 			};
 			q(a, (e) => {
@@ -7429,14 +7450,14 @@ function am(e, t) {
 			(t.call.usage.placeholder || t.call.reportedUsageCompleteness !== "complete" || t.call.economics.usageCompleteness !== t.call.reportedUsageCompleteness) && e(Oe);
 		});
 		var ke = B(De, 2), Ae = (e) => {
-			var r = Sp(), i = R(r), a = B(L(i), 2), o = z(a, !0);
+			var r = wp(), i = R(r), a = B(L(i), 2), o = z(a, !0);
 			N(i);
 			var s = B(i, 2), c = B(L(s), 2), l = z(c, !0);
 			N(s), V((e, t) => {
 				Y(a, "title", H(w)), Y(a, "aria-describedby", `${n}-timing`), K(o, e), Y(c, "title", H(w)), Y(c, "aria-describedby", `${n}-timing`), K(l, t);
 			}, [() => np(t.call.timing.durationMs), () => rp(t.call.timing.effectiveOutputTokensPerSecond)]), G(e, r);
 		}, je = (e) => {
-			var t = wp(), r = B(L(t), 2), i = L(r, !0), a = B(i);
+			var t = Ep(), r = B(L(t), 2), i = L(r, !0), a = B(i);
 			{
 				let e = /* @__PURE__ */ P(() => `${n}-timing`);
 				ba(a, {
@@ -7446,7 +7467,7 @@ function am(e, t) {
 					label: "Why timing is not recorded",
 					children: (e, t) => {
 						be();
-						var n = Cp(), r = R(n, !0), i = B(r), a = (e) => {
+						var n = Tp(), r = R(n, !0), i = B(r), a = (e) => {
 							G(e, zr("The chat session file may still record token totals and tool activity."));
 						};
 						q(i, (e) => {
@@ -7462,7 +7483,7 @@ function am(e, t) {
 			H(v) ? e(Ae) : e(je, -1);
 		}), N(pe);
 		var Me = B(pe, 2), Ne = (e) => {
-			var t = Tp(), r = z(t, !0);
+			var t = Dp(), r = z(t, !0);
 			V(() => {
 				Y(t, "id", `${n}-timing`), K(r, H(w));
 			}), G(e, t);
@@ -7471,7 +7492,7 @@ function am(e, t) {
 			H(v) && e(Ne);
 		});
 		var Pe = B(Me, 2), Fe = (e) => {
-			up(e, {
+			fp(e, {
 				get turn() {
 					return H(g);
 				},
@@ -7480,6 +7501,9 @@ function am(e, t) {
 				},
 				get indexed() {
 					return t.indexed;
+				},
+				get onSelectItem() {
+					return a();
 				}
 			});
 		};
@@ -7487,13 +7511,13 @@ function am(e, t) {
 			H(g) && e(Fe);
 		});
 		var Ie = B(Pe, 2), Le = (e) => {
-			var i = kp(), o = L(i), s = z(o), c = B(o, 2);
+			var i = jp(), o = L(i), s = z(o), c = B(o, 2);
 			let l;
 			var u = L(c), d = (e) => {
-				var r = Dp(), i = L(r), o = z(i), s = B(i, 4);
+				var r = kp(), i = L(r), o = z(i), s = B(i, 4);
 				J(s, 21, () => t.call.addedItemIds, ei, (e, t, r) => {
 					let i = /* @__PURE__ */ P(() => H(O).get(H(t)));
-					var o = Ep(), s = L(o), c = L(s, !0), l = B(c);
+					var o = Op(), s = L(o), c = L(s, !0), l = B(c);
 					{
 						let e = /* @__PURE__ */ P(() => `${n}-added-${r}`);
 						Lf(l, {
@@ -7518,7 +7542,7 @@ function am(e, t) {
 				t.call.addedItemIds.length > 0 && e(d);
 			});
 			var f = B(u, 2), p = (e) => {
-				var r = Op(), i = L(r), o = z(i), s = B(i, 2), c = L(s), l = (e) => {
+				var r = Ap(), i = L(r), o = z(i), s = B(i, 2), c = L(s), l = (e) => {
 					var t = zr();
 					V(() => K(t, `Share of estimated dropped tokens · previous call ${H(D).index ?? ""}`)), G(e, t);
 				}, u = (e) => {
@@ -7530,7 +7554,7 @@ function am(e, t) {
 				var d = B(s, 2);
 				J(d, 21, () => t.call.droppedItemIds, ei, (e, t, r) => {
 					let i = /* @__PURE__ */ P(() => H(k).get(H(t)));
-					var o = Ep(), s = L(o), c = L(s, !0), l = B(c);
+					var o = Op(), s = L(o), c = L(s, !0), l = B(c);
 					{
 						let e = /* @__PURE__ */ P(() => `${n}-dropped-${r}`);
 						Lf(l, {
@@ -7564,7 +7588,7 @@ function am(e, t) {
 				() => Q(t.call.transitionItemCounts.dropped)
 			]), G(e, i);
 		}, Re = (e) => {
-			var n = Ap(), r = z(n);
+			var n = Mp(), r = z(n);
 			V((e, t, n) => K(r, `Context changes · ${e ?? ""} added / ${t ?? ""} retained / ${n ?? ""} dropped`), [
 				() => Q(t.call.transitionItemCounts.added),
 				() => Q(t.call.transitionItemCounts.retained),
@@ -7575,16 +7599,16 @@ function am(e, t) {
 			t.call.addedItemIds.length > 0 || t.call.droppedItemIds.length > 0 ? e(Le) : e(Re, -1);
 		});
 		var ze = B(Ie, 2), Be = (e) => {
-			var t = Ap(), n = z(t);
+			var t = Mp(), n = z(t);
 			V((e, t) => K(n, `Compaction · ${e ?? ""} removed / ${t ?? ""} retained`), [() => Q(H(l).sourceItemIds.length), () => Q(H(l).retainedItemIds.length)]), G(e, t);
 		};
 		q(ze, (e) => {
 			H(l) && e(Be);
 		});
 		var Ve = B(ze, 2), He = (e) => {
-			var t = Mp(), n = B(L(t), 2);
+			var t = Pp(), n = B(L(t), 2);
 			J(n, 21, () => H(u), ei, (e, t) => {
-				var n = jp();
+				var n = Np();
 				let r;
 				var i = z(n);
 				V(() => {
@@ -7597,7 +7621,7 @@ function am(e, t) {
 		});
 		var Ue = B(Ve, 2), We = B(L(Ue), 2), Ge = (e) => {
 			let n = /* @__PURE__ */ P(() => t.call.usage.placeholder);
-			var r = Np(), i = B(R(r), 4), a = L(i);
+			var r = Fp(), i = B(R(r), 4), a = L(i);
 			J(a, 17, () => [
 				["Input", H(n).input],
 				["Output", H(n).output],
@@ -7609,7 +7633,7 @@ function am(e, t) {
 			], ei, (e, t) => {
 				var n = /* @__PURE__ */ P(() => m(H(t), 2));
 				let r = () => H(n)[0], i = () => H(n)[1];
-				var a = _p(), o = L(a), s = z(o), c = z(B(o, 2), !0);
+				var a = yp(), o = L(a), s = z(o), c = z(B(o, 2), !0);
 				N(a), V((e) => {
 					K(s, `${r() ?? ""} (raw placeholder)`), K(c, e);
 				}, [() => Z(i())]), G(e, a);
@@ -7622,7 +7646,7 @@ function am(e, t) {
 			], ei, (e, t) => {
 				var n = /* @__PURE__ */ P(() => m(H(t), 2));
 				let r = () => H(n)[0], i = () => H(n)[1];
-				var a = _p(), o = L(a), s = z(o), c = z(B(o, 2), !0);
+				var a = yp(), o = L(a), s = z(o), c = z(B(o, 2), !0);
 				N(a), V((e) => {
 					K(s, `${r() ?? ""} cost (raw placeholder)`), K(c, e);
 				}, [() => Ha(i())]), G(e, a);
@@ -7632,7 +7656,7 @@ function am(e, t) {
 			t.call.usage.placeholder && e(Ge);
 		});
 		var Ke = B(We, 2), qe = (e) => {
-			G(e, Pp());
+			G(e, Ip());
 		};
 		q(Ke, (e) => {
 			t.call.provider === "github-copilot" && e(qe);
@@ -7650,7 +7674,7 @@ function am(e, t) {
 		var dt = B(lt, 2), ft = L(dt), pt = z(ft, !0), mt = z(B(ft, 2), !0);
 		N(dt);
 		var ht = B(dt, 2), gt = (e) => {
-			var n = Fp(), r = R(n), i = L(r), a = z(i), o = z(B(i, 2), !0);
+			var n = Lp(), r = R(n), i = L(r), a = z(i), o = z(B(i, 2), !0);
 			N(r);
 			var s = B(r, 2), c = L(s), l = z(c, !0), u = z(B(c, 2), !0);
 			N(s);
@@ -7687,7 +7711,7 @@ function am(e, t) {
 		}), N(Je);
 		var vt = B(Je, 2), yt = (e) => {
 			let n = /* @__PURE__ */ P(() => t.call.economics.cacheRatioDiscontinuity);
-			var r = Ip(), i = L(r), a = z(i, !0), s = B(i, 2), c = L(s), l = B(c), u = (e) => {
+			var r = Rp(), i = L(r), a = z(i, !0), s = B(i, 2), c = L(s), l = B(c), u = (e) => {
 				var t = zr();
 				V(() => K(t, `Compaction ${H(n).compactionBefore ?? ""} is nearby context.`)), G(e, t);
 			};
@@ -7711,16 +7735,16 @@ function am(e, t) {
 			t.call.economics.cacheRatioDiscontinuity && e(yt);
 		});
 		var bt = B(vt, 2), xt = (e) => {
-			var n = Bp(), r = B(R(n), 2);
+			var n = Hp(), r = B(R(n), 2);
 			J(r, 20, () => H(y), (e) => e, (e, n) => {
 				let r = /* @__PURE__ */ P(() => uf(n, t.indexed.analysis.economics.costBasis, t.indexed.analysis.session.source));
-				var i = zp(), a = L(i), o = (e) => {
-					var t = Lp(), n = R(t), i = z(n, !0), a = B(n);
+				var i = Vp(), a = L(i), o = (e) => {
+					var t = zp(), n = R(t), i = z(n, !0), a = B(n);
 					V(() => {
 						K(i, H(r).title), K(a, ` — ${H(r).impact ?? ""}`);
 					}), G(e, t);
 				}, s = (e) => {
-					var t = Rp();
+					var t = Bp();
 					be(), G(e, t);
 				};
 				q(a, (e) => {
@@ -7737,7 +7761,7 @@ function am(e, t) {
 		var St = B(Ue, 2), Ct = B(L(St), 2), wt = L(Ct), Tt = z(B(L(wt), 2), !0);
 		N(wt);
 		var Et = B(wt, 2), Dt = (e) => {
-			var n = Vp(), r = R(n), i = z(B(L(r), 2), !0);
+			var n = Up(), r = R(n), i = z(B(L(r), 2), !0);
 			N(r);
 			var a = B(r, 2), o = z(B(L(a), 2), !0);
 			N(a);
@@ -7751,7 +7775,7 @@ function am(e, t) {
 				() => Wa(t.call.tokenAnalysis.residualPercent)
 			]), G(e, n);
 		}, Ot = (e) => {
-			var t = Hp(), n = B(L(t), 2), r = L(n), i = B(r), a = (e) => {
+			var t = Wp(), n = B(L(t), 2), r = L(n), i = B(r), a = (e) => {
 				var t = zr();
 				V((e) => K(t, `(${e ?? ""} of reported input)`), [() => Wa((H(c).reported - H(c).reconstructed) / H(c).reported)]), G(e, t);
 			};
@@ -7771,16 +7795,16 @@ function am(e, t) {
 		var Ft = B(Nt, 2), It = z(B(L(Ft), 2));
 		N(Ft), N(Ct);
 		var Lt = B(Ct, 2), Rt = (e) => {
-			var t = Wp(), n = B(R(t), 2);
+			var t = Kp(), n = B(R(t), 2);
 			J(n, 20, () => H(h), (e) => e, (e, t) => {
 				let n = /* @__PURE__ */ P(() => Vo(t));
-				var r = zp(), i = L(r), a = (e) => {
-					var t = Lp(), r = R(t), i = z(r, !0), a = B(r);
+				var r = Vp(), i = L(r), a = (e) => {
+					var t = zp(), r = R(t), i = z(r, !0), a = B(r);
 					V(() => {
 						K(i, H(n).title), K(a, ` — ${H(n).impact ?? ""}`);
 					}), G(e, t);
 				}, o = (e) => {
-					var t = Up();
+					var t = Gp();
 					be(), G(e, t);
 				};
 				q(i, (e) => {
@@ -7795,7 +7819,7 @@ function am(e, t) {
 			key: "diagnostics"
 		}));
 		var zt = B(St, 2), Bt = B(L(zt), 2), Vt = L(Bt), Ht = (e) => {
-			var n = Gp(), r = R(n), i = z(B(L(r), 2), !0);
+			var n = qp(), r = R(n), i = z(B(L(r), 2), !0);
 			N(r);
 			var a = B(r, 2), o = z(B(L(a), 2), !0);
 			N(a);
@@ -7822,15 +7846,15 @@ function am(e, t) {
 		var I = B(F, 2), Xt = z(B(L(I), 2));
 		N(I);
 		var Zt = B(I, 2), Qt = (e) => {
-			var n = Kp(), r = z(B(L(n), 2), !0);
+			var n = Jp(), r = z(B(L(n), 2), !0);
 			N(n), V(() => K(r, t.call.tokenAnalysis.status)), G(e, n);
 		};
 		q(Zt, (e) => {
 			t.call.tokenAnalysis.status !== "unavailable" && e(Qt);
 		});
 		var $t = B(Zt, 2), en = B(L($t), 2), tn = L(en), nn = (e) => {
-			var t = Cp(), n = R(t), r = B(n), i = (e) => {
-				var t = qp(), n = z(t, !0);
+			var t = Tp(), n = R(t), r = B(n), i = (e) => {
+				var t = Yp(), n = z(t, !0);
 				V((e) => K(n, e), [() => ha(H(E))]), G(e, t);
 			}, a = /* @__PURE__ */ P(() => ha(H(E)));
 			q(r, (e) => {
@@ -7860,7 +7884,7 @@ function am(e, t) {
 			label: "source record ID"
 		}), N(pn), N(fn);
 		var gn = B(fn, 2), _n = (e) => {
-			var n = Jp(), r = B(L(n), 2), i = L(r), a = z(i, !0);
+			var n = Xp(), r = B(L(n), 2), i = L(r), a = z(i, !0);
 			Qa(B(i, 2), {
 				get value() {
 					return t.call.tokenizationProfileId;
@@ -7872,7 +7896,7 @@ function am(e, t) {
 			t.call.tokenizationProfileId && e(_n);
 		});
 		var vn = B(gn, 2), yn = (e) => {
-			var n = Yp(), r = B(L(n), 2), i = L(r), a = z(i, !0);
+			var n = Zp(), r = B(L(n), 2), i = L(r), a = z(i, !0);
 			Qa(B(i, 2), {
 				get value() {
 					return t.call.economics.policyId;
@@ -7886,7 +7910,7 @@ function am(e, t) {
 		var bn = B(dn, 2), xn = L(bn), Sn = z(B(L(xn), 2), !0);
 		N(xn);
 		var Cn = B(xn, 2), wn = (e) => {
-			var t = Xp(), n = R(t), r = z(B(L(n), 2));
+			var t = Qp(), n = R(t), r = z(B(L(n), 2));
 			N(n);
 			var i = B(n, 2), a = B(L(i), 2), o = z(L(a), !0);
 			N(a), N(i), V((e, t) => {
@@ -7898,9 +7922,9 @@ function am(e, t) {
 			H(l) && e(wn);
 		}), N(bn);
 		var Tn = B(bn, 2), En = (e) => {
-			var n = $p(), r = B(R(n), 2);
+			var n = tm(), r = B(R(n), 2);
 			J(r, 21, () => t.call.toolCallsAfter, (e) => e.id, (e, t) => {
-				var n = Qp(), r = L(n), i = B(r), a = z(i, !0), o = B(i, 2);
+				var n = em(), r = L(n), i = B(r), a = z(i, !0), o = B(i, 2);
 				{
 					let e = /* @__PURE__ */ P(() => `${H(t).name} tool-call ID`);
 					Qa(o, {
@@ -7913,7 +7937,7 @@ function am(e, t) {
 					});
 				}
 				var s = B(o, 2), c = (e) => {
-					G(e, Zp());
+					G(e, $p());
 				};
 				q(s, (e) => {
 					H(t).failed && e(c);
@@ -7926,9 +7950,9 @@ function am(e, t) {
 			H(u).length > 0 && e(En);
 		});
 		var Dn = B(Tn, 2), On = (e) => {
-			var t = tm(), n = B(R(t), 2);
+			var t = rm(), n = B(R(t), 2);
 			J(n, 20, () => H(f), (e) => e, (e, t) => {
-				var n = em(), r = z(L(n), !0);
+				var n = nm(), r = z(L(n), !0);
 				N(n), V(() => K(r, t)), G(e, n);
 			}), N(n), G(e, t);
 		};
@@ -7936,9 +7960,9 @@ function am(e, t) {
 			H(f).length > 0 && e(On);
 		});
 		var kn = B(Dn, 2), An = (e) => {
-			var t = nm(), n = B(R(t), 2);
+			var t = im(), n = B(R(t), 2);
 			J(n, 20, () => H(y), (e) => e, (e, t) => {
-				var n = em(), r = z(L(n), !0);
+				var n = nm(), r = z(L(n), !0);
 				N(n), V(() => K(r, t)), G(e, n);
 			}), N(n), G(e, t);
 		};
@@ -7969,9 +7993,9 @@ function am(e, t) {
 			() => te(t.call.economics.policyId),
 			() => ae(),
 			() => Z(t.call.tokenAnalysis.calculatedVisibleTokens),
-			() => fp(t.call.tokenAnalysis.addedTokens, Z, H(s)),
-			() => fp(t.call.tokenAnalysis.retainedTokens, Z, H(s)),
-			() => fp(t.call.tokenAnalysis.droppedTokens, Z, H(s)),
+			() => mp(t.call.tokenAnalysis.addedTokens, Z, H(s)),
+			() => mp(t.call.tokenAnalysis.retainedTokens, Z, H(s)),
+			() => mp(t.call.tokenAnalysis.droppedTokens, Z, H(s)),
 			() => Z(t.call.tokenAnalysis.age.oldestLiveItemAgeCalls),
 			() => Z(t.call.tokenAnalysis.age.medianLiveItemAgeCalls),
 			() => Z(t.call.cumulativeReportedPromptTokens),
@@ -7980,7 +8004,7 @@ function am(e, t) {
 			() => Ya(t.call.tokenAnalysis.estimateCoverage.completeItems, t.call.tokenAnalysis.estimateCoverage.totalItems),
 			() => Q(t.call.tokenAnalysis.estimateCoverage.partialItems),
 			() => Q(t.call.tokenAnalysis.estimateCoverage.unavailableItems),
-			() => fp(t.call.tokenAnalysis.age.tokenWeightedMeanAgeCalls, Z, H(s)),
+			() => mp(t.call.tokenAnalysis.age.tokenWeightedMeanAgeCalls, Z, H(s)),
 			() => Q(t.call.tokenAnalysis.age.itemsAtLeast5CallsOld),
 			() => Q(t.call.tokenAnalysis.age.itemsAtLeast10CallsOld),
 			() => Q(t.call.tokenAnalysis.age.itemsAtLeast20CallsOld)
@@ -7993,12 +8017,12 @@ function am(e, t) {
 kr(["click"]);
 //#endregion
 //#region src/lib/components/ItemPreview.svelte
-var om = /* @__PURE__ */ W("<pre class=\"svelte-cl7alh\"> </pre>"), sm = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\">Expanded preview truncated.</p>"), cm = /* @__PURE__ */ W("<pre class=\"svelte-cl7alh\"> </pre> <!>", 1), lm = /* @__PURE__ */ W("<p class=\"content-preview svelte-cl7alh\"><b>Content preview</b> </p>"), um = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\">No content preview is available.</p>"), dm = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\" role=\"status\">Loading content…</p>"), fm = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\" role=\"alert\"> </p> <button type=\"button\" class=\"preview-toggle svelte-cl7alh\">Retry</button>", 1), pm = /* @__PURE__ */ W("<button type=\"button\" class=\"preview-toggle svelte-cl7alh\">Load more</button>"), mm = /* @__PURE__ */ W("<button type=\"button\" class=\"preview-toggle svelte-cl7alh\"> </button>"), hm = /* @__PURE__ */ W("<div class=\"preview-details\"><!> <!> <!> <!></div>"), gm = {
+var cm = /* @__PURE__ */ W("<pre class=\"svelte-cl7alh\"> </pre>"), lm = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\">Expanded preview truncated.</p>"), um = /* @__PURE__ */ W("<pre class=\"svelte-cl7alh\"> </pre> <!>", 1), dm = /* @__PURE__ */ W("<p class=\"content-preview svelte-cl7alh\"><b>Content preview</b> </p>"), fm = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\">No content preview is available.</p>"), pm = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\" role=\"status\">Loading content…</p>"), mm = /* @__PURE__ */ W("<p class=\"preview-note svelte-cl7alh\" role=\"alert\"> </p> <button type=\"button\" class=\"preview-toggle svelte-cl7alh\">Retry</button>", 1), hm = /* @__PURE__ */ W("<button type=\"button\" class=\"preview-toggle svelte-cl7alh\">Load more</button>"), gm = /* @__PURE__ */ W("<button type=\"button\" class=\"preview-toggle svelte-cl7alh\"> </button>"), _m = /* @__PURE__ */ W("<div class=\"preview-details\"><!> <!> <!> <!></div>"), vm = {
 	hash: "svelte-cl7alh",
 	code: ".content-preview.svelte-cl7alh {color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere;}.preview-note.svelte-cl7alh {color:var(--secondary);font-size:var(--text-sm);}.preview-toggle.svelte-cl7alh {display:block;width:fit-content;margin:7px 0 0 auto;min-height:28px;padding:4px 8px;font-size:var(--text-xs);color:var(--secondary);background:transparent;border:1px solid transparent;}.preview-toggle.svelte-cl7alh:hover {text-decoration:underline;background:var(--plot);}pre.svelte-cl7alh {color:var(--text);background:var(--plot);border-radius:var(--control-radius);margin:7px 0 0;padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;}"
 };
-function _m(e, t) {
-	Be(t, !0), ui(e, gm);
+function ym(e, t) {
+	Be(t, !0), ui(e, vm);
 	let n = /* @__PURE__ */ P(() => t.preview?.expandedText), r = /* @__PURE__ */ P(() => H(n) !== void 0 && (H(n) !== t.preview?.text || t.preview?.expandedTruncated)), i = /* @__PURE__ */ P(() => !!t.loadItemContent && H(n) === void 0 && !!t.preview?.truncated && t.preview.kind !== "unavailable"), a = /* @__PURE__ */ F(!1), o = /* @__PURE__ */ F(null), s = /* @__PURE__ */ F(null), c = /* @__PURE__ */ F(null), l = /* @__PURE__ */ F("");
 	function u() {
 		H(c)?.abort(), I(c, null), I(o, null), I(s, null), I(l, ""), I(a, !1);
@@ -8019,48 +8043,48 @@ function _m(e, t) {
 		}
 	}
 	Ui(() => H(c)?.abort());
-	var f = hm(), p = L(f), m = (e) => {
-		var t = om(), n = z(t, !0);
+	var f = _m(), p = L(f), m = (e) => {
+		var t = cm(), n = z(t, !0);
 		V(() => K(n, H(o))), G(e, t);
 	}, h = (e) => {
-		var r = cm(), i = R(r), a = z(i, !0), o = B(i, 2), s = (e) => {
-			G(e, sm());
+		var r = um(), i = R(r), a = z(i, !0), o = B(i, 2), s = (e) => {
+			G(e, lm());
 		};
 		q(o, (e) => {
 			t.preview?.expandedTruncated && e(s);
 		}), V(() => K(a, H(n))), G(e, r);
 	}, g = (e) => {
-		var n = lm(), r = B(L(n));
+		var n = dm(), r = B(L(n));
 		N(n), V(() => K(r, ` ${t.preview.text ?? ""}`)), G(e, n);
 	}, _ = (e) => {
-		G(e, um());
+		G(e, fm());
 	};
 	q(p, (e) => {
 		H(a) && H(o) !== null ? e(m) : H(r) && t.legacyExpanded ? e(h, 1) : t.preview?.text ? e(g, 2) : e(_, -1);
 	});
 	var v = B(p, 2), y = (e) => {
-		G(e, dm());
+		G(e, pm());
 	}, b = (e) => {
-		var t = fm(), n = R(t), r = z(n, !0), i = B(n, 2);
+		var t = mm(), n = R(t), r = z(n, !0), i = B(n, 2);
 		V(() => K(r, H(l))), U("click", i, d), G(e, t);
 	};
 	q(v, (e) => {
 		H(c) ? e(y) : H(l) && e(b, 1);
 	});
 	var x = B(v, 2), S = (e) => {
-		var t = pm();
+		var t = hm();
 		V(() => t.disabled = !!H(c)), U("click", t, d), G(e, t);
 	};
 	q(x, (e) => {
 		H(a) && H(s) !== null && !H(l) && e(S);
 	});
 	var C = B(x, 2), w = (e) => {
-		var t = mm(), n = z(t, !0);
+		var t = gm(), n = z(t, !0);
 		V(() => {
 			Y(t, "aria-expanded", H(a)), K(n, H(a) ? "Show less" : "Show more");
 		}), U("click", t, () => H(a) ? u() : d()), G(e, t);
 	}, T = (e) => {
-		var n = mm(), r = z(n, !0);
+		var n = gm(), r = z(n, !0);
 		V(() => {
 			Y(n, "aria-expanded", t.legacyExpanded), K(r, t.legacyExpanded ? "Show less" : "Show more");
 		}), U("click", n, function(...e) {
@@ -8074,19 +8098,19 @@ function _m(e, t) {
 kr(["click"]);
 //#endregion
 //#region src/lib/session-links.ts
-function vm(e) {
+function bm(e) {
 	return e.metadata.childSession || null;
 }
-function ym(e, t = null) {
+function xm(e, t = null) {
 	let n = new URLSearchParams({ session: e });
 	return t !== null && n.set("child", t), `#${n}`;
 }
-function bm(e, t) {
+function Sm(e, t) {
 	return e.filter((e) => e.parentReference === t);
 }
 //#endregion
 //#region src/lib/compaction-details.ts
-var xm = /* @__PURE__ */ new Set(["automatic", "manual"]), Sm = /* @__PURE__ */ new Set([
+var Cm = /* @__PURE__ */ new Set(["automatic", "manual"]), wm = /* @__PURE__ */ new Set([
 	"keptFromEntry",
 	"recentExchange",
 	"preservedSegment",
@@ -8094,7 +8118,7 @@ var xm = /* @__PURE__ */ new Set(["automatic", "manual"]), Sm = /* @__PURE__ */ 
 	"replacementHistory",
 	"keptLastMessages",
 	"inferredFromInput"
-]), Cm = [
+]), Tm = [
 	"durationMs",
 	"messagesBefore",
 	"messagesRemoved",
@@ -8105,37 +8129,37 @@ var xm = /* @__PURE__ */ new Set(["automatic", "manual"]), Sm = /* @__PURE__ */ 
 	"toolDefinitionTokensAfter",
 	"conversationTokensAfter"
 ];
-function wm(e, t) {
+function Em(e, t) {
 	let n = e.details, r = (t) => {
 		throw new $(`Compaction ${e.id} has ${t}`);
 	};
 	if (!n || typeof n != "object") return r("no details");
-	n.trigger !== null && !xm.has(n.trigger) && r("an unknown trigger"), n.rule !== null && !Sm.has(n.rule) && r("an unknown rule"), n.instructions !== null && typeof n.instructions != "string" && r("invalid instructions");
-	for (let e of Cm) {
+	n.trigger !== null && !Cm.has(n.trigger) && r("an unknown trigger"), n.rule !== null && !wm.has(n.rule) && r("an unknown rule"), n.instructions !== null && typeof n.instructions != "string" && r("invalid instructions");
+	for (let e of Tm) {
 		let t = n[e];
 		t !== null && (!Number.isSafeInteger(t) || t < 0) && r(`an invalid ${e}`);
 	}
 	let i = n.startedBeforeModelCall;
 	i !== null && (!Number.isSafeInteger(i) || i < 1 || i > e.beforeModelCall) && r("a start after it is applied"), n.summaryCall !== null && !t.has(n.summaryCall) && r("an unknown summary call");
 }
-var Tm = (e, t, n) => `${Q(e)} ${e === 1 ? t : n}`;
-function Em(e, t) {
+var Dm = (e, t, n) => `${Q(e)} ${e === 1 ? t : n}`;
+function Om(e, t) {
 	let n = mf(t), r = e.details, i = e.retainedItemIds.length;
 	switch (r.rule) {
 		case "keptLastMessages": {
 			let e = r.messagesKept ?? 0, t = r.messagesAddedWhileRunning;
-			return `${n} kept the last ${Tm(e, "message", "messages")} from when the compaction started` + (t ? `, and the ${Tm(t, "message", "messages")} added while it ran.` : ".");
+			return `${n} kept the last ${Dm(e, "message", "messages")} from when the compaction started` + (t ? `, and the ${Dm(t, "message", "messages")} added while it ran.` : ".");
 		}
-		case "keptFromEntry": return `${n} kept everything from the first entry it marked to keep: ${Tm(i, "item", "items")}.`;
-		case "preservedSegment": return `${n} kept the recent messages it recorded as preserved: ${Tm(r.messagesKept ?? i, "message", "messages")}.`;
+		case "keptFromEntry": return `${n} kept everything from the first entry it marked to keep: ${Dm(i, "item", "items")}.`;
+		case "preservedSegment": return `${n} kept the recent messages it recorded as preserved: ${Dm(r.messagesKept ?? i, "message", "messages")}.`;
 		case "recentExchange": return `${n} kept its summary and the recent exchange it saved with it, as one item.`;
-		case "replacementHistory": return `${n} recorded the conversation that replaced the old one; ${Tm(i, "item", "items")} in it were already in context.`;
+		case "replacementHistory": return `${n} recorded the conversation that replaced the old one; ${Dm(i, "item", "items")} in it were already in context.`;
 		case "summaryOnly": return `${n} kept only its summary.`;
 		case "inferredFromInput": return `${n} does not record what it kept, so this was worked out from the next call's input.`;
 		default: return null;
 	}
 }
-function Dm(e, t, n) {
+function km(e, t, n) {
 	let r = e.details, i = mf(t), a = [];
 	if (r.trigger && a.push({
 		label: "Started",
@@ -8181,20 +8205,20 @@ function Dm(e, t, n) {
 		label: "Its own call",
 		value: s ? `Call ${s.index} · ${Z(s.reportedPromptTokens)} input · ${Ha(s.costAssessment.amount)}` : `Not recorded by ${i}`
 	}), {
-		rule: Em(e, t),
+		rule: Om(e, t),
 		rows: a,
 		summaryCall: s
 	};
 }
 //#endregion
 //#region src/lib/components/ItemDetails.svelte
-var Om = /* @__PURE__ */ W("<p class=\"presence-note svelte-bb734v\">This item has no model-call presence, so it has no location to reveal in Context River.</p>"), km = /* @__PURE__ */ W("<p class=\"presence-note svelte-bb734v\"> </p>"), Am = /* @__PURE__ */ W("<button type=\"button\">Reveal in River</button>"), jm = /* @__PURE__ */ W("<button type=\"button\"> </button>"), Mm = /* @__PURE__ */ W("<small class=\"svelte-bb734v\">Latest actual presence; not a newly pinned call.</small>"), Nm = /* @__PURE__ */ W("<small class=\"svelte-bb734v\"> </small>"), Pm = /* @__PURE__ */ W("<small class=\"svelte-bb734v\">Includes partial, heuristic or unavailable profile estimates.</small>"), Fm = /* @__PURE__ */ W("Started <a class=\"svelte-bb734v\"> </a>", 1), Im = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Child session</h4> <p class=\"svelte-bb734v\"><!></p>", 1), Lm = /* @__PURE__ */ W("<p class=\"svelte-bb734v\"> </p>"), Rm = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\"> </dt> <dd class=\"svelte-bb734v\"> </dd></div>"), zm = /* @__PURE__ */ W("<p class=\"svelte-bb734v\"> </p> <!> <dl class=\"detail-rows compaction-rows svelte-bb734v\"></dl> <!>", 1), Bm = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Compaction</h4> <!> <!> <!>", 1), Vm = /* @__PURE__ */ W("<b class=\"svelte-bb734v\"> </b>"), Hm = /* @__PURE__ */ W("<li class=\"svelte-bb734v\"><!> <!></li>"), Um = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Versions</h4> <ol class=\"versions svelte-bb734v\"></ol>", 1), Wm = /* @__PURE__ */ W("<button type=\"button\" class=\"svelte-bb734v\"> </button>"), Gm = /* @__PURE__ */ W("<div class=\"relations svelte-bb734v\"><span class=\"svelte-bb734v\">Predecessors</span> <!></div>"), Km = /* @__PURE__ */ W("<div class=\"relations svelte-bb734v\"><span class=\"svelte-bb734v\">Successors</span> <!></div>"), qm = /* @__PURE__ */ W("<div class=\"lineage-actions svelte-bb734v\"><b>Lineage actions</b> <!> <!></div>"), Jm = /* @__PURE__ */ W("<small class=\"metric-note\"> </small>"), Ym = /* @__PURE__ */ W(" <!>", 1), Xm = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Selected estimate method</dt> <dd class=\"svelte-bb734v\"> </dd></div> <div><dt class=\"svelte-bb734v\">Selected estimate coverage</dt> <dd class=\"svelte-bb734v\"> </dd></div>", 1), Zm = /* @__PURE__ */ W("<p class=\"svelte-bb734v\">Unavailable</p>"), Qm = /* @__PURE__ */ W("<li><b> </b> </li>"), $m = /* @__PURE__ */ W("<ul class=\"svelte-bb734v\"></ul>"), eh = /* @__PURE__ */ W("<b> </b> ", 1), th = /* @__PURE__ */ W("<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.", 1), nh = /* @__PURE__ */ W("<li><!></li>"), rh = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Diagnostic explanations</h4> <ul class=\"diagnostics svelte-bb734v\"></ul>", 1), ih = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Estimate profile ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code> <!></dd></div>"), ah = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Source record ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code> <!></dd></div>"), oh = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Source tool-call ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code> <!></dd></div>"), sh = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Source metadata</h4> <ul class=\"svelte-bb734v\"></ul>", 1), ch = /* @__PURE__ */ W("<li><code class=\"svelte-bb734v\"> </code></li>"), lh = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Raw diagnostic codes</h4> <ul class=\"svelte-bb734v\"></ul>", 1), uh = /* @__PURE__ */ W("<header class=\"item-identity svelte-bb734v\"><div class=\"svelte-bb734v\"><span class=\"svelte-bb734v\"> </span> <h3 id=\"selected-item-summary\" class=\"selected-item-summary svelte-bb734v\" tabindex=\"-1\"> </h3></div></header> <!> <!> <!> <!> <details class=\"svelte-bb734v\"><summary class=\"svelte-bb734v\">Content preview</summary> <!></details> <dl class=\"essential-metrics svelte-bb734v\"><div><dt class=\"svelte-bb734v\">Lifetime</dt> <dd class=\"svelte-bb734v\"><!></dd></div> <div><dt class=\"svelte-bb734v\"><!></dt> <dd class=\"svelte-bb734v\"> <!></dd></div> <div><dt class=\"svelte-bb734v\">Whole-session exposure<!></dt> <dd class=\"svelte-bb734v\"> <!> <!></dd></div></dl> <!> <!> <!> <!> <details class=\"item-diagnostics svelte-bb734v\"><summary class=\"svelte-bb734v\">Diagnostics</summary> <dl class=\"detail-rows svelte-bb734v\"><div><dt class=\"svelte-bb734v\">Estimate basis</dt> <dd class=\"svelte-bb734v\"><!> </dd></div> <div><dt class=\"svelte-bb734v\">Token coverage</dt> <dd class=\"svelte-bb734v\"> </dd></div> <div><dt class=\"svelte-bb734v\">Serialized diagnostic size</dt> <dd class=\"svelte-bb734v\"> </dd></div> <!></dl> <h4 class=\"svelte-bb734v\">Profile estimates</h4> <!> <!></details> <details class=\"technical-identifiers svelte-bb734v\"><summary class=\"svelte-bb734v\">Technical identifiers</summary> <dl class=\"identifier-list svelte-bb734v\"><!> <div><dt class=\"svelte-bb734v\">Context ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code><!></dd></div> <!> <!></dl> <!> <!></details>", 1), dh = /* @__PURE__ */ W("<p class=\"svelte-bb734v\">Select an item to inspect its context.</p>"), fh = /* @__PURE__ */ W("<section class=\"item-details svelte-bb734v\" aria-live=\"polite\"><!></section>"), ph = {
+var Am = /* @__PURE__ */ W("<p class=\"presence-note svelte-bb734v\">This item has no model-call presence, so it has no location to reveal in Context River.</p>"), jm = /* @__PURE__ */ W("<p class=\"presence-note svelte-bb734v\"> </p>"), Mm = /* @__PURE__ */ W("<button type=\"button\">Reveal in River</button>"), Nm = /* @__PURE__ */ W("<button type=\"button\"> </button>"), Pm = /* @__PURE__ */ W("<small class=\"svelte-bb734v\">Latest actual presence; not a newly pinned call.</small>"), Fm = /* @__PURE__ */ W("<small class=\"svelte-bb734v\"> </small>"), Im = /* @__PURE__ */ W("<small class=\"svelte-bb734v\">Includes partial, heuristic or unavailable profile estimates.</small>"), Lm = /* @__PURE__ */ W("Started <a class=\"svelte-bb734v\"> </a>", 1), Rm = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Child session</h4> <p class=\"svelte-bb734v\"><!></p>", 1), zm = /* @__PURE__ */ W("<p class=\"svelte-bb734v\"> </p>"), Bm = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\"> </dt> <dd class=\"svelte-bb734v\"> </dd></div>"), Vm = /* @__PURE__ */ W("<p class=\"svelte-bb734v\"> </p> <!> <dl class=\"detail-rows compaction-rows svelte-bb734v\"></dl> <!>", 1), Hm = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Compaction</h4> <!> <!> <!>", 1), Um = /* @__PURE__ */ W("<b class=\"svelte-bb734v\"> </b>"), Wm = /* @__PURE__ */ W("<li class=\"svelte-bb734v\"><!> <!></li>"), Gm = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Versions</h4> <ol class=\"versions svelte-bb734v\"></ol>", 1), Km = /* @__PURE__ */ W("<button type=\"button\" class=\"svelte-bb734v\"> </button>"), qm = /* @__PURE__ */ W("<div class=\"relations svelte-bb734v\"><span class=\"svelte-bb734v\">Predecessors</span> <!></div>"), Jm = /* @__PURE__ */ W("<div class=\"relations svelte-bb734v\"><span class=\"svelte-bb734v\">Successors</span> <!></div>"), Ym = /* @__PURE__ */ W("<div class=\"lineage-actions svelte-bb734v\"><b>Lineage actions</b> <!> <!></div>"), Xm = /* @__PURE__ */ W("<small class=\"metric-note\"> </small>"), Zm = /* @__PURE__ */ W(" <!>", 1), Qm = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Selected estimate method</dt> <dd class=\"svelte-bb734v\"> </dd></div> <div><dt class=\"svelte-bb734v\">Selected estimate coverage</dt> <dd class=\"svelte-bb734v\"> </dd></div>", 1), $m = /* @__PURE__ */ W("<p class=\"svelte-bb734v\">Unavailable</p>"), eh = /* @__PURE__ */ W("<li><b> </b> </li>"), th = /* @__PURE__ */ W("<ul class=\"svelte-bb734v\"></ul>"), nh = /* @__PURE__ */ W("<b> </b> ", 1), rh = /* @__PURE__ */ W("<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.", 1), ih = /* @__PURE__ */ W("<li><!></li>"), ah = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Diagnostic explanations</h4> <ul class=\"diagnostics svelte-bb734v\"></ul>", 1), oh = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Estimate profile ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code> <!></dd></div>"), sh = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Source record ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code> <!></dd></div>"), ch = /* @__PURE__ */ W("<div><dt class=\"svelte-bb734v\">Source tool-call ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code> <!></dd></div>"), lh = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Source metadata</h4> <ul class=\"svelte-bb734v\"></ul>", 1), uh = /* @__PURE__ */ W("<li><code class=\"svelte-bb734v\"> </code></li>"), dh = /* @__PURE__ */ W("<h4 class=\"svelte-bb734v\">Raw diagnostic codes</h4> <ul class=\"svelte-bb734v\"></ul>", 1), fh = /* @__PURE__ */ W("<header class=\"item-identity svelte-bb734v\"><div class=\"svelte-bb734v\"><span class=\"svelte-bb734v\"> </span> <h3 id=\"selected-item-summary\" class=\"selected-item-summary svelte-bb734v\" tabindex=\"-1\"> </h3></div></header> <!> <!> <!> <!> <details class=\"svelte-bb734v\"><summary class=\"svelte-bb734v\">Content preview</summary> <!></details> <dl class=\"essential-metrics svelte-bb734v\"><div><dt class=\"svelte-bb734v\">Lifetime</dt> <dd class=\"svelte-bb734v\"><!></dd></div> <div><dt class=\"svelte-bb734v\"><!></dt> <dd class=\"svelte-bb734v\"> <!></dd></div> <div><dt class=\"svelte-bb734v\">Whole-session exposure<!></dt> <dd class=\"svelte-bb734v\"> <!> <!></dd></div></dl> <!> <!> <!> <!> <details class=\"item-diagnostics svelte-bb734v\"><summary class=\"svelte-bb734v\">Diagnostics</summary> <dl class=\"detail-rows svelte-bb734v\"><div><dt class=\"svelte-bb734v\">Estimate basis</dt> <dd class=\"svelte-bb734v\"><!> </dd></div> <div><dt class=\"svelte-bb734v\">Token coverage</dt> <dd class=\"svelte-bb734v\"> </dd></div> <div><dt class=\"svelte-bb734v\">Serialized diagnostic size</dt> <dd class=\"svelte-bb734v\"> </dd></div> <!></dl> <h4 class=\"svelte-bb734v\">Profile estimates</h4> <!> <!></details> <details class=\"technical-identifiers svelte-bb734v\"><summary class=\"svelte-bb734v\">Technical identifiers</summary> <dl class=\"identifier-list svelte-bb734v\"><!> <div><dt class=\"svelte-bb734v\">Context ID</dt> <dd class=\"svelte-bb734v\"><code class=\"svelte-bb734v\"> </code><!></dd></div> <!> <!></dl> <!> <!></details>", 1), ph = /* @__PURE__ */ W("<p class=\"svelte-bb734v\">Select an item to inspect its context.</p>"), mh = /* @__PURE__ */ W("<section class=\"item-details svelte-bb734v\" aria-live=\"polite\"><!></section>"), hh = {
 	hash: "svelte-bb734v",
 	code: ".item-details.svelte-bb734v {color:var(--text);min-width:0;}.item-identity.svelte-bb734v {position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;gap:8px;padding:4px 0 7px;background:var(--surface);}.item-identity.svelte-bb734v > div:where(.svelte-bb734v) {display:grid;min-width:0;gap:5px;}.item-identity.svelte-bb734v span:where(.svelte-bb734v) {display:inline-block;color:var(--text);border:1px solid var(--separator);border-radius:999px;padding:2px 7px;font-size:var(--text-sm);}h3.svelte-bb734v {color:var(--text-strong);font-size:var(--text-lg);margin:0 0 6px;overflow-wrap:anywhere;}h3.svelte-bb734v:focus {outline:2px solid var(--accent);outline-offset:2px;}a.svelte-bb734v {color:var(--accent);}h4.svelte-bb734v {margin:11px 0 4px;color:var(--text);font-size:var(--text-sm);}.presence-note.svelte-bb734v {color:var(--secondary);font-size:var(--text-sm);}details.svelte-bb734v {margin-top:10px;}summary.svelte-bb734v {color:var(--text);cursor:pointer;}.essential-metrics.svelte-bb734v,\n  .detail-rows.svelte-bb734v {display:grid;grid-template-columns:minmax(0, 1fr);gap:7px 14px;margin:10px 0 0;}dt.svelte-bb734v {color:var(--secondary);font-size:var(--text-sm);}dd.svelte-bb734v {margin:1px 0 0;overflow-wrap:anywhere;color:var(--text);}.essential-metrics.svelte-bb734v dd:where(.svelte-bb734v) small:where(.svelte-bb734v) {display:block;margin-top:2px;color:var(--secondary);font-size:var(--text-sm);}.versions.svelte-bb734v {display:grid;gap:6px;margin:0;padding:0;list-style:none;font-size:var(--text-sm);}.versions.svelte-bb734v li:where(.svelte-bb734v) {display:grid;justify-items:start;gap:2px;}.versions.svelte-bb734v b:where(.svelte-bb734v) {font-weight:600;}.versions.svelte-bb734v small:where(.svelte-bb734v) {color:var(--secondary);overflow-wrap:anywhere;}.lineage-actions.svelte-bb734v {display:grid;gap:7px;margin-top:10px;}.relations.svelte-bb734v {display:flex;flex-wrap:wrap;align-items:center;gap:5px;}.relations.svelte-bb734v span:where(.svelte-bb734v) {color:var(--secondary);font-size:var(--text-sm);}.relations.svelte-bb734v button:where(.svelte-bb734v) {max-width:100%;overflow-wrap:anywhere;text-align:left;}.diagnostics.svelte-bb734v,\n  .item-diagnostics.svelte-bb734v ul:where(.svelte-bb734v),\n  .technical-identifiers.svelte-bb734v ul:where(.svelte-bb734v) {margin:4px 0 0;padding-left:18px;overflow-wrap:anywhere;font-size:var(--text-sm);}.identifier-list.svelte-bb734v {display:grid;gap:7px;margin:8px 0 0;}.identifier-list.svelte-bb734v dd:where(.svelte-bb734v) {display:grid;justify-items:start;gap:4px;}code.svelte-bb734v {color:var(--secondary);overflow-wrap:anywhere;user-select:all;}.technical-identifiers.svelte-bb734v code:where(.svelte-bb734v) {display:block;}p.svelte-bb734v {margin:8px 0 0;}\n  @container highwater (max-width: 520px) {.essential-metrics.svelte-bb734v,\n    .detail-rows.svelte-bb734v {grid-template-columns:1fr;}\n  }"
 };
-function mh(e, t) {
-	Be(t, !0), ui(e, ph);
-	let n = X(t, "sections", 23, Gi), r = X(t, "onInspectCall", 3, () => {}), i = X(t, "callIndex", 3, null), a = X(t, "pinnedCallIndex", 3, null), o = X(t, "onSelectItem", 3, () => {}), s = X(t, "onRevealInRiver", 3, () => {}), c = X(t, "sessions", 19, () => []), l = /* @__PURE__ */ P(() => t.item ? vm(t.item) : null), u = /* @__PURE__ */ P(() => H(l) ? c().find((e) => e.id === H(l)) : void 0), d = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionBySourceId.get(t.item.id) ?? [] : []), f = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionBySummaryId.get(t.item.id) ?? null : null), p = /* @__PURE__ */ P(() => H(f) ? Dm(H(f), t.indexed.analysis.session.source, t.indexed.callByIndex) : null), h = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionsByRetainedId.get(t.item.id) ?? [] : []), g = /* @__PURE__ */ P(() => t.item ? (t.indexed.incomingLineage.get(t.item.id) ?? []).map((e) => e.from) : []), _ = /* @__PURE__ */ P(() => t.item ? (t.indexed.outgoingLineage.get(t.item.id) ?? []).map((e) => e.to) : []), v = /* @__PURE__ */ P(() => t.item ? t.indexed.versionByItemId.get(t.item.id) ?? null : null), y = /* @__PURE__ */ P(() => t.item && H(v) ? hc(t.indexed.itemById, t.indexed.versionByItemId, t.item.id) : []), b = /* @__PURE__ */ P(() => t.indexed.analysis.modelCalls.length), x = /* @__PURE__ */ P(() => i() === null ? null : t.indexed.callByIndex.get(i()) ?? null), S = /* @__PURE__ */ P(() => a() === null ? null : t.indexed.callByIndex.get(a()) ?? null), C = /* @__PURE__ */ P(() => t.item !== null && H(S) !== null && !H(S).contextItemIds.includes(t.item.id)), w = /* @__PURE__ */ P(() => t.item?.presence.length ? t.indexed.callByIndex.get(t.item.presence[0].startCall) ?? null : null), T = /* @__PURE__ */ P(() => t.item && t.item.presence.length > 0 ? t.indexed.callByIndex.get(t.item.lastModelCall) ?? null : null), E = /* @__PURE__ */ P(() => H(x) && H(x).contextItemIds.includes(t.item?.id ?? "") ? H(x) : a() === null ? H(T) : null), D = /* @__PURE__ */ P(() => H(x) === null && H(E) !== null), O = /* @__PURE__ */ P(() => t.item && H(E) ? t.item.tokenEstimates.find((e) => e.profileId === H(E)?.tokenizationProfileId) : void 0), k = /* @__PURE__ */ P(() => H(O) ? t.indexed.analysis.tokenAnalysis.profiles.find((e) => e.id === H(O).profileId) ?? null : null), A = /* @__PURE__ */ P(() => n().expandedPreview);
+function gh(e, t) {
+	Be(t, !0), ui(e, hh);
+	let n = X(t, "sections", 23, Gi), r = X(t, "onInspectCall", 3, () => {}), i = X(t, "callIndex", 3, null), a = X(t, "pinnedCallIndex", 3, null), o = X(t, "onSelectItem", 3, () => {}), s = X(t, "onRevealInRiver", 3, () => {}), c = X(t, "sessions", 19, () => []), l = /* @__PURE__ */ P(() => t.item ? bm(t.item) : null), u = /* @__PURE__ */ P(() => H(l) ? c().find((e) => e.id === H(l)) : void 0), d = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionBySourceId.get(t.item.id) ?? [] : []), f = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionBySummaryId.get(t.item.id) ?? null : null), p = /* @__PURE__ */ P(() => H(f) ? km(H(f), t.indexed.analysis.session.source, t.indexed.callByIndex) : null), h = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionsByRetainedId.get(t.item.id) ?? [] : []), g = /* @__PURE__ */ P(() => t.item ? (t.indexed.incomingLineage.get(t.item.id) ?? []).map((e) => e.from) : []), _ = /* @__PURE__ */ P(() => t.item ? (t.indexed.outgoingLineage.get(t.item.id) ?? []).map((e) => e.to) : []), v = /* @__PURE__ */ P(() => t.item ? t.indexed.versionByItemId.get(t.item.id) ?? null : null), y = /* @__PURE__ */ P(() => t.item && H(v) ? hc(t.indexed.itemById, t.indexed.versionByItemId, t.item.id) : []), b = /* @__PURE__ */ P(() => t.indexed.analysis.modelCalls.length), x = /* @__PURE__ */ P(() => i() === null ? null : t.indexed.callByIndex.get(i()) ?? null), S = /* @__PURE__ */ P(() => a() === null ? null : t.indexed.callByIndex.get(a()) ?? null), C = /* @__PURE__ */ P(() => t.item !== null && H(S) !== null && !H(S).contextItemIds.includes(t.item.id)), w = /* @__PURE__ */ P(() => t.item?.presence.length ? t.indexed.callByIndex.get(t.item.presence[0].startCall) ?? null : null), T = /* @__PURE__ */ P(() => t.item && t.item.presence.length > 0 ? t.indexed.callByIndex.get(t.item.lastModelCall) ?? null : null), E = /* @__PURE__ */ P(() => H(x) && H(x).contextItemIds.includes(t.item?.id ?? "") ? H(x) : a() === null ? H(T) : null), D = /* @__PURE__ */ P(() => H(x) === null && H(E) !== null), O = /* @__PURE__ */ P(() => t.item && H(E) ? t.item.tokenEstimates.find((e) => e.profileId === H(E)?.tokenizationProfileId) : void 0), k = /* @__PURE__ */ P(() => H(O) ? t.indexed.analysis.tokenAnalysis.profiles.find((e) => e.id === H(O).profileId) ?? null : null), A = /* @__PURE__ */ P(() => n().expandedPreview);
 	function ee() {
 		I(A, !H(A)), n().expandedPreview = H(A);
 	}
@@ -8215,34 +8239,34 @@ function mh(e, t) {
 	function ae() {
 		return !t.item || t.item.presence.length === 0 ? "No model-call presence" : t.item.presence.map((e) => e.startCall === e.endCall ? `call ${e.startCall}` : `calls ${e.startCall}–${e.endCall}`).join(", ");
 	}
-	var oe = fh(), se = L(oe), ce = (e) => {
-		var i = uh(), c = R(i), x = L(c), T = L(x), ne = z(T), ie = z(B(T, 2), !0);
+	var oe = mh(), se = L(oe), ce = (e) => {
+		var i = fh(), c = R(i), x = L(c), T = L(x), ne = z(T), ie = z(B(T, 2), !0);
 		N(x), N(c);
 		var oe = B(c, 2), se = (e) => {
-			G(e, Om());
+			G(e, Am());
 		}, ce = (e) => {
-			var t = km(), n = z(t);
+			var t = jm(), n = z(t);
 			V(() => K(n, `This item is not present at pinned call ${H(S).index ?? ""}. Its inspector remains selected.`)), G(e, t);
 		};
 		q(oe, (e) => {
 			t.item.presence.length === 0 ? e(se) : H(C) && H(S) && e(ce, 1);
 		});
 		var le = B(oe, 2), ue = (e) => {
-			var n = Am();
+			var n = Mm();
 			U("click", n, () => s()(t.item.id)), G(e, n);
 		};
 		q(le, (e) => {
 			t.item.presence.length > 0 && e(ue);
 		});
 		var de = B(le, 2), fe = (e) => {
-			var t = jm(), n = z(t);
+			var t = Nm(), n = z(t);
 			V(() => K(n, `Inspect first included call · ${H(w).index ?? ""}`)), U("click", t, () => r()(H(w).index)), G(e, t);
 		};
 		q(de, (e) => {
 			H(w) && H(w).index !== a() && e(fe);
 		});
 		var pe = B(de, 2), me = (e) => {
-			var t = km(), n = z(t);
+			var t = jm(), n = z(t);
 			V((e) => K(n, `Estimate: ${H(O).coverage ?? ""} · ${e ?? ""}`), [() => _a(H(O).method)]), G(e, t);
 		};
 		q(pe, (e) => {
@@ -8252,7 +8276,7 @@ function mh(e, t) {
 		$r(B(L(he), 2), () => JSON.stringify([t.sessionId ?? t.indexed.analysis.session.id, t.item.id]), (e) => {
 			{
 				let n = /* @__PURE__ */ P(() => t.sessionId ?? t.indexed.analysis.session.id);
-				_m(e, {
+				ym(e, {
 					get preview() {
 						return t.item.preview;
 					},
@@ -8301,7 +8325,7 @@ function mh(e, t) {
 			H(E) && H(O) ? e(Te) : a() === null ? e(De, -1) : e(Ee, 1);
 		}), N(Ce);
 		var Oe = B(Ce, 2), ke = L(Oe), Ae = B(ke), je = (e) => {
-			G(e, Mm());
+			G(e, Pm());
 		};
 		q(Ae, (e) => {
 			H(D) && e(je);
@@ -8322,24 +8346,24 @@ function mh(e, t) {
 		}
 		N(Ne);
 		var Fe = B(Ne, 2), Ie = L(Fe), Le = B(Ie), Re = (e) => {
-			var n = Nm(), r = z(n);
+			var n = Fm(), r = z(n);
 			V((e) => K(r, `Partial exposure · ${e ?? ""} calls covered`), [() => Ya(t.item.tokenTurnsCoverage.coveredCalls, t.item.tokenTurnsCoverage.totalCalls)]), G(e, n);
 		};
 		q(Le, (e) => {
 			t.item.tokenTurnsCoverage.coveredCalls < t.item.tokenTurnsCoverage.totalCalls && e(Re);
 		});
 		var ze = B(Le, 2), Be = (e) => {
-			G(e, Pm());
+			G(e, Im());
 		}, Ve = /* @__PURE__ */ P(() => t.item.tokenEstimates.some((e) => e.coverage !== "complete" || e.method === "characterHeuristic"));
 		q(ze, (e) => {
 			H(Ve) && e(Be);
 		}), N(Fe), N(Me), N(ge);
 		var He = B(ge, 2), Ue = (e) => {
-			var t = Im(), n = B(R(t), 2), r = L(n), i = (e) => {
-				var t = Fm(), n = B(R(t)), r = z(n, !0);
+			var t = Rm(), n = B(R(t), 2), r = L(n), i = (e) => {
+				var t = Lm(), n = B(R(t)), r = z(n, !0);
 				V((e) => {
 					Y(n, "href", e), K(r, H(u).displayName);
-				}, [() => ym(H(u).id)]), G(e, t);
+				}, [() => xm(H(u).id)]), G(e, t);
 			}, a = (e) => {
 				G(e, zr("Started a child session that is not listed."));
 			};
@@ -8351,23 +8375,23 @@ function mh(e, t) {
 			H(l) && e(Ue);
 		});
 		var We = B(He, 2), Ge = (e) => {
-			var t = Bm(), n = B(R(t), 2), i = (e) => {
-				var t = Lm(), n = z(t);
+			var t = Hm(), n = B(R(t), 2), i = (e) => {
+				var t = zm(), n = z(t);
 				V((e) => K(n, `Removed at the compaction before call ${e ?? ""}.`), [() => H(d).map((e) => e.beforeModelCall).join(", ")]), G(e, t);
 			};
 			q(n, (e) => {
 				H(d).length > 0 && e(i);
 			});
 			var a = B(n, 2), o = (e) => {
-				var t = Lm(), n = z(t);
+				var t = zm(), n = z(t);
 				V((e) => K(n, `Retained unchanged through compaction before call ${e ?? ""}.`), [() => H(h).map((e) => e.beforeModelCall).join(", ")]), G(e, t);
 			};
 			q(a, (e) => {
 				H(h).length > 0 && e(o);
 			});
 			var s = B(a, 2), c = (e) => {
-				var t = zm(), n = R(t), i = z(n), a = B(n, 2), o = (e) => {
-					var t = Lm(), n = z(t, !0);
+				var t = Vm(), n = R(t), i = z(n), a = B(n, 2), o = (e) => {
+					var t = zm(), n = z(t, !0);
 					V(() => K(n, H(p).rule)), G(e, t);
 				};
 				q(a, (e) => {
@@ -8375,14 +8399,14 @@ function mh(e, t) {
 				});
 				var s = B(a, 2);
 				J(s, 21, () => H(p).rows, (e) => e.label, (e, t) => {
-					var n = Rm(), r = L(n), i = z(r, !0), a = z(B(r, 2), !0);
+					var n = Bm(), r = L(n), i = z(r, !0), a = z(B(r, 2), !0);
 					N(n), V(() => {
 						K(i, H(t).label), K(a, H(t).value);
 					}), G(e, n);
 				}), N(s);
 				var c = B(s, 2), l = (e) => {
 					let t = /* @__PURE__ */ P(() => H(p).summaryCall);
-					var n = jm(), i = z(n);
+					var n = Nm(), i = z(n);
 					V(() => K(i, `Inspect the compaction's call (${H(t).index ?? ""})`)), U("click", n, () => r()(H(t).index)), G(e, n);
 				};
 				q(c, (e) => {
@@ -8398,20 +8422,20 @@ function mh(e, t) {
 			(H(d).length > 0 || H(h).length > 0 || H(f)) && e(Ge);
 		});
 		var Ke = B(We, 2), qe = (e) => {
-			var n = Um(), r = B(R(n), 2);
+			var n = Gm(), r = B(R(n), 2);
 			J(r, 23, () => H(y), (e) => e.id, (e, n, r) => {
-				var i = Hm(), a = L(i), s = (e) => {
-					var t = Vm(), i = z(t);
+				var i = Wm(), a = L(i), s = (e) => {
+					var t = Um(), i = z(t);
 					V((e) => K(i, `${e ?? ""} · this version`), [() => re(H(n), H(r) + 1)]), G(e, t);
 				}, c = (e) => {
-					var t = jm(), i = z(t, !0);
+					var t = Nm(), i = z(t, !0);
 					V((e) => K(i, e), [() => re(H(n), H(r) + 1)]), U("click", t, () => o()(H(n).id)), G(e, t);
 				};
 				q(a, (e) => {
 					H(n).id === t.item.id ? e(s) : e(c, -1);
 				});
 				var l = B(a, 2), u = (e) => {
-					var r = Nm(), i = z(r);
+					var r = Fm(), i = z(r);
 					V((e) => K(i, `Call ${H(n).firstModelCall ?? ""}: ${e ?? ""}`), [() => _c(t.indexed.analysis.contextItems, t.indexed.versionByItemId, H(n).firstModelCall)]), G(e, r);
 				};
 				q(l, (e) => {
@@ -8423,10 +8447,10 @@ function mh(e, t) {
 			H(v) && e(qe);
 		});
 		var Je = B(Ke, 2), Ye = (e) => {
-			var t = qm(), n = B(L(t), 2), r = (e) => {
-				var t = Gm();
+			var t = Ym(), n = B(L(t), 2), r = (e) => {
+				var t = qm();
 				J(B(L(t), 2), 17, () => H(g), ei, (e, t) => {
-					var n = Wm(), r = z(n, !0);
+					var n = Km(), r = z(n, !0);
 					V((e, t) => {
 						Y(n, "aria-label", e), K(r, t);
 					}, [() => `Select predecessor ${te(H(t))}`, () => te(H(t))]), U("click", n, () => o()(H(t))), G(e, n);
@@ -8436,9 +8460,9 @@ function mh(e, t) {
 				H(g).length > 0 && e(r);
 			});
 			var i = B(n, 2), a = (e) => {
-				var t = Km();
+				var t = Jm();
 				J(B(L(t), 2), 17, () => H(_), ei, (e, t) => {
-					var n = Wm(), r = z(n, !0);
+					var n = Km(), r = z(n, !0);
 					V((e, t) => {
 						Y(n, "aria-label", e), K(r, t);
 					}, [() => `Select successor ${te(H(t))}`, () => te(H(t))]), U("click", n, () => o()(H(t))), G(e, n);
@@ -8452,8 +8476,8 @@ function mh(e, t) {
 			(H(g).length > 0 || H(_).length > 0) && e(Ye);
 		});
 		var Xe = B(Je, 2), Ze = B(L(Xe), 2), Qe = L(Ze), $e = B(L(Qe), 2), et = L($e), tt = (e) => {
-			var t = Ym(), n = R(t), r = B(n), i = (e) => {
-				var t = Jm(), n = z(t, !0);
+			var t = Zm(), n = R(t), r = B(n), i = (e) => {
+				var t = Xm(), n = z(t, !0);
 				V((e) => K(n, e), [() => ha(H(k))]), G(e, t);
 			}, a = /* @__PURE__ */ P(() => ha(H(k)));
 			q(r, (e) => {
@@ -8475,7 +8499,7 @@ function mh(e, t) {
 		var st = B(at, 2), ct = z(B(L(st), 2), !0);
 		N(st);
 		var lt = B(st, 2), ut = (e) => {
-			var t = Xm(), n = R(t), r = z(B(L(n), 2), !0);
+			var t = Qm(), n = R(t), r = z(B(L(n), 2), !0);
 			N(n);
 			var i = B(n, 2), a = z(B(L(i), 2), !0);
 			N(i), V(() => {
@@ -8486,11 +8510,11 @@ function mh(e, t) {
 			H(O) && e(ut);
 		}), N(Ze);
 		var dt = B(Ze, 4), ft = (e) => {
-			G(e, Zm());
+			G(e, $m());
 		}, pt = (e) => {
-			var n = $m();
+			var n = th();
 			J(n, 21, () => t.item.tokenEstimates, (e) => e.profileId, (e, t) => {
-				var n = Qm(), r = L(n), i = z(r, !0), a = B(r);
+				var n = eh(), r = L(n), i = z(r, !0), a = B(r);
 				N(n), V((e) => {
 					K(i, H(t).profileId), K(a, ` · ${e ?? ""} tokens ·
               ${H(t).method ?? ""} · ${H(t).coverage ?? ""}`);
@@ -8501,16 +8525,16 @@ function mh(e, t) {
 			t.item.tokenEstimates.length === 0 ? e(ft) : e(pt, -1);
 		});
 		var mt = B(dt, 2), ht = (e) => {
-			var t = rh(), n = B(R(t), 2);
+			var t = ah(), n = B(R(t), 2);
 			J(n, 20, () => H(j), (e) => e, (e, t) => {
 				let n = /* @__PURE__ */ P(() => Vo(t));
-				var r = nh(), i = L(r), a = (e) => {
-					var t = eh(), r = R(t), i = z(r, !0), a = B(r);
+				var r = ih(), i = L(r), a = (e) => {
+					var t = nh(), r = R(t), i = z(r, !0), a = B(r);
 					V(() => {
 						K(i, H(n).title), K(a, ` — ${H(n).impact ?? ""}`);
 					}), G(e, t);
 				}, o = (e) => {
-					var t = th();
+					var t = rh();
 					be(), G(e, t);
 				};
 				q(i, (e) => {
@@ -8525,7 +8549,7 @@ function mh(e, t) {
 			key: "diagnostics"
 		}));
 		var gt = B(Xe, 2), _t = B(L(gt), 2), vt = L(_t), yt = (e) => {
-			var t = ih(), n = B(L(t), 2), r = L(n), i = z(r, !0);
+			var t = oh(), n = B(L(t), 2), r = L(n), i = z(r, !0);
 			Qa(B(r, 2), {
 				get value() {
 					return H(O).profileId;
@@ -8544,7 +8568,7 @@ function mh(e, t) {
 			label: "context ID"
 		}), N(xt), N(bt);
 		var wt = B(bt, 2), Tt = (e) => {
-			var n = ah(), r = B(L(n), 2), i = L(r), a = z(i, !0);
+			var n = sh(), r = B(L(n), 2), i = L(r), a = z(i, !0);
 			Qa(B(i, 2), {
 				get value() {
 					return t.item.sourceRecordId;
@@ -8556,7 +8580,7 @@ function mh(e, t) {
 			t.item.sourceRecordId && e(Tt);
 		});
 		var Et = B(wt, 2), Dt = (e) => {
-			var n = oh(), r = B(L(n), 2), i = L(r), a = z(i, !0);
+			var n = ch(), r = B(L(n), 2), i = L(r), a = z(i, !0);
 			Qa(B(i, 2), {
 				get value() {
 					return t.item.sourceToolCallId;
@@ -8568,11 +8592,11 @@ function mh(e, t) {
 			t.item.sourceToolCallId && e(Dt);
 		}), N(_t);
 		var Ot = B(_t, 2), kt = (e) => {
-			var n = sh(), r = B(R(n), 2);
+			var n = lh(), r = B(R(n), 2);
 			J(r, 21, () => Object.entries(t.item.metadata), ei, (e, t) => {
 				var n = /* @__PURE__ */ P(() => m(H(t), 2));
 				let r = () => H(n)[0], i = () => H(n)[1];
-				var a = Qm(), o = L(a), s = z(o, !0), c = B(o);
+				var a = eh(), o = L(a), s = z(o, !0), c = B(o);
 				N(a), V(() => {
 					K(s, r()), K(c, `: ${i() ?? ""}`);
 				}), G(e, a);
@@ -8582,9 +8606,9 @@ function mh(e, t) {
 			H(At) && e(kt);
 		});
 		var jt = B(Ot, 2), Mt = (e) => {
-			var t = lh(), n = B(R(t), 2);
+			var t = dh(), n = B(R(t), 2);
 			J(n, 20, () => H(j), (e) => e, (e, t) => {
-				var n = ch(), r = z(L(n), !0);
+				var n = uh(), r = z(L(n), !0);
 				N(n), V(() => K(r, t)), G(e, n);
 			}), N(n), G(e, t);
 		};
@@ -8605,7 +8629,7 @@ function mh(e, t) {
 			() => Ka(t.item.displayWeight, "serializedBytes")
 		]), G(e, i);
 	}, le = (e) => {
-		G(e, dh());
+		G(e, ph());
 	};
 	q(se, (e) => {
 		t.item ? e(ce) : e(le, -1);
@@ -8614,19 +8638,19 @@ function mh(e, t) {
 kr(["click"]);
 //#endregion
 //#region src/lib/components/Inspector.svelte
-var hh = /* @__PURE__ */ W("<section class=\"panel inspector-empty-prompt svelte-gu3dqx\"><div class=\"panel-head svelte-gu3dqx\"><div class=\"svelte-gu3dqx\"><h2 class=\"svelte-gu3dqx\">Inspect workspace details</h2></div></div> <p class=\"muted svelte-gu3dqx\">Select a call to inspect usage.</p> <p class=\"muted svelte-gu3dqx\">Select an item to inspect its context.</p></section>"), gh = /* @__PURE__ */ W("<section class=\"panel svelte-gu3dqx\"><div class=\"panel-head svelte-gu3dqx\"><div class=\"svelte-gu3dqx\"><h2 class=\"svelte-gu3dqx\">Model call</h2></div> <button type=\"button\" class=\"panel-close svelte-gu3dqx\" aria-label=\"Close pinned call\">×</button></div> <!></section>"), _h = /* @__PURE__ */ W("<section class=\"panel svelte-gu3dqx\"><div class=\"panel-head svelte-gu3dqx\"><div class=\"svelte-gu3dqx\"><h2 class=\"svelte-gu3dqx\">Context item</h2> <p class=\"svelte-gu3dqx\">Selected item</p></div> <button type=\"button\" class=\"panel-close svelte-gu3dqx\" aria-label=\"Close context item\">×</button></div> <!></section>"), vh = /* @__PURE__ */ W("<p class=\"inspector-secondary-prompt muted svelte-gu3dqx\"> </p>"), yh = /* @__PURE__ */ W("<p class=\"inspector-secondary-prompt muted svelte-gu3dqx\">Select an item to inspect its context.</p>"), bh = /* @__PURE__ */ W("<!> <!> <!> <!>", 1), xh = {
+var _h = /* @__PURE__ */ W("<section class=\"panel inspector-empty-prompt svelte-gu3dqx\"><div class=\"panel-head svelte-gu3dqx\"><div class=\"svelte-gu3dqx\"><h2 class=\"svelte-gu3dqx\">Inspect workspace details</h2></div></div> <p class=\"muted svelte-gu3dqx\">Select a call to inspect usage.</p> <p class=\"muted svelte-gu3dqx\">Select an item to inspect its context.</p></section>"), vh = /* @__PURE__ */ W("<section class=\"panel svelte-gu3dqx\"><div class=\"panel-head svelte-gu3dqx\"><div class=\"svelte-gu3dqx\"><h2 class=\"svelte-gu3dqx\">Model call</h2></div> <button type=\"button\" class=\"panel-close svelte-gu3dqx\" aria-label=\"Close pinned call\">×</button></div> <!></section>"), yh = /* @__PURE__ */ W("<section class=\"panel svelte-gu3dqx\"><div class=\"panel-head svelte-gu3dqx\"><div class=\"svelte-gu3dqx\"><h2 class=\"svelte-gu3dqx\">Context item</h2> <p class=\"svelte-gu3dqx\">Selected item</p></div> <button type=\"button\" class=\"panel-close svelte-gu3dqx\" aria-label=\"Close context item\">×</button></div> <!></section>"), bh = /* @__PURE__ */ W("<p class=\"inspector-secondary-prompt muted svelte-gu3dqx\"> </p>"), xh = /* @__PURE__ */ W("<p class=\"inspector-secondary-prompt muted svelte-gu3dqx\">Select an item to inspect its context.</p>"), Sh = /* @__PURE__ */ W("<!> <!> <!> <!>", 1), Ch = {
 	hash: "svelte-gu3dqx",
 	code: ".panel.svelte-gu3dqx {background:var(--surface);border:0;border-radius:var(--radius);padding:var(--panel-padding);margin-top:0;min-width:0;}.panel-head.svelte-gu3dqx {display:flex;justify-content:space-between;gap:16px;align-items:start;margin-bottom:10px;min-width:0;}.panel-head.svelte-gu3dqx > :where(.svelte-gu3dqx) {min-width:0;}.panel-head.svelte-gu3dqx p:where(.svelte-gu3dqx) {color:var(--secondary);margin:4px 0 0;font-size:var(--text-sm);}h2.svelte-gu3dqx {font-size:var(--text-lg);margin:0;}.inspector-empty-prompt.svelte-gu3dqx {display:flex;flex-wrap:wrap;gap:4px 0;padding:0;background:transparent;}.inspector-empty-prompt.svelte-gu3dqx .panel-head:where(.svelte-gu3dqx) {display:none;}.inspector-empty-prompt.svelte-gu3dqx p:where(.svelte-gu3dqx) {margin:0;color:var(--secondary);font-size:var(--text-sm);}.inspector-empty-prompt.svelte-gu3dqx p:where(.svelte-gu3dqx) + p:where(.svelte-gu3dqx)::before {content:'·';margin:0 10px;}.panel-close.svelte-gu3dqx {flex-shrink:0;align-self:flex-start;font-size:18px;padding:1px 7px;}.inspector-secondary-prompt.svelte-gu3dqx {margin:0;padding:9px 11px;border:1px solid var(--separator);border-radius:var(--radius);background:var(--plot);font-size:var(--text-sm);}.muted.svelte-gu3dqx {color:var(--secondary);}"
 };
-function Sh(e, t) {
-	ui(e, xh);
+function wh(e, t) {
+	ui(e, Ch);
 	let n = X(t, "sessions", 19, () => []);
 	var r = Br(), i = R(r), a = (e) => {
-		G(e, hh());
+		G(e, _h());
 	}, o = (e) => {
-		var r = bh(), i = R(r), a = (e) => {
-			var n = gh(), r = L(n), i = B(L(r), 2);
-			N(r), am(B(r, 2), {
+		var r = Sh(), i = R(r), a = (e) => {
+			var n = vh(), r = L(n), i = B(L(r), 2);
+			N(r), sm(B(r, 2), {
 				get sections() {
 					return t.callSections;
 				},
@@ -8651,12 +8675,12 @@ function Sh(e, t) {
 			t.pinnedCall && e(a);
 		});
 		var o = B(i, 2), s = (e) => {
-			var r = _h(), i = L(r), a = B(L(i), 2);
+			var r = yh(), i = L(r), a = B(L(i), 2);
 			N(i);
 			var o = B(i, 2);
 			{
 				let e = /* @__PURE__ */ P(() => t.pinnedCallIndex ?? t.hoveredCallIndex);
-				mh(o, {
+				gh(o, {
 					get item() {
 						return t.selectedItem;
 					},
@@ -8700,14 +8724,14 @@ function Sh(e, t) {
 			t.selectedItem && e(s);
 		});
 		var c = B(o, 2), l = (e) => {
-			var n = vh(), r = z(n, !0);
+			var n = bh(), r = z(n, !0);
 			V(() => K(r, t.hasCalls ? "Select a call to inspect usage." : "No call usage is available in this session.")), G(e, n);
 		};
 		q(c, (e) => {
 			t.pinnedCall || e(l);
 		});
 		var u = B(c, 2), d = (e) => {
-			G(e, yh());
+			G(e, xh());
 		};
 		q(u, (e) => {
 			t.selectedItem || e(d);
@@ -8720,25 +8744,25 @@ function Sh(e, t) {
 kr(["click"]);
 //#endregion
 //#region src/lib/components/ItemHoverCard.svelte
-var Ch = /* @__PURE__ */ W("<p class=\"content-preview svelte-c2davt\"> </p>"), wh = /* @__PURE__ */ W("<p class=\"preview-note svelte-c2davt\">Preview truncated</p>"), Th = /* @__PURE__ */ W("<p class=\"lineage svelte-c2davt\"> </p>"), Eh = /* @__PURE__ */ W("<section class=\"item-hover-card svelte-c2davt\"><header class=\"svelte-c2davt\"><span class=\"svelte-c2davt\"> </span><strong class=\"svelte-c2davt\"> </strong></header> <!> <!> <dl class=\"svelte-c2davt\"><div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Present</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Lifetime</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Serialized size</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Calculated token-turns</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Token coverage</dt> <dd class=\"svelte-c2davt\"> </dd></div></dl> <!></section>"), Dh = {
+var Th = /* @__PURE__ */ W("<p class=\"content-preview svelte-c2davt\"> </p>"), Eh = /* @__PURE__ */ W("<p class=\"preview-note svelte-c2davt\">Preview truncated</p>"), Dh = /* @__PURE__ */ W("<p class=\"lineage svelte-c2davt\"> </p>"), Oh = /* @__PURE__ */ W("<section class=\"item-hover-card svelte-c2davt\"><header class=\"svelte-c2davt\"><span class=\"svelte-c2davt\"> </span><strong class=\"svelte-c2davt\"> </strong></header> <!> <!> <dl class=\"svelte-c2davt\"><div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Present</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Lifetime</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Serialized size</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Calculated token-turns</dt> <dd class=\"svelte-c2davt\"> </dd></div> <div class=\"svelte-c2davt\"><dt class=\"svelte-c2davt\">Token coverage</dt> <dd class=\"svelte-c2davt\"> </dd></div></dl> <!></section>"), kh = {
 	hash: "svelte-c2davt",
 	code: ".item-hover-card.svelte-c2davt {min-width:300px;max-width:360px;padding:10px;color:var(--text);background:var(--surface);border:1px solid var(--control-border);border-radius:var(--radius);box-shadow:0 10px 30px var(--shadow);}header.svelte-c2davt {display:flex;flex-direction:column;gap:4px;margin-bottom:10px;}header.svelte-c2davt span:where(.svelte-c2davt) {width:fit-content;color:var(--text);border:1px solid var(--separator);border-radius:999px;padding:2px 7px;font-size:var(--text-sm);}header.svelte-c2davt strong:where(.svelte-c2davt) {color:var(--text-strong);overflow-wrap:anywhere;}dl.svelte-c2davt {display:grid;grid-template-columns:repeat(2, minmax(120px, 1fr));gap:7px;margin:0;}dl.svelte-c2davt div:where(.svelte-c2davt) {background:var(--plot);border-radius:var(--control-radius);padding:6px 8px;}dt.svelte-c2davt {color:var(--secondary);font-size:var(--text-sm);}dd.svelte-c2davt {margin:1px 0 0;color:var(--text-strong);}p.svelte-c2davt {margin:9px 0 0;}.content-preview.svelte-c2davt {margin:0 0 9px;white-space:pre-wrap;overflow-wrap:anywhere;color:var(--text);}.preview-note.svelte-c2davt {color:var(--secondary);font-size:var(--text-sm);}.lineage.svelte-c2davt {border-left:3px dashed var(--compaction);padding-left:8px;color:var(--compaction-text);}"
 };
-function Oh(e, t) {
-	Be(t, !0), ui(e, Dh);
+function Ah(e, t) {
+	Be(t, !0), ui(e, kh);
 	let n = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionBySourceId.get(t.item.id) ?? [] : []), r = /* @__PURE__ */ P(() => t.item ? t.indexed.compactionBySummaryId.get(t.item.id) ?? null : null), i = /* @__PURE__ */ P(() => H(n).length > 0 ? `Removed at the compaction before call ${H(n).map((e) => e.beforeModelCall).join(", ")}` : H(r) ? `Replaces ${Q(H(r).sourceItemIds.length)} items removed at the compaction before call ${H(r).beforeModelCall}` : null);
 	var a = Br(), o = R(a), s = (e) => {
-		var n = Eh(), r = L(n), a = L(r), o = z(a, !0), s = z(B(a), !0);
+		var n = Oh(), r = L(n), a = L(r), o = z(a, !0), s = z(B(a), !0);
 		N(r);
 		var c = B(r, 2), l = (e) => {
-			var n = Ch(), r = z(n, !0);
+			var n = Th(), r = z(n, !0);
 			V(() => K(r, t.item.preview.text)), G(e, n);
 		};
 		q(c, (e) => {
 			t.item.preview?.text && e(l);
 		});
 		var u = B(c, 2), d = (e) => {
-			G(e, wh());
+			G(e, Eh());
 		};
 		q(u, (e) => {
 			t.item.preview?.truncated && e(d);
@@ -8754,7 +8778,7 @@ function Oh(e, t) {
 		var x = B(y, 2), S = z(B(L(x), 2), !0);
 		N(x), N(f);
 		var C = B(f, 2), w = (e) => {
-			var t = Th(), n = z(t, !0);
+			var t = Dh(), n = z(t, !0);
 			V(() => K(n, H(i))), G(e, t);
 		};
 		q(C, (e) => {
@@ -8777,19 +8801,19 @@ function Oh(e, t) {
 }
 //#endregion
 //#region src/lib/components/SessionSummary.svelte
-var kh = /* @__PURE__ */ W("<p class=\"compact-metrics svelte-m8zdew\"><span class=\"svelte-m8zdew\"> </span> <span class=\"svelte-m8zdew\"> </span> <span class=\"svelte-m8zdew\"> </span> <span class=\"svelte-m8zdew\"> </span></p>"), Ah = /* @__PURE__ */ W(" <span class=\"price-source svelte-m8zdew\"> <!>.</span>", 1), jh = /* @__PURE__ */ W("<small class=\"metric-note svelte-m8zdew\"> </small>"), Mh = /* @__PURE__ */ W("<span class=\"svelte-m8zdew\"> <!></span> <b class=\"svelte-m8zdew\"> </b> <small class=\"metric-note svelte-m8zdew\"> </small> <!>", 1), Nh = /* @__PURE__ */ W("<span class=\"svelte-m8zdew\">Cost</span> <b title=\"No call in this session has a known or estimated cost.\" class=\"svelte-m8zdew\">Unknown</b> <!>", 1), Ph = /* @__PURE__ */ W("<div class=\"primary-metrics svelte-m8zdew\"><div class=\"svelte-m8zdew\"><span class=\"svelte-m8zdew\">Model calls</span><b class=\"svelte-m8zdew\"> </b></div> <div class=\"svelte-m8zdew\"><span class=\"svelte-m8zdew\">Context items</span><b class=\"svelte-m8zdew\"> </b></div> <div class=\"svelte-m8zdew\"><span class=\"svelte-m8zdew\">Peak calculated context</span> <b class=\"svelte-m8zdew\"> </b></div> <div class=\"cost-metric svelte-m8zdew\"><!></div></div>"), Fh = /* @__PURE__ */ W("<p><strong> </strong> <span class=\"svelte-m8zdew\"> </span></p>"), Ih = /* @__PURE__ */ W("<li class=\"svelte-m8zdew\"> </li>"), Lh = /* @__PURE__ */ W("<ul class=\"estimate-reasons svelte-m8zdew\"></ul>"), Rh = /* @__PURE__ */ W("<p class=\"estimate-lead svelte-m8zdew\"> </p> <!>", 1), zh = /* @__PURE__ */ W("Not recorded<!>", 1), Bh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Billed cost (USD)</dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Vh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\"> </dt> <dd class=\"svelte-m8zdew\"> <small class=\"metric-note svelte-m8zdew\"> </small></dd></div>"), Hh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Title</dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Uh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\"> </dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Wh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Cache-write limits</dt> <dd class=\"svelte-m8zdew\">Anthropic writes are aggregated across TTLs. Copilot Responses uses separately\n                recorded writes; older direct OpenAI adapter zeros do not establish measured zero\n                writes. See each call's audited policy.</dd></div>"), Gh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Fallback code</dt> <dd class=\"svelte-m8zdew\"><code class=\"svelte-m8zdew\"> </code></dd></div>"), Kh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Reconciliation (complete / comparable calls)</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Residual median / maximum</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Negative residual calls</dt> <dd class=\"svelte-m8zdew\"> </dd></div>", 1), qh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Calls where the estimate exceeds reported input</dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Jh = /* @__PURE__ */ W("<li> <!></li>"), Yh = /* @__PURE__ */ W("<h4 class=\"svelte-m8zdew\">Tokenization profiles</h4> <ul class=\"profiles svelte-m8zdew\"></ul>", 1), Xh = /* @__PURE__ */ W("<p class=\"svelte-m8zdew\">Child session of <a class=\"svelte-m8zdew\"> </a></p>"), Zh = /* @__PURE__ */ W("<p class=\"svelte-m8zdew\">Forked from <a class=\"svelte-m8zdew\"> </a></p>"), Qh = /* @__PURE__ */ W("<li><a class=\"svelte-m8zdew\"> </a></li>"), $h = /* @__PURE__ */ W("<details><summary class=\"disclosure svelte-m8zdew\"> </summary> <ul class=\"svelte-m8zdew\"></ul></details>"), eg = /* @__PURE__ */ W("<div class=\"session-relations svelte-m8zdew\"><!> <!> <!></div>"), tg = /* @__PURE__ */ W("<section class=\"summary svelte-m8zdew\" aria-label=\"Session summary\"><!> <!> <div class=\"session-status svelte-m8zdew\"><div> <!></div> <details class=\"session-details svelte-m8zdew\" id=\"session-details\"><summary class=\"disclosure svelte-m8zdew\" id=\"session-details-summary\">Session details</summary> <div class=\"detail-columns svelte-m8zdew\"><section><h3 class=\"svelte-m8zdew\">Usage breakdown</h3> <dl class=\"svelte-m8zdew\"><div><dt class=\"svelte-m8zdew\">Input tokens, all calls<!></dt> <dd class=\"svelte-m8zdew\"> <!></dd></div> <div><dt class=\"svelte-m8zdew\">Output tokens, all calls</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Reasoning tokens, all calls</dt> <dd class=\"svelte-m8zdew\"><!></dd></div> <div><dt class=\"svelte-m8zdew\">Cache-read share<!></dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Compactions</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <div><dt class=\"svelte-m8zdew\"> <!></dt> <dd class=\"svelte-m8zdew\"><!> <!></dd></div> <!></dl></section> <section><h3 class=\"svelte-m8zdew\">Session metadata</h3> <dl class=\"svelte-m8zdew\"><div><dt class=\"svelte-m8zdew\">Provider</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Model</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <div><dt class=\"svelte-m8zdew\">Working directory</dt> <dd class=\"svelte-m8zdew\"> </dd></div></dl></section></div> <details class=\"diagnostics svelte-m8zdew\"><summary class=\"disclosure svelte-m8zdew\">Diagnostics</summary> <dl class=\"svelte-m8zdew\"><div><dt class=\"svelte-m8zdew\">Reported usage completeness</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Usage policy coverage (complete / partial / missing / unsupported)</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <!> <!> <div><dt class=\"svelte-m8zdew\">Estimate coverage (complete / partial / unavailable)</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Calculated token-turns</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Token-turn exposure coverage</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <div><dt class=\"svelte-m8zdew\">Tokenizer methods</dt> <dd class=\"svelte-m8zdew\"> </dd></div></dl> <!></details></details></div> <!></section>"), ng = {
+var jh = /* @__PURE__ */ W("<p class=\"compact-metrics svelte-m8zdew\"><span class=\"svelte-m8zdew\"> </span> <span class=\"svelte-m8zdew\"> </span> <span class=\"svelte-m8zdew\"> </span> <span class=\"svelte-m8zdew\"> </span></p>"), Mh = /* @__PURE__ */ W(" <span class=\"price-source svelte-m8zdew\"> <!>.</span>", 1), Nh = /* @__PURE__ */ W("<small class=\"metric-note svelte-m8zdew\"> </small>"), Ph = /* @__PURE__ */ W("<span class=\"svelte-m8zdew\"> <!></span> <b class=\"svelte-m8zdew\"> </b> <small class=\"metric-note svelte-m8zdew\"> </small> <!>", 1), Fh = /* @__PURE__ */ W("<span class=\"svelte-m8zdew\">Cost</span> <b title=\"No call in this session has a known or estimated cost.\" class=\"svelte-m8zdew\">Unknown</b> <!>", 1), Ih = /* @__PURE__ */ W("<div class=\"primary-metrics svelte-m8zdew\"><div class=\"svelte-m8zdew\"><span class=\"svelte-m8zdew\">Model calls</span><b class=\"svelte-m8zdew\"> </b></div> <div class=\"svelte-m8zdew\"><span class=\"svelte-m8zdew\">Context items</span><b class=\"svelte-m8zdew\"> </b></div> <div class=\"svelte-m8zdew\"><span class=\"svelte-m8zdew\">Peak calculated context</span> <b class=\"svelte-m8zdew\"> </b></div> <div class=\"cost-metric svelte-m8zdew\"><!></div></div>"), Lh = /* @__PURE__ */ W("<p><strong> </strong> <span class=\"svelte-m8zdew\"> </span></p>"), Rh = /* @__PURE__ */ W("<li class=\"svelte-m8zdew\"> </li>"), zh = /* @__PURE__ */ W("<ul class=\"estimate-reasons svelte-m8zdew\"></ul>"), Bh = /* @__PURE__ */ W("<p class=\"estimate-lead svelte-m8zdew\"> </p> <!>", 1), Vh = /* @__PURE__ */ W("Not recorded<!>", 1), Hh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Billed cost (USD)</dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Uh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\"> </dt> <dd class=\"svelte-m8zdew\"> <small class=\"metric-note svelte-m8zdew\"> </small></dd></div>"), Wh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Title</dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Gh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\"> </dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Kh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Cache-write limits</dt> <dd class=\"svelte-m8zdew\">Anthropic writes are aggregated across TTLs. Copilot Responses uses separately\n                recorded writes; older direct OpenAI adapter zeros do not establish measured zero\n                writes. See each call's audited policy.</dd></div>"), qh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Fallback code</dt> <dd class=\"svelte-m8zdew\"><code class=\"svelte-m8zdew\"> </code></dd></div>"), Jh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Reconciliation (complete / comparable calls)</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Residual median / maximum</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Negative residual calls</dt> <dd class=\"svelte-m8zdew\"> </dd></div>", 1), Yh = /* @__PURE__ */ W("<div><dt class=\"svelte-m8zdew\">Calls where the estimate exceeds reported input</dt> <dd class=\"svelte-m8zdew\"> </dd></div>"), Xh = /* @__PURE__ */ W("<li> <!></li>"), Zh = /* @__PURE__ */ W("<h4 class=\"svelte-m8zdew\">Tokenization profiles</h4> <ul class=\"profiles svelte-m8zdew\"></ul>", 1), Qh = /* @__PURE__ */ W("<p class=\"svelte-m8zdew\">Child session of <a class=\"svelte-m8zdew\"> </a></p>"), $h = /* @__PURE__ */ W("<p class=\"svelte-m8zdew\">Forked from <a class=\"svelte-m8zdew\"> </a></p>"), eg = /* @__PURE__ */ W("<li><a class=\"svelte-m8zdew\"> </a></li>"), tg = /* @__PURE__ */ W("<details><summary class=\"disclosure svelte-m8zdew\"> </summary> <ul class=\"svelte-m8zdew\"></ul></details>"), ng = /* @__PURE__ */ W("<div class=\"session-relations svelte-m8zdew\"><!> <!> <!></div>"), rg = /* @__PURE__ */ W("<section class=\"summary svelte-m8zdew\" aria-label=\"Session summary\"><!> <!> <div class=\"session-status svelte-m8zdew\"><div> <!></div> <details class=\"session-details svelte-m8zdew\" id=\"session-details\"><summary class=\"disclosure svelte-m8zdew\" id=\"session-details-summary\">Session details</summary> <div class=\"detail-columns svelte-m8zdew\"><section><h3 class=\"svelte-m8zdew\">Usage breakdown</h3> <dl class=\"svelte-m8zdew\"><div><dt class=\"svelte-m8zdew\">Input tokens, all calls<!></dt> <dd class=\"svelte-m8zdew\"> <!></dd></div> <div><dt class=\"svelte-m8zdew\">Output tokens, all calls</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Reasoning tokens, all calls</dt> <dd class=\"svelte-m8zdew\"><!></dd></div> <div><dt class=\"svelte-m8zdew\">Cache-read share<!></dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Compactions</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <div><dt class=\"svelte-m8zdew\"> <!></dt> <dd class=\"svelte-m8zdew\"><!> <!></dd></div> <!></dl></section> <section><h3 class=\"svelte-m8zdew\">Session metadata</h3> <dl class=\"svelte-m8zdew\"><div><dt class=\"svelte-m8zdew\">Provider</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Model</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <div><dt class=\"svelte-m8zdew\">Working directory</dt> <dd class=\"svelte-m8zdew\"> </dd></div></dl></section></div> <details class=\"diagnostics svelte-m8zdew\"><summary class=\"disclosure svelte-m8zdew\">Diagnostics</summary> <dl class=\"svelte-m8zdew\"><div><dt class=\"svelte-m8zdew\">Reported usage completeness</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Usage policy coverage (complete / partial / missing / unsupported)</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <!> <!> <div><dt class=\"svelte-m8zdew\">Estimate coverage (complete / partial / unavailable)</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Calculated token-turns</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <div><dt class=\"svelte-m8zdew\">Token-turn exposure coverage</dt> <dd class=\"svelte-m8zdew\"> </dd></div> <!> <div><dt class=\"svelte-m8zdew\">Tokenizer methods</dt> <dd class=\"svelte-m8zdew\"> </dd></div></dl> <!></details></details></div> <!></section>"), ig = {
 	hash: "svelte-m8zdew",
 	code: ".trace-notice.svelte-m8zdew {border-inline-start:2px solid var(--border);margin:0;padding:0.35rem 0.65rem;font-size:0.82rem;}.trace-notice.unreadable.svelte-m8zdew {border-inline-start-color:var(--warning);}.trace-notice.svelte-m8zdew span:where(.svelte-m8zdew) {display:block;}.session-relations.svelte-m8zdew {margin-top:8px;color:var(--secondary);font-size:13px;}.session-relations.svelte-m8zdew p:where(.svelte-m8zdew) {margin:0 0 4px;}.session-relations.svelte-m8zdew ul:where(.svelte-m8zdew) {margin:6px 0 0;padding-left:20px;}.session-relations.svelte-m8zdew a:where(.svelte-m8zdew) {color:var(--accent);}.summary.svelte-m8zdew {margin-top:16px;min-width:0;}.compact-metrics.svelte-m8zdew {display:flex;flex-wrap:wrap;gap:2px 0;margin:0 0 4px;color:var(--text-strong);font-weight:600;font-variant-numeric:tabular-nums;}.compact-metrics.svelte-m8zdew span:where(.svelte-m8zdew):not(:last-child)::after {content:'·';margin:0 6px;color:var(--secondary);font-weight:400;}.primary-metrics.svelte-m8zdew {display:grid;grid-template-columns:repeat(4, minmax(0, 1fr));gap:9px;}.primary-metrics.svelte-m8zdew > div:where(.svelte-m8zdew) {min-width:0;padding:8px 12px 8px 0;}.primary-metrics.svelte-m8zdew span:where(.svelte-m8zdew) {display:block;color:var(--secondary);font-size:var(--text-sm);}.primary-metrics.svelte-m8zdew b:where(.svelte-m8zdew) {display:block;color:var(--text-strong);margin-top:2px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums;}.metric-note.svelte-m8zdew {display:block;color:var(--secondary);font-size:var(--text-sm);font-weight:normal;}\n  /* Keep status and trigger inline; the full-width body clears both in either state. */.session-status.svelte-m8zdew {margin-top:8px;}.session-status.svelte-m8zdew::after {content:'';display:block;clear:both;}.estimate-level.svelte-m8zdew {float:left;display:inline-flex;align-items:center;margin:0 16px 0 0;color:var(--secondary);font-size:var(--text-md);}.estimate-level.good.svelte-m8zdew {color:var(--accent);}.estimate-level.partial.svelte-m8zdew {color:var(--warning);}.estimate-level.rough.svelte-m8zdew {color:var(--error);}.price-source.svelte-m8zdew {display:block;margin-top:6px;color:var(--secondary);}.estimate-lead.svelte-m8zdew {margin:0;}.estimate-reasons.svelte-m8zdew {margin:8px 0 0;padding-left:18px;}.estimate-reasons.svelte-m8zdew li:where(.svelte-m8zdew) + li:where(.svelte-m8zdew) {margin-top:4px;}.session-details.svelte-m8zdew {max-width:100%;color:var(--text);}.session-details.svelte-m8zdew > summary:where(.svelte-m8zdew) {float:left;}.profiles.svelte-m8zdew {color:var(--secondary);}summary.svelte-m8zdew {cursor:pointer;width:fit-content;}.detail-columns.svelte-m8zdew {clear:both;display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));align-items:start;gap:14px 24px;margin-top:10px;padding:12px;background:var(--surface);border:1px solid var(--separator);border-radius:var(--radius);}h3.svelte-m8zdew {margin:0 0 7px;color:var(--text);font-size:var(--text-md);}h4.svelte-m8zdew {margin:10px 0 4px;font-size:var(--text-sm);}dl.svelte-m8zdew {display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:6px 14px;margin:0;}dt.svelte-m8zdew {color:var(--secondary);font-size:var(--text-sm);}dd.svelte-m8zdew {margin:1px 0 0;overflow-wrap:anywhere;color:var(--text);}.diagnostics.svelte-m8zdew {margin-top:10px;padding:0 12px;}.diagnostics.svelte-m8zdew > dl:where(.svelte-m8zdew) {margin-top:8px;}.profiles.svelte-m8zdew {margin:0;padding-left:18px;font-size:var(--text-sm);overflow-wrap:anywhere;}code.svelte-m8zdew {overflow-wrap:anywhere;color:var(--secondary);}\n  /* Narrower views show the figures on one line instead (see SessionView), so the four\n     figures stay in one row whenever they are shown separately. */\n  @container highwater (max-width: 800px) {.detail-columns.svelte-m8zdew {grid-template-columns:1fr;}\n  }"
 };
-function rg(e, t) {
-	Be(t, !0), ui(e, ng);
-	let n = X(t, "sessionId", 3, null), r = X(t, "sessions", 19, () => []), i = X(t, "compact", 3, !1), a = /* @__PURE__ */ P(() => r().find((e) => e.id === n())), o = /* @__PURE__ */ P(() => H(a)?.parentReference ? r().find((e) => e.id === H(a).parentReference) : void 0), s = /* @__PURE__ */ P(() => n() ? bm(r(), n()) : []), c = /* @__PURE__ */ P(() => H(a)?.forkedFromReference ? r().find((e) => e.id === H(a)?.forkedFromReference) : void 0), l = (e) => [
+function ag(e, t) {
+	Be(t, !0), ui(e, ig);
+	let n = X(t, "sessionId", 3, null), r = X(t, "sessions", 19, () => []), i = X(t, "compact", 3, !1), a = /* @__PURE__ */ P(() => r().find((e) => e.id === n())), o = /* @__PURE__ */ P(() => H(a)?.parentReference ? r().find((e) => e.id === H(a).parentReference) : void 0), s = /* @__PURE__ */ P(() => n() ? Sm(r(), n()) : []), c = /* @__PURE__ */ P(() => H(a)?.forkedFromReference ? r().find((e) => e.id === H(a)?.forkedFromReference) : void 0), l = (e) => [
 		e.displayName,
 		e.subagentType,
 		pf(e.startedAt)
 	].filter(Boolean).join(" · "), u = /* @__PURE__ */ P(() => t.indexed.analysis), d = /* @__PURE__ */ P(() => H(u).session), f = /* @__PURE__ */ P(() => H(u).tokenAnalysis), p = /* @__PURE__ */ P(() => H(u).economics), m = /* @__PURE__ */ P(() => [...new Set(H(u).modelCalls.map((e) => e.provider).filter(Boolean))].join(", ") || "Unknown"), h = /* @__PURE__ */ P(() => [...new Set(H(u).modelCalls.filter((e) => !e.usage.placeholder).map((e) => e.model).filter(Boolean))].join(", ") || "Unknown"), g = /* @__PURE__ */ P(() => H(f).itemEstimateCoverage), _ = /* @__PURE__ */ P(() => $d(t.indexed)), v = /* @__PURE__ */ P(() => Hd(H(u))), y = /* @__PURE__ */ P(() => of(H(p).costBasis, H(d).source)), b = /* @__PURE__ */ P(() => H(d).reconciliationComparableCalls > 0), x = /* @__PURE__ */ P(() => H(b) ? null : Pd(t.indexed)), S = /* @__PURE__ */ P(() => H(d).costSummary), C = /* @__PURE__ */ P(() => Ef(H(S))), w = /* @__PURE__ */ P(() => Df(H(S))), T = /* @__PURE__ */ P(() => H(S).priceData), E = /* @__PURE__ */ P(() => H(d).reportedCostTotal === null ? null : Mf(H(d).reportedCostCoverage)), D = /* @__PURE__ */ P(() => H(d).reportedPromptTokens === null ? null : Mf(H(d).reportedUsageCoverage)), O = /* @__PURE__ */ P(() => H(d).harnessSessionCost !== null && !(H(d).source === "vscode-copilot" && H(d).reportedCostTotal !== null && Math.abs(H(d).reportedCostTotal - H(d).harnessSessionCost.totalUsd) < 1e-9));
-	var k = tg(), A = L(k), ee = (e) => {
-		var t = kh(), n = L(t), r = z(n), i = B(n, 2), a = z(i), o = B(i, 2), s = z(o, !0), c = z(B(o, 2), !0);
+	var k = rg(), A = L(k), ee = (e) => {
+		var t = jh(), n = L(t), r = z(n), i = B(n, 2), a = z(i), o = B(i, 2), s = z(o, !0), c = z(B(o, 2), !0);
 		N(t), V((e, n, i) => {
 			Y(t, "title", H(C) ? `${H(C).label}: ${H(C).note}` : void 0), K(r, `${e ?? ""} calls`), K(a, `${n ?? ""} items`), K(s, i), K(c, H(C) ? H(C).value : "Cost unknown");
 		}, [
@@ -8798,20 +8822,20 @@ function rg(e, t) {
 			() => H(d).peakCalculatedVisibleTokens === null ? "Peak unknown" : `${Z(H(d).peakCalculatedVisibleTokens)} peak`
 		]), G(e, t);
 	}, j = (e) => {
-		var t = Ph(), n = L(t), r = z(B(L(n)), !0);
+		var t = Ih(), n = L(t), r = z(B(L(n)), !0);
 		N(n);
 		var i = B(n, 2), a = z(B(L(i)), !0);
 		N(i);
 		var o = B(i, 2), s = z(B(L(o), 2), !0);
 		N(o);
 		var c = B(o, 2), l = L(c), f = (e) => {
-			var t = Mh(), n = R(t), r = L(n, !0);
+			var t = Ph(), n = R(t), r = L(n, !0);
 			ba(B(r), {
 				id: "session-cost-note",
 				label: "How the cost is worked out",
 				children: (e, t) => {
 					be();
-					var n = Ah(), r = R(n), i = B(r), a = L(i), o = B(a), s = (e) => {
+					var n = Mh(), r = R(n), i = B(r), a = L(i), o = B(a), s = (e) => {
 						var t = zr();
 						V((e) => K(t, `, with corrections from model-prices ${e ?? ""}`), [() => H(T).amendmentsImportedFrom.slice(0, 7)]), G(e, t);
 					};
@@ -8824,7 +8848,7 @@ function rg(e, t) {
 				$$slots: { default: !0 }
 			}), N(n);
 			var i = B(n, 2), a = z(i, !0), o = B(i, 2), s = z(o), c = B(o, 2), l = (e) => {
-				var t = jh(), n = z(t, !0);
+				var t = Nh(), n = z(t, !0);
 				V(() => K(n, H(C).split)), G(e, t);
 			};
 			q(c, (e) => {
@@ -8833,8 +8857,8 @@ function rg(e, t) {
 				K(r, H(C).label), K(a, H(C).value), K(s, `${H(C).note ?? ""}${H(w) ? ` · ${H(w)}` : ""}`);
 			}), G(e, t);
 		}, p = (e) => {
-			var t = Nh(), n = B(R(t), 4), r = (e) => {
-				var t = jh(), n = z(t, !0);
+			var t = Fh(), n = B(R(t), 4), r = (e) => {
+				var t = Nh(), n = z(t, !0);
 				V(() => K(n, H(w))), G(e, t);
 			};
 			q(n, (e) => {
@@ -8855,7 +8879,7 @@ function rg(e, t) {
 		i() ? e(ee) : e(j, -1);
 	});
 	var te = B(A, 2), ne = (e) => {
-		var t = Fh();
+		var t = Lh();
 		let n;
 		var r = L(t), i = z(r, !0), a = z(B(r, 2), !0);
 		N(t), V(() => {
@@ -8874,10 +8898,10 @@ function rg(e, t) {
 				return H(e);
 			},
 			children: (e, t) => {
-				var n = Rh(), r = R(n), i = z(r, !0), a = B(r, 2), o = (e) => {
-					var t = Lh();
+				var n = Bh(), r = R(n), i = z(r, !0), a = B(r, 2), o = (e) => {
+					var t = zh();
 					J(t, 20, () => H(_).reasons, (e) => e, (e, t) => {
-						var n = Ih(), r = z(n, !0);
+						var n = Rh(), r = z(n, !0);
 						V(() => K(r, t)), G(e, n);
 					}), N(t), G(e, t);
 				};
@@ -8899,7 +8923,7 @@ function rg(e, t) {
 		$$slots: { default: !0 }
 	}), N(fe);
 	var pe = B(fe, 2), me = L(pe), he = B(me), ge = (e) => {
-		var t = jh(), n = z(t, !0);
+		var t = Nh(), n = z(t, !0);
 		V(() => K(n, H(D))), G(e, t);
 	};
 	q(he, (e) => {
@@ -8908,7 +8932,7 @@ function rg(e, t) {
 	var _e = B(de, 2), M = z(B(L(_e), 2), !0);
 	N(_e);
 	var ve = B(_e, 2), ye = B(L(ve), 2), xe = L(ye), Se = (e) => {
-		var t = zh();
+		var t = Vh();
 		ba(B(R(t)), {
 			id: "reasoning-tokens-note",
 			label: "Why reasoning tokens are not recorded",
@@ -8943,7 +8967,7 @@ function rg(e, t) {
 	var De = B(we, 2), Oe = z(B(L(De), 2), !0);
 	N(De);
 	var ke = B(De, 2), Ae = (e) => {
-		var t = Bh(), n = z(B(L(t), 2), !0);
+		var t = Hh(), n = z(B(L(t), 2), !0);
 		N(t), V((e) => K(n, e), [() => H(S).billed.calls > 0 ? yf(H(S).billed, !0) : "None"]), G(e, t);
 	}, je = /* @__PURE__ */ P(() => !["claude-code", "codex"].includes(H(d).source));
 	q(ke, (e) => {
@@ -8970,14 +8994,14 @@ function rg(e, t) {
 		H(d).reportedCostTotal === null ? e(Le) : e(Re, -1);
 	});
 	var ze = B(Ie, 2), He = (e) => {
-		var t = jh(), n = z(t, !0);
+		var t = Nh(), n = z(t, !0);
 		V(() => K(n, H(E))), G(e, t);
 	};
 	q(ze, (e) => {
 		H(E) && e(He);
 	}), N(Fe), N(Me);
 	var Ue = B(Me, 2), We = (e) => {
-		var t = Vh(), n = L(t), r = z(n), i = B(n, 2), a = L(i), o = z(B(a), !0);
+		var t = Uh(), n = L(t), r = z(n), i = B(n, 2), a = L(i), o = z(B(a), !0);
 		N(i), N(t), V((e, t, n) => {
 			K(r, `${e ?? ""}'s own total (USD)`), K(a, `${t ?? ""} `), K(o, n);
 		}, [
@@ -8994,7 +9018,7 @@ function rg(e, t) {
 	var Ye = B(qe, 2), Xe = z(B(L(Ye), 2), !0);
 	N(Ye);
 	var Ze = B(Ye, 2), Qe = (e) => {
-		var t = Hh(), n = z(B(L(t), 2), !0);
+		var t = Wh(), n = z(B(L(t), 2), !0);
 		N(t), V(() => K(n, H(d).title)), G(e, t);
 	};
 	q(Ze, (e) => {
@@ -9007,7 +9031,7 @@ function rg(e, t) {
 	var at = B(rt, 2), ot = z(B(L(at), 2));
 	N(at);
 	var st = B(at, 2), ct = (e) => {
-		var t = Uh(), n = L(t), r = z(n), i = z(B(n, 2));
+		var t = Gh(), n = L(t), r = z(n), i = z(B(n, 2));
 		N(t), V((e, t, n, a) => {
 			K(r, `${H(y).label ?? ""} component coverage (complete / partial / missing / unsupported)`), K(i, `${e ?? ""} complete ·
                 ${t ?? ""} partial ·
@@ -9029,13 +9053,13 @@ function rg(e, t) {
 		H(lt) && e(ct);
 	});
 	var ut = B(st, 2), dt = (e) => {
-		G(e, Wh());
+		G(e, Kh());
 	}, ft = /* @__PURE__ */ P(() => sf(H(d).source));
 	q(ut, (e) => {
 		H(ft) && e(dt);
 	});
 	var pt = B(ut, 2), mt = (e) => {
-		var t = Gh(), n = B(L(t), 2), r = z(L(n), !0);
+		var t = qh(), n = B(L(t), 2), r = z(L(n), !0);
 		N(n), N(t), V(() => K(r, H(f).fallbackReason)), G(e, t);
 	};
 	q(pt, (e) => {
@@ -9048,7 +9072,7 @@ function rg(e, t) {
 	var yt = B(_t, 2), bt = z(B(L(yt), 2), !0);
 	N(yt);
 	var xt = B(yt, 2), St = (e) => {
-		var t = Kh(), n = R(t), r = z(B(L(n), 2));
+		var t = Jh(), n = R(t), r = z(B(L(n), 2));
 		N(n);
 		var i = B(n, 2), a = z(B(L(i), 2));
 		N(i);
@@ -9065,7 +9089,7 @@ function rg(e, t) {
 			() => Q(H(d).negativeResidualCalls)
 		]), G(e, t);
 	}, Ct = (e) => {
-		var t = qh(), n = z(B(L(t), 2), !0);
+		var t = Yh(), n = z(B(L(t), 2), !0);
 		N(t), V((e) => K(n, e), [() => Q(H(x).estimateAboveReportedCalls)]), G(e, t);
 	};
 	q(xt, (e) => {
@@ -9074,9 +9098,9 @@ function rg(e, t) {
 	var wt = B(xt, 2), Tt = z(B(L(wt), 2), !0);
 	N(wt), N(nt);
 	var Et = B(nt, 2), Dt = (e) => {
-		var t = Yh(), n = B(R(t), 2);
+		var t = Zh(), n = B(R(t), 2);
 		J(n, 21, () => H(f).profiles, (e) => e.id, (e, t) => {
-			var n = Jh(), r = L(n), i = B(r), a = (e) => {
+			var n = Xh(), r = L(n), i = B(r), a = (e) => {
 				var n = zr();
 				V(() => K(n, `· ${H(t).api ?? ""}`)), G(e, n);
 			};
@@ -9090,31 +9114,31 @@ function rg(e, t) {
 		H(f).profiles.length > 0 && e(Dt);
 	}), N(tt), N(se), N(re);
 	var Ot = B(re, 2), kt = (e) => {
-		var t = eg(), r = L(t), i = (e) => {
-			var t = Xh(), r = B(L(t)), i = z(r, !0);
+		var t = ng(), r = L(t), i = (e) => {
+			var t = Qh(), r = B(L(t)), i = z(r, !0);
 			N(t), V((e) => {
 				Y(r, "href", e), K(i, H(o).displayName);
-			}, [() => ym(H(o).id, n())]), G(e, t);
+			}, [() => xm(H(o).id, n())]), G(e, t);
 		};
 		q(r, (e) => {
 			H(o) && n() && e(i);
 		});
 		var a = B(r, 2), u = (e) => {
-			var t = Zh(), n = B(L(t)), r = z(n, !0);
+			var t = $h(), n = B(L(t)), r = z(n, !0);
 			N(t), V((e) => {
 				Y(n, "href", e), K(r, H(c).displayName);
-			}, [() => ym(H(c).id)]), G(e, t);
+			}, [() => xm(H(c).id)]), G(e, t);
 		};
 		q(a, (e) => {
 			H(c) && e(u);
 		});
 		var d = B(a, 2), f = (e) => {
-			var t = $h(), n = L(t), r = z(n), i = B(n, 2);
+			var t = tg(), n = L(t), r = z(n), i = B(n, 2);
 			J(i, 21, () => H(s), (e) => e.id, (e, t) => {
-				var n = Qh(), r = L(n), i = z(r, !0);
+				var n = eg(), r = L(n), i = z(r, !0);
 				N(n), V((e, t) => {
 					Y(r, "href", e), K(i, t);
-				}, [() => ym(H(t).id), () => l(H(t))]), G(e, n);
+				}, [() => xm(H(t).id), () => l(H(t))]), G(e, n);
 			}), N(i), N(t), V((e) => K(r, `${e ?? ""}
             ${H(s).length === 1 ? "child session" : "child sessions"}`), [() => Q(H(s).length)]), G(e, t);
 		};
@@ -9152,12 +9176,12 @@ function rg(e, t) {
 }
 //#endregion
 //#region src/lib/components/ChartHelp.svelte
-var ig = /* @__PURE__ */ W("<h4 class=\"svelte-1f7lrk7\">System and tools</h4> <p class=\"svelte-1f7lrk7\">Recorded Pi instructions and tool declarations are replayed into per-call revisions. Their\n        token sizes estimate logical context, not exact provider wire framing. Older logs may lack\n        this material; missing does not mean zero. Provider-reported input and cost remain\n        independent totals.</p>", 1), ag = /* @__PURE__ */ W("<div class=\"chart-help svelte-1f7lrk7\"><button type=\"button\" class=\"help-trigger svelte-1f7lrk7\" aria-label=\"Chart help\" aria-controls=\"chart-help-popover\" title=\"Chart help\"><span class=\"long-label\">Chart help</span><span class=\"short-label\">?</span></button> <div id=\"chart-help-popover\" class=\"help-popover svelte-1f7lrk7\" role=\"group\" aria-labelledby=\"chart-help-title\"><div class=\"help-heading svelte-1f7lrk7\"><h3 id=\"chart-help-title\" class=\"svelte-1f7lrk7\">Chart help</h3> <button type=\"button\" class=\"help-close svelte-1f7lrk7\" aria-label=\"Close help\" title=\"Close (Esc)\">×</button></div> <h4 class=\"svelte-1f7lrk7\">Navigate the river</h4> <ul class=\"svelte-1f7lrk7\"><li class=\"svelte-1f7lrk7\">Drag across a range to zoom; scroll horizontally or Shift-drag to pan.</li> <li class=\"svelte-1f7lrk7\">Use pinch or modifier-wheel zoom; ordinary page scrolling remains available.</li> <li class=\"svelte-1f7lrk7\">Type a call number between the call buttons and press Enter to pin it without changing zoom.\n        Use « and » to pin the first and latest calls. Drag an area to zoom to a range.</li> <li class=\"svelte-1f7lrk7\">The lifespan list spans the full session; filter or search it to locate an item.</li> <li class=\"svelte-1f7lrk7\">Use Find in lifespans from Composition to open and focus a selected item's row.</li> <li class=\"svelte-1f7lrk7\">Escape closes this help first, then clears the selected item, the pin, and Fit all.</li></ul> <!> <h4 class=\"svelte-1f7lrk7\">Read the scale</h4> <p class=\"svelte-1f7lrk7\">Session scale keeps ribbon heights comparable across calls. Visible calls mode rescales to\n      visible columns and interpolated viewport edges, so heights can change while panning or\n      zooming. Cached tokens still occupy context capacity.</p></div></div>"), og = {
+var og = /* @__PURE__ */ W("<h4 class=\"svelte-1f7lrk7\">System and tools</h4> <p class=\"svelte-1f7lrk7\">Recorded Pi instructions and tool declarations are replayed into per-call revisions. Their\n        token sizes estimate logical context, not exact provider wire framing. Older logs may lack\n        this material; missing does not mean zero. Provider-reported input and cost remain\n        independent totals.</p>", 1), sg = /* @__PURE__ */ W("<div class=\"chart-help svelte-1f7lrk7\"><button type=\"button\" class=\"help-trigger svelte-1f7lrk7\" aria-label=\"Chart help\" aria-controls=\"chart-help-popover\" title=\"Chart help\"><span class=\"long-label\">Chart help</span><span class=\"short-label\">?</span></button> <div id=\"chart-help-popover\" class=\"help-popover svelte-1f7lrk7\" role=\"group\" aria-labelledby=\"chart-help-title\"><div class=\"help-heading svelte-1f7lrk7\"><h3 id=\"chart-help-title\" class=\"svelte-1f7lrk7\">Chart help</h3> <button type=\"button\" class=\"help-close svelte-1f7lrk7\" aria-label=\"Close help\" title=\"Close (Esc)\">×</button></div> <h4 class=\"svelte-1f7lrk7\">Navigate the river</h4> <ul class=\"svelte-1f7lrk7\"><li class=\"svelte-1f7lrk7\">Drag across a range to zoom; scroll horizontally or Shift-drag to pan.</li> <li class=\"svelte-1f7lrk7\">Use pinch or modifier-wheel zoom; ordinary page scrolling remains available.</li> <li class=\"svelte-1f7lrk7\">Type a call number between the call buttons and press Enter to pin it without changing zoom.\n        Use « and » to pin the first and latest calls. Drag an area to zoom to a range.</li> <li class=\"svelte-1f7lrk7\">The lifespan list spans the full session; filter or search it to locate an item.</li> <li class=\"svelte-1f7lrk7\">Use Find in lifespans from Composition to open and focus a selected item's row.</li> <li class=\"svelte-1f7lrk7\">Escape closes this help first, then clears the selected item, the pin, and Fit all.</li></ul> <!> <h4 class=\"svelte-1f7lrk7\">Read the scale</h4> <p class=\"svelte-1f7lrk7\">Session scale keeps ribbon heights comparable across calls. Visible calls mode rescales to\n      visible columns and interpolated viewport edges, so heights can change while panning or\n      zooming. Cached tokens still occupy context capacity.</p></div></div>"), cg = {
 	hash: "svelte-1f7lrk7",
 	code: ".chart-help.svelte-1f7lrk7 {display:flex;align-items:center;gap:6px 12px;min-height:var(--toggle-height);color:var(--secondary);font-size:var(--text-sm);}.help-trigger.svelte-1f7lrk7 {cursor:pointer;padding:5px 8px;white-space:nowrap;border:1px solid var(--separator);border-radius:var(--control-radius);color:var(--text);background:var(--surface);font:inherit;}.help-trigger.svelte-1f7lrk7:hover {background:var(--surface-raised);}.help-heading.svelte-1f7lrk7 {display:flex;align-items:center;justify-content:space-between;gap:12px;}.help-heading.svelte-1f7lrk7 h3:where(.svelte-1f7lrk7) {margin:0;}.help-close.svelte-1f7lrk7 {display:inline-flex;align-items:center;justify-content:center;width:var(--control-size);height:var(--control-size);padding:0;font-size:18px;line-height:1;}.help-popover.svelte-1f7lrk7 {position:fixed;z-index:20;left:12px;top:12px;width:min(30rem, calc(100vw - 24px));max-height:min(70vh, calc(100vh - 24px));overflow:auto;overscroll-behavior:contain;padding:14px 16px;border:1px solid var(--control-border);border-radius:var(--radius);background:var(--surface);color:var(--text);box-shadow:0 12px 32px var(--shadow-strong);font-size:var(--text-md);}h3.svelte-1f7lrk7,\n  h4.svelte-1f7lrk7 {margin:0 0 6px;color:var(--text-strong);}h3.svelte-1f7lrk7 {font-size:var(--text-lg);}h4.svelte-1f7lrk7 {margin-top:12px;font-size:var(--text-sm);}p.svelte-1f7lrk7 {margin:5px 0;}ul.svelte-1f7lrk7 {margin:5px 0;padding-left:20px;}li.svelte-1f7lrk7 + li:where(.svelte-1f7lrk7) {margin-top:4px;}"
 };
-function sg(e, t) {
-	Be(t, !0), ui(e, og);
+function lg(e, t) {
+	Be(t, !0), ui(e, cg);
 	let n = X(t, "isVisible", 3, !0), r = null, i = /* @__PURE__ */ F(null), a = /* @__PURE__ */ F(null), o = /* @__PURE__ */ F(null), s = /* @__PURE__ */ F(""), c = /* @__PURE__ */ F(!1);
 	Cn(() => {
 		n() || yr(() => u(!1));
@@ -9186,14 +9210,14 @@ function sg(e, t) {
 			window.removeEventListener("keydown", e, !0), document.removeEventListener("pointerdown", t, !0);
 		};
 	});
-	var f = ag();
+	var f = sg();
 	Or("resize", rn, l), Or("scroll", rn, l);
 	var p = L(f);
 	Bi(p, (e) => I(i, e), () => H(i));
 	var m = B(p, 2), h = L(m), g = B(L(h), 2);
 	Bi(g, (e) => I(o, e), () => H(o)), N(h);
 	var _ = B(h, 6), v = (e) => {
-		var t = ig();
+		var t = og();
 		be(2), G(e, t);
 	};
 	q(_, (e) => {
@@ -9205,7 +9229,7 @@ function sg(e, t) {
 kr(["click"]);
 //#endregion
 //#region src/lib/context-river/navigation.ts
-function cg(e, t, n) {
+function ug(e, t, n) {
 	let r = e.find((e) => e.callIndex === t);
 	return r ? {
 		callIndex: t,
@@ -9213,11 +9237,11 @@ function cg(e, t, n) {
 		offsetFromViewportLeft: n
 	} : null;
 }
-function lg(e, t, n, r) {
+function dg(e, t, n, r) {
 	let i = e.findIndex((e) => e.callIndex === t), a = e.findIndex((e) => e.callIndex === n);
 	if (i < 0 || a < 0) return null;
 	if (i === a) {
-		let n = cg(e, t, r);
+		let n = ug(e, t, r);
 		return n ? {
 			intervalCount: 0,
 			anchor: n
@@ -9236,7 +9260,7 @@ function lg(e, t, n, r) {
 		}
 	};
 }
-function ug(e, t, n) {
+function fg(e, t, n) {
 	if (e.length === 0) return null;
 	let r = e.findIndex((e) => e.x >= t), i = r < 0 ? e[e.length - 1] : r === 0 ? e[0] : e[r - 1], a = r > 0 ? e[r] : void 0;
 	return {
@@ -9250,10 +9274,10 @@ function ug(e, t, n) {
 		offsetFromViewportLeft: n
 	};
 }
-function dg(e, t, n) {
+function pg(e, t, n) {
 	return e === 0 ? t / (Math.min(15, n) - 1) : t / e;
 }
-function fg(e, t, n, r, i) {
+function mg(e, t, n, r, i) {
 	let a = t === null || n <= 0 || t <= n * 1.005 ? null : Math.min(r, Math.max(n, t));
 	return {
 		spacing: a,
@@ -9266,7 +9290,7 @@ function fg(e, t, n, r, i) {
 }
 //#endregion
 //#region src/lib/context-river/dom-interaction.ts
-function pg(e, t) {
+function hg(e, t) {
 	let n = !1, r = Wi(e), i = () => {
 		!n && e.clientWidth > 0 && t.onResize(e.clientWidth, "element");
 	};
@@ -9280,7 +9304,7 @@ function pg(e, t) {
 		n || (n = !0, a?.disconnect(), e.removeEventListener("scroll", t.onScroll), e.removeEventListener("wheel", t.onWheel), window.removeEventListener("pointermove", t.onPointerMove), window.removeEventListener("pointerup", t.onPointerUp), window.removeEventListener("pointercancel", t.onPointerCancel), window.removeEventListener("lostpointercapture", t.onPointerCancel), window.removeEventListener("keyup", t.onKeyUp), window.removeEventListener("blur", t.onBlur), document.removeEventListener("scroll", t.onDocumentScroll, !0), r !== document && r.removeEventListener("scroll", t.onDocumentScroll, !0), window.removeEventListener("resize", i));
 	};
 }
-function mg(e) {
+function gg(e) {
 	return {
 		pointerId: e.pointerId,
 		pointerType: e.pointerType,
@@ -9290,19 +9314,19 @@ function mg(e) {
 		shiftKey: e.shiftKey
 	};
 }
-function hg(e, t) {
+function _g(e, t) {
 	try {
 		e.setPointerCapture(t);
 	} catch {}
 }
-function gg(e, t) {
+function vg(e, t) {
 	try {
 		e.hasPointerCapture?.(t) && e.releasePointerCapture(t);
 	} catch {}
 }
 //#endregion
 //#region src/lib/context-river/overlay-focus.ts
-function _g(e = gr) {
+function yg(e = gr) {
 	let t = 0, n = !1, r = null;
 	return {
 		observeIdentity(e) {
@@ -9327,13 +9351,13 @@ function _g(e = gr) {
 }
 //#endregion
 //#region src/lib/context-river/vertical-scale.ts
-function vg(e, t, n) {
+function bg(e, t, n) {
 	if (e.length === 0 || !Number.isFinite(t) || !Number.isFinite(n)) return {
 		maxWeight: 0,
 		visibleCallCount: 0,
 		usesInterpolatedEdge: !1
 	};
-	let r = e, i = Math.min(t, n), a = Math.max(t, n), o = wg(r, i), s = Tg(r, a), c = Eg(r, i), l = Eg(r, a), u = Math.max(0, c.weight, l.weight);
+	let r = e, i = Math.min(t, n), a = Math.max(t, n), o = Eg(r, i), s = Dg(r, a), c = Og(r, i), l = Og(r, a), u = Math.max(0, c.weight, l.weight);
 	for (let e = o; e < s; e += 1) u = Math.max(u, r[e].totalDisplayWeight);
 	return {
 		maxWeight: u,
@@ -9341,7 +9365,7 @@ function vg(e, t, n) {
 		usesInterpolatedEdge: c.interpolated || l.interpolated
 	};
 }
-function yg(e, t = 4, n = .06) {
+function xg(e, t = 4, n = .06) {
 	if (!Number.isFinite(e) || e <= 0) return [0];
 	let r = e * (1 - n);
 	return [
@@ -9350,14 +9374,14 @@ function yg(e, t = 4, n = .06) {
 		e
 	];
 }
-var bg = new Intl.NumberFormat(void 0, {
+var Sg = new Intl.NumberFormat(void 0, {
 	notation: "compact",
 	maximumFractionDigits: 1
-}), xg = new Intl.NumberFormat(void 0, { maximumFractionDigits: 1 }), Sg = new Intl.NumberFormat(void 0, { maximumFractionDigits: 0 });
-function Cg(e) {
-	return Number.isFinite(e) ? Math.abs(e) >= 1e3 ? bg.format(e) : Number.isInteger(e) ? Sg.format(e) : xg.format(e) : "—";
+}), Cg = new Intl.NumberFormat(void 0, { maximumFractionDigits: 1 }), wg = new Intl.NumberFormat(void 0, { maximumFractionDigits: 0 });
+function Tg(e) {
+	return Number.isFinite(e) ? Math.abs(e) >= 1e3 ? Sg.format(e) : Number.isInteger(e) ? wg.format(e) : Cg.format(e) : "—";
 }
-function wg(e, t) {
+function Eg(e, t) {
 	let n = 0, r = e.length;
 	for (; n < r;) {
 		let i = Math.floor((n + r) / 2);
@@ -9365,7 +9389,7 @@ function wg(e, t) {
 	}
 	return n;
 }
-function Tg(e, t) {
+function Dg(e, t) {
 	let n = 0, r = e.length;
 	for (; n < r;) {
 		let i = Math.floor((n + r) / 2);
@@ -9373,7 +9397,7 @@ function Tg(e, t) {
 	}
 	return n;
 }
-function Eg(e, t) {
+function Og(e, t) {
 	let n = e[0], r = e[e.length - 1];
 	if (t <= n.x) return {
 		weight: Math.max(0, n.totalDisplayWeight),
@@ -9383,7 +9407,7 @@ function Eg(e, t) {
 		weight: Math.max(0, r.totalDisplayWeight),
 		interpolated: !1
 	};
-	let i = wg(e, t), a = e[i];
+	let i = Eg(e, t), a = e[i];
 	if (Math.abs(a.x - t) < 1e-8) return {
 		weight: Math.max(0, a.totalDisplayWeight),
 		interpolated: !1
@@ -9401,26 +9425,26 @@ function Eg(e, t) {
 }
 //#endregion
 //#region src/lib/context-river/EventGlyph.svelte
-var Dg = /* @__PURE__ */ Rr("<rect x=\"1\" y=\"1\" rx=\"4\" class=\"glyph-compaction svelte-1kmdkag\"></rect><text text-anchor=\"middle\" class=\"svelte-1kmdkag\">C</text>", 1), Og = /* @__PURE__ */ Rr("<path class=\"glyph-target svelte-1kmdkag\"></path><text text-anchor=\"middle\" class=\"svelte-1kmdkag\">M</text>", 1), kg = /* @__PURE__ */ Rr("<circle class=\"glyph-ratio svelte-1kmdkag\"></circle><text text-anchor=\"middle\" class=\"svelte-1kmdkag\"> </text>", 1), Ag = /* @__PURE__ */ Rr("<g><!></g>"), jg = /* @__PURE__ */ Rr("<svg><!></svg>"), Mg = {
+var kg = /* @__PURE__ */ Rr("<rect x=\"1\" y=\"1\" rx=\"4\" class=\"glyph-compaction svelte-1kmdkag\"></rect><text text-anchor=\"middle\" class=\"svelte-1kmdkag\">C</text>", 1), Ag = /* @__PURE__ */ Rr("<path class=\"glyph-target svelte-1kmdkag\"></path><text text-anchor=\"middle\" class=\"svelte-1kmdkag\">M</text>", 1), jg = /* @__PURE__ */ Rr("<circle class=\"glyph-ratio svelte-1kmdkag\"></circle><text text-anchor=\"middle\" class=\"svelte-1kmdkag\"> </text>", 1), Mg = /* @__PURE__ */ Rr("<g><!></g>"), Ng = /* @__PURE__ */ Rr("<svg><!></svg>"), Pg = {
 	hash: "svelte-1kmdkag",
 	code: ".event-glyph-svg.svelte-1kmdkag {display:inline-block;flex:0 0 auto;overflow:visible;vertical-align:middle;}.event-glyph-svg.svelte-1kmdkag text:where(.svelte-1kmdkag) {fill:var(--active-text);font:750 9px ui-sans-serif,\n      system-ui,\n      sans-serif;pointer-events:none;}.event-glyph-svg-compaction.svelte-1kmdkag text:where(.svelte-1kmdkag) {fill:var(--event-compaction-text);}.event-glyph-svg-ratioChange.svelte-1kmdkag text:where(.svelte-1kmdkag) {fill:var(--event-warning-text);}.event-glyph-svg.rise.svelte-1kmdkag text:where(.svelte-1kmdkag) {fill:var(--event-success-text);}.glyph-compaction.svelte-1kmdkag {fill:var(--event-compaction-fill);stroke:var(--compaction);stroke-width:1.25;}.glyph-target.svelte-1kmdkag {fill:var(--action);stroke:var(--event-target);stroke-width:1.25;}.glyph-ratio.svelte-1kmdkag {fill:var(--event-warning);stroke:var(--page);stroke-width:1.25;}.event-glyph-svg.rise.svelte-1kmdkag .glyph-ratio:where(.svelte-1kmdkag) {fill:var(--event-success);}"
 };
-function Ng(e, t) {
-	ui(e, Mg);
+function Fg(e, t) {
+	ui(e, Pg);
 	let n = X(t, "direction", 3, void 0), r = X(t, "size", 3, 22), i = X(t, "label", 3, void 0), a = X(t, "svg", 3, !1), o = X(t, "x", 3, void 0), s = X(t, "y", 3, void 0);
 	var c = Br(), l = R(c), u = (e) => {
-		var a = Ag(), c = L(a), l = (e) => {
-			var t = Dg(), n = R(t), i = B(n);
+		var a = Mg(), c = L(a), l = (e) => {
+			var t = kg(), n = R(t), i = B(n);
 			V(() => {
 				Y(n, "width", r() - 2), Y(n, "height", r() - 2), Y(i, "x", r() / 2), Y(i, "y", r() / 2 + 4);
 			}), G(e, t);
 		}, u = (e) => {
-			var t = Og(), n = R(t), i = B(n);
+			var t = Ag(), n = R(t), i = B(n);
 			V(() => {
 				Y(n, "d", `M ${r() / 2} 1 l ${r() / 2 - 1} ${r() / 2 - 1} l -${r() / 2 - 1} ${r() / 2 - 1} l -${r() / 2 - 1} -${r() / 2 - 1} Z`), Y(i, "x", r() / 2), Y(i, "y", r() / 2 + 4);
 			}), G(e, t);
 		}, d = (e) => {
-			var t = kg(), i = R(t), a = B(i), o = z(a, !0);
+			var t = jg(), i = R(t), a = B(i), o = z(a, !0);
 			V(() => {
 				Y(i, "cx", r() / 2), Y(i, "cy", r() / 2), Y(i, "r", r() / 2 - 2), Y(a, "x", r() / 2), Y(a, "y", r() / 2 + 4), K(o, n() === "drop" ? "↓" : "↑");
 			}), G(e, t);
@@ -9431,18 +9455,18 @@ function Ng(e, t) {
 			_i(a, 0, `event-glyph-svg event-glyph-svg-${t.kind} ${n() ?? ""}`, "svelte-1kmdkag"), Y(a, "transform", `translate(${o() ?? 0} ${s() ?? 0})`), Y(a, "aria-label", i());
 		}), G(e, a);
 	}, d = (e) => {
-		var a = jg(), o = L(a), s = (e) => {
-			var t = Dg(), n = R(t), i = B(n);
+		var a = Ng(), o = L(a), s = (e) => {
+			var t = kg(), n = R(t), i = B(n);
 			V(() => {
 				Y(n, "width", r() - 2), Y(n, "height", r() - 2), Y(i, "x", r() / 2), Y(i, "y", r() / 2 + 4);
 			}), G(e, t);
 		}, c = (e) => {
-			var t = Og(), n = R(t), i = B(n);
+			var t = Ag(), n = R(t), i = B(n);
 			V(() => {
 				Y(n, "d", `M ${r() / 2} 1 l ${r() / 2 - 1} ${r() / 2 - 1} l -${r() / 2 - 1} ${r() / 2 - 1} l -${r() / 2 - 1} -${r() / 2 - 1} Z`), Y(i, "x", r() / 2), Y(i, "y", r() / 2 + 4);
 			}), G(e, t);
 		}, l = (e) => {
-			var t = kg(), i = R(t), a = B(i), o = z(a, !0);
+			var t = jg(), i = R(t), a = B(i), o = z(a, !0);
 			V(() => {
 				Y(i, "cx", r() / 2), Y(i, "cy", r() / 2), Y(i, "r", r() / 2 - 2), Y(a, "x", r() / 2), Y(a, "y", r() / 2 + 4), K(o, n() === "drop" ? "↓" : "↑");
 			}), G(e, t);
@@ -9459,21 +9483,21 @@ function Ng(e, t) {
 }
 //#endregion
 //#region src/lib/context-river/event-clustering.ts
-var Pg = {
+var Ig = {
 	compaction: "compaction",
 	targetChange: "model/provider change",
 	ratioChange: "cache-share change"
 };
-function Fg(e) {
+function Lg(e) {
 	let t = /* @__PURE__ */ new Map();
 	for (let n of e) {
-		let e = Pg[n.kind];
+		let e = Ig[n.kind];
 		t.set(e, (t.get(e) ?? 0) + 1);
 	}
 	let n = [...t.entries()].sort(([e], [t]) => e.localeCompare(t)).map(([e, t]) => `${t} ${e}${t === 1 ? "" : "s"}`).join(" · ");
 	return `${e.length} economics event${e.length === 1 ? "" : "s"} · ${n}`;
 }
-function Ig(e) {
+function Rg(e) {
 	let t = {
 		compaction: "C",
 		targetChange: "M",
@@ -9485,7 +9509,7 @@ function Ig(e) {
 	}
 	return `${e.length} · ${[...n.entries()].sort(([e], [t]) => e.localeCompare(t)).map(([e, t]) => `${e}${t}`).join(" ")}`;
 }
-function Lg(e) {
+function zg(e) {
 	let t = [...new Set(e.map((e) => e.callIndex))].sort((e, t) => e - t), n = [];
 	for (let e of t) {
 		let t = n[n.length - 1];
@@ -9498,11 +9522,11 @@ function Lg(e) {
 	}
 	return n.join(", ");
 }
-function Rg(e, t) {
-	return e.length === 1 ? t : Math.max(46, 14 + Ig(e).length * 7.2);
+function Bg(e, t) {
+	return e.length === 1 ? t : Math.max(46, 14 + Rg(e).length * 7.2);
 }
-function zg(e, t) {
-	let n = Rg(e, t.markerSize), r = Math.max(1, t.chartWidth - t.left - t.right), i = Math.min(n + 16, r), a = Math.min(n, i), o = e.reduce((e, t) => e + t.x, 0) / e.length, s = Math.max(t.left + i / 2, Math.min(t.chartWidth - t.right - i / 2, o));
+function Vg(e, t) {
+	let n = Bg(e, t.markerSize), r = Math.max(1, t.chartWidth - t.left - t.right), i = Math.min(n + 16, r), a = Math.min(n, i), o = e.reduce((e, t) => e + t.x, 0) / e.length, s = Math.max(t.left + i / 2, Math.min(t.chartWidth - t.right - i / 2, o));
 	return {
 		id: `event-cluster-${e[0]?.id ?? "empty"}`,
 		x: s,
@@ -9512,12 +9536,12 @@ function zg(e, t) {
 		hitWidth: i,
 		left: s - i / 2,
 		right: s + i / 2,
-		compositionLabel: Fg(e),
-		badgeLabel: Ig(e),
-		callRanges: Lg(e)
+		compositionLabel: Lg(e),
+		badgeLabel: Rg(e),
+		callRanges: zg(e)
 	};
 }
-function Bg(e, t) {
+function Hg(e, t) {
 	let n = {
 		chartWidth: Math.max(0, t.chartWidth),
 		left: Math.max(0, t.left),
@@ -9526,31 +9550,31 @@ function Bg(e, t) {
 		collisionGap: t.collisionGap ?? 6
 	}, r = [...e].sort((e, t) => e.x - t.x || e.id.localeCompare(t.id)), i = [];
 	for (let e of r) {
-		let t = zg([e], n), r = i[i.length - 1];
-		r && t.left < r.right + n.collisionGap ? i[i.length - 1] = zg([...r.events, e], n) : i.push(t);
+		let t = Vg([e], n), r = i[i.length - 1];
+		r && t.left < r.right + n.collisionGap ? i[i.length - 1] = Vg([...r.events, e], n) : i.push(t);
 	}
 	for (let e = 1; e < i.length;) {
 		let t = i[e - 1], r = i[e];
-		t && r && r.left < t.right + n.collisionGap ? (i.splice(e - 1, 2, zg([...t.events, ...r.events], n)), e = Math.max(1, e - 1)) : e += 1;
+		t && r && r.left < t.right + n.collisionGap ? (i.splice(e - 1, 2, Vg([...t.events, ...r.events], n)), e = Math.max(1, e - 1)) : e += 1;
 	}
 	return i;
 }
 //#endregion
 //#region src/lib/context-river/EconomicsTrack.svelte
-var Vg = /* @__PURE__ */ Rr("<line class=\"track-gridline svelte-18b1ucv\"></line><text class=\"track-y-label svelte-18b1ucv\" text-anchor=\"end\"> </text>", 1), Hg = /* @__PURE__ */ Rr("<line class=\"compaction-span svelte-18b1ucv\"><title> </title></line>"), Ug = /* @__PURE__ */ Rr("<rect class=\"event-count-badge svelte-18b1ucv\" rx=\"5\"></rect><text class=\"event-count svelte-18b1ucv\" text-anchor=\"middle\"> </text>", 1), Wg = /* @__PURE__ */ Rr("<g role=\"button\" tabindex=\"0\"><title> </title><rect class=\"event-hit svelte-18b1ucv\" rx=\"5\"></rect><!></g>"), Gg = /* @__PURE__ */ Rr("<rect></rect>"), Kg = /* @__PURE__ */ Rr("<circle class=\"zero-mark svelte-18b1ucv\" r=\"3\"></circle>"), qg = /* @__PURE__ */ Rr("<rect class=\"missing-mark svelte-18b1ucv\" width=\"8\" height=\"8\"></rect>"), Jg = /* @__PURE__ */ Rr("<path class=\"uncertain-mark svelte-18b1ucv\"></path>"), Yg = /* @__PURE__ */ Rr("<line class=\"track-pin svelte-18b1ucv\"></line>"), Xg = /* @__PURE__ */ Rr("<line class=\"track-hover svelte-18b1ucv\"></line>"), Zg = /* @__PURE__ */ Rr("<g role=\"button\"><title> </title><!><!><!></g>"), Qg = /* @__PURE__ */ Rr("<line class=\"cost-range svelte-18b1ucv\"></line>"), $g = /* @__PURE__ */ Rr("<line></line><circle r=\"3.5\"></circle>", 1), e_ = /* @__PURE__ */ Rr("<circle r=\"3.5\"></circle>"), t_ = /* @__PURE__ */ Rr("<g role=\"button\"><title> </title><!><!><!><!></g>"), n_ = /* @__PURE__ */ W("<div class=\"track-shell svelte-18b1ucv\" role=\"presentation\"><svg class=\"economics-track-svg svelte-18b1ucv\" role=\"group\"><defs><pattern id=\"economics-write-pattern\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"6\" height=\"6\" fill=\"var(--cache-write)\"></rect><path d=\"M0 0V6\" stroke=\"var(--cache-write-mark)\" stroke-width=\"1.5\" opacity=\".7\"></path></pattern><pattern id=\"economics-fresh-pattern\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\"><rect width=\"6\" height=\"6\" fill=\"var(--cache-fresh)\"></rect><circle cx=\"2\" cy=\"2\" r=\"1\" fill=\"var(--cache-fresh-mark)\"></circle></pattern><pattern id=\"economics-nonread-pattern\" width=\"7\" height=\"7\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"7\" height=\"7\" fill=\"var(--cache-nonread)\"></rect><path d=\"M0 0V7\" stroke=\"var(--cache-nonread-mark)\" stroke-width=\"1.5\" opacity=\".8\"></path></pattern></defs><rect class=\"track-background svelte-18b1ucv\" x=\"0\" y=\"0\"></rect><rect class=\"track-plot svelte-18b1ucv\"></rect><!><g class=\"track-event-header svelte-18b1ucv\" aria-label=\"Economics event annotations\"><text class=\"svelte-18b1ucv\">Events</text></g><g class=\"track-event-lane svelte-18b1ucv\" aria-label=\"Economics event lane\"><rect class=\"svelte-18b1ucv\"></rect><!><!></g><!></svg></div>"), r_ = {
+var Ug = /* @__PURE__ */ Rr("<line class=\"track-gridline svelte-18b1ucv\"></line><text class=\"track-y-label svelte-18b1ucv\" text-anchor=\"end\"> </text>", 1), Wg = /* @__PURE__ */ Rr("<line class=\"compaction-span svelte-18b1ucv\"><title> </title></line>"), Gg = /* @__PURE__ */ Rr("<rect class=\"event-count-badge svelte-18b1ucv\" rx=\"5\"></rect><text class=\"event-count svelte-18b1ucv\" text-anchor=\"middle\"> </text>", 1), Kg = /* @__PURE__ */ Rr("<g role=\"button\" tabindex=\"0\"><title> </title><rect class=\"event-hit svelte-18b1ucv\" rx=\"5\"></rect><!></g>"), qg = /* @__PURE__ */ Rr("<rect></rect>"), Jg = /* @__PURE__ */ Rr("<circle class=\"zero-mark svelte-18b1ucv\" r=\"3\"></circle>"), Yg = /* @__PURE__ */ Rr("<rect class=\"missing-mark svelte-18b1ucv\" width=\"8\" height=\"8\"></rect>"), Xg = /* @__PURE__ */ Rr("<path class=\"uncertain-mark svelte-18b1ucv\"></path>"), Zg = /* @__PURE__ */ Rr("<line class=\"track-pin svelte-18b1ucv\"></line>"), Qg = /* @__PURE__ */ Rr("<line class=\"track-hover svelte-18b1ucv\"></line>"), $g = /* @__PURE__ */ Rr("<g role=\"button\"><title> </title><!><!><!></g>"), e_ = /* @__PURE__ */ Rr("<line class=\"cost-range svelte-18b1ucv\"></line>"), t_ = /* @__PURE__ */ Rr("<line></line><circle r=\"3.5\"></circle>", 1), n_ = /* @__PURE__ */ Rr("<circle r=\"3.5\"></circle>"), r_ = /* @__PURE__ */ Rr("<g role=\"button\"><title> </title><!><!><!><!></g>"), i_ = /* @__PURE__ */ W("<div class=\"track-shell svelte-18b1ucv\" role=\"presentation\"><svg class=\"economics-track-svg svelte-18b1ucv\" role=\"group\"><defs><pattern id=\"economics-write-pattern\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"6\" height=\"6\" fill=\"var(--cache-write)\"></rect><path d=\"M0 0V6\" stroke=\"var(--cache-write-mark)\" stroke-width=\"1.5\" opacity=\".7\"></path></pattern><pattern id=\"economics-fresh-pattern\" width=\"6\" height=\"6\" patternUnits=\"userSpaceOnUse\"><rect width=\"6\" height=\"6\" fill=\"var(--cache-fresh)\"></rect><circle cx=\"2\" cy=\"2\" r=\"1\" fill=\"var(--cache-fresh-mark)\"></circle></pattern><pattern id=\"economics-nonread-pattern\" width=\"7\" height=\"7\" patternUnits=\"userSpaceOnUse\" patternTransform=\"rotate(45)\"><rect width=\"7\" height=\"7\" fill=\"var(--cache-nonread)\"></rect><path d=\"M0 0V7\" stroke=\"var(--cache-nonread-mark)\" stroke-width=\"1.5\" opacity=\".8\"></path></pattern></defs><rect class=\"track-background svelte-18b1ucv\" x=\"0\" y=\"0\"></rect><rect class=\"track-plot svelte-18b1ucv\"></rect><!><g class=\"track-event-header svelte-18b1ucv\" aria-label=\"Economics event annotations\"><text class=\"svelte-18b1ucv\">Events</text></g><g class=\"track-event-lane svelte-18b1ucv\" aria-label=\"Economics event lane\"><rect class=\"svelte-18b1ucv\"></rect><!><!></g><!></svg></div>"), a_ = {
 	hash: "svelte-18b1ucv",
 	code: ".track-shell.svelte-18b1ucv {position:relative;min-width:0;}.economics-track-svg.svelte-18b1ucv {display:block;max-width:none;background:var(--plot);touch-action:pan-y;}.track-background.svelte-18b1ucv {fill:var(--plot);pointer-events:none;}.track-plot.svelte-18b1ucv {fill:var(--plot);pointer-events:none;}.track-gridline.svelte-18b1ucv {stroke:var(--separator);stroke-width:0.75;opacity:0.7;pointer-events:none;}.track-event-header.svelte-18b1ucv {fill:var(--muted);font-size:var(--text-xs);pointer-events:none;}.track-event-header.svelte-18b1ucv text:where(.svelte-18b1ucv):first-child {fill:var(--text);font-weight:750;}.track-event-lane.svelte-18b1ucv {pointer-events:all;}.track-event-lane.svelte-18b1ucv > rect:where(.svelte-18b1ucv) {fill:none;stroke:none;pointer-events:none;}.track-event-trigger.svelte-18b1ucv {cursor:pointer;pointer-events:all;outline:none;}.event-hit.svelte-18b1ucv {fill:transparent;stroke:transparent;stroke-width:2;pointer-events:all;}.event-count-badge.svelte-18b1ucv {stroke-width:1.25;fill:var(--action);stroke:var(--text);}.event-count.svelte-18b1ucv {fill:var(--active-text);font-size:var(--text-xs);font-weight:750;pointer-events:none;}.track-event-trigger.svelte-18b1ucv:focus-visible .event-hit:where(.svelte-18b1ucv) {fill:var(--action);fill-opacity:0.35;stroke:var(--selection);stroke-width:2.5;}.track-y-label.svelte-18b1ucv {fill:var(--text);font-size:9px;pointer-events:none;}.economics-mark.svelte-18b1ucv {cursor:pointer;outline:none;}.cache-segment.svelte-18b1ucv {stroke:var(--plot);stroke-width:0.6;}.cache-segment.cacheRead.svelte-18b1ucv {fill:var(--cache-read);}.cache-segment.cacheWrite.svelte-18b1ucv {fill:url(#economics-write-pattern);}.cache-segment.fresh.svelte-18b1ucv,\n  .cache-segment.uncached.svelte-18b1ucv {fill:url(#economics-fresh-pattern);}.cache-segment.nonRead.svelte-18b1ucv {fill:url(#economics-nonread-pattern);}.economics-mark.zero.svelte-18b1ucv .zero-mark:where(.svelte-18b1ucv) {fill:var(--plot);stroke:var(--text);stroke-width:1.5;}.uncertain-mark.svelte-18b1ucv {fill:var(--surface-raised);stroke:var(--warning);stroke-width:1.5;}.economics-mark.partial.svelte-18b1ucv .uncertain-mark:where(.svelte-18b1ucv) {fill:var(--surface-raised);stroke:var(--warning);}.economics-mark.unsupported.svelte-18b1ucv .uncertain-mark:where(.svelte-18b1ucv) {fill:var(--error-surface);stroke:var(--error);stroke-dasharray:2 1;}.missing-mark.svelte-18b1ucv {fill:none;stroke:var(--cache-nonread-mark);stroke-dasharray:2 1;stroke-width:1.5;}.cost-stem.svelte-18b1ucv {stroke:var(--cost);stroke-width:1.5;}.cost-stem.partial.svelte-18b1ucv {stroke:var(--warning);stroke-dasharray:3 2;}.cost-dot.svelte-18b1ucv {fill:var(--cost);stroke:var(--plot);stroke-width:1;}.cost-dot.partial.svelte-18b1ucv {stroke:var(--warning);stroke-width:2;}.cost-zero.svelte-18b1ucv {fill:var(--plot);stroke:var(--cost);stroke-width:1.5;}.cost-zero.partial.svelte-18b1ucv {stroke:var(--warning);stroke-dasharray:2 1;}\n  /* API-equivalent costs are not charges: hollow marks in a separate colour. */.api-equivalent.svelte-18b1ucv .cost-stem:where(.svelte-18b1ucv) {stroke:var(--api-cost);stroke-dasharray:3 2;}.api-equivalent.svelte-18b1ucv .cost-dot:where(.svelte-18b1ucv) {fill:var(--plot);stroke:var(--api-cost);stroke-width:1.5;}.api-equivalent.svelte-18b1ucv .cost-zero:where(.svelte-18b1ucv) {stroke:var(--api-cost);}.cost-range.svelte-18b1ucv {stroke:var(--cost);stroke-width:4;stroke-linecap:round;opacity:0.45;}.api-equivalent.svelte-18b1ucv .cost-range:where(.svelte-18b1ucv) {stroke:var(--api-cost);}.track-pin.svelte-18b1ucv {stroke:var(--selection);stroke-width:1.5;pointer-events:none;}.track-hover.svelte-18b1ucv {stroke:var(--secondary);stroke-width:1;stroke-dasharray:3 3;pointer-events:none;}.economics-mark.svelte-18b1ucv:focus-visible .cache-segment:where(.svelte-18b1ucv),\n  .economics-mark.svelte-18b1ucv:focus-visible .cost-dot:where(.svelte-18b1ucv),\n  .economics-mark.svelte-18b1ucv:focus-visible .cost-zero:where(.svelte-18b1ucv),\n  .economics-mark.svelte-18b1ucv:focus-visible .zero-mark:where(.svelte-18b1ucv),\n  .economics-mark.svelte-18b1ucv:focus-visible .uncertain-mark:where(.svelte-18b1ucv) {stroke:var(--selection);stroke-width:2.5;}.compaction-span.svelte-18b1ucv {stroke:var(--compaction);stroke-width:2;stroke-dasharray:4 3;stroke-linecap:round;}"
 };
-function i_(e, t) {
-	Be(t, !0), ui(e, r_);
-	let n, r = X(t, "cacheView", 3, "tokens"), i = X(t, "onReadoutChange", 3, () => {}), a = X(t, "onEventBreakdownChange", 3, () => {}), o = _g();
+function o_(e, t) {
+	Be(t, !0), ui(e, a_);
+	let n, r = X(t, "cacheView", 3, "tokens"), i = X(t, "onReadoutChange", 3, () => {}), a = X(t, "onEventBreakdownChange", 3, () => {}), o = yg();
 	Tn(() => o.observeIdentity(t.indexed)), Ui(() => o.dispose());
 	let s = /* @__PURE__ */ P(() => t.mode === "cost" ? 190 : 262), c = /* @__PURE__ */ P(() => t.mode === "cost" ? 116 : 188), l = /* @__PURE__ */ P(() => H(c) + 16 + 2), u = /* @__PURE__ */ P(() => Math.max(44, H(s) - H(l) - 10)), d = /* @__PURE__ */ P(() => H(l) + H(u) / 2), f = {
 		top: 14,
 		right: 24,
 		bottom: 62,
 		left: 42
-	}, p = /* @__PURE__ */ P(() => t.mode === "cache" ? 180 : 108), m = /* @__PURE__ */ P(() => H(p) - f.top), h = /* @__PURE__ */ F(null), g = "", _ = "", v = /* @__PURE__ */ P(() => cf(t.indexed.analysis.session.source)), y = /* @__PURE__ */ P(() => t.mode === "cache" ? Kf(t.indexed.analysis) : null), b = /* @__PURE__ */ P(() => t.mode === "cost" ? Yf(t.indexed.analysis) : null), x = /* @__PURE__ */ P(() => new Map(H(y)?.points.map((e) => [e.callIndex, e]) ?? [])), S = /* @__PURE__ */ P(() => H(y)?.maximum ?? H(b)?.maximum ?? 0), C = /* @__PURE__ */ P(() => t.mode === "cost" ? H(S) > 0 ? H(S) : 1 : r() === "share" ? 100 : Math.max(1, H(S))), w = /* @__PURE__ */ P(() => new Map(t.columns.map((e) => [e.callIndex, e]))), T = /* @__PURE__ */ P(() => le(t.indexed.analysis.compactions, t.columns, t.width)), E = /* @__PURE__ */ P(() => ce(t.indexed.analysis.compactions, t.columns, H(T))), D = /* @__PURE__ */ P(() => ue(t.indexed.analysis.modelCalls, t.columns)), O = /* @__PURE__ */ P(() => new Map(H(D).map((e) => [e.callIndex, e]))), k = /* @__PURE__ */ P(() => t.columns.length < 2 ? 14 : t.columns.reduce((e, n, r) => r === 0 ? e : Math.min(e, n.x - t.columns[r - 1].x), Infinity)), A = /* @__PURE__ */ P(() => Math.max(1.5, Math.min(12, H(k) * .68))), ee = /* @__PURE__ */ P(() => yg(t.mode === "cache" && r() === "share" ? 100 : H(S), 3, .25)), j = /* @__PURE__ */ P(() => H(ee).map((e) => ({
+	}, p = /* @__PURE__ */ P(() => t.mode === "cache" ? 180 : 108), m = /* @__PURE__ */ P(() => H(p) - f.top), h = /* @__PURE__ */ F(null), g = "", _ = "", v = /* @__PURE__ */ P(() => cf(t.indexed.analysis.session.source)), y = /* @__PURE__ */ P(() => t.mode === "cache" ? Kf(t.indexed.analysis) : null), b = /* @__PURE__ */ P(() => t.mode === "cost" ? Yf(t.indexed.analysis) : null), x = /* @__PURE__ */ P(() => new Map(H(y)?.points.map((e) => [e.callIndex, e]) ?? [])), S = /* @__PURE__ */ P(() => H(y)?.maximum ?? H(b)?.maximum ?? 0), C = /* @__PURE__ */ P(() => t.mode === "cost" ? H(S) > 0 ? H(S) : 1 : r() === "share" ? 100 : Math.max(1, H(S))), w = /* @__PURE__ */ P(() => new Map(t.columns.map((e) => [e.callIndex, e]))), T = /* @__PURE__ */ P(() => le(t.indexed.analysis.compactions, t.columns, t.width)), E = /* @__PURE__ */ P(() => ce(t.indexed.analysis.compactions, t.columns, H(T))), D = /* @__PURE__ */ P(() => ue(t.indexed.analysis.modelCalls, t.columns)), O = /* @__PURE__ */ P(() => new Map(H(D).map((e) => [e.callIndex, e]))), k = /* @__PURE__ */ P(() => t.columns.length < 2 ? 14 : t.columns.reduce((e, n, r) => r === 0 ? e : Math.min(e, n.x - t.columns[r - 1].x), Infinity)), A = /* @__PURE__ */ P(() => Math.max(1.5, Math.min(12, H(k) * .68))), ee = /* @__PURE__ */ P(() => xg(t.mode === "cache" && r() === "share" ? 100 : H(S), 3, .25)), j = /* @__PURE__ */ P(() => H(ee).map((e) => ({
 		value: e,
 		y: f.top + H(m) * (1 - e / H(C))
 	}))), te = /* @__PURE__ */ P(() => H(y) ? M(H(y), H(w), {
@@ -9565,7 +9589,7 @@ function i_(e, t) {
 		baseline: H(p),
 		innerHeight: H(m),
 		targetChangesByCall: H(O)
-	}) : []), re = /* @__PURE__ */ P(() => de(H(T), H(D), H(y), H(w))), ie = /* @__PURE__ */ P(() => Bg(H(re), {
+	}) : []), re = /* @__PURE__ */ P(() => de(H(T), H(D), H(y), H(w))), ie = /* @__PURE__ */ P(() => Hg(H(re), {
 		chartWidth: t.width,
 		left: f.left,
 		right: f.right,
@@ -9757,7 +9781,7 @@ function i_(e, t) {
 		};
 	}
 	function Se(e) {
-		return r() === "share" ? `${e.toFixed(0)}%` : Cg(e);
+		return r() === "share" ? `${e.toFixed(0)}%` : Tg(e);
 	}
 	function Ce(e) {
 		return Va(e);
@@ -9784,27 +9808,27 @@ function i_(e, t) {
 		o && (I(De, o.index), t.onHoverCall(o.index), Te(o.index));
 	}
 	let De = /* @__PURE__ */ P(() => t.pinnedCallIndex ?? t.indexed.analysis.modelCalls[0]?.index ?? null);
-	var Oe = { closeEventBreakdown: me }, ke = n_(), Ae = L(ke), je = B(L(Ae)), Me = B(je), Ne = B(Me);
+	var Oe = { closeEventBreakdown: me }, ke = i_(), Ae = L(ke), je = B(L(Ae)), Me = B(je), Ne = B(Me);
 	J(Ne, 17, () => H(j), ei, (e, n) => {
-		var r = Vg(), i = R(r), a = B(i), o = z(a, !0);
+		var r = Ug(), i = R(r), a = B(i), o = z(a, !0);
 		V((e) => {
 			Y(i, "x1", f.left), Y(i, "x2", t.width - f.right), Y(i, "y1", H(n).y), Y(i, "y2", H(n).y), Y(a, "x", f.left - 5), Y(a, "y", H(n).y + 3), K(o, e);
 		}, [() => t.mode === "cache" ? Se(H(n).value) : Ce(H(n).value)]), G(e, r);
 	});
 	var Pe = B(Ne), Fe = z(Pe), Ie = B(Pe), Le = L(Ie), Re = B(Le);
 	J(Re, 17, () => H(E), (e) => e.callIndex, (e, t) => {
-		var n = Hg(), r = z(L(n), !0);
+		var n = Wg(), r = z(L(n), !0);
 		N(n), V(() => {
 			Y(n, "x1", H(t).startX), Y(n, "x2", H(t).endX), Y(n, "y1", H(d)), Y(n, "y2", H(d)), K(r, H(t).label);
 		}), G(e, n);
 	}), J(B(Re), 17, () => H(ie), (e) => e.id, (e, t) => {
 		let n = /* @__PURE__ */ P(() => H(t).events[0]);
-		var r = Wg();
+		var r = Kg();
 		let i;
 		var a = L(r), o = z(a), s = B(a), c = B(s), f = (e) => {
 			{
 				let r = /* @__PURE__ */ P(() => H(t).x - 11), i = /* @__PURE__ */ P(() => H(d) - 11), a = /* @__PURE__ */ P(() => H(n).kind === "compaction" ? "Compaction" : H(n).kind === "targetChange" ? "Model / provider change" : `Cache-share ${H(n).direction === "drop" ? "drop" : "rise"}`);
-				Ng(e, {
+				Fg(e, {
 					svg: !0,
 					get kind() {
 						return H(n).kind;
@@ -9825,7 +9849,7 @@ function i_(e, t) {
 				});
 			}
 		}, p = (e) => {
-			var n = Ug(), r = R(n);
+			var n = Gg(), r = R(n);
 			Y(r, "height", 22);
 			var i = B(r), a = z(i, !0);
 			V(() => {
@@ -9847,13 +9871,13 @@ function i_(e, t) {
 	var ze = B(Ie), He = (e) => {
 		var n = Br();
 		J(R(n), 17, () => H(te), (e) => e.point.callIndex, (e, n) => {
-			var r = Zg();
+			var r = $g();
 			let i;
 			var a = L(r), o = z(a, !0), s = B(a), c = (e) => {
 				var t = Br();
 				J(R(t), 19, () => H(n).segments, (e, t) => `${e.kind}-${t}`, (e, t) => {
 					var r = Br(), i = R(r), a = (e) => {
-						var r = Gg();
+						var r = qg();
 						V(() => {
 							_i(r, 0, `cache-segment ${H(t).kind}`, "svelte-18b1ucv"), Y(r, "x", H(n).x - H(A) / 2), Y(r, "y", H(t).y), Y(r, "width", H(A)), Y(r, "height", H(t).height);
 						}), G(e, r);
@@ -9863,24 +9887,24 @@ function i_(e, t) {
 					}), G(e, r);
 				}), G(e, t);
 			}, l = (e) => {
-				var t = Kg();
+				var t = Jg();
 				V(() => {
 					Y(t, "cx", H(n).x), Y(t, "cy", H(p) - 2);
 				}), G(e, t);
 			}, u = (e) => {
-				var t = qg();
+				var t = Yg();
 				V(() => {
 					Y(t, "x", H(n).x - 4), Y(t, "y", H(p) - 7);
 				}), G(e, t);
 			}, d = (e) => {
-				var t = Jg();
+				var t = Xg();
 				V(() => Y(t, "d", `M ${H(n).x} ${H(p) - 8} l 5 5 l -5 5 l -5 -5 Z`)), G(e, t);
 			};
 			q(s, (e) => {
 				H(n).point.status === "complete" ? e(c) : H(n).point.status === "zero" ? e(l, 1) : H(n).point.status === "missing" ? e(u, 2) : e(d, -1);
 			});
 			var m = B(s), h = (e) => {
-				var t = Yg();
+				var t = Zg();
 				V(() => {
 					Y(t, "x1", H(n).x), Y(t, "x2", H(n).x), Y(t, "y1", f.top), Y(t, "y2", H(p));
 				}), G(e, t);
@@ -9889,7 +9913,7 @@ function i_(e, t) {
 				t.pinnedCallIndex === H(n).point.callIndex && e(h);
 			});
 			var g = B(m), _ = (e) => {
-				var t = Xg();
+				var t = Qg();
 				V(() => {
 					Y(t, "x1", H(n).x), Y(t, "x2", H(n).x), Y(t, "y1", f.top), Y(t, "y2", H(p));
 				}), G(e, t);
@@ -9910,10 +9934,10 @@ function i_(e, t) {
 	}, Ue = (e) => {
 		var n = Br();
 		J(R(n), 17, () => H(ne), (e) => e.point.callIndex, (e, n) => {
-			var r = t_();
+			var r = r_();
 			let i;
 			var a = L(r), o = z(a, !0), s = B(a), c = (e) => {
-				var t = Qg();
+				var t = e_();
 				V(() => {
 					Y(t, "x1", H(n).x), Y(t, "x2", H(n).x), Y(t, "y1", H(n).y), Y(t, "y2", H(n).yHigh);
 				}), G(e, t);
@@ -9922,7 +9946,7 @@ function i_(e, t) {
 				H(n).point.status === "known" && H(n).yHigh !== null && e(c);
 			});
 			var l = B(s), u = (e) => {
-				var t = $g(), r = R(t);
+				var t = t_(), r = R(t);
 				let i;
 				var a = B(r);
 				let o;
@@ -9930,16 +9954,16 @@ function i_(e, t) {
 					i = _i(r, 0, "cost-stem svelte-18b1ucv", null, i, { partial: H(n).point.componentStatus === "partial" }), Y(r, "x1", H(n).x), Y(r, "x2", H(n).x), Y(r, "y1", H(p)), Y(r, "y2", H(n).y), o = _i(a, 0, "cost-dot svelte-18b1ucv", null, o, { partial: H(n).point.componentStatus === "partial" }), Y(a, "cx", H(n).x), Y(a, "cy", H(n).y);
 				}), G(e, t);
 			}, d = (e) => {
-				var t = e_();
+				var t = n_();
 				let r;
 				V(() => {
 					r = _i(t, 0, "cost-zero svelte-18b1ucv", null, r, { partial: H(n).point.componentStatus === "partial" }), Y(t, "cx", H(n).x), Y(t, "cy", H(p) - 2);
 				}), G(e, t);
 			}, m = (e) => {
-				var t = Jg();
+				var t = Xg();
 				V(() => Y(t, "d", `M ${H(n).x} ${H(p) - 8} l 5 5 l -5 5 l -5 -5 Z`)), G(e, t);
 			}, h = (e) => {
-				var t = qg();
+				var t = Yg();
 				V(() => {
 					Y(t, "x", H(n).x - 4), Y(t, "y", H(p) - 7);
 				}), G(e, t);
@@ -9948,7 +9972,7 @@ function i_(e, t) {
 				H(n).point.status === "known" ? e(u) : H(n).point.status === "zero" ? e(d, 1) : H(n).point.status === "partial" ? e(m, 2) : e(h, -1);
 			});
 			var g = B(l), _ = (e) => {
-				var t = Yg();
+				var t = Zg();
 				V(() => {
 					Y(t, "x1", H(n).x), Y(t, "x2", H(n).x), Y(t, "y1", f.top), Y(t, "y2", H(p));
 				}), G(e, t);
@@ -9957,7 +9981,7 @@ function i_(e, t) {
 				t.pinnedCallIndex === H(n).point.callIndex && e(_);
 			});
 			var v = B(g), y = (e) => {
-				var t = Xg();
+				var t = Qg();
 				V(() => {
 					Y(t, "x1", H(n).x), Y(t, "x2", H(n).x), Y(t, "y1", f.top), Y(t, "y2", H(p));
 				}), G(e, t);
@@ -9985,22 +10009,22 @@ function i_(e, t) {
 kr(["click", "keydown"]);
 //#endregion
 //#region src/lib/context-river/EconomicsBreakdown.svelte
-var a_ = /* @__PURE__ */ W("<button type=\"button\" class=\"svelte-51gj1f\">Compaction details</button>"), o_ = /* @__PURE__ */ W("<li class=\"svelte-51gj1f\"><span class=\"event-list-label svelte-51gj1f\"><!> </span> <span class=\"event-actions svelte-51gj1f\"><!> <button type=\"button\" class=\"svelte-51gj1f\"> </button></span></li>"), s_ = /* @__PURE__ */ W("<div class=\"event-breakdown svelte-51gj1f\" role=\"dialog\" tabindex=\"-1\" aria-label=\"Economics event breakdown\"><div class=\"event-breakdown-header svelte-51gj1f\"><strong> </strong> <button type=\"button\" aria-label=\"Close event breakdown\" class=\"svelte-51gj1f\">×</button></div> <button type=\"button\" class=\"zoom-events-button\">Zoom to these calls</button> <ul class=\"svelte-51gj1f\"></ul></div>"), c_ = {
+var s_ = /* @__PURE__ */ W("<button type=\"button\" class=\"svelte-51gj1f\">Compaction details</button>"), c_ = /* @__PURE__ */ W("<li class=\"svelte-51gj1f\"><span class=\"event-list-label svelte-51gj1f\"><!> </span> <span class=\"event-actions svelte-51gj1f\"><!> <button type=\"button\" class=\"svelte-51gj1f\"> </button></span></li>"), l_ = /* @__PURE__ */ W("<div class=\"event-breakdown svelte-51gj1f\" role=\"dialog\" tabindex=\"-1\" aria-label=\"Economics event breakdown\"><div class=\"event-breakdown-header svelte-51gj1f\"><strong> </strong> <button type=\"button\" aria-label=\"Close event breakdown\" class=\"svelte-51gj1f\">×</button></div> <button type=\"button\" class=\"zoom-events-button\">Zoom to these calls</button> <ul class=\"svelte-51gj1f\"></ul></div>"), u_ = {
 	hash: "svelte-51gj1f",
 	code: ".event-breakdown.svelte-51gj1f {position:fixed;z-index:6;width:min(300px, calc(100vw - 16px));max-height:min(220px, calc(100vh - 16px));overflow:auto;padding:8px;color:var(--text);background:var(--surface);border:1px solid var(--control-border);border-radius:var(--control-radius);box-shadow:0 8px 24px var(--shadow);}.event-breakdown-header.svelte-51gj1f,\n  li.svelte-51gj1f {display:flex;align-items:start;justify-content:space-between;gap:8px;}.event-breakdown-header.svelte-51gj1f {color:var(--text-strong);font-size:var(--text-sm);}.event-breakdown-header.svelte-51gj1f button:where(.svelte-51gj1f) {padding:1px 6px;font-size:var(--text-lg);line-height:1.1;}ul.svelte-51gj1f {display:grid;gap:7px;margin:7px 0 0;padding:0;list-style:none;font-size:var(--text-xs);}li.svelte-51gj1f > span:where(.svelte-51gj1f) {min-width:0;overflow-wrap:anywhere;}.event-list-label.svelte-51gj1f {display:inline-flex;align-items:center;gap:4px;}li.svelte-51gj1f button:where(.svelte-51gj1f) {flex:0 0 auto;padding:3px 6px;font-size:10px;white-space:nowrap;}\n  @container highwater (max-width: 620px) {.event-breakdown.svelte-51gj1f {position:static;width:100%;max-height:180px;margin:8px 0 0;}\n  }.event-actions.svelte-51gj1f {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px;}"
 };
-function l_(e, t) {
-	Be(t, !0), ui(e, c_);
+function d_(e, t) {
+	Be(t, !0), ui(e, u_);
 	let n = X(t, "element", 15, null), r = X(t, "positionStyle", 3, ""), i = X(t, "onInspectCompaction", 3, () => {});
 	function a(e) {
 		e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), t.onClose());
 	}
-	var o = s_(), s = L(o), c = L(s), l = z(c), u = B(c, 2);
+	var o = l_(), s = L(o), c = L(s), l = z(c), u = B(c, 2);
 	N(s);
 	var d = B(s, 2), f = B(d, 2);
 	J(f, 21, () => t.breakdown.events, (e) => e.id, (e, n) => {
-		var r = o_(), a = L(r), o = L(a);
-		Ng(o, {
+		var r = c_(), a = L(r), o = L(a);
+		Fg(o, {
 			get kind() {
 				return H(n).kind;
 			},
@@ -10012,7 +10036,7 @@ function l_(e, t) {
 		var s = B(o);
 		N(a);
 		var c = B(a, 2), l = L(c), u = (e) => {
-			var t = a_();
+			var t = s_();
 			U("click", t, () => i()(H(n).callIndex)), G(e, t);
 		};
 		q(l, (e) => {
@@ -10035,12 +10059,12 @@ function l_(e, t) {
 kr(["keydown", "click"]);
 //#endregion
 //#region src/lib/context-river/GroupBreakdown.svelte
-var u_ = /* @__PURE__ */ W("<li> </li>"), d_ = /* @__PURE__ */ W("<p class=\"svelte-17hzezc\">Showing the first 12 members.</p>"), f_ = /* @__PURE__ */ W("<div class=\"group-breakdown svelte-17hzezc\" role=\"dialog\" tabindex=\"-1\"><div class=\"event-breakdown-header svelte-17hzezc\"><strong> </strong> <button id=\"group-breakdown-close\" type=\"button\" aria-label=\"Close item type breakdown\" class=\"svelte-17hzezc\">×</button></div> <p class=\"svelte-17hzezc\"> </p> <ul class=\"svelte-17hzezc\"></ul> <!> <button type=\"button\">Show items here</button></div>"), p_ = {
+var f_ = /* @__PURE__ */ W("<li> </li>"), p_ = /* @__PURE__ */ W("<p class=\"svelte-17hzezc\">Showing the first 12 members.</p>"), m_ = /* @__PURE__ */ W("<div class=\"group-breakdown svelte-17hzezc\" role=\"dialog\" tabindex=\"-1\"><div class=\"event-breakdown-header svelte-17hzezc\"><strong> </strong> <button id=\"group-breakdown-close\" type=\"button\" aria-label=\"Close item type breakdown\" class=\"svelte-17hzezc\">×</button></div> <p class=\"svelte-17hzezc\"> </p> <ul class=\"svelte-17hzezc\"></ul> <!> <button type=\"button\">Show items here</button></div>"), h_ = {
 	hash: "svelte-17hzezc",
 	code: ".group-breakdown.svelte-17hzezc {position:fixed;box-sizing:border-box;z-index:6;width:min(340px, calc(100vw - 16px));max-height:min(220px, calc(100vh - 16px));overflow:auto;padding:9px;color:var(--text);background:var(--surface);border:1px solid var(--control-border);border-radius:var(--control-radius);box-shadow:0 8px 24px var(--shadow);}.event-breakdown-header.svelte-17hzezc {display:flex;align-items:start;justify-content:space-between;gap:8px;color:var(--text-strong);font-size:var(--text-sm);}.event-breakdown-header.svelte-17hzezc button:where(.svelte-17hzezc) {padding:1px 6px;font-size:var(--text-lg);line-height:1.1;}p.svelte-17hzezc {margin:7px 0;color:var(--text);font-size:var(--text-xs);}ul.svelte-17hzezc {max-height:150px;overflow:auto;margin:7px 0;padding-left:18px;color:var(--text);font-size:var(--text-xs);}"
 };
-function m_(e, t) {
-	Be(t, !0), ui(e, p_);
+function g_(e, t) {
+	Be(t, !0), ui(e, h_);
 	let n, r = /* @__PURE__ */ F(340), i = /* @__PURE__ */ F(220), a = /* @__PURE__ */ F(1280), o = /* @__PURE__ */ F(800), s = /* @__PURE__ */ P(() => Math.max(8, Math.min(t.anchor.x + 8, H(a) - H(r) - 8))), c = /* @__PURE__ */ P(() => Math.max(8, Math.min(t.anchor.y + 8, H(o) - H(i) - 8)));
 	Hi(() => {
 		let e = () => {
@@ -10062,17 +10086,17 @@ function m_(e, t) {
 	function l(e) {
 		e.key === "Escape" && (e.preventDefault(), e.stopPropagation(), t.onClose());
 	}
-	var u = f_();
+	var u = m_();
 	let d;
 	var f = L(u), p = L(f), m = z(p), h = B(p, 2);
 	N(f);
 	var g = B(f, 2), _ = z(g), v = B(g, 2);
 	J(v, 21, () => t.memberLabels, ei, (e, t, n, r) => {
-		var i = u_(), a = z(i, !0);
+		var i = f_(), a = z(i, !0);
 		V(() => K(a, H(t))), G(e, i);
 	}), N(v);
 	var y = B(v, 2), b = (e) => {
-		G(e, d_());
+		G(e, p_());
 	};
 	q(y, (e) => {
 		t.memberCount > 12 && e(b);
@@ -10093,11 +10117,11 @@ function m_(e, t) {
 kr(["keydown", "click"]);
 //#endregion
 //#region src/lib/context-river/overlay-position.ts
-function h_(e) {
+function __(e) {
 	return e.querySelector(".economics-track-svg");
 }
-function g_(e, t) {
-	let n = h_(e);
+function v_(e, t) {
+	let n = __(e);
 	if (!n) return null;
 	let r = n.getBoundingClientRect(), i = Number(n.getAttribute("width")) || n.viewBox.baseVal.width, a = i > 0 ? r.width / i : 1, o = n.viewBox.baseVal.height > 0 ? r.height / n.viewBox.baseVal.height : 1;
 	return {
@@ -10105,35 +10129,35 @@ function g_(e, t) {
 		y: r.top + t.anchorY * o
 	};
 }
-function __(e, t) {
-	let n = g_(e, t);
+function y_(e, t) {
+	let n = v_(e, t);
 	if (!n) return !1;
 	let r = e.getBoundingClientRect(), i = e.parentElement?.getBoundingClientRect(), a = Math.max(0, r.left, i?.left ?? -Infinity), o = Math.min(window.innerWidth, r.right, i?.right ?? Infinity), s = Math.max(0, r.top, i?.top ?? -Infinity), c = Math.min(window.innerHeight, r.bottom, i?.bottom ?? Infinity);
 	return o >= a && c >= s && n.x >= a && n.x <= o && n.y >= s && n.y <= c;
 }
-function v_(e, t, n) {
+function b_(e, t, n) {
 	if (!n || !t || window.innerWidth <= 620) return "";
-	let r = g_(e, n), i = h_(e);
+	let r = v_(e, n), i = __(e);
 	if (!r || !i) return "";
 	let a = i.getBoundingClientRect(), o = t.getBoundingClientRect(), s = e.getBoundingClientRect(), c = Math.min(300, Math.max(120, o.width || 300)), l = o.height || 160, u = Math.max(8, s.left + 8), d = Math.max(u, Math.min(window.innerWidth - c - 8, s.right - c - 8)), f = Math.max(u, Math.min(d, r.x - c / 2)), p = i.viewBox.baseVal.height > 0 ? a.height / i.viewBox.baseVal.height : 1, m = a.top + n.laneTop * p, h = a.top + (n.laneTop + n.laneHeight) * p + 8, g = m - l - 8;
 	return `left:${f}px;top:${h + l <= window.innerHeight - 8 ? h : g >= 8 ? g : Math.max(8, Math.min(window.innerHeight - l - 8, h))}px;width:${c}px`;
 }
 //#endregion
 //#region src/lib/context-river/EconomicsControls.svelte
-var y_ = /* @__PURE__ */ W("<div class=\"toggle-group cache-view-toggle\" role=\"group\" aria-label=\"Cache view\"><span class=\"toggle-label\">Cache view</span> <button type=\"button\">Tokens</button> <button type=\"button\">Share (%)</button><!></div>"), b_ = /* @__PURE__ */ W("<div class=\"economics-track-controls svelte-1x8cxwu\"><div class=\"toggle-group\" role=\"group\" aria-label=\"Economics track\"><span class=\"toggle-label\">Economics</span> <button type=\"button\">Cache</button> <button type=\"button\">Cost</button> <button type=\"button\">Off</button></div> <!> <span class=\"track-title svelte-1x8cxwu\"> </span></div>"), x_ = /* @__PURE__ */ W("<span class=\"svelte-1x8cxwu\"><i></i> </span>"), S_ = /* @__PURE__ */ W("<span class=\"legend-muted svelte-1x8cxwu\">No supported numeric cache categories</span>"), C_ = /* @__PURE__ */ W("<span class=\"inline-availability svelte-1x8cxwu\"> </span>"), w_ = /* @__PURE__ */ W("<div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Token categories\"><span class=\"legend-group-title svelte-1x8cxwu\">Token categories</span> <div class=\"track-legend svelte-1x8cxwu\"></div></div> <!>", 1), T_ = /* @__PURE__ */ W("<span class=\"svelte-1x8cxwu\"><i class=\"swatch api-equivalent svelte-1x8cxwu\"></i>API-equivalent (subscription) · USD</span>"), E_ = /* @__PURE__ */ W("<div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Cost values\"><span class=\"legend-group-title svelte-1x8cxwu\">Cost values</span> <div class=\"track-legend svelte-1x8cxwu\"><span class=\"svelte-1x8cxwu\"><i class=\"swatch cost svelte-1x8cxwu\"></i>Billed · USD</span> <!></div></div>"), D_ = /* @__PURE__ */ W("<span class=\"svelte-1x8cxwu\"><!>Share rise/drop</span>"), O_ = /* @__PURE__ */ W("<p class=\"availability-summary svelte-1x8cxwu\"> </p>"), k_ = /* @__PURE__ */ W("<div class=\"track-legend-groups essential-legend svelte-1x8cxwu\"><!></div> <details class=\"economics-legend svelte-1x8cxwu\"><summary class=\"disclosure svelte-1x8cxwu\">Key</summary> <div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Events\"><span class=\"legend-group-title svelte-1x8cxwu\">Events</span> <div class=\"track-legend svelte-1x8cxwu\"><!> <span class=\"svelte-1x8cxwu\"><!>Compaction</span> <span class=\"svelte-1x8cxwu\"><!>Model / provider change</span></div></div> <div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Data quality\"><span class=\"legend-group-title svelte-1x8cxwu\">Data quality</span> <div class=\"track-legend svelte-1x8cxwu\"><span class=\"svelte-1x8cxwu\"><i class=\"swatch uncertain svelte-1x8cxwu\"></i>Partial / unsupported</span> <span class=\"svelte-1x8cxwu\"><i class=\"swatch missing svelte-1x8cxwu\"></i>Missing</span> <span class=\"svelte-1x8cxwu\"><i class=\"swatch zero svelte-1x8cxwu\"></i>Measured zero</span></div></div> <!></details>", 1), A_ = /* @__PURE__ */ W("<div class=\"economics-track-header svelte-1x8cxwu\" role=\"group\" aria-label=\"Economics track controls and legend\"><button class=\"economics-disclosure disclosure svelte-1x8cxwu\" type=\"button\" aria-controls=\"economics-expanded\"><span>Cache &amp; cost</span></button> <div id=\"economics-expanded\"><!> <!></div></div>"), j_ = {
+var x_ = /* @__PURE__ */ W("<div class=\"toggle-group cache-view-toggle\" role=\"group\" aria-label=\"Cache view\"><span class=\"toggle-label\">Cache view</span> <button type=\"button\">Tokens</button> <button type=\"button\">Share (%)</button><!></div>"), S_ = /* @__PURE__ */ W("<div class=\"economics-track-controls svelte-1x8cxwu\"><div class=\"toggle-group\" role=\"group\" aria-label=\"Economics track\"><span class=\"toggle-label\">Economics</span> <button type=\"button\">Cache</button> <button type=\"button\">Cost</button> <button type=\"button\">Off</button></div> <!> <span class=\"track-title svelte-1x8cxwu\"> </span></div>"), C_ = /* @__PURE__ */ W("<span class=\"svelte-1x8cxwu\"><i></i> </span>"), w_ = /* @__PURE__ */ W("<span class=\"legend-muted svelte-1x8cxwu\">No supported numeric cache categories</span>"), T_ = /* @__PURE__ */ W("<span class=\"inline-availability svelte-1x8cxwu\"> </span>"), E_ = /* @__PURE__ */ W("<div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Token categories\"><span class=\"legend-group-title svelte-1x8cxwu\">Token categories</span> <div class=\"track-legend svelte-1x8cxwu\"></div></div> <!>", 1), D_ = /* @__PURE__ */ W("<span class=\"svelte-1x8cxwu\"><i class=\"swatch api-equivalent svelte-1x8cxwu\"></i>API-equivalent (subscription) · USD</span>"), O_ = /* @__PURE__ */ W("<div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Cost values\"><span class=\"legend-group-title svelte-1x8cxwu\">Cost values</span> <div class=\"track-legend svelte-1x8cxwu\"><span class=\"svelte-1x8cxwu\"><i class=\"swatch cost svelte-1x8cxwu\"></i>Billed · USD</span> <!></div></div>"), k_ = /* @__PURE__ */ W("<span class=\"svelte-1x8cxwu\"><!>Share rise/drop</span>"), A_ = /* @__PURE__ */ W("<p class=\"availability-summary svelte-1x8cxwu\"> </p>"), j_ = /* @__PURE__ */ W("<div class=\"track-legend-groups essential-legend svelte-1x8cxwu\"><!></div> <details class=\"economics-legend svelte-1x8cxwu\"><summary class=\"disclosure svelte-1x8cxwu\">Key</summary> <div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Events\"><span class=\"legend-group-title svelte-1x8cxwu\">Events</span> <div class=\"track-legend svelte-1x8cxwu\"><!> <span class=\"svelte-1x8cxwu\"><!>Compaction</span> <span class=\"svelte-1x8cxwu\"><!>Model / provider change</span></div></div> <div class=\"track-legend-group svelte-1x8cxwu\" aria-label=\"Data quality\"><span class=\"legend-group-title svelte-1x8cxwu\">Data quality</span> <div class=\"track-legend svelte-1x8cxwu\"><span class=\"svelte-1x8cxwu\"><i class=\"swatch uncertain svelte-1x8cxwu\"></i>Partial / unsupported</span> <span class=\"svelte-1x8cxwu\"><i class=\"swatch missing svelte-1x8cxwu\"></i>Missing</span> <span class=\"svelte-1x8cxwu\"><i class=\"swatch zero svelte-1x8cxwu\"></i>Measured zero</span></div></div> <!></details>", 1), M_ = /* @__PURE__ */ W("<div class=\"economics-track-header svelte-1x8cxwu\" role=\"group\" aria-label=\"Economics track controls and legend\"><button class=\"economics-disclosure disclosure svelte-1x8cxwu\" type=\"button\" aria-controls=\"economics-expanded\"><span>Cache &amp; cost</span></button> <div id=\"economics-expanded\"><!> <!></div></div>"), N_ = {
 	hash: "svelte-1x8cxwu",
 	code: ".economics-disclosure.svelte-1x8cxwu {justify-self:start;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 0;border:0;border-radius:0;background:transparent;color:var(--secondary);font:inherit;font-size:var(--text-md);}.economics-disclosure.svelte-1x8cxwu:hover {background:transparent;color:var(--text);}.economics-track-header.svelte-1x8cxwu {position:sticky;left:0;z-index:3;display:grid;width:100%;gap:6px;margin:0 0 8px;padding:8px 0;border:0;border-top:1px solid var(--separator);border-radius:0;background:var(--surface);}.economics-track-controls.svelte-1x8cxwu {display:flex;flex-wrap:wrap;align-items:center;gap:7px 14px;color:var(--text);font-size:var(--text-sm);}.economics-legend.svelte-1x8cxwu {min-width:0;color:var(--text);font-size:var(--text-xs);}.economics-legend[open].svelte-1x8cxwu {padding-top:2px;}.economics-legend.svelte-1x8cxwu summary:where(.svelte-1x8cxwu) {width:fit-content;color:var(--secondary);cursor:pointer;}\n  /* Matches the River's legend: 12px text, with each group's title leading its items. */.track-legend-groups.svelte-1x8cxwu {display:flex;flex-wrap:wrap;align-items:start;gap:8px 18px;padding-top:6px;color:var(--text);font-size:var(--text-sm);}.essential-legend.svelte-1x8cxwu {padding:2px 0 0;}.legend-muted.svelte-1x8cxwu,\n  .availability-summary.svelte-1x8cxwu {color:var(--secondary);}.inline-availability.svelte-1x8cxwu {align-self:center;max-width:38rem;color:var(--warning);line-height:1.35;}.availability-summary.svelte-1x8cxwu {margin:6px 0;line-height:1.4;}.track-title.svelte-1x8cxwu {min-width:0;color:var(--text);font-weight:650;overflow-wrap:anywhere;}.track-legend-group.svelte-1x8cxwu {display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;min-width:0;}.legend-group-title.svelte-1x8cxwu {color:var(--text-strong);font-weight:650;}.track-legend.svelte-1x8cxwu {display:flex;flex-wrap:wrap;gap:5px 12px;align-items:center;}.track-legend.svelte-1x8cxwu span:where(.svelte-1x8cxwu) {display:inline-flex;align-items:center;gap:4px;max-width:100%;overflow-wrap:anywhere;}.swatch.svelte-1x8cxwu {display:inline-block;width:10px;height:10px;border:1px solid var(--text);border-radius:var(--radius-small);flex:0 0 auto;}.swatch.read.svelte-1x8cxwu,\n  .swatch.cacheRead.svelte-1x8cxwu {background:var(--cache-read);}.swatch.write.svelte-1x8cxwu,\n  .swatch.cacheWrite.svelte-1x8cxwu {background:repeating-linear-gradient(\n      135deg,\n      var(--cache-write) 0 3px,\n      var(--cache-write-mark) 3px 4px\n    );}.swatch.fresh.svelte-1x8cxwu {background:radial-gradient(circle, var(--cache-fresh-mark) 1px, var(--cache-fresh) 1.5px);}.swatch.nonread.svelte-1x8cxwu,\n  .swatch.nonRead.svelte-1x8cxwu {background:repeating-linear-gradient(\n      135deg,\n      var(--cache-nonread) 0 3px,\n      var(--cache-nonread-mark) 3px 4px\n    );}.swatch.uncached.svelte-1x8cxwu {background:radial-gradient(circle, var(--cache-fresh-mark) 1px, var(--cache-fresh) 1.5px);}.swatch.uncertain.svelte-1x8cxwu {background:transparent;border-color:var(--warning);transform:rotate(45deg) scale(0.78);}.swatch.change-rise.svelte-1x8cxwu,\n  .swatch.change-drop.svelte-1x8cxwu {display:inline-flex;align-items:center;justify-content:center;width:14px;border:0;color:var(--event-warning-text);background:var(--event-warning);font-size:10px;font-style:normal;font-weight:800;line-height:1;}.swatch.change-drop.svelte-1x8cxwu {margin-left:-4px;}.swatch.compaction.svelte-1x8cxwu,\n  .swatch.target.svelte-1x8cxwu {display:inline-flex;width:16px;justify-content:center;border-color:var(--accent);background:var(--action);color:var(--active-text);font-size:7px;font-style:normal;font-weight:750;}.swatch.target.svelte-1x8cxwu {border-radius:0;transform:rotate(45deg) scale(0.8);}.swatch.missing.svelte-1x8cxwu {background:transparent;border-style:dashed;}.swatch.zero.svelte-1x8cxwu {border-radius:50%;background:transparent;}.swatch.cost.svelte-1x8cxwu {border-radius:50%;background:var(--cost);}.swatch.api-equivalent.svelte-1x8cxwu {border-radius:50%;background:transparent;border-color:var(--api-cost);}\n  @container highwater (max-width: 620px) {.economics-track-controls.svelte-1x8cxwu {align-items:start;}.track-legend.svelte-1x8cxwu {gap:5px 9px;}\n  }"
 };
-function M_(e, t) {
-	Be(t, !0), ui(e, j_);
+function P_(e, t) {
+	Be(t, !0), ui(e, N_);
 	let n = X(t, "hasApiEquivalentCost", 3, !1), r = X(t, "headerElement", 15), i = X(t, "triggerElement", 15);
-	var a = A_(), o = L(a);
+	var a = M_(), o = L(a);
 	Bi(o, (e) => i(e), () => i());
 	var s = B(o, 2), c = L(s), l = (e) => {
-		var n = b_(), r = L(n), i = B(L(r), 2), a = B(i, 2), o = B(a, 2);
+		var n = S_(), r = L(n), i = B(L(r), 2), a = B(i, 2), o = B(a, 2);
 		Y(o, "aria-pressed", !1), N(r);
 		var s = B(r, 2), c = (e) => {
-			var n = y_(), r = B(L(n), 2), i = B(r, 2);
+			var n = x_(), r = B(L(n), 2), i = B(r, 2);
 			ba(B(i), {
 				id: "cache-share-note",
 				label: "About Share (%)",
@@ -10157,22 +10181,22 @@ function M_(e, t) {
 		t.mode !== "off" && e(l);
 	});
 	var u = B(c, 2), d = (e) => {
-		var r = k_(), i = R(r), a = L(i), o = (e) => {
-			var n = w_(), r = R(n), i = B(L(r), 2);
+		var r = j_(), i = R(r), a = L(i), o = (e) => {
+			var n = E_(), r = R(n), i = B(L(r), 2);
 			J(i, 21, () => t.cachePresentation.categories, (e) => e.kind, (e, t) => {
-				var n = x_(), r = L(n), i = B(r);
+				var n = C_(), r = L(n), i = B(r);
 				N(n), V(() => {
 					_i(r, 1, `swatch ${H(t).kind}`, "svelte-1x8cxwu"), K(i, `${H(t).label ?? ""}${H(t).availability === "measuredZero" ? " · 0 in this session" : ""}`);
 				}), G(e, n);
 			}, (e) => {
-				G(e, S_());
+				G(e, w_());
 			}), N(i), N(r), J(B(r, 2), 17, () => t.cachePresentation.notes, ei, (e, t) => {
-				var n = C_(), r = z(n, !0);
+				var n = T_(), r = z(n, !0);
 				V(() => K(r, H(t))), G(e, n);
 			}), G(e, n);
 		}, s = (e) => {
-			var t = E_(), r = B(L(t), 2), i = B(L(r), 2), a = (e) => {
-				G(e, T_());
+			var t = O_(), r = B(L(t), 2), i = B(L(r), 2), a = (e) => {
+				G(e, D_());
 			};
 			q(i, (e) => {
 				n() && e(a);
@@ -10182,8 +10206,8 @@ function M_(e, t) {
 			t.mode === "cache" ? e(o) : e(s, -1);
 		}), N(i);
 		var c = B(i, 2), l = B(L(c), 2), u = B(L(l), 2), d = L(u), f = (e) => {
-			var t = D_();
-			Ng(L(t), {
+			var t = k_();
+			Fg(L(t), {
 				kind: "ratioChange",
 				direction: "rise",
 				size: 16
@@ -10193,17 +10217,17 @@ function M_(e, t) {
 			t.mode === "cache" && e(f);
 		});
 		var p = B(d, 2);
-		Ng(L(p), {
+		Fg(L(p), {
 			kind: "compaction",
 			size: 16
 		}), be(), N(p);
 		var m = B(p, 2);
-		Ng(L(m), {
+		Fg(L(m), {
 			kind: "targetChange",
 			size: 16
 		}), be(), N(m), N(u), N(l);
 		var h = B(l, 4), g = (e) => {
-			var n = O_(), r = z(n);
+			var n = A_(), r = z(n);
 			V(() => K(r, `Billed calls show the cost the harness recorded, or an estimate at the provider's rate
             when it recorded none. Subscription calls show what they would have cost at the lab's
             API rate; that is not a charge. A shaded bar marks a range. ${t.costCopy.note ?? ""}
@@ -10222,7 +10246,7 @@ function M_(e, t) {
 kr(["pointerdown", "click"]);
 //#endregion
 //#region src/lib/context-river/hit-testing.ts
-function N_(e, t) {
+function F_(e, t) {
 	if (t.length === 0) return null;
 	let n = 0, r = t.length;
 	for (; n < r;) {
@@ -10234,21 +10258,21 @@ function N_(e, t) {
 	let i = t[n - 1], a = t[n];
 	return e - i.x <= a.x - e ? i.callIndex : a.callIndex;
 }
-function P_(e, t, n, r) {
+function I_(e, t, n, r) {
 	return n <= 0 ? 0 : (e - t) / n * r;
 }
 //#endregion
 //#region src/lib/context-river/axis-labels.ts
-function F_(e) {
+function L_(e) {
 	return String(e).length * 7;
 }
-function I_(e, t) {
-	return (F_(e.callIndex) + F_(t.callIndex)) / 2 + 8;
+function R_(e, t) {
+	return (L_(e.callIndex) + L_(t.callIndex)) / 2 + 8;
 }
-function L_(e, t) {
-	return Math.abs(e.x - t.x) < I_(e, t);
+function z_(e, t) {
+	return Math.abs(e.x - t.x) < R_(e, t);
 }
-function R_(e, t, n) {
+function B_(e, t, n) {
 	if (e.length === 0) return /* @__PURE__ */ new Set();
 	let r = Number.isFinite(t) && t > 0 ? t : 1, i = e.length < 2 ? Infinity : e.reduce((t, n, r) => r === 0 ? t : Math.min(t, n.x - (e[r - 1]?.x ?? n.x)), Infinity), a = i < r ? Math.ceil(r / Math.max(1, i)) : 1, o = /* @__PURE__ */ new Set([0, e.length - 1]);
 	if (n !== null) {
@@ -10260,7 +10284,7 @@ function R_(e, t, n) {
 		let n = e[t];
 		n && c.every((t) => {
 			let r = e[t];
-			return r !== void 0 && !L_(n, r);
+			return r !== void 0 && !z_(n, r);
 		}) && c.push(t);
 	}
 	c.sort((t, n) => (e[t]?.x ?? 0) - (e[n]?.x ?? 0));
@@ -10277,13 +10301,13 @@ function R_(e, t, n) {
 		}
 		if (o.has(t)) continue;
 		let r = p === null ? void 0 : e[p], i = c[m] === void 0 ? void 0 : e[c[m]];
-		r && L_(n, r) || i && L_(n, i) || (f.add(t), p = t);
+		r && z_(n, r) || i && z_(n, i) || (f.add(t), p = t);
 	}
 	return f;
 }
 //#endregion
 //#region src/lib/context-river/horizontal-projection.ts
-function z_(e, t, n, r) {
+function V_(e, t, n, r) {
 	let i = t - r.left - r.right, a = Math.max(0, n - r.left - r.right);
 	if (a === 0 || i <= 0) return [];
 	let o = a / i;
@@ -10292,7 +10316,7 @@ function z_(e, t, n, r) {
 		x: r.left + (e.x - r.left) * o
 	}));
 }
-function B_(e, t, n, r) {
+function H_(e, t, n, r) {
 	let i = Math.max(0, n - r.left - r.right), a = i / (t - r.left - r.right), o = r.left * (1 - a), s = `matrix(${a} 0 0 1 ${o} 0)`;
 	if (i === 0) return {
 		layout: {
@@ -10315,7 +10339,7 @@ function B_(e, t, n, r) {
 		offset: o,
 		transform: s
 	};
-	let c = z_(e.columns, t, n, r), l = new Map(c.map((e) => [e.callIndex, e.x])), u = c.length > 1 ? i / (c.length - 1) : i, d = (e) => {
+	let c = V_(e.columns, t, n, r), l = new Map(c.map((e) => [e.callIndex, e.x])), u = c.length > 1 ? i / (c.length - 1) : i, d = (e) => {
 		let t = l.get(e), n = l.get(e - 1);
 		return t !== void 0 && n !== void 0 ? (n + t) / 2 : t === void 0 ? r.left + i : t - Math.min(u / 2, 16);
 	}, f = (e) => {
@@ -10370,7 +10394,7 @@ function B_(e, t, n, r) {
 }
 //#endregion
 //#region src/lib/context-river/reveal.ts
-function V_(e, t, n) {
+function U_(e, t, n) {
 	return !Number.isFinite(n.left) || !Number.isFinite(n.right) || n.right < n.left ? !1 : t.some((t) => {
 		if (t.itemId !== e || t.points.length === 0) return !1;
 		let r = Infinity, i = -Infinity;
@@ -10378,17 +10402,17 @@ function V_(e, t, n) {
 		return i >= n.left && r <= n.right;
 	});
 }
-function H_(e, t) {
+function W_(e, t) {
 	return e.some((e) => e.startCall <= t && t <= e.endCall);
 }
-function U_(e, t, n, r = null) {
-	if (r !== null && H_(e, r)) return t.some((e) => e.callIndex === r) ? r : null;
+function G_(e, t, n, r = null) {
+	if (r !== null && W_(e, r)) return t.some((e) => e.callIndex === r) ? r : null;
 	if (e.length === 0 || t.length === 0) return null;
 	let i = Number.isFinite(n) ? n : r === null ? NaN : t.find((e) => e.callIndex === r)?.x ?? NaN;
 	if (!Number.isFinite(i)) return null;
 	let a = null;
 	for (let n of t) {
-		if (!H_(e, n.callIndex) || !Number.isFinite(n.x)) continue;
+		if (!W_(e, n.callIndex) || !Number.isFinite(n.x)) continue;
 		let t = Math.abs(n.x - i);
 		(a === null || t < a.distance) && (a = {
 			...n,
@@ -10399,20 +10423,20 @@ function U_(e, t, n, r = null) {
 }
 //#endregion
 //#region src/lib/context-river/gestures.ts
-function W_() {
+function K_() {
 	return {
 		pointers: [],
 		gesture: null,
 		suppressClick: !1
 	};
 }
-function G_(e, t) {
-	return tv(e, t);
+function q_(e, t) {
+	return rv(e, t);
 }
-function K_(e, t) {
+function J_(e, t) {
 	return e.filter((e) => e.pointerId !== t);
 }
-function q_(e, t) {
+function Y_(e, t) {
 	let n = t ? t.map((t) => e.find((e) => e.pointerId === t)) : e.slice(0, 2);
 	if (n.length < 2 || n.some((e) => e === void 0)) return null;
 	let r = n[0], i = n[1];
@@ -10421,12 +10445,12 @@ function q_(e, t) {
 		y: (r.y + i.y) / 2
 	};
 }
-function J_(e, t, n) {
+function X_(e, t, n) {
 	if (t.pointerType === "mouse" && t.button !== 0 && t.button !== 1) return {
 		state: e,
 		effects: []
 	};
-	let r = tv(e.pointers, t), i = {
+	let r = rv(e.pointers, t), i = {
 		...e,
 		pointers: r,
 		suppressClick: !1
@@ -10442,7 +10466,7 @@ function J_(e, t, n) {
 		let e = r[0], t = r[1], a = n.pinchAnchor ? {
 			kind: "pinch",
 			pointerIds: [e.pointerId, t.pointerId],
-			startDistance: Math.max(1, nv(e, t)),
+			startDistance: Math.max(1, iv(e, t)),
 			startSpacing: n.callSpacing,
 			anchor: n.pinchAnchor
 		} : null;
@@ -10484,12 +10508,12 @@ function J_(e, t, n) {
 		] : []
 	};
 }
-function Y_(e, t, n) {
+function Z_(e, t, n) {
 	if (!e.pointers.some((e) => e.pointerId === t.pointerId)) return {
 		state: e,
 		effects: []
 	};
-	let r = tv(e.pointers, t), i = {
+	let r = rv(e.pointers, t), i = {
 		...e,
 		pointers: r
 	}, a = e.gesture;
@@ -10510,13 +10534,13 @@ function Y_(e, t, n) {
 			},
 			effects: []
 		};
-		let o = q_(r, a.pointerIds);
+		let o = Y_(r, a.pointerIds);
 		return o ? {
 			state: i,
 			effects: [{
 				kind: "pinch-zoom",
 				centerX: o.x,
-				distance: Math.max(1, nv(e, n)),
+				distance: Math.max(1, iv(e, n)),
 				startDistance: a.startDistance,
 				startSpacing: a.startSpacing,
 				anchor: a.anchor
@@ -10607,19 +10631,19 @@ function Y_(e, t, n) {
 		effects: []
 	};
 }
-function X_(e, t, n) {
+function Q_(e, t, n) {
 	if (!e.pointers.some((e) => e.pointerId === t)) return {
 		state: e,
 		effects: []
 	};
-	let r = K_(e.pointers, t), i = [{ kind: "clear-selection" }], a = e.gesture, o = a, s = e.suppressClick;
+	let r = J_(e.pointers, t), i = [{ kind: "clear-selection" }], a = e.gesture, o = a, s = e.suppressClick;
 	if (a?.kind === "pinch") {
 		if (s = !0, i.push({ kind: "suppress-click" }), a.pointerIds.includes(t)) {
-			let e = q_(r);
+			let e = Y_(r);
 			o = r.length >= 2 && e && n.pinchAnchor ? {
 				kind: "pinch",
 				pointerIds: [r[0].pointerId, r[1].pointerId],
-				startDistance: Math.max(1, nv(r[0], r[1])),
+				startDistance: Math.max(1, iv(r[0], r[1])),
 				startSpacing: n.callSpacing,
 				anchor: n.pinchAnchor
 			} : null;
@@ -10638,9 +10662,9 @@ function X_(e, t, n) {
 		effects: i
 	};
 }
-function Z_(e, t) {
+function $_(e, t) {
 	return e.pointers.some((e) => e.pointerId === t) ? {
-		state: W_(),
+		state: K_(),
 		effects: [{ kind: "clear-selection" }, {
 			kind: "release",
 			pointerIds: e.pointers.map((e) => e.pointerId)
@@ -10650,19 +10674,19 @@ function Z_(e, t) {
 		effects: []
 	};
 }
-function Q_(e) {
+function ev(e) {
 	return e.pointers.length === 0 && e.gesture === null ? {
-		state: W_(),
+		state: K_(),
 		effects: []
 	} : {
-		state: W_(),
+		state: K_(),
 		effects: [{ kind: "clear-selection" }, {
 			kind: "release",
 			pointerIds: e.pointers.map((e) => e.pointerId)
 		}]
 	};
 }
-function $_(e) {
+function tv(e) {
 	return e.suppressClick ? {
 		state: {
 			...e,
@@ -10674,28 +10698,28 @@ function $_(e) {
 		suppressed: !1
 	};
 }
-function ev(e) {
+function nv(e) {
 	return e.suppressClick ? {
 		...e,
 		suppressClick: !1
 	} : e;
 }
-function tv(e, t) {
+function rv(e, t) {
 	let n = e.findIndex((e) => e.pointerId === t.pointerId);
 	return n < 0 ? [...e, t] : e.map((e, r) => r === n ? t : e);
 }
-function nv(e, t) {
+function iv(e, t) {
 	return Math.hypot(t.x - e.x, t.y - e.y);
 }
 //#endregion
 //#region src/lib/context-river/ContextRiver.svelte
-var rv = 0, iv = /* @__PURE__ */ W("<span> </span>"), av = /* @__PURE__ */ Rr("<path fill=\"black\" vector-effect=\"non-scaling-stroke\"></path>"), ov = /* @__PURE__ */ Rr("<path fill=\"black\"></path>"), sv = /* @__PURE__ */ Rr("<pattern width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\"><rect width=\"8\" height=\"8\" fill=\"var(--input-gap-base)\" opacity=\".08\"></rect><path d=\"M-2 2L2-2M0 8L8 0M6 10L10 6\" stroke=\"var(--input-gap)\" stroke-width=\"1\" opacity=\".45\"></path></pattern><mask maskUnits=\"userSpaceOnUse\" style=\"mask-type:luminance\"><rect fill=\"white\"></rect><g><!><!></g></mask>", 1), cv = /* @__PURE__ */ Rr("<linearGradient gradientUnits=\"userSpaceOnUse\"><stop offset=\"0%\"></stop><stop offset=\"100%\"></stop></linearGradient>"), lv = /* @__PURE__ */ Rr("<line class=\"weight-gridline svelte-13ao2q1\"></line>"), uv = /* @__PURE__ */ Rr("<line class=\"column-guide svelte-13ao2q1\"></line>"), dv = /* @__PURE__ */ Rr("<g class=\"compaction-marker svelte-13ao2q1\"><title> </title><line class=\"svelte-13ao2q1\"></line><text class=\"svelte-13ao2q1\"> </text></g>"), fv = /* @__PURE__ */ Rr("<path class=\"compaction-merge svelte-13ao2q1\" aria-hidden=\"true\"></path>"), pv = /* @__PURE__ */ Rr("<title> </title>"), mv = /* @__PURE__ */ Rr("<g><path vector-effect=\"non-scaling-stroke\"></path><path class=\"ribbon-hit svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\" pointer-events=\"fill\" role=\"button\"><!></path></g>"), hv = /* @__PURE__ */ Rr("<path class=\"unreconciled-input\"></path>"), gv = /* @__PURE__ */ Rr("<!><path class=\"reported-input-line svelte-13ao2q1\"></path>", 1), _v = /* @__PURE__ */ Rr("<g class=\"reported-input-overlay svelte-13ao2q1\" aria-hidden=\"true\" data-testid=\"reported-input-overlay\"></g>"), vv = /* @__PURE__ */ Rr("<g role=\"button\"><rect width=\"44\" height=\"38\" class=\"svelte-13ao2q1\"></rect><text text-anchor=\"middle\" class=\"svelte-13ao2q1\"> </text></g>"), yv = /* @__PURE__ */ Rr("<path class=\"lineage-connector visible svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></path>"), bv = /* @__PURE__ */ Rr("<path></path><!>", 1), xv = /* @__PURE__ */ Rr("<path class=\"ribbon-emphasis hovered svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></path>"), Sv = /* @__PURE__ */ Rr("<path class=\"ribbon-emphasis selected svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></path>"), Cv = /* @__PURE__ */ Rr("<line class=\"version-mark svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></line>"), wv = /* @__PURE__ */ Rr("<rect class=\"zoom-selection svelte-13ao2q1\"></rect>"), Tv = /* @__PURE__ */ Rr("<line class=\"crosshair svelte-13ao2q1\"></line>"), Ev = /* @__PURE__ */ Rr("<line class=\"pin-line svelte-13ao2q1\"></line>"), Dv = /* @__PURE__ */ W("<div role=\"status\"><strong class=\"svelte-13ao2q1\"> </strong> <span> </span> <span> </span></div>"), Ov = /* @__PURE__ */ W("<span class=\"svelte-13ao2q1\"><i class=\"svelte-13ao2q1\"></i> </span>"), kv = /* @__PURE__ */ W("<div class=\"group-type-legend svelte-13ao2q1\" role=\"group\" aria-label=\"Item type legend\"><strong class=\"svelte-13ao2q1\">Item types</strong> <!></div>"), Av = /* @__PURE__ */ W("<span class=\"svelte-13ao2q1\"><i class=\"input-gap-key svelte-13ao2q1\"></i>Unreconciled input<!></span>"), jv = /* @__PURE__ */ W("<span class=\"input-comparison-readout svelte-13ao2q1\"> <!> tokens</span>"), Mv = /* @__PURE__ */ W("<span class=\"input-comparison-readout svelte-13ao2q1\"> </span>"), Nv = /* @__PURE__ */ W("<span class=\"input-comparison-readout svelte-13ao2q1\">Hover or pin a call to compare its estimated and reported input.</span>"), Pv = /* @__PURE__ */ W("<div class=\"input-reference-legend svelte-13ao2q1\" role=\"group\" aria-label=\"Input reference legend\"><span class=\"svelte-13ao2q1\"><i class=\"input-reference-key svelte-13ao2q1\"></i>Reported input</span> <!> <!></div>"), Fv = /* @__PURE__ */ W("<div class=\"economics-readout svelte-13ao2q1\" aria-label=\"Economics call readout\"> </div>"), Iv = /* @__PURE__ */ W("<div class=\"vertical-scale-controls svelte-13ao2q1\"><div class=\"toggle-group svelte-13ao2q1\" role=\"group\" aria-label=\"Vertical scale\"><span class=\"toggle-label\">Vertical scale</span> <button type=\"button\">Session scale</button> <button type=\"button\">Visible calls</button></div> <div class=\"toggle-group svelte-13ao2q1\" role=\"group\" aria-label=\"River display\"><span class=\"toggle-label\">Display</span> <button type=\"button\">Items</button> <button type=\"button\">Item types</button></div></div> <div class=\"chart-frame svelte-13ao2q1\"><div class=\"chart-plot svelte-13ao2q1\"><div class=\"vertical-axis-overlay svelte-13ao2q1\" role=\"img\"></div> <div class=\"river-scroll svelte-13ao2q1\" data-testid=\"river-host\" role=\"application\" tabindex=\"0\" aria-label=\"Context River\" aria-describedby=\"context-river-description\"><span id=\"context-river-description\" class=\"sr-only\"> </span>  <div class=\"river-canvas svelte-13ao2q1\"><svg class=\"river-plot svelte-13ao2q1\"><defs><!><!><pattern id=\"unknown-geometry\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\"><rect width=\"8\" height=\"8\" fill=\"var(--unknown-fill)\"></rect><path d=\"M0 0V8\" stroke=\"var(--unknown-mark)\" stroke-width=\"2\" opacity=\".65\"></path></pattern></defs><rect class=\"plot-background svelte-13ao2q1\"></rect><!><!><!><g data-testid=\"river-ribbon-geometry\"><!><!></g><!></svg> <svg class=\"river-overlay svelte-13ao2q1\"><!><g aria-hidden=\"true\"><!><!><!><!></g><!><!><!></svg></div> <!> <!> <!> <!> <!></div></div> <!> <!> <!></div>", 1), Lv = {
+var av = 0, ov = /* @__PURE__ */ W("<span> </span>"), sv = /* @__PURE__ */ Rr("<path fill=\"black\" vector-effect=\"non-scaling-stroke\"></path>"), cv = /* @__PURE__ */ Rr("<path fill=\"black\"></path>"), lv = /* @__PURE__ */ Rr("<pattern width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\"><rect width=\"8\" height=\"8\" fill=\"var(--input-gap-base)\" opacity=\".08\"></rect><path d=\"M-2 2L2-2M0 8L8 0M6 10L10 6\" stroke=\"var(--input-gap)\" stroke-width=\"1\" opacity=\".45\"></path></pattern><mask maskUnits=\"userSpaceOnUse\" style=\"mask-type:luminance\"><rect fill=\"white\"></rect><g><!><!></g></mask>", 1), uv = /* @__PURE__ */ Rr("<linearGradient gradientUnits=\"userSpaceOnUse\"><stop offset=\"0%\"></stop><stop offset=\"100%\"></stop></linearGradient>"), dv = /* @__PURE__ */ Rr("<line class=\"weight-gridline svelte-13ao2q1\"></line>"), fv = /* @__PURE__ */ Rr("<line class=\"column-guide svelte-13ao2q1\"></line>"), pv = /* @__PURE__ */ Rr("<g class=\"compaction-marker svelte-13ao2q1\"><title> </title><line class=\"svelte-13ao2q1\"></line><text class=\"svelte-13ao2q1\"> </text></g>"), mv = /* @__PURE__ */ Rr("<path class=\"compaction-merge svelte-13ao2q1\" aria-hidden=\"true\"></path>"), hv = /* @__PURE__ */ Rr("<title> </title>"), gv = /* @__PURE__ */ Rr("<g><path vector-effect=\"non-scaling-stroke\"></path><path class=\"ribbon-hit svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\" pointer-events=\"fill\" role=\"button\"><!></path></g>"), _v = /* @__PURE__ */ Rr("<path class=\"unreconciled-input\"></path>"), vv = /* @__PURE__ */ Rr("<!><path class=\"reported-input-line svelte-13ao2q1\"></path>", 1), yv = /* @__PURE__ */ Rr("<g class=\"reported-input-overlay svelte-13ao2q1\" aria-hidden=\"true\" data-testid=\"reported-input-overlay\"></g>"), bv = /* @__PURE__ */ Rr("<g role=\"button\"><rect width=\"44\" height=\"38\" class=\"svelte-13ao2q1\"></rect><text text-anchor=\"middle\" class=\"svelte-13ao2q1\"> </text></g>"), xv = /* @__PURE__ */ Rr("<path class=\"lineage-connector visible svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></path>"), Sv = /* @__PURE__ */ Rr("<path></path><!>", 1), Cv = /* @__PURE__ */ Rr("<path class=\"ribbon-emphasis hovered svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></path>"), wv = /* @__PURE__ */ Rr("<path class=\"ribbon-emphasis selected svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></path>"), Tv = /* @__PURE__ */ Rr("<line class=\"version-mark svelte-13ao2q1\" vector-effect=\"non-scaling-stroke\"></line>"), Ev = /* @__PURE__ */ Rr("<rect class=\"zoom-selection svelte-13ao2q1\"></rect>"), Dv = /* @__PURE__ */ Rr("<line class=\"crosshair svelte-13ao2q1\"></line>"), Ov = /* @__PURE__ */ Rr("<line class=\"pin-line svelte-13ao2q1\"></line>"), kv = /* @__PURE__ */ W("<div role=\"status\"><strong class=\"svelte-13ao2q1\"> </strong> <span> </span> <span> </span></div>"), Av = /* @__PURE__ */ W("<span class=\"svelte-13ao2q1\"><i class=\"svelte-13ao2q1\"></i> </span>"), jv = /* @__PURE__ */ W("<div class=\"group-type-legend svelte-13ao2q1\" role=\"group\" aria-label=\"Item type legend\"><strong class=\"svelte-13ao2q1\">Item types</strong> <!></div>"), Mv = /* @__PURE__ */ W("<span class=\"svelte-13ao2q1\"><i class=\"input-gap-key svelte-13ao2q1\"></i>Unreconciled input<!></span>"), Nv = /* @__PURE__ */ W("<span class=\"input-comparison-readout svelte-13ao2q1\"> <!> tokens</span>"), Pv = /* @__PURE__ */ W("<span class=\"input-comparison-readout svelte-13ao2q1\"> </span>"), Fv = /* @__PURE__ */ W("<span class=\"input-comparison-readout svelte-13ao2q1\">Hover or pin a call to compare its estimated and reported input.</span>"), Iv = /* @__PURE__ */ W("<div class=\"input-reference-legend svelte-13ao2q1\" role=\"group\" aria-label=\"Input reference legend\"><span class=\"svelte-13ao2q1\"><i class=\"input-reference-key svelte-13ao2q1\"></i>Reported input</span> <!> <!></div>"), Lv = /* @__PURE__ */ W("<div class=\"economics-readout svelte-13ao2q1\" aria-label=\"Economics call readout\"> </div>"), Rv = /* @__PURE__ */ W("<div class=\"vertical-scale-controls svelte-13ao2q1\"><div class=\"toggle-group svelte-13ao2q1\" role=\"group\" aria-label=\"Vertical scale\"><span class=\"toggle-label\">Vertical scale</span> <button type=\"button\">Session scale</button> <button type=\"button\">Visible calls</button></div> <div class=\"toggle-group svelte-13ao2q1\" role=\"group\" aria-label=\"River display\"><span class=\"toggle-label\">Display</span> <button type=\"button\">Items</button> <button type=\"button\">Item types</button></div></div> <div class=\"chart-frame svelte-13ao2q1\"><div class=\"chart-plot svelte-13ao2q1\"><div class=\"vertical-axis-overlay svelte-13ao2q1\" role=\"img\"></div> <div class=\"river-scroll svelte-13ao2q1\" data-testid=\"river-host\" role=\"application\" tabindex=\"0\" aria-label=\"Context River\" aria-describedby=\"context-river-description\"><span id=\"context-river-description\" class=\"sr-only\"> </span>  <div class=\"river-canvas svelte-13ao2q1\"><svg class=\"river-plot svelte-13ao2q1\"><defs><!><!><pattern id=\"unknown-geometry\" width=\"8\" height=\"8\" patternUnits=\"userSpaceOnUse\"><rect width=\"8\" height=\"8\" fill=\"var(--unknown-fill)\"></rect><path d=\"M0 0V8\" stroke=\"var(--unknown-mark)\" stroke-width=\"2\" opacity=\".65\"></path></pattern></defs><rect class=\"plot-background svelte-13ao2q1\"></rect><!><!><!><g data-testid=\"river-ribbon-geometry\"><!><!></g><!></svg> <svg class=\"river-overlay svelte-13ao2q1\"><!><g aria-hidden=\"true\"><!><!><!><!></g><!><!><!></svg></div> <!> <!> <!> <!> <!></div></div> <!> <!> <!></div>", 1), zv = {
 	hash: "svelte-13ao2q1",
 	code: ".vertical-scale-controls.svelte-13ao2q1 {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:6px 0 10px;color:var(--secondary);font-size:var(--text-md);}.vertical-scale-controls.svelte-13ao2q1 > .toggle-group:where(.svelte-13ao2q1) {white-space:nowrap;}.chart-frame.svelte-13ao2q1 {position:relative;max-width:100%;}\n  /* The legends sit in the chart's horizontal scroller; sticky, like the Cache & cost header,\n     they stay in view while a zoomed chart is scrolled, starting where the plot does. */.group-type-legend.svelte-13ao2q1 {position:sticky;left:0;display:flex;flex-wrap:wrap;align-items:center;gap:5px 12px;width:100%;margin:6px 0 0;padding-left:var(--plot-left);color:var(--text);font-size:var(--text-sm);}.group-type-legend.svelte-13ao2q1 strong:where(.svelte-13ao2q1) {color:var(--text-strong);}.group-type-legend.svelte-13ao2q1 span:where(.svelte-13ao2q1) {display:inline-flex;align-items:center;gap:4px;}.group-type-legend.svelte-13ao2q1 i:where(.svelte-13ao2q1) {width:10px;height:10px;border-radius:var(--radius-small);border:1px solid var(--swatch-border);}.group-hover-card.svelte-13ao2q1 {position:absolute;z-index:4;display:grid;gap:2px;width:max-content;max-width:240px;padding:6px 9px;border:1px solid var(--separator);border-left:3px solid var(--group-color);border-radius:var(--control-radius);background:var(--plot);color:var(--text);font-size:var(--text-sm);box-shadow:0 6px 18px var(--shadow);pointer-events:none;transform:translate(14px, 14px);}.group-hover-card.flip.svelte-13ao2q1 {transform:translate(calc(-100% - 14px), 14px);}.group-hover-card.svelte-13ao2q1 strong:where(.svelte-13ao2q1) {color:var(--text-strong);}.chart-plot.svelte-13ao2q1 {position:relative;min-width:0;max-width:100%;}.economics-readout.svelte-13ao2q1 {min-height:28px;padding:0.45rem 0 0 var(--plot-left);color:var(--secondary);font-size:var(--text-sm);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}.vertical-axis-overlay.svelte-13ao2q1 {position:absolute;z-index:2;left:0;width:var(--plot-left);border-right:1px solid var(--control-border);background:var(--plot);pointer-events:none;}.vertical-axis-tick.svelte-13ao2q1 {position:absolute;right:5px;color:var(--text);font-size:10px;line-height:1;white-space:nowrap;transform:translateY(-50%);}.vertical-axis-tick.top.svelte-13ao2q1 {transform:none;}.vertical-axis-tick.bottom.svelte-13ao2q1 {transform:translateY(-100%);}.river-scroll.svelte-13ao2q1 {overflow-x:auto;max-width:100%;overscroll-behavior-x:contain;scrollbar-color:var(--control-border) var(--plot);scrollbar-width:thin;outline:none;user-select:none;-webkit-user-select:none;}.river-scroll.svelte-13ao2q1:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}.river-scroll.svelte-13ao2q1::-webkit-scrollbar {height:9px;}.river-scroll.svelte-13ao2q1::-webkit-scrollbar-track {background:var(--plot);border-radius:var(--control-radius);}.river-scroll.svelte-13ao2q1::-webkit-scrollbar-thumb {background:var(--control-border);border:2px solid var(--plot);border-radius:var(--control-radius);}svg.svelte-13ao2q1 {display:block;background:var(--plot);border-radius:var(--radius);touch-action:pan-y;}.plot-background.svelte-13ao2q1 {fill:var(--plot);}.weight-gridline.svelte-13ao2q1 {stroke:var(--separator);stroke-width:0.75;opacity:0.72;pointer-events:none;}.column-guide.svelte-13ao2q1 {stroke:var(--chart-guide);stroke-width:1;pointer-events:none;}.river-overlay.svelte-13ao2q1 .call-target:where(.svelte-13ao2q1) {pointer-events:all;}.call-target.svelte-13ao2q1 {cursor:pointer;color:var(--secondary);}.call-target.svelte-13ao2q1 rect:where(.svelte-13ao2q1) {fill:transparent;}.call-target.svelte-13ao2q1 text:where(.svelte-13ao2q1) {fill:currentColor;font-size:var(--text-sm);}.call-target.svelte-13ao2q1:hover,\n  .call-target.svelte-13ao2q1:focus-visible,\n  .call-target.pinned.svelte-13ao2q1 {color:var(--text-strong);outline:none;}.call-target.svelte-13ao2q1:focus-visible rect:where(.svelte-13ao2q1) {stroke:var(--selection);stroke-width:2;}.call-target.condensed.svelte-13ao2q1 {pointer-events:none;}.call-target.condensed.svelte-13ao2q1:focus-visible {pointer-events:all;}.compaction-marker.svelte-13ao2q1 {pointer-events:none;}.compaction-marker.svelte-13ao2q1 line:where(.svelte-13ao2q1) {stroke:var(--compaction);stroke-width:1.5;stroke-dasharray:6 5;}.compaction-marker.svelte-13ao2q1 text:where(.svelte-13ao2q1) {fill:var(--compaction-text);font-size:10px;font-weight:700;letter-spacing:0.08em;}.reported-input-overlay.svelte-13ao2q1 {pointer-events:none;}.reported-input-line.svelte-13ao2q1 {fill:none;stroke:var(--secondary);stroke-width:1.5;stroke-dasharray:5 4;pointer-events:none;}.input-reference-legend.svelte-13ao2q1 {position:sticky;left:0;width:100%;display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem 1rem;padding:0.45rem 0 0.45rem var(--plot-left);color:var(--secondary);font-size:var(--text-sm);}.input-reference-legend.svelte-13ao2q1 span:where(.svelte-13ao2q1) {display:inline-flex;align-items:center;gap:0.4rem;}.input-reference-legend.svelte-13ao2q1 i:where(.svelte-13ao2q1) {display:inline-block;width:18px;height:10px;flex-shrink:0;}.input-reference-key.svelte-13ao2q1 {border-top:2px dashed var(--secondary);margin-top:8px;}.input-gap-key.svelte-13ao2q1 {background:repeating-linear-gradient(\n      135deg,\n      transparent 0 4px,\n      color-mix(in srgb, var(--input-gap) 46%, transparent) 4px 5px\n    );border:1px solid color-mix(in srgb, var(--input-gap-base) 34%, transparent);}.input-comparison-readout.svelte-13ao2q1 {flex-basis:100%;}\n\n  /* Hover and selection never restyle ribbons: that would re-rasterise every\n     ribbon. Emphasis is drawn in .river-overlay instead. */.river-canvas.svelte-13ao2q1 {position:relative;}\n  /* Composite the overlay, not the ribbon SVG: promoting the ribbon SVG changes\n     how Chrome hit-tests sub-pixel ribbons. */.river-overlay.svelte-13ao2q1 {position:absolute;top:0;left:0;background:none;pointer-events:none;will-change:transform;}.ribbon.svelte-13ao2q1 {pointer-events:none;fill-opacity:0.88;stroke-opacity:0.88;}.ribbon-group.unknown.svelte-13ao2q1 .ribbon:where(.svelte-13ao2q1) {fill-opacity:0.92;}.ribbon-emphasis.svelte-13ao2q1 {fill-opacity:1;}.ribbon-emphasis.hovered.svelte-13ao2q1 {stroke:var(--selection-soft);stroke-width:1.5;}.ribbon-emphasis.selected.svelte-13ao2q1 {stroke:var(--selection);stroke-width:2.5;}.ribbon.subpixel.svelte-13ao2q1 {paint-order:stroke;}.ribbon-hit.svelte-13ao2q1 {fill:transparent;stroke:transparent;stroke-width:0;cursor:pointer;pointer-events:fill;\n    /* The browser draws its focus ring around the path before the horizontal zoom\n       scales it, which stretches the ring's rounded ends far past the ribbon. The\n       :focus-visible stroke below marks keyboard focus instead. */outline:none;}.ribbon-hit.svelte-13ao2q1:focus-visible {stroke:var(--selection-focus);stroke-width:3;outline:none;}.compaction-merge.svelte-13ao2q1 {opacity:0.4;pointer-events:none;}\n  /* Drawn over the 0.4 base merge: about 0.5 combined when the summary is\n     focused, about 0.8 when the focused item is one of its sources. */.compaction-merge-emphasis.svelte-13ao2q1 {opacity:0.15;}.compaction-merge-emphasis.emphasized.svelte-13ao2q1 {opacity:0.65;}.version-mark.svelte-13ao2q1 {stroke:var(--selection);stroke-width:1.5;opacity:0.8;}.lineage-connector.svelte-13ao2q1 {fill:none;stroke:var(--selection);stroke-width:1.5;stroke-dasharray:4 4;opacity:0.88;}.crosshair.svelte-13ao2q1 {stroke:var(--secondary);stroke-width:1;stroke-dasharray:4 4;pointer-events:none;}.pin-line.svelte-13ao2q1 {stroke:var(--selection);stroke-width:2;pointer-events:none;}.zoom-selection.svelte-13ao2q1 {fill:color-mix(in srgb, var(--accent) 20%, transparent);stroke:var(--accent);stroke-width:1.5;stroke-dasharray:4 3;pointer-events:none;}"
 };
-function Rv(e, t) {
-	Be(t, !0), ui(e, Lv);
-	let n = () => ot(Fa, "$activePalette", r), [r, i] = st(), a = `compaction-merge-${rv++}`, o = 0, s = X(t, "pinnedCallIndex", 3, null), c = X(t, "hoveredCallIndex", 3, null), l = X(t, "selectedItemId", 3, null), u = X(t, "hoveredItemId", 3, null), d = X(t, "navigationCommand", 3, null), f = X(t, "isVisible", 3, !0), p = X(t, "onViewportChange", 3, () => {}), m = X(t, "onNavigationSettled", 3, () => {}), h = X(t, "onSelectionVisibility", 3, () => {}), g = X(t, "consumeUnhandledEscape", 3, !0), _ = X(t, "preferences", 23, Ji), v = X(t, "onPreferencesChange", 3, () => {}), y = null, b = /* @__PURE__ */ F(void 0), x = /* @__PURE__ */ F(void 0);
+function Bv(e, t) {
+	Be(t, !0), ui(e, zv);
+	let n = () => ot(Fa, "$activePalette", r), [r, i] = st(), a = `compaction-merge-${av++}`, o = 0, s = X(t, "pinnedCallIndex", 3, null), c = X(t, "hoveredCallIndex", 3, null), l = X(t, "selectedItemId", 3, null), u = X(t, "hoveredItemId", 3, null), d = X(t, "navigationCommand", 3, null), f = X(t, "isVisible", 3, !0), p = X(t, "onViewportChange", 3, () => {}), m = X(t, "onNavigationSettled", 3, () => {}), h = X(t, "onSelectionVisibility", 3, () => {}), g = X(t, "consumeUnhandledEscape", 3, !0), _ = X(t, "preferences", 23, Ji), v = X(t, "onPreferencesChange", 3, () => {}), y = null, b = /* @__PURE__ */ F(void 0), x = /* @__PURE__ */ F(void 0);
 	function S(e) {
 		_(e), v()(e);
 	}
@@ -10735,7 +10759,7 @@ function Rv(e, t) {
 			}
 		});
 	}
-	let D, O, k, A = /* @__PURE__ */ F(960), ee = /* @__PURE__ */ F(!1), j = /* @__PURE__ */ F(0), te = /* @__PURE__ */ F(0), ne = /* @__PURE__ */ F(0), re = /* @__PURE__ */ F("session"), ie = /* @__PURE__ */ F("items"), ae = /* @__PURE__ */ F("tokens"), oe = /* @__PURE__ */ F("off"), se = /* @__PURE__ */ F(""), ce = /* @__PURE__ */ F(null), le = /* @__PURE__ */ F(null), ue = null, de = _g(), fe = _g(), pe = /* @__PURE__ */ F(null), me, he = /* @__PURE__ */ F(""), ge = /* @__PURE__ */ F(null), _e = /* @__PURE__ */ F(null), M = /* @__PURE__ */ F(null), ve = /* @__PURE__ */ F(null), ye = /* @__PURE__ */ F(null), xe = "", Se = 960, Ce = null, we = "", Te = "", Ee = [], De = /* @__PURE__ */ F(null), Oe = /* @__PURE__ */ F(null), ke = W_(), Ae = null, je = !1, Me = !0, Ne = {
+	let D, O, k, A = /* @__PURE__ */ F(960), ee = /* @__PURE__ */ F(!1), j = /* @__PURE__ */ F(0), te = /* @__PURE__ */ F(0), ne = /* @__PURE__ */ F(0), re = /* @__PURE__ */ F("session"), ie = /* @__PURE__ */ F("items"), ae = /* @__PURE__ */ F("tokens"), oe = /* @__PURE__ */ F("off"), se = /* @__PURE__ */ F(""), ce = /* @__PURE__ */ F(null), le = /* @__PURE__ */ F(null), ue = null, de = yg(), fe = yg(), pe = /* @__PURE__ */ F(null), me, he = /* @__PURE__ */ F(""), ge = /* @__PURE__ */ F(null), _e = /* @__PURE__ */ F(null), M = /* @__PURE__ */ F(null), ve = /* @__PURE__ */ F(null), ye = /* @__PURE__ */ F(null), xe = "", Se = 960, Ce = null, we = "", Te = "", Ee = [], De = /* @__PURE__ */ F(null), Oe = /* @__PURE__ */ F(null), ke = K_(), Ae = null, je = !1, Me = !0, Ne = {
 		top: 36,
 		right: 24,
 		bottom: 54,
@@ -10748,40 +10772,40 @@ function Rv(e, t) {
 	function Ie() {
 		f() ? D && D.clientWidth > 0 && (I(A, D.clientWidth, !0), I(ee, !0), rn()) : (de.cancel(), fe.cancel(), Pn(), t.onHoverCall(null), t.onHoverItem(null), H(ce) && qn(!1));
 	}
-	let Le = /* @__PURE__ */ F(null), Re = /* @__PURE__ */ P(() => of(t.indexed.analysis.economics.costBasis, t.indexed.analysis.session.source)), ze = /* @__PURE__ */ P(() => H(le) ? H(le).memberIds.slice(0, 12).map((e) => Lo(t.indexed.itemById.get(e), e)) : []), He = /* @__PURE__ */ P(() => JSON.stringify(t.indexed.analysis.modelCalls.map((e) => [e.index, e.sourceRecordId]))), Ue = /* @__PURE__ */ P(() => t.indexed.analysis.modelCalls.length), We = /* @__PURE__ */ P(() => Math.max(1, H(A) - Ne.left - Ne.right)), Ge = /* @__PURE__ */ P(() => H(Ue) > 1 ? H(We) / (H(Ue) - 1) : 0), Ke = /* @__PURE__ */ P(() => Math.max(H(M) ?? H(Ge), H(Ge))), qe = /* @__PURE__ */ P(() => H(Ue) > 1 && H(M) !== null ? Math.max(H(A), Ne.left + Ne.right + (H(Ue) - 1) * H(M)) : Math.max(1, H(A))), Je = /* @__PURE__ */ P(() => kd(t.indexed, 960, Ne)), Ye = /* @__PURE__ */ P(() => Nd(t.indexed, H(Je))), Xe = /* @__PURE__ */ P(() => Fd(H(Je), H(Ye))), Ze = /* @__PURE__ */ P(() => Math.max(0, ...H(Xe).map((e) => e.totalDisplayWeight))), Qe = /* @__PURE__ */ P(() => z_(H(Xe), 960, H(qe), Ne)), $e = /* @__PURE__ */ P(() => Math.max(Ne.left, H(j) - H(ne))), et = /* @__PURE__ */ P(() => Math.min(H(qe) - Ne.right, H(j) - H(ne) + H(A))), tt = /* @__PURE__ */ P(() => Math.max(Ne.left, H(te) - H(ne))), nt = /* @__PURE__ */ P(() => Math.min(H(qe) - Ne.right, H(te) - H(ne) + H(A))), rt = /* @__PURE__ */ P(() => jd(t.indexed, {
+	let Le = /* @__PURE__ */ F(null), Re = /* @__PURE__ */ P(() => of(t.indexed.analysis.economics.costBasis, t.indexed.analysis.session.source)), ze = /* @__PURE__ */ P(() => H(le) ? H(le).memberIds.slice(0, 12).map((e) => Lo(t.indexed.itemById.get(e), e)) : []), He = /* @__PURE__ */ P(() => JSON.stringify(t.indexed.analysis.modelCalls.map((e) => [e.index, e.sourceRecordId]))), Ue = /* @__PURE__ */ P(() => t.indexed.analysis.modelCalls.length), We = /* @__PURE__ */ P(() => Math.max(1, H(A) - Ne.left - Ne.right)), Ge = /* @__PURE__ */ P(() => H(Ue) > 1 ? H(We) / (H(Ue) - 1) : 0), Ke = /* @__PURE__ */ P(() => Math.max(H(M) ?? H(Ge), H(Ge))), qe = /* @__PURE__ */ P(() => H(Ue) > 1 && H(M) !== null ? Math.max(H(A), Ne.left + Ne.right + (H(Ue) - 1) * H(M)) : Math.max(1, H(A))), Je = /* @__PURE__ */ P(() => kd(t.indexed, 960, Ne)), Ye = /* @__PURE__ */ P(() => Nd(t.indexed, H(Je))), Xe = /* @__PURE__ */ P(() => Fd(H(Je), H(Ye))), Ze = /* @__PURE__ */ P(() => Math.max(0, ...H(Xe).map((e) => e.totalDisplayWeight))), Qe = /* @__PURE__ */ P(() => V_(H(Xe), 960, H(qe), Ne)), $e = /* @__PURE__ */ P(() => Math.max(Ne.left, H(j) - H(ne))), et = /* @__PURE__ */ P(() => Math.min(H(qe) - Ne.right, H(j) - H(ne) + H(A))), tt = /* @__PURE__ */ P(() => Math.max(Ne.left, H(te) - H(ne))), nt = /* @__PURE__ */ P(() => Math.min(H(qe) - Ne.right, H(te) - H(ne) + H(A))), rt = /* @__PURE__ */ P(() => jd(t.indexed, {
 		width: 960,
 		height: 500,
 		margin: Ne,
 		minimumVisibleThickness: 1,
 		verticalDomainMax: H(Ye).size > 0 ? H(Ze) : void 0,
 		groupByKind: H(ie) === "itemTypes"
-	}, H(Je))), it = /* @__PURE__ */ P(() => B_(H(rt), 960, H(qe), Ne)), at = /* @__PURE__ */ P(() => H(it).layout), ct = /* @__PURE__ */ P(() => l() === null || !H(ee) || !f() ? null : {
+	}, H(Je))), it = /* @__PURE__ */ P(() => H_(H(rt), 960, H(qe), Ne)), at = /* @__PURE__ */ P(() => H(it).layout), ct = /* @__PURE__ */ P(() => l() === null || !H(ee) || !f() ? null : {
 		itemId: l(),
 		visible: lr(l(), H(ie), H(at).ribbons, {
 			left: (H(tt) - H(it).offset) / (H(it).scale || 1),
 			right: (H(nt) - H(it).offset) / (H(it).scale || 1)
 		})
-	}), lt = /* @__PURE__ */ P(() => JSON.stringify(H(ct))), ut = /* @__PURE__ */ P(() => H(re) === "visible" ? vg(H(Qe), H($e), H(et)) : Fe), dt = /* @__PURE__ */ P(() => Math.max(1, H(Ye).size > 0 ? H(Ze) : H(rt).maxTotalDisplayWeight)), ft = /* @__PURE__ */ P(() => H(re) === "visible" ? H(dt) / Math.max(1, H(ut).maxWeight) : 1), pt = /* @__PURE__ */ P(() => (500 - Ne.bottom) * (1 - H(ft))), mt = /* @__PURE__ */ P(() => H(ft) === 1 ? H(it).transform : `${H(it).transform} matrix(1 0 0 ${H(ft)} 0 ${H(pt)})`), ht = /* @__PURE__ */ P(() => qf(t.indexed.analysis)), gt = /* @__PURE__ */ P(() => H(re) === "visible" ? H(ut).maxWeight : H(Ze)), _t = /* @__PURE__ */ P(() => Math.max(1, H(gt))), vt = /* @__PURE__ */ P(() => Id(t.indexed)), yt = /* @__PURE__ */ P(() => Ld(H(at).columns, H(Ye), {
+	}), lt = /* @__PURE__ */ P(() => JSON.stringify(H(ct))), ut = /* @__PURE__ */ P(() => H(re) === "visible" ? bg(H(Qe), H($e), H(et)) : Fe), dt = /* @__PURE__ */ P(() => Math.max(1, H(Ye).size > 0 ? H(Ze) : H(rt).maxTotalDisplayWeight)), ft = /* @__PURE__ */ P(() => H(re) === "visible" ? H(dt) / Math.max(1, H(ut).maxWeight) : 1), pt = /* @__PURE__ */ P(() => (500 - Ne.bottom) * (1 - H(ft))), mt = /* @__PURE__ */ P(() => H(ft) === 1 ? H(it).transform : `${H(it).transform} matrix(1 0 0 ${H(ft)} 0 ${H(pt)})`), ht = /* @__PURE__ */ P(() => qf(t.indexed.analysis)), gt = /* @__PURE__ */ P(() => H(re) === "visible" ? H(ut).maxWeight : H(Ze)), _t = /* @__PURE__ */ P(() => Math.max(1, H(gt))), vt = /* @__PURE__ */ P(() => Id(t.indexed)), yt = /* @__PURE__ */ P(() => Ld(H(at).columns, H(Ye), {
 		width: H(qe),
 		height: 500,
 		margin: Ne,
 		minimumVisibleThickness: 1
-	}, H(_t), H(vt))), bt = /* @__PURE__ */ P(() => [...H(Ye).values()].some((e) => e.gap > 0)), xt = /* @__PURE__ */ P(() => H(Ye).get(s() ?? c() ?? -1)), St = /* @__PURE__ */ P(() => yg(H(gt))), Ct = /* @__PURE__ */ P(() => H(St).map((e, t) => ({
+	}, H(_t), H(vt))), bt = /* @__PURE__ */ P(() => [...H(Ye).values()].some((e) => e.gap > 0)), xt = /* @__PURE__ */ P(() => H(Ye).get(s() ?? c() ?? -1)), St = /* @__PURE__ */ P(() => xg(H(gt))), Ct = /* @__PURE__ */ P(() => H(St).map((e, t) => ({
 		value: e,
 		position: t,
 		y: Ne.top + H(at).innerHeight * (1 - e / H(_t)),
 		percent: Math.max(0, Math.min(100, 100 * (1 - e / H(_t))))
-	}))), wt = /* @__PURE__ */ P(() => t.indexed.analysis.displayWeightUnit === "unavailable" ? "structural placeholder stack weight (token geometry unavailable)" : qa(t.indexed.analysis.displayWeightUnit)), Tt = /* @__PURE__ */ P(() => H(re) === "session" ? `Session-wide scale in ${H(wt)}. Ribbon heights remain comparable across the session.` : `${H(ut).visibleCallCount} visible call markers in ${H(wt)}. Viewport edges are interpolated where needed; ribbon heights change as you pan or zoom.`), Et = /* @__PURE__ */ P(() => `Vertical axis. ${H(Tt)} Tick values: ${H(St).map(Cg).join(", ")}.`), Dt = /* @__PURE__ */ P(() => new Map(H(at).columns.map((e) => [e.callIndex, e]))), Ot = /* @__PURE__ */ P(() => new Map(H(at).ribbons.filter((e) => e.groupKind === void 0).map((e) => [e.itemId, e]))), kt = /* @__PURE__ */ P(() => u() === null ? null : H(Ot).get(u()) ?? null), At = /* @__PURE__ */ P(() => l() === null ? null : H(Ot).get(l()) ?? null), jt = /* @__PURE__ */ P(() => l() ?? u()), Mt = /* @__PURE__ */ P(() => new Map(H(at).ribbons.map((e) => [e.key, e]))), Nt = /* @__PURE__ */ P(() => H(at).ribbons.reduce((e, t) => {
+	}))), wt = /* @__PURE__ */ P(() => t.indexed.analysis.displayWeightUnit === "unavailable" ? "structural placeholder stack weight (token geometry unavailable)" : qa(t.indexed.analysis.displayWeightUnit)), Tt = /* @__PURE__ */ P(() => H(re) === "session" ? `Session-wide scale in ${H(wt)}. Ribbon heights remain comparable across the session.` : `${H(ut).visibleCallCount} visible call markers in ${H(wt)}. Viewport edges are interpolated where needed; ribbon heights change as you pan or zoom.`), Et = /* @__PURE__ */ P(() => `Vertical axis. ${H(Tt)} Tick values: ${H(St).map(Tg).join(", ")}.`), Dt = /* @__PURE__ */ P(() => new Map(H(at).columns.map((e) => [e.callIndex, e]))), Ot = /* @__PURE__ */ P(() => new Map(H(at).ribbons.filter((e) => e.groupKind === void 0).map((e) => [e.itemId, e]))), kt = /* @__PURE__ */ P(() => u() === null ? null : H(Ot).get(u()) ?? null), At = /* @__PURE__ */ P(() => l() === null ? null : H(Ot).get(l()) ?? null), jt = /* @__PURE__ */ P(() => l() ?? u()), Mt = /* @__PURE__ */ P(() => new Map(H(at).ribbons.map((e) => [e.key, e]))), Nt = /* @__PURE__ */ P(() => H(at).ribbons.reduce((e, t) => {
 		let n = e.get(t.itemId);
 		return n ? n.push(t) : e.set(t.itemId, [t]), e;
-	}, /* @__PURE__ */ new Map())), Pt = /* @__PURE__ */ P(() => H(Le) !== null && H(Mt).has(H(Le)) ? H(Le) : H(At)?.key ?? H(at).ribbons[0]?.key ?? null), Ft = /* @__PURE__ */ P(() => R_(H(at).columns, 52, s())), It = /* @__PURE__ */ P(() => [...H(Ft)].map((e) => H(at).columns[e]?.callIndex)), Lt = /* @__PURE__ */ P(() => s() !== null && H(It).includes(s()) ? s() : H(It)[0] ?? null), Rt = /* @__PURE__ */ P(() => H(jt) === null ? [] : H(at).lineageConnectors.map((e, t) => ({
+	}, /* @__PURE__ */ new Map())), Pt = /* @__PURE__ */ P(() => H(Le) !== null && H(Mt).has(H(Le)) ? H(Le) : H(At)?.key ?? H(at).ribbons[0]?.key ?? null), Ft = /* @__PURE__ */ P(() => B_(H(at).columns, 52, s())), It = /* @__PURE__ */ P(() => [...H(Ft)].map((e) => H(at).columns[e]?.callIndex)), Lt = /* @__PURE__ */ P(() => s() !== null && H(It).includes(s()) ? s() : H(It)[0] ?? null), Rt = /* @__PURE__ */ P(() => H(jt) === null ? [] : H(at).lineageConnectors.map((e, t) => ({
 		connector: e,
 		index: t
 	})).filter(({ connector: e }) => e.fromItemId === H(jt) || e.toItemId === H(jt) || e.kind !== "kept" && e.summaryItemId === H(jt) || e.kind === "input" && (t.indexed.compactionBySourceId.get(H(jt)) ?? []).some((t) => t.id === e.compactionId))), zt = /* @__PURE__ */ P(() => H(at).columns.map((e) => ({
 		callIndex: e.callIndex,
 		x: e.x,
 		sourceRecordId: t.indexed.callByIndex.get(e.callIndex)?.sourceRecordId ?? null
-	}))), Bt = /* @__PURE__ */ P(() => H(zt).length < 2 ? Infinity : H(zt).reduce((e, t, n) => n === 0 ? e : Math.min(e, t.x - H(zt)[n - 1].x), Infinity)), Vt = /* @__PURE__ */ P(() => H(Bt) < 52 ? Math.ceil(52 / Math.max(1, H(Bt))) : 1), Ht = /* @__PURE__ */ P(() => R_(H(at).columns, 52, null)), Ut = /* @__PURE__ */ P(() => H(Ge) > 0 ? Math.max(1, H(Ke) / H(Ge)) : 1), Wt = /* @__PURE__ */ P(() => H(M) === null || H(qe) <= H(A) + 1), Gt = /* @__PURE__ */ P(() => H(Ge) * Math.min(256, Math.max(1, H(Ue) - 1))), Kt = /* @__PURE__ */ P(() => H(Ue) > 1 && H(Ke) < H(Gt) - .5), qt = /* @__PURE__ */ P(() => H(Ue) > 1 && !H(Wt) && H(Ut) > 1.01), Jt = /* @__PURE__ */ P(() => H(Oe) ? {
+	}))), Bt = /* @__PURE__ */ P(() => H(zt).length < 2 ? Infinity : H(zt).reduce((e, t, n) => n === 0 ? e : Math.min(e, t.x - H(zt)[n - 1].x), Infinity)), Vt = /* @__PURE__ */ P(() => H(Bt) < 52 ? Math.ceil(52 / Math.max(1, H(Bt))) : 1), Ht = /* @__PURE__ */ P(() => B_(H(at).columns, 52, null)), Ut = /* @__PURE__ */ P(() => H(Ge) > 0 ? Math.max(1, H(Ke) / H(Ge)) : 1), Wt = /* @__PURE__ */ P(() => H(M) === null || H(qe) <= H(A) + 1), Gt = /* @__PURE__ */ P(() => H(Ge) * Math.min(256, Math.max(1, H(Ue) - 1))), Kt = /* @__PURE__ */ P(() => H(Ue) > 1 && H(Ke) < H(Gt) - .5), qt = /* @__PURE__ */ P(() => H(Ue) > 1 && !H(Wt) && H(Ut) > 1.01), Jt = /* @__PURE__ */ P(() => H(Oe) ? {
 		x: Math.min(xn(H(Oe).startClientX), xn(H(Oe).currentClientX)),
 		width: Math.abs(xn(H(Oe).currentClientX) - xn(H(Oe).startClientX))
 	} : null);
@@ -10807,7 +10831,7 @@ function Rv(e, t) {
 				return;
 			}
 			if (!H(De) && H(M) !== null && (H(He) !== xe || H(A) !== Se)) {
-				let e = H(A) === Se ? ua(Ee, D.scrollLeft, $t(), nn()) : ug(Ee, D.scrollLeft + Se / 2 - H(ne), H(A) / 2);
+				let e = H(A) === Se ? ua(Ee, D.scrollLeft, $t(), nn()) : fg(Ee, D.scrollLeft + Se / 2 - H(ne), H(A) / 2);
 				e && I(De, {
 					kind: "anchor",
 					anchor: e
@@ -10822,7 +10846,7 @@ function Rv(e, t) {
 				if (I(ye, null), H(ve) === e && H(M) !== null) {
 					let t = dn(e.startCallIndex, e.endCallIndex, $t() / 2);
 					if (t) {
-						let e = dg(t.intervalCount, H(We), H(Ue));
+						let e = pg(t.intervalCount, H(We), H(Ue));
 						pn(Math.min(H(Gt), e), t.anchor);
 					} else I(ve, null);
 				}
@@ -10840,7 +10864,7 @@ function Rv(e, t) {
 		}));
 	}
 	Hi(() => {
-		let e = pg(D, {
+		let e = hg(D, {
 			onScroll: Qt,
 			onDocumentScroll: Gn,
 			onWheel: (e) => {
@@ -10908,7 +10932,7 @@ function Rv(e, t) {
 			canZoomIn: H(Kt),
 			canZoomOut: H(qt),
 			totalCallCount: H(Ue),
-			centerCallIndex: t ? N_(D.scrollLeft + e / 2 - n, H(at).columns) : null,
+			centerCallIndex: t ? F_(D.scrollLeft + e / 2 - n, H(at).columns) : null,
 			...r
 		};
 	}
@@ -10931,17 +10955,17 @@ function Rv(e, t) {
 		D.scrollLeft = t ?? sa(D.scrollLeft, en(), $t()), rn();
 	}
 	function un(e, t) {
-		return cg(H(zt), e, t);
+		return ug(H(zt), e, t);
 	}
 	function dn(e, t, n) {
-		return lg(H(zt), e, t, n);
+		return dg(H(zt), e, t, n);
 	}
 	function fn(e) {
 		let t = Math.min(H(qe) - Ne.right, Math.max(Ne.left, xn(e))), n = D.getBoundingClientRect();
-		return ug(H(zt), t, e - n.left - D.clientLeft);
+		return fg(H(zt), t, e - n.left - D.clientLeft);
 	}
 	function pn(e, t = null) {
-		let n = H(M), r = fg(H(M), e, H(Ge), H(Gt), t);
+		let n = H(M), r = mg(H(M), e, H(Ge), H(Gt), t);
 		if (I(M, r.spacing, !0), r.adjustment && (I(De, r.adjustment, !0), H(M) === n && ln()), r.immediateAnchor) {
 			let e = da(r.immediateAnchor, H(zt), $t(), en(), nn());
 			e !== null && cn(e);
@@ -10987,7 +11011,7 @@ function Rv(e, t) {
 		let r = t.indexed.itemById.get(e);
 		if (!r || r.presence.length === 0) return;
 		w("items"), I(ie, "items");
-		let i = H(nt) > H(tt) ? (H(tt) + H(nt)) / 2 : NaN, a = n === null ? NaN : H(Dt).get(n)?.x ?? NaN, o = U_(r.presence, H(at).columns, Number.isFinite(i) ? i : a, s());
+		let i = H(nt) > H(tt) ? (H(tt) + H(nt)) / 2 : NaN, a = n === null ? NaN : H(Dt).get(n)?.x ?? NaN, o = G_(r.presence, H(at).columns, Number.isFinite(i) ? i : a, s());
 		if (o === null) return;
 		let c = un(o, $t() / 2);
 		if (!c) return;
@@ -11034,33 +11058,33 @@ function Rv(e, t) {
 	}
 	function xn(e) {
 		let t = O.getBoundingClientRect();
-		return P_(e, t.left, t.width, H(qe));
+		return I_(e, t.left, t.width, H(qe));
 	}
 	function Sn(e, t = !1) {
 		let n = xn(e);
 		if (t) n = Math.min(H(qe) - Ne.right, Math.max(Ne.left, n));
 		else if (n < Ne.left || n > H(qe) - Ne.right) return null;
-		return N_(n, H(at).columns);
+		return F_(n, H(at).columns);
 	}
 	function wn(e) {
 		return Sn(e.clientX);
 	}
 	function En(e) {
-		let t = $_(ke);
+		let t = tv(ke);
 		return ke = t.state, t.suppressed ? (Ae !== null && window.clearTimeout(Ae), Ae = null, e.preventDefault(), e.stopPropagation(), !0) : !1;
 	}
 	function Dn() {
 		Ae !== null && window.clearTimeout(Ae), Ae = window.setTimeout(() => {
-			ke = ev(ke), Ae = null;
+			ke = nv(ke), Ae = null;
 		}, 0);
 	}
 	function On(e) {
 		for (let t of e) switch (t.kind) {
 			case "capture":
-				t.pointerIds.forEach((e) => hg(D, e));
+				t.pointerIds.forEach((e) => _g(D, e));
 				break;
 			case "release":
-				t.pointerIds.forEach((e) => gg(D, e));
+				t.pointerIds.forEach((e) => vg(D, e));
 				break;
 			case "clear-selection":
 				I(Oe, null);
@@ -11096,7 +11120,7 @@ function Rv(e, t) {
 	}
 	function An(e) {
 		if (!kn(e)) return;
-		let t = mg(e), n = q_(G_(ke.pointers, t)), r = n ? fn(n.x) : null, i = J_(ke, t, {
+		let t = gg(e), n = Y_(q_(ke.pointers, t)), r = n ? fn(n.x) : null, i = X_(ke, t, {
 			spaceHeld: je,
 			scrollLeft: D.scrollLeft,
 			callSpacing: H(Ke),
@@ -11106,11 +11130,11 @@ function Rv(e, t) {
 	}
 	function jn(e) {
 		if (!ke.pointers.some((t) => t.pointerId === e.pointerId)) return;
-		let t = Y_(ke, mg(e), { dragThreshold: 7 });
+		let t = Z_(ke, gg(e), { dragThreshold: 7 });
 		ke = t.state, On(t.effects);
 	}
 	function Mn(e) {
-		let t = q_(K_(ke.pointers, e.pointerId)), n = t ? fn(t.x) : null, r = X_(ke, e.pointerId, {
+		let t = Y_(J_(ke.pointers, e.pointerId)), n = t ? fn(t.x) : null, r = Q_(ke, e.pointerId, {
 			clientX: e.clientX,
 			callSpacing: H(Ke),
 			pinchAnchor: n
@@ -11118,11 +11142,11 @@ function Rv(e, t) {
 		ke = r.state, On(r.effects);
 	}
 	function Nn(e) {
-		let t = Z_(ke, e.pointerId);
+		let t = $_(ke, e.pointerId);
 		ke = t.state, On(t.effects);
 	}
 	function Pn() {
-		let e = Q_(ke);
+		let e = ev(ke);
 		ke = e.state, On(e.effects), Ae !== null && window.clearTimeout(Ae), Ae = null;
 	}
 	function Fn(e) {
@@ -11186,10 +11210,10 @@ function Rv(e, t) {
 		w("items"), Hn(!1);
 	}
 	function Gn() {
-		H(ce) && (I(he, Kn(), !0), D && !__(D, H(ce)) && qn(!1));
+		H(ce) && (I(he, Kn(), !0), D && !y_(D, H(ce)) && qn(!1));
 	}
 	function Kn() {
-		return D ? v_(D, H(ge), H(ce)) : "";
+		return D ? b_(D, H(ge), H(ce)) : "";
 	}
 	function qn(e = !0) {
 		H(_e)?.closeEventBreakdown(e);
@@ -11269,11 +11293,11 @@ function Rv(e, t) {
 		return Lo(t.indexed.itemById.get(e), e);
 	}
 	function lr(e, n, r, i) {
-		if (n === "items") return V_(e, r, i);
+		if (n === "items") return U_(e, r, i);
 		let a = t.indexed.itemById.get(e);
-		return a ? r.some((t) => t.memberItemIds?.includes(e) && t.points.some((e) => H_(a.presence, e.callIndex) && e.x >= i.left && e.x <= i.right)) : !1;
+		return a ? r.some((t) => t.memberItemIds?.includes(e) && t.points.some((e) => W_(a.presence, e.callIndex) && e.x >= i.left && e.x <= i.right)) : !1;
 	}
-	var ur = { dismissEconomics: Ln }, dr = Iv(), fr = R(dr), pr = L(fr), mr = B(L(pr), 2), hr = B(mr, 2);
+	var ur = { dismissEconomics: Ln }, dr = Rv(), fr = R(dr), pr = L(fr), mr = B(L(pr), 2), hr = B(mr, 2);
 	N(pr);
 	var gr = B(pr, 2), _r = B(L(gr), 2), vr = B(_r, 2);
 	N(gr), N(fr);
@@ -11281,7 +11305,7 @@ function Rv(e, t) {
 	let xr;
 	var Sr = L(br), Cr = L(Sr);
 	J(Cr, 21, () => H(Ct), (e) => e.value, (e, t) => {
-		var n = iv();
+		var n = ov();
 		let r, i;
 		var a = z(n, !0);
 		V((e) => {
@@ -11289,21 +11313,21 @@ function Rv(e, t) {
 				top: H(t).position === H(Ct).length - 1,
 				bottom: H(t).position === 0
 			}), i = yi(n, "", i, { top: `${H(t).percent}%` }), K(a, e);
-		}, [() => Cg(H(t).value)]), G(e, n);
+		}, [() => Tg(H(t).value)]), G(e, n);
 	}), N(Cr);
 	var wr = B(Cr, 2), Tr = L(wr), Er = z(Tr), Dr = B(Tr, 2);
 	let kr;
 	var Ar = L(Dr);
 	Y(Ar, "height", 500);
 	var jr = L(Ar), Mr = L(jr), Nr = (e) => {
-		var t = sv(), n = R(t), r = B(n), i = L(r), o = B(i), s = L(o);
+		var t = lv(), n = R(t), r = B(n), i = L(r), o = B(i), s = L(o);
 		J(s, 17, () => H(at).ribbons, (e) => e.key, (e, t) => {
-			var n = av();
+			var n = sv();
 			V((e, r) => {
 				Y(n, "d", H(t).path), Y(n, "stroke", e), Y(n, "stroke-width", r);
 			}, [() => sr(H(t)) ? "black" : "none", () => sr(H(t)) ? 1.25 : 0]), G(e, n);
 		}), J(B(s), 17, () => H(at).lineageConnectors, (e) => e.key, (e, t) => {
-			var n = ov();
+			var n = cv();
 			V(() => Y(n, "d", H(t).mergePath)), G(e, n);
 		}), N(o), N(r), V(() => {
 			Y(n, "id", `${a}-input-hatch`), Y(r, "id", `${a}-input-mask`), Y(r, "x", Ne.left), Y(r, "y", Ne.top), Y(r, "width", H(at).innerWidth), Y(r, "height", H(at).innerHeight), Y(i, "x", Ne.left), Y(i, "y", Ne.top), Y(i, "width", H(at).innerWidth), Y(i, "height", H(at).innerHeight), Y(o, "transform", H(mt));
@@ -11314,7 +11338,7 @@ function Rv(e, t) {
 	});
 	var Pr = B(Mr);
 	J(Pr, 19, () => H(at).lineageConnectors, (e) => e.key, (e, r, i) => {
-		var o = cv(), s = L(o), c = B(s);
+		var o = uv(), s = L(o), c = B(s);
 		N(o), V((e, t) => {
 			Y(o, "id", `${a}-${H(i)}`), Y(o, "x1", H(r).sourceX), Y(o, "y1", H(r).sourceY), Y(o, "x2", H(r).targetX), Y(o, "y2", H(r).sourceY), Y(s, "stop-color", e), Y(c, "stop-color", t);
 		}, [() => Da(t.indexed, H(r).fromItemId, n()), () => Da(t.indexed, H(r).toItemId, n())]), G(e, o);
@@ -11323,7 +11347,7 @@ function Rv(e, t) {
 	N(jr);
 	var Ir = B(jr), W = B(Ir);
 	J(W, 17, () => H(Ct), (e) => e.value, (e, t) => {
-		var n = lv();
+		var n = dv();
 		V(() => {
 			Y(n, "x1", Ne.left), Y(n, "x2", H(qe) - Ne.right), Y(n, "y1", H(t).y), Y(n, "y2", H(t).y);
 		}), G(e, n);
@@ -11331,7 +11355,7 @@ function Rv(e, t) {
 	var Lr = B(W);
 	J(Lr, 19, () => H(at).columns, (e) => e.callIndex, (e, t, n) => {
 		var r = Br(), i = R(r), a = (e) => {
-			var n = uv();
+			var n = fv();
 			V(() => {
 				Y(n, "x1", H(t).x), Y(n, "x2", H(t).x), Y(n, "y1", Ne.top), Y(n, "y2", 500 - Ne.bottom);
 			}), G(e, n);
@@ -11342,25 +11366,25 @@ function Rv(e, t) {
 	});
 	var Rr = B(Lr);
 	J(Rr, 17, () => H(at).compactions, (e) => e.compactionId, (e, t) => {
-		var n = dv(), r = L(n), i = z(r), a = B(r), o = B(a), s = z(o, !0);
+		var n = pv(), r = L(n), i = z(r), a = B(r), o = B(a), s = z(o, !0);
 		N(n), V(() => {
 			Y(n, "aria-label", `Compaction before call ${H(t).beforeModelCall}`), K(i, `Compaction before call ${H(t).beforeModelCall ?? ""}`), Y(a, "x1", H(t).x), Y(a, "x2", H(t).x), Y(a, "y1", Ne.top - 8), Y(a, "y2", 500 - Ne.bottom), Y(o, "x", H(t).x + 5), Y(o, "y", Ne.top - 13), K(s, H(Bt) < 64 ? "C" : "COMPACT");
 		}), G(e, n);
 	});
 	var Vr = B(Rr), Hr = L(Vr);
 	J(Hr, 19, () => H(at).lineageConnectors, (e) => e.key, (e, t, n) => {
-		var r = fv();
+		var r = mv();
 		V(() => {
 			Y(r, "d", H(t).mergePath), Y(r, "fill", `url(#${a}-${H(n)})`);
 		}), G(e, r);
 	}), J(B(Hr), 17, () => H(at).ribbons, (e) => e.key, (e, r) => {
 		let i = /* @__PURE__ */ P(() => H(r).groupKind !== void 0), a = /* @__PURE__ */ P(() => H(r).groupKind ? Ea(H(r).groupKind, n()) : Da(t.indexed, H(r).itemId, n())), o = /* @__PURE__ */ P(() => H(i) ? `Item type ${Fo(H(r).groupKind)} · ${H(r).memberItemIds?.length ?? 0} items` : cr(H(r).itemId));
-		var s = mv();
+		var s = gv();
 		let c;
 		var u = L(s);
 		let d;
 		var f = B(u), p = L(f), m = (e) => {
-			var t = pv(), n = z(t, !0);
+			var t = hv(), n = z(t, !0);
 			V(() => K(n, H(o))), G(e, t);
 		};
 		q(p, (e) => {
@@ -11384,10 +11408,10 @@ function Rv(e, t) {
 		}), G(e, s);
 	}), N(Vr);
 	var Ur = B(Vr), Wr = (e) => {
-		var t = _v();
+		var t = yv();
 		J(t, 21, () => H(yt), ei, (e, t) => {
-			var n = gv(), r = R(n), i = (e) => {
-				var n = hv();
+			var n = vv(), r = R(n), i = (e) => {
+				var n = _v();
 				V(() => {
 					Y(n, "d", H(t).fill), Y(n, "fill", `url(#${a}-input-hatch)`), Y(n, "mask", `url(#${a}-input-mask)`);
 				}), G(e, n);
@@ -11407,7 +11431,7 @@ function Rv(e, t) {
 	var Kr = L(Gr);
 	J(Kr, 19, () => H(at).columns, (e) => e.callIndex, (e, n, r) => {
 		var i = Br(), a = R(i), o = (e) => {
-			var r = vv();
+			var r = bv();
 			let i;
 			var a = L(r), o = B(a);
 			Y(o, "y", 483);
@@ -11428,10 +11452,10 @@ function Rv(e, t) {
 	var qr = B(Kr), Jr = L(qr);
 	J(Jr, 17, () => H(Rt), ({ connector: e, index: t }) => e.key, (e, t) => {
 		let n = () => H(t).connector, r = () => H(t).index;
-		var i = bv(), o = R(i);
+		var i = Sv(), o = R(i);
 		let s;
 		var c = B(o), l = (e) => {
-			var t = yv();
+			var t = xv();
 			V(() => Y(t, "d", n().path)), G(e, t);
 		};
 		q(c, (e) => {
@@ -11441,7 +11465,7 @@ function Rv(e, t) {
 		}), G(e, i);
 	});
 	var Yr = B(Jr), Xr = (e) => {
-		var r = xv();
+		var r = Cv();
 		V((e) => {
 			Y(r, "d", H(kt).path), Y(r, "fill", e);
 		}, [() => Da(t.indexed, H(kt).itemId, n())]), G(e, r);
@@ -11450,7 +11474,7 @@ function Rv(e, t) {
 		H(kt) && H(kt) !== H(At) && e(Xr);
 	});
 	var Zr = B(Yr), Qr = (e) => {
-		var r = Sv();
+		var r = wv();
 		V((e) => {
 			Y(r, "d", H(At).path), Y(r, "fill", e);
 		}, [() => Da(t.indexed, H(At).itemId, n())]), G(e, r);
@@ -11458,13 +11482,13 @@ function Rv(e, t) {
 	q(Zr, (e) => {
 		H(At) && e(Qr);
 	}), J(B(Zr), 17, () => H(at).versionMarks, (e) => e.key, (e, t) => {
-		var n = Cv();
+		var n = Tv();
 		V(() => {
 			Y(n, "x1", H(t).x), Y(n, "x2", H(t).x), Y(n, "y1", H(t).y0), Y(n, "y2", H(t).y1);
 		}), G(e, n);
 	}), N(qr);
 	var $r = B(qr), ti = (e) => {
-		var t = wv();
+		var t = Ev();
 		V(() => {
 			Y(t, "x", H(Jt).x), Y(t, "y", Ne.top), Y(t, "width", H(Jt).width), Y(t, "height", H(at).innerHeight);
 		}), G(e, t);
@@ -11475,7 +11499,7 @@ function Rv(e, t) {
 	var ni = B($r), ri = (e) => {
 		let t = /* @__PURE__ */ P(() => H(Dt).get(c()));
 		var n = Br(), r = R(n), i = (e) => {
-			var n = Tv();
+			var n = Dv();
 			V(() => {
 				Y(n, "x1", H(t).x), Y(n, "x2", H(t).x), Y(n, "y1", Ne.top), Y(n, "y2", 500 - Ne.bottom);
 			}), G(e, n);
@@ -11490,7 +11514,7 @@ function Rv(e, t) {
 	var ii = B(ni), ai = (e) => {
 		let t = /* @__PURE__ */ P(() => H(Dt).get(s()));
 		var n = Br(), r = R(n), i = (e) => {
-			var n = Ev();
+			var n = Ov();
 			V(() => {
 				Y(n, "x1", H(t).x), Y(n, "x2", H(t).x), Y(n, "y1", Ne.top), Y(n, "y2", 500 - Ne.bottom);
 			}), G(e, n);
@@ -11503,7 +11527,7 @@ function Rv(e, t) {
 		s() !== null && e(ai);
 	}), N(Gr), N(Dr), Bi(Dr, (e) => k = e, () => k);
 	var oi = B(Dr, 2), si = (e) => {
-		var t = Dv();
+		var t = kv();
 		let r, i;
 		var a = L(t), o = z(a, !0), s = B(a, 2), c = z(s), l = z(B(s, 2));
 		N(t), V((e, n, a, s) => {
@@ -11516,7 +11540,7 @@ function Rv(e, t) {
 		}, [
 			() => Ea(H(pe).kind, n()),
 			() => Fo(H(pe).kind),
-			() => Cg(H(pe).total),
+			() => Tg(H(pe).total),
 			() => H(pe).itemCount.toLocaleString()
 		]), G(e, t);
 	};
@@ -11524,9 +11548,9 @@ function Rv(e, t) {
 		H(pe) && e(si);
 	});
 	var ci = B(oi, 2), li = (e) => {
-		var t = kv();
+		var t = jv();
 		J(B(L(t), 2), 17, () => [...new Set(H(at).ribbons.map((e) => e.groupKind).filter(Boolean))], ei, (e, t) => {
-			var r = Ov(), i = L(r), a = B(i, 1, !0);
+			var r = Av(), i = L(r), a = B(i, 1, !0);
 			N(r), V((e, t) => {
 				yi(i, e), K(a, t);
 			}, [() => `background:${Ea(H(t), n())}`, () => Fo(H(t))]), G(e, r);
@@ -11536,8 +11560,8 @@ function Rv(e, t) {
 		H(ie) === "itemTypes" && e(li);
 	});
 	var di = B(ci, 2), fi = (e) => {
-		var t = Pv(), n = B(L(t), 2), r = (e) => {
-			var t = Av();
+		var t = Iv(), n = B(L(t), 2), r = (e) => {
+			var t = Mv();
 			ba(B(L(t), 2), {
 				id: "unreconciled-input-note",
 				label: "About unreconciled input",
@@ -11551,22 +11575,22 @@ function Rv(e, t) {
 			H(bt) && e(r);
 		});
 		var i = B(n, 2), a = (e) => {
-			var t = jv(), n = L(t), r = B(n), i = (e) => {
+			var t = Nv(), n = L(t), r = B(n), i = (e) => {
 				var t = zr();
 				V((e) => K(t, `estimate
-                exceeds reported by ~${e ?? ""}`), [() => Cg(H(xt).reconstructed - H(xt).reported)]), G(e, t);
+                exceeds reported by ~${e ?? ""}`), [() => Tg(H(xt).reconstructed - H(xt).reported)]), G(e, t);
 			}, a = (e) => {
 				var t = zr();
-				V((e) => K(t, `unreconciled ~${e ?? ""}`), [() => Cg(H(xt).gap)]), G(e, t);
+				V((e) => K(t, `unreconciled ~${e ?? ""}`), [() => Tg(H(xt).gap)]), G(e, t);
 			};
 			q(r, (e) => {
 				H(xt).reconstructed > H(xt).reported ? e(i) : e(a, -1);
-			}), be(), N(t), V((e, t) => K(n, `Call ${H(xt).callIndex ?? ""}: reconstructed ${e ?? ""} · reported ${t ?? ""} · `), [() => Cg(H(xt).reconstructed), () => Cg(H(xt).reported)]), G(e, t);
+			}), be(), N(t), V((e, t) => K(n, `Call ${H(xt).callIndex ?? ""}: reconstructed ${e ?? ""} · reported ${t ?? ""} · `), [() => Tg(H(xt).reconstructed), () => Tg(H(xt).reported)]), G(e, t);
 		}, o = (e) => {
-			var t = Mv(), n = z(t);
+			var t = Pv(), n = z(t);
 			V(() => K(n, `Call ${s() ?? c() ?? ""}: input comparison unavailable`)), G(e, t);
 		}, l = (e) => {
-			G(e, Nv());
+			G(e, Fv());
 		};
 		q(i, (e) => {
 			H(xt) ? e(a) : s() !== null || c() !== null ? e(o, 1) : e(l, -1);
@@ -11578,7 +11602,7 @@ function Rv(e, t) {
 	var pi = B(di, 2);
 	{
 		let e = /* @__PURE__ */ P(() => t.indexed.analysis.session.costSummary.apiEquivalent.calls > 0);
-		M_(pi, {
+		P_(pi, {
 			get mode() {
 				return H(oe);
 			},
@@ -11614,7 +11638,7 @@ function Rv(e, t) {
 		});
 	}
 	var mi = B(pi, 2), hi = (e) => {
-		Bi(i_(e, {
+		Bi(o_(e, {
 			get indexed() {
 				return t.indexed;
 			},
@@ -11653,7 +11677,7 @@ function Rv(e, t) {
 	var gi = B(Sr, 2), vi = (e) => {
 		{
 			let t = /* @__PURE__ */ P(() => Fo(H(le).kind));
-			m_(e, {
+			g_(e, {
 				get label() {
 					return H(t);
 				},
@@ -11678,7 +11702,7 @@ function Rv(e, t) {
 		H(le) && e(vi);
 	});
 	var bi = B(gi, 2), xi = (e) => {
-		l_(e, {
+		d_(e, {
 			get breakdown() {
 				return H(ce);
 			},
@@ -11704,7 +11728,7 @@ function Rv(e, t) {
 		H(ce) && e(xi);
 	});
 	var Si = B(bi, 2), Ci = (e) => {
-		var t = Fv(), n = z(t, !0);
+		var t = Lv(), n = z(t, !0);
 		V(() => K(n, H(se) || "Hover or focus a call for an exact readout.")), G(e, t);
 	};
 	q(Si, (e) => {
@@ -11732,12 +11756,12 @@ kr([
 ]);
 //#endregion
 //#region src/lib/components/CallOverview.svelte
-var zv = /* @__PURE__ */ W("<span class=\"model svelte-182syzp\"> </span> <button type=\"button\" class=\"svelte-182syzp\">View details</button>", 1), Bv = /* @__PURE__ */ W("<p class=\"empty svelte-182syzp\"> </p>"), Vv = /* @__PURE__ */ W("<small class=\"svelte-182syzp\"> </small>"), Hv = /* @__PURE__ */ W("<p class=\"empty svelte-182syzp\">No items added or dropped.</p>"), Uv = /* @__PURE__ */ W("<li class=\"svelte-182syzp\"><span class=\"change added svelte-182syzp\" aria-hidden=\"true\">+</span> <button type=\"button\" class=\"svelte-182syzp\"><span class=\"visually-hidden svelte-182syzp\">Added</span> </button> <span class=\"size svelte-182syzp\"> </span></li>"), Wv = /* @__PURE__ */ W("<li class=\"more svelte-182syzp\"> </li>"), Gv = /* @__PURE__ */ W("<li class=\"svelte-182syzp\"><span class=\"change dropped svelte-182syzp\" aria-hidden=\"true\">−</span> <button type=\"button\" class=\"svelte-182syzp\"><span class=\"visually-hidden svelte-182syzp\">Dropped</span> </button> <span class=\"size svelte-182syzp\"> </span></li>"), Kv = /* @__PURE__ */ W("<ul role=\"list\" class=\"svelte-182syzp\"><!> <!> <!> <!></ul>"), qv = /* @__PURE__ */ W("<p class=\"empty svelte-182syzp\">No item estimates at this call.</p>"), Jv = /* @__PURE__ */ W("<li class=\"svelte-182syzp\"><button type=\"button\" class=\"svelte-182syzp\"> </button> <span class=\"size svelte-182syzp\"> </span></li>"), Yv = /* @__PURE__ */ W("<ol role=\"list\" class=\"svelte-182syzp\"></ol> <button type=\"button\" class=\"link svelte-182syzp\">Show all in Composition</button>", 1), Xv = /* @__PURE__ */ W("<span> </span>"), Zv = /* @__PURE__ */ W("<div class=\"tools svelte-182syzp\"><h3 class=\"svelte-182syzp\">Tools invoked after this response</h3> <div class=\"tool-list svelte-182syzp\"></div></div>"), Qv = /* @__PURE__ */ W("<dl class=\"figures svelte-182syzp\"><div><dt class=\"svelte-182syzp\">Call</dt> <dd class=\"svelte-182syzp\"> </dd></div> <div><dt class=\"svelte-182syzp\">Input</dt> <dd class=\"svelte-182syzp\"> <!></dd></div> <div><dt class=\"svelte-182syzp\">Cost</dt> <dd class=\"svelte-182syzp\"> </dd></div></dl> <div><div><h3 title=\"Highwater's token estimates; they need not match the reported change in input.\" class=\"svelte-182syzp\"> </h3> <!></div> <div><h3 class=\"svelte-182syzp\">Largest items in context</h3> <!></div></div> <!>", 1), $v = /* @__PURE__ */ W("<section class=\"panel call-overview svelte-182syzp\" aria-labelledby=\"call-overview-heading\"><div class=\"heading svelte-182syzp\"><h2 id=\"call-overview-heading\" class=\"svelte-182syzp\"> </h2> <!></div> <!></section>"), ey = {
+var Vv = /* @__PURE__ */ W("<span class=\"model svelte-182syzp\"> </span> <button type=\"button\" class=\"svelte-182syzp\">View details</button>", 1), Hv = /* @__PURE__ */ W("<p class=\"empty svelte-182syzp\"> </p>"), Uv = /* @__PURE__ */ W("<small class=\"svelte-182syzp\"> </small>"), Wv = /* @__PURE__ */ W("<p class=\"empty svelte-182syzp\">No items added or dropped.</p>"), Gv = /* @__PURE__ */ W("<li class=\"svelte-182syzp\"><span class=\"change added svelte-182syzp\" aria-hidden=\"true\">+</span> <button type=\"button\" class=\"svelte-182syzp\"><span class=\"visually-hidden svelte-182syzp\">Added</span> </button> <span class=\"size svelte-182syzp\"> </span></li>"), Kv = /* @__PURE__ */ W("<li class=\"more svelte-182syzp\"> </li>"), qv = /* @__PURE__ */ W("<li class=\"svelte-182syzp\"><span class=\"change dropped svelte-182syzp\" aria-hidden=\"true\">−</span> <button type=\"button\" class=\"svelte-182syzp\"><span class=\"visually-hidden svelte-182syzp\">Dropped</span> </button> <span class=\"size svelte-182syzp\"> </span></li>"), Jv = /* @__PURE__ */ W("<ul role=\"list\" class=\"svelte-182syzp\"><!> <!> <!> <!></ul>"), Yv = /* @__PURE__ */ W("<p class=\"empty svelte-182syzp\">No item estimates at this call.</p>"), Xv = /* @__PURE__ */ W("<li class=\"svelte-182syzp\"><button type=\"button\" class=\"svelte-182syzp\"> </button> <span class=\"size svelte-182syzp\"> </span></li>"), Zv = /* @__PURE__ */ W("<ol role=\"list\" class=\"svelte-182syzp\"></ol> <button type=\"button\" class=\"link svelte-182syzp\">Show all in Composition</button>", 1), Qv = /* @__PURE__ */ W("<span> </span>"), $v = /* @__PURE__ */ W("<div class=\"tools svelte-182syzp\"><h3 class=\"svelte-182syzp\">Tools invoked after this response</h3> <div class=\"tool-list svelte-182syzp\"></div></div>"), ey = /* @__PURE__ */ W("<dl class=\"figures svelte-182syzp\"><div><dt class=\"svelte-182syzp\">Call</dt> <dd class=\"svelte-182syzp\"> </dd></div> <div><dt class=\"svelte-182syzp\">Input</dt> <dd class=\"svelte-182syzp\"> <!></dd></div> <div><dt class=\"svelte-182syzp\">Cost</dt> <dd class=\"svelte-182syzp\"> </dd></div></dl> <div><div><h3 title=\"Highwater's token estimates; they need not match the reported change in input.\" class=\"svelte-182syzp\"> </h3> <!></div> <div><h3 class=\"svelte-182syzp\">Largest items in context</h3> <!></div></div> <!>", 1), ty = /* @__PURE__ */ W("<section class=\"panel call-overview svelte-182syzp\" aria-labelledby=\"call-overview-heading\"><div class=\"heading svelte-182syzp\"><h2 id=\"call-overview-heading\" class=\"svelte-182syzp\"> </h2> <!></div> <!></section>"), ny = {
 	hash: "svelte-182syzp",
 	code: ".panel.svelte-182syzp {background:var(--surface);border-radius:var(--radius);padding:var(--panel-padding);min-width:0;}.heading.svelte-182syzp {display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;}h2.svelte-182syzp {margin:0;font-size:var(--text-lg);}.model.svelte-182syzp {color:var(--secondary);font-size:var(--text-sm);overflow-wrap:anywhere;}.heading.svelte-182syzp button:where(.svelte-182syzp) {margin-left:auto;}.figures.svelte-182syzp {display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:8px 16px;margin:12px 0 0;}.figures.svelte-182syzp dt:where(.svelte-182syzp) {color:var(--secondary);font-size:var(--text-sm);}.figures.svelte-182syzp dd:where(.svelte-182syzp) {margin:0;color:var(--text-strong);font-weight:600;font-variant-numeric:tabular-nums;}.figures.svelte-182syzp small:where(.svelte-182syzp) {margin-left:4px;color:var(--secondary);font-weight:400;}.lists.svelte-182syzp {display:grid;grid-template-columns:minmax(0, 1fr);gap:12px 24px;margin-top:14px;}.lists.two-columns.svelte-182syzp {grid-template-columns:repeat(2, minmax(0, 1fr));}h3.svelte-182syzp {margin:0 0 6px;color:var(--text-strong);font-size:var(--text-sm);}ul.svelte-182syzp,\n  ol.svelte-182syzp {margin:0;padding:0;list-style:none;}li.svelte-182syzp {display:flex;align-items:baseline;gap:6px;min-width:0;padding:2px 0;}li.svelte-182syzp button:where(.svelte-182syzp) {min-width:0;padding:0;overflow:hidden;border:0;background:transparent;color:var(--text);text-align:left;text-overflow:ellipsis;white-space:nowrap;}li.svelte-182syzp button:where(.svelte-182syzp):hover {color:var(--accent);text-decoration:underline;}.change.svelte-182syzp {flex:none;width:1ch;font-weight:700;}.added.svelte-182syzp {color:var(--accent);}.dropped.svelte-182syzp {color:var(--secondary);}.size.svelte-182syzp {flex:none;margin-left:auto;color:var(--secondary);font-size:var(--text-sm);font-variant-numeric:tabular-nums;}.more.svelte-182syzp,\n  .empty.svelte-182syzp {color:var(--secondary);font-size:var(--text-sm);}.empty.svelte-182syzp {margin:8px 0 0;}.link.svelte-182syzp {margin-top:6px;padding:0;border:0;background:transparent;color:var(--accent);font-size:var(--text-sm);}.tools.svelte-182syzp {margin-top:14px;}.tool-list.svelte-182syzp {display:flex;flex-wrap:wrap;gap:6px;}.tool-chip.svelte-182syzp {padding:2px 8px;border:1px solid var(--separator);border-radius:999px;font-size:var(--text-sm);}.tool-chip.failed.svelte-182syzp {border-color:var(--error);color:var(--error);}.visually-hidden.svelte-182syzp {position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;}"
 };
-function ty(e, t) {
-	Be(t, !0), ui(e, ey);
+function ry(e, t) {
+	Be(t, !0), ui(e, ny);
 	let n = X(t, "following", 3, !1), r = X(t, "twoColumns", 3, !1), i = X(t, "onSelectItem", 3, () => {}), a = X(t, "onViewDetails", 3, () => {}), o = X(t, "onShowComposition", 3, () => {}), s = /* @__PURE__ */ P(() => {
 		if (!t.call) return null;
 		let e = t.indexed.analysis.modelCalls.findIndex((e) => e.index === t.call.index);
@@ -11768,8 +11792,8 @@ function ty(e, t) {
 	function _(e) {
 		return `${e > 0 ? "+" : e < 0 ? "−" : "±"}${Z(Math.abs(e))}`;
 	}
-	var v = $v(), y = L(v), b = L(y), x = z(b, !0), S = B(b, 2), C = (e) => {
-		var n = zv(), r = R(n), i = z(r), o = B(r, 2);
+	var v = ty(), y = L(v), b = L(y), x = z(b, !0), S = B(b, 2), C = (e) => {
+		var n = Vv(), r = R(n), i = z(r), o = B(r, 2);
 		V(() => K(i, `${t.call.provider ?? "Unknown provider" ?? ""} / ${t.call.model ?? "Unknown model" ?? ""}`)), U("click", o, function(...e) {
 			a()?.apply(this, e);
 		}), G(e, n);
@@ -11778,13 +11802,13 @@ function ty(e, t) {
 		t.call && e(C);
 	}), N(y);
 	var w = B(y, 2), T = (e) => {
-		var n = Bv(), r = z(n, !0);
+		var n = Hv(), r = z(n, !0);
 		V(() => K(r, t.indexed.analysis.modelCalls.length === 0 ? "No model calls yet." : "Select a call in the chart to see it here.")), G(e, n);
 	}, E = (e) => {
-		var n = Qv(), a = R(n), v = L(a), y = z(B(L(v), 2));
+		var n = ey(), a = R(n), v = L(a), y = z(B(L(v), 2));
 		N(v);
 		var b = B(v, 2), x = B(L(b), 2), S = L(x), C = B(S), w = (e) => {
-			var t = Vv(), n = z(t, !0);
+			var t = Uv(), n = z(t, !0);
 			V((e) => {
 				Y(t, "title", `Change since call ${H(s)?.index}`), K(n, e);
 			}, [() => _(H(c))]), G(e, t);
@@ -11797,12 +11821,12 @@ function ty(e, t) {
 		var D = B(a, 2);
 		let O;
 		var k = L(D), A = L(k), ee = z(A), j = B(A, 2), te = (e) => {
-			G(e, Hv());
+			G(e, Wv());
 		}, ne = (e) => {
-			var n = Kv(), r = L(n);
+			var n = Jv(), r = L(n);
 			J(r, 16, () => H(d).slice(0, 5), (e) => e, (e, t) => {
 				let n = /* @__PURE__ */ P(() => H(l).items.get(t));
-				var r = Uv(), a = B(L(r), 2), o = B(L(a), 1, !0);
+				var r = Gv(), a = B(L(r), 2), o = B(L(a), 1, !0);
 				N(a);
 				var s = B(a, 2), c = z(s, !0);
 				N(r), V((e, t) => {
@@ -11810,7 +11834,7 @@ function ty(e, t) {
 				}, [() => h(t), () => H(n)?.tokens == null ? "Unknown" : Z(H(n).tokens)]), U("click", a, () => i()(t)), G(e, r);
 			});
 			var a = B(r, 2), o = (e) => {
-				var n = Wv(), r = z(n);
+				var n = Kv(), r = z(n);
 				V((e) => K(r, `${e ?? ""} more added`), [() => Q(t.call.addedItemIds.length - 5)]), G(e, n);
 			};
 			q(a, (e) => {
@@ -11819,7 +11843,7 @@ function ty(e, t) {
 			var s = B(a, 2);
 			J(s, 16, () => H(f).slice(0, 5), (e) => e, (e, t) => {
 				let n = /* @__PURE__ */ P(() => H(u).items.get(t));
-				var r = Gv(), a = B(L(r), 2), o = B(L(a), 1, !0);
+				var r = qv(), a = B(L(r), 2), o = B(L(a), 1, !0);
 				N(a);
 				var s = B(a, 2), c = z(s, !0);
 				N(r), V((e, t) => {
@@ -11827,7 +11851,7 @@ function ty(e, t) {
 				}, [() => h(t), () => H(n)?.tokens == null ? "Unknown" : Z(H(n).tokens)]), U("click", a, () => i()(t)), G(e, r);
 			});
 			var c = B(s, 2), p = (e) => {
-				var n = Wv(), r = z(n);
+				var n = Kv(), r = z(n);
 				V((e) => K(r, `${e ?? ""} more dropped`), [() => Q(t.call.droppedItemIds.length - 5)]), G(e, n);
 			};
 			q(c, (e) => {
@@ -11838,11 +11862,11 @@ function ty(e, t) {
 			t.call.addedItemIds.length === 0 && t.call.droppedItemIds.length === 0 ? e(te) : e(ne, -1);
 		}), N(k);
 		var re = B(k, 2), ie = B(L(re), 2), ae = (e) => {
-			G(e, qv());
+			G(e, Yv());
 		}, oe = (e) => {
-			var t = Yv(), n = R(t);
+			var t = Zv(), n = R(t);
 			J(n, 21, () => H(p), (e) => e.id, (e, t) => {
-				var n = Jv(), r = L(n), a = z(r, !0), o = z(B(r, 2));
+				var n = Xv(), r = L(n), a = z(r, !0), o = z(B(r, 2));
 				N(n), V((e, n) => {
 					K(a, H(t).label), K(o, `${e ?? ""}${n ?? ""}`);
 				}, [() => Z(H(t).tokens), () => H(t).share === null ? "" : ` · ${Wa(H(t).share)}`]), U("click", r, () => i()(H(t).id)), G(e, n);
@@ -11854,9 +11878,9 @@ function ty(e, t) {
 			H(p).length === 0 ? e(ae) : e(oe, -1);
 		}), N(re), N(D);
 		var se = B(D, 2), ce = (e) => {
-			var t = Zv(), n = B(L(t), 2);
+			var t = $v(), n = B(L(t), 2);
 			J(n, 21, () => H(m), (e) => e.name, (e, t) => {
-				var n = Xv();
+				var n = Qv();
 				let r;
 				var i = z(n);
 				V(() => {
@@ -11883,38 +11907,38 @@ function ty(e, t) {
 kr(["click"]);
 //#endregion
 //#region src/lib/state/session-sections.ts
-var ny = [
+var iy = [
 	"summary",
 	"call",
 	"chart",
 	"details",
 	"lifespans"
-], ry = [
+], ay = [
 	"summary",
 	"chart",
 	"details",
 	"lifespans"
-], iy = [
+], oy = [
 	"summary",
 	"call",
 	"chart",
 	"details",
 	"lifespans"
 ];
-function ay(e, t = ry) {
+function sy(e, t = ay) {
 	let n = [];
-	for (let r of e ?? t) ny.includes(r) && !n.includes(r) && n.push(r);
+	for (let r of e ?? t) iy.includes(r) && !n.includes(r) && n.push(r);
 	return t.forEach((e, r) => {
 		if (n.includes(e)) return;
 		let i = t.slice(0, r).reverse().find((e) => n.includes(e));
 		n.splice(i === void 0 ? 0 : n.indexOf(i) + 1, 0, e);
 	}), n;
 }
-var oy = /* @__PURE__ */ new Set(["summary", "call"]);
-function sy(e) {
-	let t = /* @__PURE__ */ new Map(), n = e.indexOf("details"), r = (e) => e !== void 0 && !oy.has(e), i = n >= 0 && (r(e[n - 1]) || r(e[n + 1])), a = i ? e.filter((e) => e !== "details") : e;
+var cy = /* @__PURE__ */ new Set(["summary", "call"]);
+function ly(e) {
+	let t = /* @__PURE__ */ new Map(), n = e.indexOf("details"), r = (e) => e !== void 0 && !cy.has(e), i = n >= 0 && (r(e[n - 1]) || r(e[n + 1])), a = i ? e.filter((e) => e !== "details") : e;
 	if (a.forEach((e, n) => t.set(e, {
-		column: oy.has(e) || e === "details" ? "1 / -1" : "1",
+		column: cy.has(e) || e === "details" ? "1 / -1" : "1",
 		row: String(n + 1)
 	})), !i) return t;
 	let o = r(e[n - 1]) ? e[n - 1] : e[n + 1], s = a.indexOf(o), c = s;
@@ -11927,13 +11951,13 @@ function sy(e) {
 }
 //#endregion
 //#region src/lib/components/SessionView.svelte
-var cy = /* @__PURE__ */ W("<div class=\"summary-section svelte-okw1rh\"><!></div>"), ly = /* @__PURE__ */ W("<div class=\"call-section svelte-okw1rh\"><!></div>"), uy = /* @__PURE__ */ W("<button type=\"button\" aria-label=\"Copy view link\"><span class=\"long-label\">Copy view link</span><span class=\"short-label\">Copy link</span></button>"), dy = /* @__PURE__ */ W("<p class=\"river-pending svelte-okw1rh\" role=\"status\">Drawing the River…</p>"), fy = /* @__PURE__ */ W("<div class=\"selection-location-note svelte-okw1rh\" role=\"status\"><span>The selected item has no presence in the current River view.</span> <button type=\"button\">Reveal in River</button> <button type=\"button\">Clear item</button></div>"), py = /* @__PURE__ */ W("<div class=\"item-hover-position svelte-okw1rh\"><!></div>"), my = /* @__PURE__ */ W("<!> <div class=\"chart-area svelte-okw1rh\"><!> <!> <!></div>", 1), hy = /* @__PURE__ */ W("<div class=\"no-model-calls svelte-okw1rh\"><h3 class=\"svelte-okw1rh\">No model calls</h3> <p class=\"svelte-okw1rh\">This session has no completed assistant model responses on its current branch.</p> <p class=\"svelte-okw1rh\">Terminal compaction summaries, if present, remain available in Context lifespans.</p></div>"), gy = /* @__PURE__ */ W("<section class=\"panel river-panel svelte-okw1rh\"><div class=\"panel-head svelte-okw1rh\"><div class=\"svelte-okw1rh\"><h2 class=\"svelte-okw1rh\"> </h2> <!></div> <div class=\"panel-actions svelte-okw1rh\"><!> <button type=\"button\" class=\"mobile-view-details svelte-okw1rh\" aria-label=\"View details\"><span class=\"long-label\">View details</span><span class=\"short-label\">Details</span></button> <button type=\"button\"><span class=\"long-label\">Clear selection</span><span class=\"short-label\">Clear</span></button></div></div> <div class=\"visualization-tabs svelte-okw1rh\" role=\"tablist\" aria-label=\"Context visualization\"><button id=\"river-tab\" type=\"button\" role=\"tab\" aria-controls=\"river-panel\" class=\"svelte-okw1rh\">River</button> <button id=\"composition-tab\" type=\"button\" role=\"tab\" aria-controls=\"composition-panel\" class=\"svelte-okw1rh\">Composition</button></div> <div id=\"river-panel\" class=\"visualization-panel svelte-okw1rh\" role=\"tabpanel\" aria-labelledby=\"river-tab\" tabindex=\"0\"><!></div> <div id=\"composition-panel\" class=\"visualization-panel svelte-okw1rh\" role=\"tabpanel\" aria-labelledby=\"composition-tab\" tabindex=\"0\"><!></div></section>"), _y = /* @__PURE__ */ W("<aside id=\"inspector\" aria-label=\"Inspector\" tabindex=\"-1\"><!></aside>"), vy = /* @__PURE__ */ W("<section class=\"panel lifespan-panel svelte-okw1rh\"><!></section>"), yy = /* @__PURE__ */ W("<div class=\"session-view\" role=\"presentation\"><div></div></div>"), by = {
+var uy = /* @__PURE__ */ W("<div class=\"summary-section svelte-okw1rh\"><!></div>"), dy = /* @__PURE__ */ W("<div class=\"call-section svelte-okw1rh\"><!></div>"), fy = /* @__PURE__ */ W("<button type=\"button\" aria-label=\"Copy view link\"><span class=\"long-label\">Copy view link</span><span class=\"short-label\">Copy link</span></button>"), py = /* @__PURE__ */ W("<p class=\"river-pending svelte-okw1rh\" role=\"status\">Drawing the River…</p>"), my = /* @__PURE__ */ W("<div class=\"selection-location-note svelte-okw1rh\" role=\"status\"><span>The selected item has no presence in the current River view.</span> <button type=\"button\">Reveal in River</button> <button type=\"button\">Clear item</button></div>"), hy = /* @__PURE__ */ W("<div class=\"item-hover-position svelte-okw1rh\"><!></div>"), gy = /* @__PURE__ */ W("<!> <div class=\"chart-area svelte-okw1rh\"><!> <!> <!></div>", 1), _y = /* @__PURE__ */ W("<div class=\"no-model-calls svelte-okw1rh\"><h3 class=\"svelte-okw1rh\">No model calls</h3> <p class=\"svelte-okw1rh\">This session has no completed assistant model responses on its current branch.</p> <p class=\"svelte-okw1rh\">Terminal compaction summaries, if present, remain available in Context lifespans.</p></div>"), vy = /* @__PURE__ */ W("<section class=\"panel river-panel svelte-okw1rh\"><div class=\"panel-head svelte-okw1rh\"><div class=\"svelte-okw1rh\"><h2 class=\"svelte-okw1rh\"> </h2> <!></div> <div class=\"panel-actions svelte-okw1rh\"><!> <button type=\"button\" class=\"mobile-view-details svelte-okw1rh\" aria-label=\"View details\"><span class=\"long-label\">View details</span><span class=\"short-label\">Details</span></button> <button type=\"button\"><span class=\"long-label\">Clear selection</span><span class=\"short-label\">Clear</span></button></div></div> <div class=\"visualization-tabs svelte-okw1rh\" role=\"tablist\" aria-label=\"Context visualization\"><button id=\"river-tab\" type=\"button\" role=\"tab\" aria-controls=\"river-panel\" class=\"svelte-okw1rh\">River</button> <button id=\"composition-tab\" type=\"button\" role=\"tab\" aria-controls=\"composition-panel\" class=\"svelte-okw1rh\">Composition</button></div> <div id=\"river-panel\" class=\"visualization-panel svelte-okw1rh\" role=\"tabpanel\" aria-labelledby=\"river-tab\" tabindex=\"0\"><!></div> <div id=\"composition-panel\" class=\"visualization-panel svelte-okw1rh\" role=\"tabpanel\" aria-labelledby=\"composition-tab\" tabindex=\"0\"><!></div></section>"), yy = /* @__PURE__ */ W("<aside id=\"inspector\" aria-label=\"Inspector\" tabindex=\"-1\"><!></aside>"), by = /* @__PURE__ */ W("<section class=\"panel lifespan-panel svelte-okw1rh\"><!></section>"), xy = /* @__PURE__ */ W("<div class=\"session-view\" role=\"presentation\"><div></div></div>"), Sy = {
 	hash: "svelte-okw1rh",
 	code: ".panel.svelte-okw1rh {background:var(--surface);border:0;border-radius:var(--radius);padding:var(--panel-padding);margin-top:14px;min-width:0;}.panel-head.svelte-okw1rh {display:flex;justify-content:space-between;gap:16px;align-items:start;margin-bottom:10px;min-width:0;}.panel-head.svelte-okw1rh > :where(.svelte-okw1rh) {min-width:0;}.river-panel.svelte-okw1rh > .panel-head:where(.svelte-okw1rh) > div:where(.svelte-okw1rh):first-child {display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;}h2.svelte-okw1rh {font-size:var(--text-lg);margin:0;}.panel-actions.svelte-okw1rh {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}.mobile-view-details.svelte-okw1rh {display:none;}#inspector.svelte-okw1rh {scroll-margin-top:16px;}.selected-item-summary {scroll-margin:16px;}\n  /* Sections follow their order in one column. A wide view with a selection places them with the\n     positions from wideSectionPlacement, which put the details in a second column. */.exploration-grid.svelte-okw1rh {display:grid;min-width:0;grid-template-columns:minmax(0, 1fr);align-items:start;gap:var(--panel-gap);}.exploration-grid.svelte-okw1rh > :where(.svelte-okw1rh) {grid-column:1;min-width:0;margin-top:0;}\n  @container highwater (min-width: 1051px) {.exploration-grid.occupied.svelte-okw1rh {grid-template-columns:minmax(0, 1fr) 320px;}.exploration-grid.occupied.svelte-okw1rh > :where(.svelte-okw1rh) {grid-column:var(--wide-column);grid-row:var(--wide-row);}.exploration-grid.occupied.svelte-okw1rh > .inspector-column.beside:where(.svelte-okw1rh) {position:sticky;top:16px;max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);overflow-y:auto;overscroll-behavior:contain;scrollbar-color:var(--control-border) var(--plot);scrollbar-width:thin;}\n  }.visualization-tabs.svelte-okw1rh {display:flex;gap:6px;margin:0 0 10px;border-bottom:1px solid var(--separator);}.visualization-tabs.svelte-okw1rh button:where(.svelte-okw1rh) {background:transparent;border:0;border-bottom:2px solid transparent;border-radius:0;}.visualization-tabs.svelte-okw1rh button[aria-selected='true']:where(.svelte-okw1rh) {border-color:var(--accent);background:transparent;color:var(--accent);}.visualization-panel.svelte-okw1rh {min-width:0;}.visualization-panel[hidden].svelte-okw1rh {display:none;}.no-model-calls.svelte-okw1rh {padding:12px;border:1px solid var(--separator);border-radius:var(--radius);background:var(--plot);}.no-model-calls.svelte-okw1rh h3:where(.svelte-okw1rh) {margin:0;color:var(--text-strong);font-size:14px;}.no-model-calls.svelte-okw1rh p:where(.svelte-okw1rh) {margin:4px 0 0;color:var(--secondary);font-size:var(--text-sm);}.inspector-column.svelte-okw1rh {display:grid;align-self:start;gap:var(--panel-gap);min-width:0;}.chart-area.svelte-okw1rh {position:relative;min-width:0;}.river-pending.svelte-okw1rh {min-height:360px;margin:0;padding:24px;color:var(--text);}.selection-location-note.svelte-okw1rh {display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px;color:var(--text);font-size:var(--text-sm);}.item-hover-position.svelte-okw1rh {position:fixed;z-index:5;pointer-events:none;}\n  @container highwater (max-width: 1050px) {.mobile-view-details.svelte-okw1rh {display:inline-block;}\n  }\n  /* With View details shown, the header fits on one row in about 595px of app width with the full\n     labels, and in about 420px with the short ones. Below that the buttons go on their own row\n     under the title. */\n  /* Chart help's trigger has the same two labels, so it switches with the other buttons. */.panel-head.svelte-okw1rh .short-label {display:none;}\n  @container highwater (max-width: 610px) {.panel-head.svelte-okw1rh .long-label {display:none;}.panel-head.svelte-okw1rh .short-label {display:inline;}\n  }\n  @container highwater (max-width: 440px) {.river-panel.svelte-okw1rh > .panel-head:where(.svelte-okw1rh) {flex-direction:column;gap:8px;}\n  }\n  @container highwater (max-width: 850px) {.item-hover-position.svelte-okw1rh {display:none;}\n  }"
 };
-function xy(e, t) {
-	Be(t, !0), ui(e, by);
-	let n = X(t, "sessions", 19, () => []), r = X(t, "sessionReference", 3, null), i = X(t, "presentation", 31, () => en(Ji())), a = X(t, "viewState", 15, null), o = X(t, "riverSessionId", 15, null), s = X(t, "onPreferencesChange", 3, () => {}), c = X(t, "copyDisabled", 3, !1), l = X(t, "keyboardScope", 3, "window"), u = X(t, "onPin", 3, () => {}), d = X(t, "sections", 3, ry), f = X(t, "following", 3, !1), p = X(t, "density", 3, "standard"), m = ay(yr(() => d())), h = sy(m), g = /* @__PURE__ */ P(() => f() && m.includes("call"));
+function Cy(e, t) {
+	Be(t, !0), ui(e, Sy);
+	let n = X(t, "sessions", 19, () => []), r = X(t, "sessionReference", 3, null), i = X(t, "presentation", 31, () => en(Ji())), a = X(t, "viewState", 15, null), o = X(t, "riverSessionId", 15, null), s = X(t, "onPreferencesChange", 3, () => {}), c = X(t, "copyDisabled", 3, !1), l = X(t, "keyboardScope", 3, "window"), u = X(t, "onPin", 3, () => {}), d = X(t, "sections", 3, ay), f = X(t, "following", 3, !1), p = X(t, "density", 3, "standard"), m = sy(yr(() => d())), h = ly(m), g = /* @__PURE__ */ P(() => f() && m.includes("call"));
 	function _(e) {
 		let t = h.get(e);
 		return `--wide-column:${t.column};--wide-row:${t.row}`;
@@ -12239,15 +12263,15 @@ function xy(e, t) {
 	var $e = {
 		restoreView: we,
 		followLatest: Te
-	}, et = yy();
+	}, et = xy();
 	Or("resize", rn, qe);
 	var tt = L(et);
 	let nt;
 	return J(tt, 20, () => m, (e) => e, (e, r) => {
 		var a = Br(), s = R(a), u = (e) => {
-			var i = cy();
+			var i = uy();
 			$r(L(i), () => H(v), (e) => {
-				rg(e, {
+				ag(e, {
 					get indexed() {
 						return t.indexed;
 					},
@@ -12263,10 +12287,10 @@ function xy(e, t) {
 				});
 			}), N(i), V((e) => yi(i, e), [() => _(r)]), G(e, i);
 		}, d = (e) => {
-			var n = ly(), i = L(n);
+			var n = dy(), i = L(n);
 			{
 				let e = /* @__PURE__ */ P(() => !H(me));
-				ty(i, {
+				ry(i, {
 					get indexed() {
 						return t.indexed;
 					},
@@ -12288,10 +12312,10 @@ function xy(e, t) {
 			}
 			N(n), V((e) => yi(n, e), [() => _(r)]), G(e, n);
 		}, p = (e) => {
-			var n = gy(), a = L(n), s = L(a), u = L(s), d = z(u, !0), f = B(u, 2), p = (e) => {
+			var n = vy(), a = L(n), s = L(a), u = L(s), d = z(u, !0), f = B(u, 2), p = (e) => {
 				{
 					let n = /* @__PURE__ */ P(() => H(k) === "river");
-					sg(e, {
+					lg(e, {
 						get isVisible() {
 							return H(n);
 						},
@@ -12305,7 +12329,7 @@ function xy(e, t) {
 				H(k) === "river" && e(p);
 			}), N(s);
 			var m = B(s, 2), h = L(m), y = (e) => {
-				var n = uy();
+				var n = fy();
 				V(() => n.disabled = c()), U("click", n, function(...e) {
 					t.onCopyViewLink?.apply(this, e);
 				}), G(e, n);
@@ -12318,7 +12342,7 @@ function xy(e, t) {
 			var S = B(a, 2), C = L(S), w = B(C, 2);
 			N(S);
 			var T = B(S, 2), O = L(T), ne = (e) => {
-				var n = my(), r = R(n);
+				var n = gy(), r = R(n);
 				$r(r, () => H(v), (e) => {
 					{
 						let t = /* @__PURE__ */ P(() => H(k) === "river");
@@ -12346,13 +12370,13 @@ function xy(e, t) {
 					}
 				});
 				var a = B(r, 2), s = L(a), c = (e) => {
-					G(e, dy());
+					G(e, py());
 				}, u = (e) => {
 					var n = Br();
 					$r(R(n), () => H(v), (e) => {
 						{
 							let n = /* @__PURE__ */ P(() => H(k) === "river"), r = /* @__PURE__ */ P(() => l() === "window");
-							Bi(Rv(e, {
+							Bi(Bv(e, {
 								get indexed() {
 									return t.indexed;
 								},
@@ -12398,15 +12422,15 @@ function xy(e, t) {
 					o() === H(v) ? e(u, -1) : e(c);
 				});
 				var d = B(s, 2), f = (e) => {
-					var t = fy(), n = B(L(t), 2), r = B(n, 2);
+					var t = my(), n = B(L(t), 2), r = B(n, 2);
 					N(t), U("click", n, () => Ie(H(M).id)), U("click", r, () => Je(null)), G(e, t);
 				};
 				q(d, (e) => {
 					H(ve) && H(M) && e(f);
 				});
 				var p = B(d, 2), m = (e) => {
-					var n = py();
-					Oh(L(n), {
+					var n = hy();
+					Ah(L(n), {
 						get item() {
 							return H(ye);
 						},
@@ -12419,7 +12443,7 @@ function xy(e, t) {
 					H(ye) && H(D).selectedItemId !== H(D).hoveredItemId && e(m);
 				}), N(a), G(e, n);
 			}, re = (e) => {
-				G(e, hy());
+				G(e, _y());
 			};
 			q(O, (e) => {
 				t.indexed.analysis.modelCalls.length > 0 ? e(ne) : e(re, -1);
@@ -12463,12 +12487,12 @@ function xy(e, t) {
 				yi(n, e), K(d, H(xe)), Y(x, "aria-label", H(g) ? "Clear selected item" : "Clear selected item and pinned call"), Y(x, "title", H(g) ? "Clears the selected item. The latest call stays pinned while following." : "Clears the selected item and pinned call"), x.disabled = H(D).selectedItemId === null && (H(g) || H(D).pinnedCallIndex === null), Y(C, "aria-selected", H(k) === "river"), Y(C, "tabindex", H(k) === "river" ? 0 : -1), Y(w, "aria-selected", H(k) === "composition"), Y(w, "tabindex", H(k) === "composition" ? 0 : -1), Y(T, "hidden", H(k) !== "river"), Y(ie, "hidden", H(k) !== "composition");
 			}, [() => _(r)]), U("click", b, Re), U("click", x, He), U("click", C, () => I(k, "river")), U("keydown", C, Ge), U("click", w, () => I(k, "composition")), U("keydown", w, Ge), G(e, n);
 		}, m = (e) => {
-			var i = _y();
+			var i = yy();
 			let a;
 			var o = L(i);
 			{
 				let e = /* @__PURE__ */ P(() => H(be).length > 0);
-				Sh(o, {
+				wh(o, {
 					get indexed() {
 						return t.indexed;
 					},
@@ -12517,7 +12541,7 @@ function xy(e, t) {
 				}), yi(i, t);
 			}, [() => h.get("details")?.column === "2", () => _(r)]), G(e, i);
 		}, x = (e) => {
-			var n = vy();
+			var n = by();
 			$r(L(n), () => H(v), (e) => {
 				qc(e, {
 					get indexed() {
@@ -12550,26 +12574,26 @@ function xy(e, t) {
 kr(["keydown", "click"]);
 //#endregion
 //#region src/lib/economics-validation.ts
-var Sy = /* @__PURE__ */ new Set([
+var wy = /* @__PURE__ */ new Set([
 	"piModelRates",
 	"sourceModelRates",
 	"providerReported",
 	"unknown"
-]), Cy = /* @__PURE__ */ new Set([
+]), Ty = /* @__PURE__ */ new Set([
 	"complete",
 	"partial",
 	"missing",
 	"unsupported"
-]), wy = /* @__PURE__ */ new Set([
+]), Ey = /* @__PURE__ */ new Set([
 	"reported",
 	"notReported",
 	"notRetainedByPi",
 	"unsupported"
-]), Ty = .25, Ey = .5, Dy = "adjacent-cache-read-share-v1", Oy = 1e3;
-function ky(e, t) {
+]), Dy = .25, Oy = .5, ky = "adjacent-cache-read-share-v1", Ay = 1e3;
+function jy(e, t) {
 	if (e !== null && (!Number.isFinite(e) || e < 0 || e > 1)) throw new $(`${t} is outside 0..1`);
 }
-function Ay(e, t, n, r) {
+function My(e, t, n, r) {
 	if (n === 0) {
 		if (e !== null || t !== 0) throw new $(`${r} has an invalid zero denominator`);
 		return;
@@ -12577,10 +12601,10 @@ function Ay(e, t, n, r) {
 	let i = t / n;
 	if (e === null || Math.abs(e - i) > Math.max(1e-12, i * 1e-9)) throw new $(`${r} disagrees with its reported token buckets`);
 }
-function jy(e) {
+function Ny(e) {
 	let t = e.economics;
 	if (!t || typeof t != "object") throw new $(`Call ${e.index} has no economics record`);
-	if (!Cy.has(t.usageCompleteness) || !Cy.has(t.costCompleteness) || !wy.has(t.cacheWriteStatus)) throw new $(`Call ${e.index} has an unsupported economics status`);
+	if (!Ty.has(t.usageCompleteness) || !Ty.has(t.costCompleteness) || !Ey.has(t.cacheWriteStatus)) throw new $(`Call ${e.index} has an unsupported economics status`);
 	if (!Array.isArray(t.explanationCodes) || t.explanationCodes.some((e) => typeof e != "string")) throw new $(`Call ${e.index} has invalid economics explanations`);
 	zd(t.promptTokens, `Call ${e.index} economics promptTokens`);
 	for (let [t, n] of [
@@ -12652,8 +12676,8 @@ function jy(e) {
 		["cacheReadRatio", t.cacheReadRatio],
 		["cacheWriteRatio", t.cacheWriteRatio],
 		["freshRatio", t.freshRatio]
-	]) ky(r, `Call ${e.index} economics ${n}`);
-	if (My(e), t.piPromptCost !== null && (!Number.isFinite(t.piPromptCost) || t.piPromptCost < 0)) throw new $(`Call ${e.index} has an invalid calculated prompt cost`);
+	]) jy(r, `Call ${e.index} economics ${n}`);
+	if (Py(e), t.piPromptCost !== null && (!Number.isFinite(t.piPromptCost) || t.piPromptCost < 0)) throw new $(`Call ${e.index} has an invalid calculated prompt cost`);
 	let i = t.policyId === null ? null : Rf[t.policyId];
 	if (t.policyId === null) {
 		if (t.usageCompleteness !== "unsupported" || t.costCompleteness !== "unsupported" || t.cacheWriteStatus !== "unsupported" || t.promptTokens !== null || t.cacheReadRatio !== null || t.cacheWriteRatio !== null || t.freshRatio !== null || t.piPromptCost !== null || t.cacheRatioDiscontinuity !== null) throw new $(`Call ${e.index} has economics without a supported policy`);
@@ -12670,31 +12694,31 @@ function jy(e) {
 	let a = e.usage.input, o = e.usage.cacheRead, s = e.usage.cacheWrite;
 	if (zd(a, `Call ${e.index} input`), zd(o, `Call ${e.index} cacheRead`), zd(s, `Call ${e.index} cacheWrite`), a === null || o === null || i.hasWriteRatio && s === null) throw new $(`Call ${e.index} has incomplete normalized prompt buckets`);
 	if (BigInt(a) + BigInt(o) + BigInt(i.hasWriteRatio ? s : 0) !== BigInt(t.promptTokens)) throw new $(`Call ${e.index} prompt tokens disagree with normalized buckets`);
-	if (Ay(t.cacheReadRatio, o, t.promptTokens, `Call ${e.index} cacheReadRatio`), i.hasWriteRatio) Ay(t.cacheWriteRatio, s, t.promptTokens, `Call ${e.index} cacheWriteRatio`);
+	if (My(t.cacheReadRatio, o, t.promptTokens, `Call ${e.index} cacheReadRatio`), i.hasWriteRatio) My(t.cacheWriteRatio, s, t.promptTokens, `Call ${e.index} cacheWriteRatio`);
 	else if (t.cacheWriteRatio !== null) throw new $(`Call ${e.index} has an unsupported cache-write ratio`);
-	if (i.hasFreshRatio) Ay(t.freshRatio, a, t.promptTokens, `Call ${e.index} freshRatio`);
+	if (i.hasFreshRatio) My(t.freshRatio, a, t.promptTokens, `Call ${e.index} freshRatio`);
 	else if (t.freshRatio !== null) throw new $(`Call ${e.index} has an unsupported fresh-input ratio`);
 	if (t.costCompleteness === "complete" && t.usageCompleteness === "complete" && i.hasFreshRatio && t.piPromptCost === null) throw new $(`Call ${e.index} is missing a complete prompt cost`);
 }
-function My(e) {
+function Py(e) {
 	let t = e.economics.cacheRatioDiscontinuity;
 	if (t === null) return;
-	if (!t || typeof t != "object" || !Number.isSafeInteger(t.previousCallIndex) || t.previousCallIndex < 0 || !["drop", "rise"].includes(t.direction) || !["notable", "large"].includes(t.magnitude) || t.method !== Dy || !Number.isFinite(t.previousRatio) || !Number.isFinite(t.currentRatio) || !Number.isFinite(t.delta) || t.delta < Ty || t.delta > 1 || t.compactionBefore !== null && typeof t.compactionBefore != "string") throw new $(`Call ${e.index} has invalid cache-ratio change data`);
-	zd(t.previousPromptTokens, `Call ${e.index} previous prompt tokens`), zd(t.currentPromptTokens, `Call ${e.index} current prompt tokens`), ky(t.previousRatio, `Call ${e.index} previous cache-read ratio`), ky(t.currentRatio, `Call ${e.index} current cache-read ratio`);
+	if (!t || typeof t != "object" || !Number.isSafeInteger(t.previousCallIndex) || t.previousCallIndex < 0 || !["drop", "rise"].includes(t.direction) || !["notable", "large"].includes(t.magnitude) || t.method !== ky || !Number.isFinite(t.previousRatio) || !Number.isFinite(t.currentRatio) || !Number.isFinite(t.delta) || t.delta < Dy || t.delta > 1 || t.compactionBefore !== null && typeof t.compactionBefore != "string") throw new $(`Call ${e.index} has invalid cache-ratio change data`);
+	zd(t.previousPromptTokens, `Call ${e.index} previous prompt tokens`), zd(t.currentPromptTokens, `Call ${e.index} current prompt tokens`), jy(t.previousRatio, `Call ${e.index} previous cache-read ratio`), jy(t.currentRatio, `Call ${e.index} current cache-read ratio`);
 	let n = Math.abs(t.currentRatio - t.previousRatio);
-	if (Math.abs(n - t.delta) > Math.max(1e-12, n * 1e-9) || t.direction !== (t.currentRatio < t.previousRatio ? "drop" : "rise") || t.magnitude !== (t.delta >= Ey ? "large" : "notable") || t.compactionBefore !== e.compactionBefore) throw new $(`Call ${e.index} has inconsistent cache-ratio change data`);
+	if (Math.abs(n - t.delta) > Math.max(1e-12, n * 1e-9) || t.direction !== (t.currentRatio < t.previousRatio ? "drop" : "rise") || t.magnitude !== (t.delta >= Oy ? "large" : "notable") || t.compactionBefore !== e.compactionBefore) throw new $(`Call ${e.index} has inconsistent cache-ratio change data`);
 }
-function Ny(e) {
+function Fy(e) {
 	let t = [...e].sort((e, t) => e.index - t.index);
 	for (let e = 0; e < t.length; e += 1) {
 		let n = t[e], r = n.economics.cacheRatioDiscontinuity;
 		if (r === null) continue;
 		let i = t[e - 1];
-		if (!i || i.index + 1 !== n.index || r.previousCallIndex !== i.index || r.previousPromptTokens !== i.economics.promptTokens || r.currentPromptTokens !== n.economics.promptTokens || i.economics.usageCompleteness !== "complete" || n.economics.usageCompleteness !== "complete" || i.economics.policyId === null || i.economics.policyId !== n.economics.policyId || i.provider !== n.provider || i.model !== n.model || i.api !== n.api || i.economics.cacheReadRatio !== r.previousRatio || n.economics.cacheReadRatio !== r.currentRatio || (i.economics.promptTokens ?? 0) < Oy || (n.economics.promptTokens ?? 0) < Oy) throw new $(`Call ${n.index} has an ineligible cache-ratio change`);
+		if (!i || i.index + 1 !== n.index || r.previousCallIndex !== i.index || r.previousPromptTokens !== i.economics.promptTokens || r.currentPromptTokens !== n.economics.promptTokens || i.economics.usageCompleteness !== "complete" || n.economics.usageCompleteness !== "complete" || i.economics.policyId === null || i.economics.policyId !== n.economics.policyId || i.provider !== n.provider || i.model !== n.model || i.api !== n.api || i.economics.cacheReadRatio !== r.previousRatio || n.economics.cacheReadRatio !== r.currentRatio || (i.economics.promptTokens ?? 0) < Ay || (n.economics.promptTokens ?? 0) < Ay) throw new $(`Call ${n.index} has an ineligible cache-ratio change`);
 	}
 }
-function Py(e, t) {
-	if (!e || !Sy.has(e.costBasis)) throw new $("Analysis has an unsupported economics cost basis");
+function Iy(e, t) {
+	if (!e || !wy.has(e.costBasis)) throw new $("Analysis has an unsupported economics cost basis");
 	if (!Array.isArray(e.supportedPolicyIds)) throw new $("Analysis has invalid supported economics policies");
 	Rd(e.supportedPolicyIds, "economics policy ID");
 	for (let t of e.supportedPolicyIds) if (typeof t != "string" || !Object.prototype.hasOwnProperty.call(Rf, t)) throw new $(`Analysis has an unsupported economics policy ${String(t)}`);
@@ -12708,17 +12732,17 @@ function Py(e, t) {
 		]) if (!Number.isSafeInteger(n[e]) || n[e] < 0) throw new $(`Analysis has invalid ${t} economics ${e} count`);
 	}
 	if (!Number.isSafeInteger(e.cacheReadEligibleCalls) || e.cacheReadEligibleCalls < 0 || e.cacheReadEligibleCalls > t.length) throw new $("Analysis has invalid cache-read coverage count");
-	if (zd(e.cacheReadPromptTokens, "Analysis cache-read prompt token total"), zd(e.cacheReadTokens, "Analysis cache-read token total"), ky(e.cacheReadRatio, "Analysis cache-read ratio"), !Array.isArray(e.explanationCodes) || e.explanationCodes.some((e) => typeof e != "string")) throw new $("Analysis has invalid economics explanations");
-	for (let n of t) if (jy(n), n.economics.policyId !== null && !e.supportedPolicyIds.includes(n.economics.policyId)) throw new $(`Call ${n.index} economics policy is missing from the summary`);
-	if (Ny(t), e.cacheReadPromptTokens === null != (e.cacheReadTokens === null)) throw new $("Analysis has incomplete cache-read token totals");
+	if (zd(e.cacheReadPromptTokens, "Analysis cache-read prompt token total"), zd(e.cacheReadTokens, "Analysis cache-read token total"), jy(e.cacheReadRatio, "Analysis cache-read ratio"), !Array.isArray(e.explanationCodes) || e.explanationCodes.some((e) => typeof e != "string")) throw new $("Analysis has invalid economics explanations");
+	for (let n of t) if (Ny(n), n.economics.policyId !== null && !e.supportedPolicyIds.includes(n.economics.policyId)) throw new $(`Call ${n.index} economics policy is missing from the summary`);
+	if (Fy(t), e.cacheReadPromptTokens === null != (e.cacheReadTokens === null)) throw new $("Analysis has incomplete cache-read token totals");
 	if (e.cacheReadPromptTokens !== null && e.cacheReadTokens !== null) {
 		if (e.cacheReadRatio === null && e.cacheReadPromptTokens > 0) throw new $("Analysis is missing a cache-read ratio for covered tokens");
-		Ay(e.cacheReadRatio, e.cacheReadTokens, e.cacheReadPromptTokens, "Analysis cache-read ratio");
+		My(e.cacheReadRatio, e.cacheReadTokens, e.cacheReadPromptTokens, "Analysis cache-read ratio");
 	} else if (e.cacheReadRatio !== null) throw new $("Analysis has a cache-read ratio without covered tokens");
 }
 //#endregion
 //#region src/lib/timing-validation.ts
-var Fy = /* @__PURE__ */ new Set([
+var Ly = /* @__PURE__ */ new Set([
 	"openai-codex-responses",
 	"openai-responses",
 	"openai-completions",
@@ -12729,7 +12753,7 @@ var Fy = /* @__PURE__ */ new Set([
 	"bedrock-converse-stream",
 	"pi-messages"
 ]);
-function Iy(e, t) {
+function Ry(e, t) {
 	let n = t === "pi", r = e.timing, i = () => {
 		throw new $(`Call ${e.index} has invalid response timing`);
 	};
@@ -12749,7 +12773,7 @@ function Iy(e, t) {
 		(t !== (s === "vscode-copilot-trace-spans" ? "vscode-copilot" : "copilot") || !Number.isSafeInteger(a) || a <= 0 || r.startedAtMs === null || r.recordedAtMs === null || r.recordedAtMs - r.startedAtMs !== a) && i(), l(c === null ? null : c * 1e3 / a);
 		return;
 	}
-	(!Number.isSafeInteger(a) || a <= 0 || s !== "pi-message-timestamps" || !n || !Fy.has(e.api ?? "") || ![
+	(!Number.isSafeInteger(a) || a <= 0 || s !== "pi-message-timestamps" || !n || !Ly.has(e.api ?? "") || ![
 		"stop",
 		"toolUse",
 		"length",
@@ -12763,13 +12787,13 @@ function Iy(e, t) {
 }
 //#endregion
 //#region src/lib/cost-validation.ts
-var Ly = /* @__PURE__ */ new Set([
+var zy = /* @__PURE__ */ new Set([
 	"recorded",
 	"estimated",
 	"apiEquivalent",
 	"free",
 	"unknown"
-]), Ry = /* @__PURE__ */ new Set([
+]), By = /* @__PURE__ */ new Set([
 	"recordedCost",
 	"billingModeTable",
 	"opencodeZeroWithListedPrice",
@@ -12778,43 +12802,43 @@ var Ly = /* @__PURE__ */ new Set([
 	"missingTime",
 	"noPrice",
 	"missingUsage"
-]), zy = /* @__PURE__ */ new Set([
+]), Vy = /* @__PURE__ */ new Set([
 	"documented",
 	"firstObserved",
 	"modelsDevCommit"
-]), By = (e) => typeof e == "number" && Number.isFinite(e) && e >= 0, Vy = (e) => typeof e == "number" && Number.isSafeInteger(e) && e >= 0;
-function Hy(e) {
+]), Hy = (e) => typeof e == "number" && Number.isFinite(e) && e >= 0, Uy = (e) => typeof e == "number" && Number.isSafeInteger(e) && e >= 0;
+function Wy(e) {
 	let t = e.costAssessment, n = (t) => {
 		throw new $(`Model call ${e.index} cost ${t}`);
 	};
-	(!t || !Ly.has(t.kind)) && n("has an unknown kind"), Ry.has(t.classificationRule) || n("has an unknown classification rule"), t.amount !== null && !By(t.amount) && n("has an invalid amount"), t.kind === "unknown" != (t.amount === null) && n("amount disagrees with its kind"), t.amountHigh !== null && (!By(t.amountHigh) || t.amount === null || t.amountHigh < t.amount) && n("has an invalid range"), t.recordedByHarness !== null && !By(t.recordedByHarness) && n("has an invalid recorded value"), t.billingMode !== null && !["perToken", "subscription"].includes(t.billingMode) && n("has an unknown billing mode"), t.kind === "apiEquivalent" != (t.billingMode === "subscription" && t.amount !== null) && n("is API-equivalent without a subscription, or the reverse");
+	(!t || !zy.has(t.kind)) && n("has an unknown kind"), By.has(t.classificationRule) || n("has an unknown classification rule"), t.amount !== null && !Hy(t.amount) && n("has an invalid amount"), t.kind === "unknown" != (t.amount === null) && n("amount disagrees with its kind"), t.amountHigh !== null && (!Hy(t.amountHigh) || t.amount === null || t.amountHigh < t.amount) && n("has an invalid range"), t.recordedByHarness !== null && !Hy(t.recordedByHarness) && n("has an invalid recorded value"), t.billingMode !== null && !["perToken", "subscription"].includes(t.billingMode) && n("has an unknown billing mode"), t.kind === "apiEquivalent" != (t.billingMode === "subscription" && t.amount !== null) && n("is API-equivalent without a subscription, or the reverse");
 	let r = t.rate;
-	r !== null && ((typeof r.provider != "string" || typeof r.model != "string" || typeof r.labEquivalent != "boolean" || typeof r.source != "string" || !zy.has(r.startBasis) || r.validFrom !== null && Number.isNaN(Date.parse(r.validFrom))) && n("has an invalid rate"), r.labEquivalent && t.kind !== "apiEquivalent" && n("uses a lab rate outside a subscription")), (t.kind === "estimated" || t.kind === "apiEquivalent") && r === null && n("is calculated without a rate");
+	r !== null && ((typeof r.provider != "string" || typeof r.model != "string" || typeof r.labEquivalent != "boolean" || typeof r.source != "string" || !Vy.has(r.startBasis) || r.validFrom !== null && Number.isNaN(Date.parse(r.validFrom))) && n("has an invalid rate"), r.labEquivalent && t.kind !== "apiEquivalent" && n("uses a lab rate outside a subscription")), (t.kind === "estimated" || t.kind === "apiEquivalent") && r === null && n("is calculated without a rate");
 }
-function Uy(e, t) {
+function Gy(e, t) {
 	let n = () => {
 		throw new $(`Session ${t} cost subtotal is inconsistent`);
 	};
-	(!e || !Vy(e.calls)) && n();
+	(!e || !Uy(e.calls)) && n();
 	let { low: r, high: i, calls: a } = e;
 	if (a === 0) {
 		(r !== null || i !== null) && n();
 		return;
 	}
-	(r !== null || i !== null) && (!By(r) || !By(i) || i < r) && n();
+	(r !== null || i !== null) && (!Hy(r) || !Hy(i) || i < r) && n();
 }
-function Wy(e) {
+function Ky(e) {
 	if (!e) throw new $("Session has no cost summary");
-	if (Uy(e.billed, "billed"), Uy(e.apiEquivalent, "API-equivalent"), !Vy(e.unknownCalls) || !Vy(e.failedAttemptCalls)) throw new $("Session cost summary has invalid call counts");
+	if (Gy(e.billed, "billed"), Gy(e.apiEquivalent, "API-equivalent"), !Uy(e.unknownCalls) || !Uy(e.failedAttemptCalls)) throw new $("Session cost summary has invalid call counts");
 	let t = e.priceData;
 	if (!t || typeof t.modelsDevCommit != "string" || typeof t.modelsDevCommittedAt != "string" || t.amendmentsImportedFrom !== null && typeof t.amendmentsImportedFrom != "string") throw new $("Session cost summary has no price data source");
 }
-function Gy(e) {
-	if (e !== null && (!e || !By(e.totalUsd) || e.sinceMs !== null && !(Number.isSafeInteger(e.sinceMs) && e.sinceMs >= 0))) throw new $("Session has an invalid harness session cost");
+function qy(e) {
+	if (e !== null && (!e || !Hy(e.totalUsd) || e.sinceMs !== null && !(Number.isSafeInteger(e.sinceMs) && e.sinceMs >= 0))) throw new $("Session has an invalid harness session cost");
 }
 //#endregion
 //#region src/lib/analysis-ordering.ts
-function Ky(e) {
+function Jy(e) {
 	let t = /* @__PURE__ */ new Map(), n = 0;
 	for (let r of e.modelCalls) for (let e of r.contextItemIds) t.has(e) || t.set(e, n++);
 	let r = /* @__PURE__ */ new Map();
@@ -12831,7 +12855,7 @@ function Ky(e) {
 	for (let [e, t] of s.entries()) a(t.id, s[e - 1]?.id);
 	let c = new Map(e.contextItems.map((e) => [e.id, e])), l = (e, t) => (r.get(e.id) ?? 0) - (r.get(t.id) ?? 0) || e.id.localeCompare(t.id);
 	for (let t of e.compactions) {
-		let n = qy(t.sourceItemIds.flatMap((e) => c.get(e) ?? []), l), r = qy(e.contextItems.filter((e) => e.firstModelCall === t.beforeModelCall), l);
+		let n = Yy(t.sourceItemIds.flatMap((e) => c.get(e) ?? []), l), r = Yy(e.contextItems.filter((e) => e.firstModelCall === t.beforeModelCall), l);
 		for (let [e, t] of r) {
 			let r = n.get(e) ?? [];
 			for (let [e, n] of t.entries()) a(n.id, r[e]?.id);
@@ -12848,7 +12872,7 @@ function Ky(e) {
 		takesPlaceOf: i
 	};
 }
-function qy(e, t) {
+function Yy(e, t) {
 	let n = /* @__PURE__ */ new Map();
 	for (let t of e) {
 		if (t.kind !== "customMessage") continue;
@@ -12860,17 +12884,17 @@ function qy(e, t) {
 }
 //#endregion
 //#region src/lib/analysis-structure.ts
-function Jy(e, t, n) {
+function Xy(e, t, n) {
 	let r = e.get(t);
 	r ? r.push(n) : e.set(t, [n]);
 }
-function Yy(e) {
+function Zy(e) {
 	Rd(e.contextItems.map((e) => e.id), "context item ID");
 	let t = e.modelCalls.map((e) => e.index);
 	if (new Set(t).size !== t.length) throw new $("Duplicate model-call index");
 	let n = new Map(e.contextItems.map((e) => [e.id, e])), r = new Map(e.modelCalls.map((e) => [e.index, e])), i = new Map(e.modelCalls.map((e) => [e.index, new Set(e.contextItemIds)])), a = /* @__PURE__ */ new Map();
 	for (let t of e.contextItems) a.set(t.id, new Map(t.tokenEstimates.map((e) => [e.profileId, e])));
-	let { orderedItemIds: o, takesPlaceOf: s } = Ky(e), c = new Map(o.map((e, t) => [e, t])), l = new Map(e.modelCalls.map((e) => [e.index, [...e.contextItemIds].sort((e, t) => (c.get(e) ?? 0) - (c.get(t) ?? 0))])), u = e.modelCalls[0]?.index ?? 0, d = e.modelCalls[e.modelCalls.length - 1]?.index ?? 0, f = d + 1, p = new Set(e.compactions.map((e) => e.summaryItemId)), m = new Set(e.compactions.filter((e) => e.beforeModelCall === f).map((e) => e.summaryItemId)), h = /* @__PURE__ */ new Map();
+	let { orderedItemIds: o, takesPlaceOf: s } = Jy(e), c = new Map(o.map((e, t) => [e, t])), l = new Map(e.modelCalls.map((e) => [e.index, [...e.contextItemIds].sort((e, t) => (c.get(e) ?? 0) - (c.get(t) ?? 0))])), u = e.modelCalls[0]?.index ?? 0, d = e.modelCalls[e.modelCalls.length - 1]?.index ?? 0, f = d + 1, p = new Set(e.compactions.map((e) => e.summaryItemId)), m = new Set(e.compactions.filter((e) => e.beforeModelCall === f).map((e) => e.summaryItemId)), h = /* @__PURE__ */ new Map();
 	for (let t of e.contextItems) {
 		if (!Number.isFinite(t.displayWeight) || t.displayWeight < 0) throw new $(`Item ${t.id} has an invalid display weight`);
 		if (t.ageAtFinalModelCall !== null && (!Number.isSafeInteger(t.ageAtFinalModelCall) || t.ageAtFinalModelCall < 0)) throw new $(`Item ${t.id} has an invalid final age`);
@@ -12947,17 +12971,17 @@ function Yy(e) {
 		if (_.has(t.id)) throw new $(`Duplicate compaction ID ${t.id}`);
 		if (!Number.isInteger(t.beforeModelCall) || t.beforeModelCall < (u || 1) || t.beforeModelCall > f) throw new $(`Compaction ${t.id} has an invalid call boundary`);
 		if (!n.has(t.summaryItemId)) throw new $(`Compaction ${t.id} references a missing summary`);
-		wm(t, g);
+		Em(t, g);
 		for (let e of [...t.sourceItemIds, ...t.retainedItemIds]) if (!n.has(e)) throw new $(`Compaction ${t.id} references unknown item ${e}`);
-		_.set(t.id, t), v.set(t.summaryItemId, t), Jy(y, t.summaryItemId, t);
-		for (let e of t.sourceItemIds) Jy(b, e, t);
-		for (let e of t.retainedItemIds) Jy(x, e, t);
+		_.set(t.id, t), v.set(t.summaryItemId, t), Xy(y, t.summaryItemId, t);
+		for (let e of t.sourceItemIds) Xy(b, e, t);
+		for (let e of t.retainedItemIds) Xy(x, e, t);
 	}
 	let S = /* @__PURE__ */ new Map(), C = /* @__PURE__ */ new Map();
 	for (let t of e.lineage) {
 		if (!n.has(t.from) || !n.has(t.to)) throw new $(`Lineage references missing item ${t.from} → ${t.to}`);
 		if (t.kind !== "frameworkCompaction") throw new $(`Unsupported lineage kind ${String(t.kind)}`);
-		Jy(S, t.from, t), Jy(C, t.to, t);
+		Xy(S, t.from, t), Xy(C, t.to, t);
 	}
 	return {
 		analysis: e,
@@ -12979,7 +13003,7 @@ function Yy(e) {
 }
 //#endregion
 //#region src/lib/analysis.ts
-var Xy = /* @__PURE__ */ new Set([
+var Qy = /* @__PURE__ */ new Set([
 	"system",
 	"toolDefinition",
 	"userMessage",
@@ -12992,10 +13016,10 @@ var Xy = /* @__PURE__ */ new Set([
 	"unrecordedContext",
 	"other"
 ]);
-function Zy(e) {
-	return Xy.has(e) ? e : "other";
+function $y(e) {
+	return Qy.has(e) ? e : "other";
 }
-function Qy(e) {
+function eb(e) {
 	let t = e.contextItems.map((e) => e.id), n = (e, n, r) => {
 		if (!Array.isArray(e)) throw new $(`Model call ${n} has no ${r} list`);
 		return e.map((e) => {
@@ -13012,7 +13036,7 @@ function Qy(e) {
 		modelCalls: e.modelCalls.map((e) => Object.fromEntries(Object.entries(e).map(([t, i]) => t in r ? [r[t], n(i, e.index, t)] : [t, i])))
 	};
 }
-function $y(e) {
+function tb(e) {
 	if (e.displayWeightUnit !== e.tokenAnalysis.chartUnit) throw new $("Chart unit disagrees with token-analysis metadata");
 	if (![
 		"calculatedTokens",
@@ -13023,7 +13047,7 @@ function $y(e) {
 		if (!Array.isArray(e.turns)) throw new $("Invalid turns");
 		let t = new Set(e.modelCalls.map((e) => e.index)), n = 0;
 		for (let r of e.turns) {
-			if (!r || !Number.isSafeInteger(r.firstCall) || !Number.isSafeInteger(r.lastCall) || r.firstCall <= n || r.lastCall < r.firstCall || r.lastCall - r.firstCall >= t.size || r.prompt !== null && typeof r.prompt != "string" || r.durationMs !== null && (!Number.isSafeInteger(r.durationMs) || r.durationMs < 0) || ![
+			if (!r || !Number.isSafeInteger(r.firstCall) || !Number.isSafeInteger(r.lastCall) || r.firstCall <= n || r.lastCall < r.firstCall || r.lastCall - r.firstCall >= t.size || r.prompt !== null && typeof r.prompt != "string" || r.promptItemId != null && typeof r.promptItemId != "string" || r.durationMs !== null && (!Number.isSafeInteger(r.durationMs) || r.durationMs < 0) || ![
 				null,
 				"completed",
 				"failed",
@@ -13035,11 +13059,11 @@ function $y(e) {
 		}
 	}
 	for (let t of e.modelCalls) if (typeof t.tokenAnalysis.metricsIncludePartialEstimates != "boolean") throw new $(`Model call ${t.index} does not say whether its metrics include partial estimates`);
-	if (Py(e.economics, e.modelCalls), e.modelCalls.forEach((t) => Iy(t, e.session.source)), e.modelCalls.forEach(Hy), Wy(e.session.costSummary), Gy(e.session.harnessSessionCost), e.session.reportedCostTotal !== null && (!Number.isFinite(e.session.reportedCostTotal) || e.session.reportedCostTotal < 0)) throw new $("Analysis has an invalid calculated session cost total");
-	if (eb(e.session.reportedCostCoverage, "Session cost"), eb(e.session.reportedUsageCoverage, "Session usage"), e.session.reportedCostCoverage.recordedCalls === 0 && e.session.reportedCostTotal !== null) throw new $("Session cost subtotal has no recorded calls");
+	if (Iy(e.economics, e.modelCalls), e.modelCalls.forEach((t) => Ry(t, e.session.source)), e.modelCalls.forEach(Wy), Ky(e.session.costSummary), qy(e.session.harnessSessionCost), e.session.reportedCostTotal !== null && (!Number.isFinite(e.session.reportedCostTotal) || e.session.reportedCostTotal < 0)) throw new $("Analysis has an invalid calculated session cost total");
+	if (nb(e.session.reportedCostCoverage, "Session cost"), nb(e.session.reportedUsageCoverage, "Session usage"), e.session.reportedCostCoverage.recordedCalls === 0 && e.session.reportedCostTotal !== null) throw new $("Session cost subtotal has no recorded calls");
 	if (e.session.reportedUsageCoverage.recordedCalls === 0 && e.session.reportedPromptTokens !== null) throw new $("Session prompt subtotal has no recorded calls");
 }
-function eb(e, t) {
+function nb(e, t) {
 	let n = e ? [
 		e.recordedCalls,
 		e.failedAttemptCalls,
@@ -13047,13 +13071,13 @@ function eb(e, t) {
 	] : [];
 	if (n.length !== 3 || !n.every((e) => Number.isSafeInteger(e) && e >= 0)) throw new $(`${t} coverage is not a set of call counts`);
 }
-function tb(e) {
+function rb(e) {
 	return {
 		...e,
 		modelCalls: [...e.modelCalls].sort((e, t) => e.index - t.index),
 		contextItems: e.contextItems.map((e) => ({
 			...e,
-			kind: Zy(e.kind),
+			kind: $y(e.kind),
 			presence: [...e.presence],
 			metadata: { ...e.metadata }
 		})),
@@ -13061,14 +13085,14 @@ function tb(e) {
 		lineage: [...e.lineage].sort((e, t) => e.to.localeCompare(t.to) || e.from.localeCompare(t.from) || e.kind.localeCompare(t.kind))
 	};
 }
-function nb(e) {
+function ib(e) {
 	if (e.schemaVersion !== 1) throw new $(`Unsupported analysis schema ${String(e.schemaVersion)}`);
-	let t = Qy(e);
-	return $y(t), Yy(tb(t));
+	let t = eb(e);
+	return tb(t), Zy(rb(t));
 }
 //#endregion
 //#region src/lib/embed/analysis-controller.ts
-function rb(e) {
+function ab(e) {
 	let t = {
 		indexed: null,
 		loading: !1,
@@ -13099,7 +13123,7 @@ function rb(e) {
 				if (!t.indexed) throw Error("Not modified without a previous analysis");
 				r = i.etag ?? r;
 			} else {
-				let e = nb(i.analysis);
+				let e = ib(i.analysis);
 				if (!s()) return;
 				let n = t.indexed?.analysis.session.id === e.analysis.session.id ? "replacement" : "selection";
 				r = i.etag, o({
@@ -13126,13 +13150,13 @@ function rb(e) {
 }
 //#endregion
 //#region src/lib/embed/EmbeddedSession.svelte
-var ib = /* @__PURE__ */ W("<span aria-hidden=\"true\"></span> <span class=\"sr-only\"> </span>", 1), ab = /* @__PURE__ */ W("<button type=\"button\">Retry</button>"), ob = /* @__PURE__ */ W("<p role=\"alert\" class=\"svelte-11525tj\"> <!></p>"), sb = /* @__PURE__ */ W("<p>Analysing session…</p>"), cb = /* @__PURE__ */ W("<div class=\"embedded-session svelte-11525tj\"><header class=\"svelte-11525tj\"><button type=\"button\" class=\"follow svelte-11525tj\">Follow latest</button> <span role=\"status\" class=\"svelte-11525tj\"><!></span> <!></header> <!> <!></div>"), lb = {
+var ob = /* @__PURE__ */ W("<span aria-hidden=\"true\"></span> <span class=\"sr-only\"> </span>", 1), sb = /* @__PURE__ */ W("<button type=\"button\">Retry</button>"), cb = /* @__PURE__ */ W("<p role=\"alert\" class=\"svelte-11525tj\"> <!></p>"), lb = /* @__PURE__ */ W("<p>Analysing session…</p>"), ub = /* @__PURE__ */ W("<div class=\"embedded-session svelte-11525tj\"><header class=\"svelte-11525tj\"><button type=\"button\" class=\"follow svelte-11525tj\">Follow latest</button> <span role=\"status\" class=\"svelte-11525tj\"><!></span> <!></header> <!> <!></div>"), db = {
 	hash: "svelte-11525tj",
 	code: ".embedded-session.svelte-11525tj {min-width:0;padding:12px;}header.svelte-11525tj {display:flex;align-items:center;flex-wrap:wrap;gap:8px;}.follow[aria-pressed='true'].svelte-11525tj {border-color:var(--accent);background-color:var(--action);color:var(--active-text);}[role='status'].svelte-11525tj {display:inline-flex;align-items:center;color:var(--secondary);font-size:var(--text-sm);}[role='status'].svelte-11525tj:empty {position:absolute;}.status-dot.svelte-11525tj {width:0.5rem;height:0.5rem;border-radius:50%;background:var(--event-success);}.status-dot.updating.svelte-11525tj {background:var(--event-warning);}p[role='alert'].svelte-11525tj {color:var(--error);}"
 };
-function ub(e, t) {
-	Be(t, !0), ui(e, lb);
-	let n = () => ot(s, "$controller", r), [r, i] = st(), a = X(t, "defaultVerticalScale", 3, "session"), o = X(t, "density", 3, "standard"), s = rb((e, n) => yr(() => t.loadAnalysis(e, n))), c = /* @__PURE__ */ F(yr(() => {
+function fb(e, t) {
+	Be(t, !0), ui(e, db);
+	let n = () => ot(s, "$controller", r), [r, i] = st(), a = X(t, "defaultVerticalScale", 3, "session"), o = X(t, "density", 3, "standard"), s = ab((e, n) => yr(() => t.loadAnalysis(e, n))), c = /* @__PURE__ */ F(yr(() => {
 		let e = Ji();
 		return e.river.verticalScale = a(), Qi(void 0, t.preferencesKey, e);
 	})), l = /* @__PURE__ */ F(!0), u = /* @__PURE__ */ P(() => n().loading ? "Updating…" : "Live"), d = 0, f = 0, p = /* @__PURE__ */ F(void 0), m = !1;
@@ -13159,10 +13183,10 @@ function ub(e, t) {
 	function v() {
 		s.refresh();
 	}
-	var y = { refresh: v }, b = cb(), x = L(b), S = L(x), C = B(S, 2), w = L(C), T = (e) => {
+	var y = { refresh: v }, b = ub(), x = L(b), S = L(x), C = B(S, 2), w = L(C), T = (e) => {
 		G(e, zr("Update failed"));
 	}, E = (e) => {
-		var t = ib(), r = R(t);
+		var t = ob(), r = R(t);
 		let i;
 		var a = z(B(r, 2), !0);
 		V(() => {
@@ -13173,14 +13197,14 @@ function ub(e, t) {
 		n().error ? e(T) : (n().loading || H(l) && n().indexed) && e(E, 1);
 	}), N(C);
 	var D = B(C, 2), O = (e) => {
-		var t = ab();
+		var t = sb();
 		U("click", t, () => s.refresh()), G(e, t);
 	};
 	q(D, (e) => {
 		n().error && e(O);
 	}), N(x);
 	var k = B(x, 2), A = (e) => {
-		var t = ob(), r = L(t, !0), i = B(r), a = (e) => {
+		var t = cb(), r = L(t, !0), i = B(r), a = (e) => {
 			G(e, zr("Showing the previous analysis."));
 		};
 		q(i, (e) => {
@@ -13191,7 +13215,7 @@ function ub(e, t) {
 		n().error && e(A);
 	});
 	var ee = B(k, 2), j = (e) => {
-		Bi(xy(e, {
+		Bi(Cy(e, {
 			get indexed() {
 				return n().indexed;
 			},
@@ -13218,7 +13242,7 @@ function ub(e, t) {
 			}
 		}), (e) => I(p, e, !0), () => H(p));
 	}, te = (e) => {
-		G(e, sb());
+		G(e, lb());
 	};
 	q(ee, (e) => {
 		n().indexed ? e(j) : n().loading && e(te, 1);
@@ -13231,33 +13255,33 @@ function ub(e, t) {
 kr(["click"]);
 //#endregion
 //#region scripts/theme-html.ts
-function db(e) {
+function pb(e) {
 	let t = Object.entries(e.tokens).map(([e, t]) => `--${e}:${t};`), n = Object.entries(e.itemTypes).map(([e, t]) => `--item-type-${e}:${t};`), r = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='${e.tokens.secondary.replace("#", "%23")}' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")`;
 	return `color-scheme:${e.colorScheme};${t.join("")}${n.join("")}--chevron:${r};`;
 }
-function fb(e = Object.values(xa), t = "html") {
+function mb(e = Object.values(xa), t = "html") {
 	let n = t === "html" ? ":root" : ":host", r = t === "html" ? "html{background:var(--page)}" : "", i = (e) => t === "html" ? `html[data-theme="${e}"]` : `:host([data-theme="${e}"])`;
-	return `${n}{${db(xa.dark)}}${r}${e.map((e) => `${i(e.id)}{${db(e)}}`).join("")}`;
+	return `${n}{${pb(xa.dark)}}${r}${e.map((e) => `${i(e.id)}{${pb(e)}}`).join("")}`;
 }
 //#endregion
 //#region src/lib/styles/workspace.css?inline
-var pb = ":root,:host{--text-xs:11px;--text-sm:12px;--text-md:13px;--text-lg:15px;--radius:8px;--control-radius:6px;--radius-small:2px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;--control-padding:7px 9px;--control-size:32px;--toggle-height:30px;--toggle-padding:4px 9px;--panel-padding:15px;--panel-gap:14px}*{box-sizing:border-box}button,select{background-color:var(--surface);border:1px solid var(--control-border);color:var(--text);border-radius:var(--control-radius);padding:var(--control-padding)}button{cursor:pointer}button:hover{background-color:var(--surface-raised)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}summary:focus-visible{border-radius:var(--radius-small)}.sr-only{clip:rect(0, 0, 0, 0);white-space:nowrap;border:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.toggle-group{flex-wrap:wrap;align-items:center;gap:5px;display:flex}.toggle-label{color:var(--text);margin-right:3px;font-weight:650}.toggle-group>button{min-height:var(--toggle-height);padding:var(--toggle-padding);border:1px solid var(--separator);background-color:var(--surface);color:var(--text);font:inherit}.toggle-group>button[aria-pressed=true]{border-color:var(--accent);background-color:var(--action);color:var(--active-text)}input{color:var(--text);background:var(--plot);border:1px solid var(--control-border)}summary{cursor:pointer}.disclosure{width:fit-content;color:var(--secondary);cursor:pointer;align-items:center;gap:7px;font-size:13px;list-style:none;display:inline-flex}.disclosure::-webkit-details-marker{display:none}.disclosure:before{content:\"\";border-top:4px solid #0000;border-bottom:4px solid #0000;border-left:6px solid;transition:transform .12s}details[open]>.disclosure:before,.disclosure[aria-expanded=true]:before{transform:rotate(90deg)}select{appearance:none;background-image:var(--chevron);background-position:right 12px center;background-repeat:no-repeat;background-size:12px 8px}@media (prefers-reduced-motion:reduce){*,:before,:after{scroll-behavior:auto!important}}", mb = {
-	standard: ry,
-	panel: iy
+var hb = ":root,:host{--text-xs:11px;--text-sm:12px;--text-md:13px;--text-lg:15px;--radius:8px;--control-radius:6px;--radius-small:2px;--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:24px;--space-6:32px;--control-padding:7px 9px;--control-size:32px;--toggle-height:30px;--toggle-padding:4px 9px;--panel-padding:15px;--panel-gap:14px}*{box-sizing:border-box}button,select{background-color:var(--surface);border:1px solid var(--control-border);color:var(--text);border-radius:var(--control-radius);padding:var(--control-padding)}button{cursor:pointer}button:hover{background-color:var(--surface-raised)}:focus-visible{outline:2px solid var(--accent);outline-offset:3px}summary:focus-visible{border-radius:var(--radius-small)}.sr-only{clip:rect(0, 0, 0, 0);white-space:nowrap;border:0;width:1px;height:1px;margin:-1px;padding:0;position:absolute;overflow:hidden}.toggle-group{flex-wrap:wrap;align-items:center;gap:5px;display:flex}.toggle-label{color:var(--text);margin-right:3px;font-weight:650}.toggle-group>button{min-height:var(--toggle-height);padding:var(--toggle-padding);border:1px solid var(--separator);background-color:var(--surface);color:var(--text);font:inherit}.toggle-group>button[aria-pressed=true]{border-color:var(--accent);background-color:var(--action);color:var(--active-text)}input{color:var(--text);background:var(--plot);border:1px solid var(--control-border)}summary{cursor:pointer}.disclosure{width:fit-content;color:var(--secondary);cursor:pointer;align-items:center;gap:7px;font-size:13px;list-style:none;display:inline-flex}.disclosure::-webkit-details-marker{display:none}.disclosure:before{content:\"\";border-top:4px solid #0000;border-bottom:4px solid #0000;border-left:6px solid;transition:transform .12s}details[open]>.disclosure:before,.disclosure[aria-expanded=true]:before{transform:rotate(90deg)}select{appearance:none;background-image:var(--chevron);background-position:right 12px center;background-repeat:no-repeat;background-size:12px 8px}@media (prefers-reduced-motion:reduce){*,:before,:after{scroll-behavior:auto!important}}", gb = {
+	standard: ay,
+	panel: oy
 };
-function hb(e, t) {
+function _b(e, t) {
 	return {
 		label: Fo(e),
 		colour: xa[t].itemTypes[e]
 	};
 }
-var gb = /* @__PURE__ */ new WeakMap();
-function _b(e) {
-	let { target: t } = e, n = gb.get(t) ?? t.attachShadow({ mode: "open" });
+var vb = /* @__PURE__ */ new WeakMap();
+function yb(e) {
+	let { target: t } = e, n = vb.get(t) ?? t.attachShadow({ mode: "open" });
 	if (n.hasChildNodes()) throw Error("Highwater is already mounted in this target");
-	gb.set(t, n);
+	vb.set(t, n);
 	let r = t.getAttribute("data-theme"), i = document.createElement("style");
-	i.textContent = fb(void 0, ":host") + pb + "\n    :host { display:block; background:var(--page); color:var(--text);\n      font:14px/1.45 Inter,ui-sans-serif,system-ui,sans-serif; }\n    .highwater-embed-root { container-type:inline-size; container-name:highwater; min-width:0; }\n    .highwater-embed-root.compact { font-size:13px; --control-padding:4px 8px; --control-size:24px;\n      --toggle-height:24px; --toggle-padding:3px 8px; --panel-padding:12px; --panel-gap:10px; }\n    .highwater-embed-root.compact :is(button:not(.step-call), select, input, summary) { font-size:12px; }\n  ";
+	i.textContent = mb(void 0, ":host") + hb + "\n    :host { display:block; background:var(--page); color:var(--text);\n      font:14px/1.45 Inter,ui-sans-serif,system-ui,sans-serif; }\n    .highwater-embed-root { container-type:inline-size; container-name:highwater; min-width:0; }\n    .highwater-embed-root.compact { font-size:13px; --control-padding:4px 8px; --control-size:24px;\n      --toggle-height:24px; --toggle-padding:3px 8px; --panel-padding:12px; --panel-gap:10px; }\n    .highwater-embed-root.compact :is(button:not(.step-call), select, input, summary) { font-size:12px; }\n  ";
 	let a = document.createElement("div");
 	a.className = e.density === "compact" ? "highwater-embed-root compact" : "highwater-embed-root", n.append(i, a);
 	let o = !1;
@@ -13267,7 +13291,7 @@ function _b(e) {
 	s(e.theme);
 	let c;
 	try {
-		c = Kr(ub, {
+		c = Kr(fb, {
 			target: a,
 			props: {
 				loadAnalysis: e.loadAnalysis,
@@ -13292,4 +13316,4 @@ function _b(e) {
 	};
 }
 //#endregion
-export { hb as contextItemPresentation, _b as mountHighwater, mb as sectionPresets };
+export { _b as contextItemPresentation, yb as mountHighwater, gb as sectionPresets };

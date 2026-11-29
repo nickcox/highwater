@@ -118,6 +118,7 @@ pub(crate) struct RecordedTurn {
     pub first_call: usize,
     pub last_call: usize,
     pub prompt: Option<String>,
+    pub prompt_item_id: Option<String>,
     pub duration_ms: Option<u64>,
     /// Highwater estimated the duration from the prompt's and final reply's timestamps,
     /// rather than the harness recording it or recording the request's own start and end.

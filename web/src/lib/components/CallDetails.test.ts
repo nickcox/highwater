@@ -204,6 +204,117 @@ describe('CallDetails change lists', () => {
     expect(screen.queryByRole('region', { name: 'Turn' })).toBeNull();
   });
 
+  it.each([null, undefined])(
+    'does not link a turn without a starting item (%s)',
+    (promptItemId) => {
+      const analysis = testAnalysis();
+      analysis.turns = [
+        {
+          firstCall: 1,
+          lastCall: 1,
+          prompt: 'Ordinary prompt',
+          promptItemId,
+          durationMs: null,
+          status: 'completed',
+          combinedCalls: false,
+        },
+      ];
+      const indexed = indexTestAnalysis(analysis);
+      render(CallDetails, {
+        props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true },
+      });
+      expect(screen.queryByTitle('Show the message that started this turn')).toBeNull();
+      expect(screen.getByText('Ordinary prompt')).toBeVisible();
+    },
+  );
+
+  it('opens the starting message and shows its remaining preview', async () => {
+    const analysis = testAnalysis();
+    const item = analysis.contextItems[0];
+    item.preview = {
+      text: '[bb system]\n\nChild completed:\n\nWorktree: synthetic\nMore details',
+      kind: 'text',
+      truncated: false,
+    };
+    analysis.turns = [
+      {
+        firstCall: 1,
+        lastCall: 1,
+        prompt: '[bb system] Child completed:',
+        promptItemId: item.id,
+        durationMs: null,
+        status: 'completed',
+        combinedCalls: false,
+      },
+    ];
+    const indexed = indexTestAnalysis(analysis);
+    const selected: string[] = [];
+    render(CallDetails, {
+      props: {
+        call: indexed.analysis.modelCalls[0],
+        indexed,
+        pinned: true,
+        onSelectItem: (id) => selected.push(id),
+      },
+    });
+    const button = screen.getByRole('button', { name: '[bb system] Child completed:' });
+    expect(button).toHaveAccessibleDescription('Show the message that started this turn');
+    expect(button).toHaveAttribute('title', 'Show the message that started this turn');
+    await fireEvent.click(button);
+    expect(selected).toEqual([item.id]);
+    expect(screen.getByText(/Worktree: synthetic/)).toHaveClass('preview');
+  });
+
+  it.each([
+    {
+      name: 'long truncated line',
+      prompt: 'x'.repeat(159) + '…',
+      text: 'x'.repeat(160),
+      remaining: '',
+    },
+    {
+      name: 'preview shorter than prompt',
+      prompt: 'x'.repeat(159) + '…',
+      text: 'x'.repeat(155),
+      remaining: '',
+    },
+    {
+      name: 'tag-line prompt',
+      prompt: '[tag] Starting message',
+      text: '[tag]\n\nStarting message\nLater details',
+      remaining: 'Later details',
+    },
+    {
+      name: 'short multi-line prompt',
+      prompt: 'First line',
+      text: 'First line\nSecond line\nThird line',
+      remaining: 'Second line\nThird line',
+    },
+  ])('does not repeat the prompt in the preview: $name', ({ prompt, text, remaining }) => {
+    const analysis = testAnalysis();
+    const item = analysis.contextItems[0];
+    item.preview = { text, kind: 'text', truncated: true };
+    analysis.turns = [
+      {
+        firstCall: 1,
+        lastCall: 1,
+        prompt,
+        promptItemId: item.id,
+        durationMs: null,
+        status: 'completed',
+        combinedCalls: false,
+      },
+    ];
+    const indexed = indexTestAnalysis(analysis);
+    render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });
+    const preview = screen.getByRole('region', { name: 'Turn' }).querySelector('.preview');
+    if (remaining) expect(preview?.textContent).toBe(remaining);
+    else expect(preview).toBeNull();
+    expect(screen.getByRole('button', { name: prompt })).toHaveAccessibleDescription(
+      'Show the message that started this turn',
+    );
+  });
+
   it('labels a Claude Code turn as estimated when the analysis says so', async () => {
     const analysis = testAnalysis();
     analysis.session.source = 'claude-code';
