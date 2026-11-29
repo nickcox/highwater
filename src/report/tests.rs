@@ -1743,3 +1743,31 @@ fn session_turn_rows_use_report_bounds_costs_and_break_threshold() {
     assert_eq!(rows[3]["firstPromptTokens"], 103);
     assert_eq!(rows[3]["starter"], "compaction");
 }
+
+#[test]
+fn bb_system_turn_is_not_a_user_turn() {
+    let mut checked = false;
+    for session in fixture_sessions() {
+        let (_, mut analysis) = analyse(session.source_locator(), CONFIG).unwrap();
+        if user_turns(&analysis).iter().copied().max().unwrap_or(0) < 2 {
+            continue;
+        }
+        let mut first = true;
+        for item in &mut analysis.context_items {
+            if item.kind != "userMessage" || super::build::inherited(item) {
+                continue;
+            }
+            if first {
+                first = false;
+                continue;
+            }
+            item.metadata.insert("sentBy".into(), "harness".into());
+            item.metadata
+                .insert("turnStarter".into(), "bbSystem".into());
+        }
+        assert_eq!(user_turns(&analysis).iter().copied().max(), Some(1));
+        checked = true;
+        break;
+    }
+    assert!(checked);
+}

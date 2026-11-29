@@ -932,3 +932,24 @@ fn user_message_tag_lines() {
     let long = format!("[{}]", "x".repeat(81));
     assert_eq!(user_message_line(&format!("{long}\nhello")), Some(long));
 }
+
+pub(crate) fn bb_harness_metadata(payload: &TokenizationPayload) -> BTreeMap<String, String> {
+    let TokenizationPayload::UserMessage(content) = payload else {
+        return BTreeMap::new();
+    };
+    let first = content.parts.iter().find_map(|part| match part {
+        ContentPart::Text(text) => text.lines().map(str::trim).find(|line| !line.is_empty()),
+        _ => None,
+    });
+    let starter = match first {
+        Some("[bb system]") => "bbSystem",
+        Some(line) if line.starts_with("[bb message from thread:") && line.ends_with(']') => {
+            "agentMessage"
+        }
+        _ => return BTreeMap::new(),
+    };
+    BTreeMap::from([
+        ("sentBy".into(), "harness".into()),
+        ("turnStarter".into(), starter.into()),
+    ])
+}

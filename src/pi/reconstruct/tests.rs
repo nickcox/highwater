@@ -1433,3 +1433,52 @@ fn a_compaction_that_records_its_usage_is_a_call_before_the_compaction() {
     );
     assert_eq!(without.compactions[0].details.summary_call, None);
 }
+
+#[test]
+fn bb_message_labels_and_starters() {
+    for (text, starter) in [
+        ("[bb system]\n\nSynthetic completion", Some("bbSystem")),
+        (
+            "[bb message from thread:thr_x]\n\nSynthetic reply",
+            Some("agentMessage"),
+        ),
+        ("Ordinary prompt", None),
+    ] {
+        let session = parse_records(&[
+            message_record("u", None, serde_json::json!({"role":"user","content":text})),
+            message_record(
+                "a",
+                Some("u"),
+                serde_json::json!({"role":"assistant","content":[{"type":"text","text":"Done"}],"stopReason":"stop"}),
+            ),
+        ]);
+
+        let items: Vec<_> = session
+            .context_items
+            .iter()
+            .filter(|item| item.kind == crate::domain::ContextItemKind::UserMessage)
+            .collect();
+        assert!(!items.is_empty());
+        for item in items {
+            assert_eq!(
+                item.label,
+                format!(
+                    "User · {}",
+                    crate::pi::reconstruct::user_message_line(text).unwrap()
+                )
+            );
+            assert_eq!(
+                item.metadata.get("turnStarter").map(String::as_str),
+                starter
+            );
+            assert_eq!(
+                item.metadata.get("sentBy").map(String::as_str),
+                starter.map(|_| "harness")
+            );
+        }
+        assert!(session
+            .turns
+            .iter()
+            .any(|turn| turn.prompt == crate::pi::reconstruct::user_message_line(text)));
+    }
+}

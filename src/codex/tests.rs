@@ -493,3 +493,62 @@ fn listing_branch_comes_from_session_meta() {
     let listing = read_listing(&files[0]).unwrap();
     assert_eq!(listing.git_branch.as_deref(), Some("topic"));
 }
+
+#[test]
+fn bb_message_labels_and_starters() {
+    for (text, starter) in [
+        ("[bb system]\n\nSynthetic completion", Some("bbSystem")),
+        (
+            "[bb message from thread:thr_x]\n\nSynthetic reply",
+            Some("agentMessage"),
+        ),
+        ("Ordinary prompt", None),
+    ] {
+        let source = fs::read_to_string(file_for("001").path).unwrap();
+        let source = source
+            .lines()
+            .map(|line| {
+                let mut value: serde_json::Value = serde_json::from_str(line).unwrap();
+                if value["payload"]["role"] == "user" {
+                    value["payload"]["content"] =
+                        serde_json::json!([{"type":"input_text","text":text}]);
+                }
+                if value["payload"]["type"] == "user_message" {
+                    value["payload"]["message"] = serde_json::json!(text);
+                }
+                value.to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let session = super::reconstruct::reconstruct(&source, "synthetic")
+            .unwrap()
+            .session;
+        let items: Vec<_> = session
+            .context_items
+            .iter()
+            .filter(|item| item.kind == crate::domain::ContextItemKind::UserMessage)
+            .collect();
+        assert!(!items.is_empty());
+        for item in items {
+            assert_eq!(
+                item.label,
+                format!(
+                    "User · {}",
+                    crate::pi::reconstruct::user_message_line(text).unwrap()
+                )
+            );
+            assert_eq!(
+                item.metadata.get("turnStarter").map(String::as_str),
+                starter
+            );
+            assert_eq!(
+                item.metadata.get("sentBy").map(String::as_str),
+                starter.map(|_| "harness")
+            );
+        }
+        assert!(session
+            .turns
+            .iter()
+            .any(|turn| turn.prompt == crate::pi::reconstruct::user_message_line(text)));
+    }
+}

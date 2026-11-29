@@ -720,7 +720,7 @@ impl State<'_> {
             let ending: HashSet<usize> = self.turn_thinking.drain(..).collect();
             self.active.retain(|item| !ending.contains(item));
         }
-        let mut metadata = BTreeMap::new();
+        let mut metadata = crate::pi::reconstruct::bb_harness_metadata(&payload);
         if kind == ContextItemKind::UserMessage {
             if let Some(starter) = harness_starter(first_line.as_deref().unwrap_or("")) {
                 metadata.insert("sentBy".into(), "harness".into());

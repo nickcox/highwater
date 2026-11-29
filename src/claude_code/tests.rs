@@ -1248,3 +1248,58 @@ fn listing_branches_follow_record_order_and_leave_out_head() {
     );
     assert_eq!(fork.git_branches, ["fork"]);
 }
+
+#[test]
+fn bb_message_labels_and_starters() {
+    for (text, starter) in [
+        ("[bb system]\n\nSynthetic completion", Some("bbSystem")),
+        (
+            "[bb message from thread:thr_x]\n\nSynthetic reply",
+            Some("agentMessage"),
+        ),
+        ("Ordinary prompt", None),
+    ] {
+        let source =
+            fs::read_to_string(fixture_root().join("-synthetic-project/simple.jsonl")).unwrap();
+        let source = source
+            .lines()
+            .map(|line| {
+                let mut value: Value = serde_json::from_str(line).unwrap();
+                if value["type"] == "user" {
+                    value["message"]["content"] = json!(text);
+                }
+                value.to_string()
+            })
+            .collect::<Vec<_>>()
+            .join("\n");
+        let session = load_text(&source).unwrap().session;
+
+        let items: Vec<_> = session
+            .context_items
+            .iter()
+            .filter(|item| item.kind == crate::domain::ContextItemKind::UserMessage)
+            .collect();
+        assert!(!items.is_empty());
+        for item in items {
+            assert_eq!(
+                item.label,
+                format!(
+                    "User · {}",
+                    crate::pi::reconstruct::user_message_line(text).unwrap()
+                )
+            );
+            assert_eq!(
+                item.metadata.get("turnStarter").map(String::as_str),
+                starter
+            );
+            assert_eq!(
+                item.metadata.get("sentBy").map(String::as_str),
+                starter.map(|_| "harness")
+            );
+        }
+        assert!(session
+            .turns
+            .iter()
+            .any(|turn| turn.prompt == crate::pi::reconstruct::user_message_line(text)));
+    }
+}

@@ -1089,13 +1089,14 @@ fn item(
     payload: TokenizationPayload,
     bytes: u64,
 ) -> NormalizedContextItem {
+    let metadata = crate::pi::reconstruct::bb_harness_metadata(&payload);
     NormalizedContextItem {
         id,
         kind,
         label,
         source_record_id: None,
         source_tool_call_id: None,
-        metadata: BTreeMap::new(),
+        metadata,
         serialized_size_bytes: bytes,
         payload,
         presence: Vec::new(),

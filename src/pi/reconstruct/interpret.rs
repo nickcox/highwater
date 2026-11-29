@@ -35,6 +35,7 @@ fn context_item(
     label: String,
     payload: TokenizationPayload,
 ) -> NormalizedContextItem {
+    let metadata = bb_harness_metadata(&payload);
     NormalizedContextItem {
         id,
         kind,
@@ -42,7 +43,7 @@ fn context_item(
         payload,
         source_record_id: Some(entry.id.clone()),
         source_tool_call_id: None,
-        metadata: BTreeMap::new(),
+        metadata,
         serialized_size_bytes: entry.source_bytes,
         presence: Vec::new(),
     }
