@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { sessionCost, sessionCostCoverage } from '../cost-assessment';
+  import { recordedCoverageNote } from '../recorded-usage';
   import { isPiSource } from '../cost-basis';
   import type { IndexedAnalysis, RecordedTurn } from '../types';
   import { responseDuration } from './call-timing';
@@ -36,6 +38,25 @@
     }
     return total;
   });
+  let failedTools = $derived.by(() => {
+    let total = 0;
+    for (let i = turn.firstCall; i <= turn.lastCall; i++) {
+      total += indexed.callByIndex.get(i)?.toolCallsAfter.filter((tool) => tool.failed).length ?? 0;
+    }
+    return total;
+  });
+  let summary = $derived(turn.summary);
+  let cost = $derived(summary ? sessionCost(summary.costSummary) : null);
+  let costCoverage = $derived(summary ? sessionCostCoverage(summary.costSummary) : null);
+  let usageCoverage = $derived(
+    summary
+      ? summary.reportedUsageCoverage.recordedCalls === 0
+        ? 'No call in this turn has recorded usage.'
+        : recordedCoverageNote(summary.reportedUsageCoverage)
+      : null,
+  );
+  const tokens = (value: number | null) =>
+    value === null ? 'Unknown' : value.toLocaleString('en-AU');
   const timingId = $props.id();
   let position = $derived(callIndex - turn.firstCall + 1);
   let positionPercent = $derived(count > 1 ? ((position - 1) / (count - 1)) * 100 : 0);
@@ -117,6 +138,53 @@
   {#if turn.combinedCalls}<p class="note">
       Some model calls are recorded together, so the exact count is unavailable.
     </p>{/if}
+  {#if summary}
+    <details class="whole-turn">
+      <summary>{unfinished ? 'So far' : 'Whole turn'}</summary>
+      <dl>
+        <div>
+          <dt>Cost</dt>
+          <dd title={cost?.title}>{cost?.value ?? 'Unknown'}</dd>
+        </div>
+        <div>
+          <dt>Input</dt>
+          <dd>
+            {summary.firstCallInputTokens === null && summary.lastCallInputTokens === null
+              ? 'Unknown'
+              : summary.firstCallInputTokens === null
+                ? tokens(summary.lastCallInputTokens)
+                : summary.lastCallInputTokens === null
+                  ? tokens(summary.firstCallInputTokens)
+                  : `${tokens(summary.firstCallInputTokens)} → ${tokens(summary.lastCallInputTokens)}`}
+          </dd>
+        </div>
+        <div>
+          <dt>Output tokens</dt>
+          <dd>{tokens(summary.reportedCompletionTokens)}</dd>
+        </div>
+        {#if failedTools > 0}<div>
+            <dt>Failed tool calls</dt>
+            <dd>{failedTools}</dd>
+          </div>{/if}
+      </dl>
+      {#if !cost}<p class="note">No calls have a recorded cost or a usable price.</p>{/if}
+      {#if costCoverage}<p class="note">{costCoverage}</p>{/if}
+      {#if cost?.split}<p class="note">{cost.split}</p>{/if}
+      {#if summary.firstCallInputTokens === null || summary.lastCallInputTokens === null}
+        <p class="note">
+          {summary.firstCallInputTokens === null && summary.lastCallInputTokens === null
+            ? 'Input was not recorded for the first or last call.'
+            : summary.firstCallInputTokens === null
+              ? 'Input shown for the last call; first call input was not recorded.'
+              : 'Input shown for the first call; last call input was not recorded.'}
+        </p>
+      {/if}
+      {#if usageCoverage}<p class="note">{usageCoverage}</p>{/if}
+      {#if summary.reportedCompletionTokens === null}<p class="note">
+          Output tokens were not recorded.
+        </p>{/if}
+    </details>
+  {/if}
   <p class="position">
     <span class="position-label"
       >{turn.combinedCalls ? 'Entry' : 'Call'}
@@ -131,6 +199,16 @@
 </section>
 
 <style>
+  .whole-turn {
+    margin-block-start: 0.5rem;
+  }
+  .whole-turn > summary {
+    cursor: pointer;
+    font-size: 0.8rem;
+  }
+  .whole-turn dd {
+    overflow-wrap: anywhere;
+  }
   .turn {
     border-block-start: 1px solid var(--separator);
     margin-block-start: 0.75rem;

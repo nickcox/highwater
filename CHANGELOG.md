@@ -4,6 +4,8 @@
 
 - Add previous and next turn buttons and shortcuts, turn-start ticks and pinned-turn shading on the Context River.
 
+- Recognised turns include usage and cost summaries. The Call inspector's closed **Whole turn** disclosure shows cost, first and last call input, output tokens and failed tool calls. Unfinished turns use **So far**.
+
 - User labels join standalone bracketed tags to the next content line. bb system and inter-thread messages are recognised as harness messages, not user turns. The Turn prompt opens its starting message and shows a two-line preview.
 
 - The Call inspector shows the last turn with calls but no recorded end for Claude Code, Codex, Pi and VS Code Copilot. Counts are labelled so far, and elapsed time stops at the latest recorded entry.

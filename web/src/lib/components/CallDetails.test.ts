@@ -5,8 +5,84 @@ import { tick } from 'svelte';
 import { costAssessmentOf, testAnalysis } from '../context-river/test-data';
 import type { ModelCall } from '../types';
 import CallDetails from './CallDetails.svelte';
+import TurnDetails from './TurnDetails.svelte';
 
 afterEach(cleanup);
+
+it.each([
+  [null, null, 0, 2, 0, 'Unknown', 'No call in this turn has recorded usage.'],
+  [null, 560, 1, 1, 0, '560', '1 of 2 calls'],
+  [600, null, 1, 0, 1, '600', '1 of 2 calls · 1 failed attempt not recorded'],
+] as const)(
+  'shows input and coverage without redundant unknown or zero counts (%s, %s)',
+  (first, last, recordedCalls, missingCalls, failedAttemptCalls, input, coverage) => {
+    const analysis = testAnalysis();
+    const turn = {
+      firstCall: 1,
+      lastCall: 2,
+      prompt: null,
+      promptItemId: null,
+      durationMs: null,
+      status: 'completed' as const,
+      combinedCalls: false,
+      summary: {
+        reportedPromptTokens: null,
+        reportedCompletionTokens: null,
+        reportedReasoningTokens: null,
+        reportedUsageCoverage: { recordedCalls, missingCalls, failedAttemptCalls },
+        costSummary: analysis.session.costSummary,
+        firstCallInputTokens: first,
+        lastCallInputTokens: last,
+      },
+    };
+    render(TurnDetails, { props: { turn, callIndex: 1, indexed: indexTestAnalysis(analysis) } });
+    const disclosure = screen.getByText('Whole turn').closest('details')!;
+    expect(disclosure.querySelectorAll('dd')[1]).toHaveTextContent(input);
+    expect(disclosure).toHaveTextContent(coverage);
+    expect(disclosure).not.toHaveTextContent('Unknown → Unknown');
+    expect(disclosure).not.toHaveTextContent('0 failed attempts');
+    expect(disclosure).not.toHaveTextContent('0 calls');
+    expect(disclosure).not.toHaveTextContent('Failed tool calls');
+  },
+);
+
+for (const status of ['completed', 'unfinished'] as const) {
+  it(`shows whole-turn subtotals for a ${status} turn with partial cost`, async () => {
+    const analysis = testAnalysis();
+    analysis.turns = [
+      {
+        firstCall: 1,
+        lastCall: 1,
+        prompt: 'Request',
+        promptItemId: null,
+        durationMs: null,
+        status,
+        combinedCalls: false,
+        summary: {
+          reportedPromptTokens: 100,
+          reportedCompletionTokens: 30,
+          reportedReasoningTokens: null,
+          reportedUsageCoverage: { recordedCalls: 1, missingCalls: 1, failedAttemptCalls: 0 },
+          costSummary: { ...analysis.session.costSummary, unknownCalls: 1 },
+          firstCallInputTokens: 100,
+          lastCallInputTokens: 150,
+        },
+      },
+    ];
+    analysis.modelCalls[0].toolCallsAfter[0].failed = true;
+    const indexed = indexTestAnalysis(analysis);
+    render(CallDetails, { props: { call: analysis.modelCalls[0], indexed, pinned: true } });
+    const label = screen.getByText(status === 'unfinished' ? 'So far' : 'Whole turn');
+    const disclosure = label.closest('details')!;
+    expect(disclosure.open).toBe(false);
+    await fireEvent.click(label);
+    expect(disclosure).toHaveTextContent('100 → 150');
+    expect(disclosure).toHaveTextContent('Output tokens 30');
+    expect(disclosure).toHaveTextContent('Failed tool calls 1');
+    expect(disclosure).not.toHaveTextContent('Tools run most');
+    expect(disclosure).toHaveTextContent('1 call without a price');
+  });
+}
 
 function renderCall(addedItemIds: string[], droppedItemIds: string[]) {
   const indexed = indexTestAnalysis(testAnalysis());
