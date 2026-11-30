@@ -4,6 +4,8 @@
 
 - The Context River's call and turn buttons use drawn icons, so all six are centred vertically in every font.
 
+- Turn ticks on the Context River sit under each turn's first call instead of halfway between calls. The pinned call's turn is marked by a band under the call axis and faint lines through the River at its start and end; the previous shading was almost invisible.
+
 ## 0.7.0 – 2026-11-29
 
 - Show bb thread titles in Context tab mentions and open linked threads in a split pane.

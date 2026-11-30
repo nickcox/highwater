@@ -412,20 +412,31 @@
       const first = river.columns.findIndex((column) => column.callIndex === turn.firstCall);
       const last = river.columns.findIndex((column) => column.callIndex === turn.lastCall);
       if (first < 0 || last < 0) return [];
+      // The tick is on the turn's first call, under its label. The band under the axis runs
+      // from that tick to the call after the turn, where the next turn's tick would be. The last
+      // call is at the plot's right edge, so a band ending there extends into the right margin
+      // by half a call, which keeps a one-call turn visible.
       const start = river.columns[first].x;
       const end = river.columns[last].x;
-      const left = first > 0 ? (river.columns[first - 1].x + start) / 2 : margin.left;
       const right =
         last + 1 < river.columns.length
-          ? (end + river.columns[last + 1].x) / 2
-          : width - margin.right;
-      return [{ turn, left, right }];
+          ? river.columns[last + 1].x
+          : end +
+            Math.min(margin.right, last > 0 ? (end - river.columns[last - 1].x) / 2 : margin.right);
+      return [{ turn, start, right }];
     }),
   );
   let visibleTurnBoundaries = $derived(
     turnRegions.filter(
-      (region, index) => index === 0 || region.left - turnRegions[index - 1].left >= 5,
+      (region, index) => index === 0 || region.start - turnRegions[index - 1].start >= 5,
     ),
+  );
+  let pinnedTurnRegion = $derived(
+    pinnedCallIndex === null
+      ? null
+      : (turnRegions.find(
+          ({ turn }) => pinnedCallIndex >= turn.firstCall && pinnedCallIndex <= turn.lastCall,
+        ) ?? null),
   );
   let columnByCall = $derived(new Map(river.columns.map((column) => [column.callIndex, column])));
   // Individual-item ribbons only; grouped Item types bands have no item emphasis.
@@ -1538,10 +1549,10 @@
         >Context items flow horizontally through model calls. Tab reaches one context item and one
         call label; Up and Down arrows move between items in the stack, Home and End move to its
         bottom and top, Left and Right arrows move between calls, and Enter selects. Dashed vertical
-        markers indicate compaction. Solid ticks mark turn starts; crowded ticks are hidden. A light
-        background shades the pinned call’s turn. In individual-item view, colour-blended
-        connections show lossy summarization, not conserved tokens or source contributions to the
-        summary. {verticalAxisDescription}.
+        markers indicate compaction. Solid ticks under the first call of each turn mark turn starts;
+        crowded ticks are hidden. A band under the call axis and faint lines through the River mark
+        the pinned call’s turn. In individual-item view, colour-blended connections show lossy
+        summarization, not conserved tokens or source contributions to the summary. {verticalAxisDescription}.
         {inputComparison.size > 0
           ? 'The dashed reported-input reference is recorded after each call. Hatched unreconciled input is its approximate excess over reconstructed content, not recovered items or cost attribution. Where a session does not record its system prompt or tools, an Unrecorded request context item is measured from the reported input at the first call and after each compaction or model change, so the hatching shows change since then. Scaling includes the reference. Missing comparisons break the line.'
           : ''}
@@ -1666,45 +1677,6 @@
               />{/if}
           {/each}
 
-          {#each turnRegions as region}
-            {#if pinnedCallIndex !== null && pinnedCallIndex >= region.turn.firstCall && pinnedCallIndex <= region.turn.lastCall}
-              <rect
-                class="turn-shading"
-                x={region.left}
-                y={margin.top}
-                width={region.right - region.left}
-                height={river.innerHeight}
-                fill="var(--primary)"
-                opacity="0.07"
-                pointer-events="none"
-              />
-            {/if}
-          {/each}
-          {#each visibleTurnBoundaries as region}
-            <line
-              class="turn-boundary"
-              x1={region.left}
-              x2={region.left}
-              y1={height - margin.bottom}
-              y2={height - margin.bottom + 10}
-              stroke="var(--secondary)"
-              stroke-width="2"
-            >
-            </line>
-            <rect
-              class="turn-boundary-hit"
-              x={region.left - 5}
-              y={height - margin.bottom}
-              width="10"
-              height="10"
-              fill="transparent"
-              pointer-events="all"
-            >
-              <title
-                >{formatThreadMentions(region.turn.prompt ?? 'Turn start', $threadLabels)}</title
-              >
-            </rect>
-          {/each}
           {#each river.compactions as compaction (compaction.compactionId)}
             <g
               class="compaction-marker"
@@ -1840,6 +1812,25 @@
         <!-- Marks that change on hover, pin or selection live in a separate layer so
            the ribbon SVG above is rasterised once instead of on every pointer move. -->
         <svg class="river-overlay" viewBox={`0 0 ${width} ${height}`} {width} {height}>
+          <!-- The pinned call's turn is shaded under the axis, behind its ticks and call labels. -->
+          {#if pinnedTurnRegion}
+            <rect
+              class="turn-shading"
+              x={pinnedTurnRegion.start}
+              y={height - margin.bottom}
+              width={pinnedTurnRegion.right - pinnedTurnRegion.start}
+              height={margin.bottom - 11}
+            />
+          {/if}
+          {#each visibleTurnBoundaries as region}
+            <line
+              class="turn-boundary"
+              x1={region.start}
+              x2={region.start}
+              y1={height - margin.bottom}
+              y2={height - margin.bottom + 10}
+            />
+          {/each}
           <!-- Call labels move with the pin, so they are drawn here and stay clickable. -->
           {#each river.columns as column, position (column.callIndex)}
             {#if callLabelPositions.has(position)}
@@ -1862,6 +1853,20 @@
                 <text x={column.x} y={height - 17} text-anchor="middle">{column.callIndex}</text>
               </g>
             {/if}
+          {/each}
+          <!-- After the call labels, so a tick's hover area wins where it overlaps a label's. -->
+          {#each visibleTurnBoundaries as region}
+            <rect
+              class="turn-boundary-hit"
+              x={region.start - 5}
+              y={height - margin.bottom}
+              width="10"
+              height="10"
+            >
+              <title
+                >{formatThreadMentions(region.turn.prompt ?? 'Turn start', $threadLabels)}</title
+              >
+            </rect>
           {/each}
           <g aria-hidden="true" transform={ribbonTransform}>
             {#each focusedConnectors as { connector, index } (connector.key)}
@@ -1914,6 +1919,19 @@
               width={selectionRect.width}
               height={river.innerHeight}
             />
+          {/if}
+          <!-- The pinned call's turn edges continue the band's edges up through the River. The
+               end edge is left out when it is past the last call. -->
+          {#if pinnedTurnRegion}
+            {#each [pinnedTurnRegion.start, pinnedTurnRegion.right] as x, index (index)}
+              {#if x <= width - margin.right}<line
+                  class="turn-edge"
+                  x1={x}
+                  x2={x}
+                  y1={margin.top}
+                  y2={height - margin.bottom}
+                />{/if}
+            {/each}
           {/if}
           {#if hoveredCallIndex !== null}
             {@const column = columnByCall.get(hoveredCallIndex)}
@@ -2218,6 +2236,17 @@
   .river-overlay .call-target {
     pointer-events: all;
   }
+  .turn-shading {
+    fill: var(--selected-surface);
+  }
+  .turn-boundary {
+    stroke: var(--secondary);
+    stroke-width: 2;
+  }
+  .turn-boundary-hit {
+    fill: transparent;
+    pointer-events: all;
+  }
   .call-target {
     cursor: pointer;
     color: var(--secondary);
@@ -2384,6 +2413,12 @@
     stroke-width: 1.5;
     stroke-dasharray: 4 4;
     opacity: 0.88;
+  }
+  .turn-edge {
+    stroke: var(--secondary);
+    stroke-width: 1;
+    opacity: 0.45;
+    pointer-events: none;
   }
   .crosshair {
     stroke: var(--secondary);

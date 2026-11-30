@@ -1663,13 +1663,31 @@ describe('River turn marks', () => {
       props: { indexed: indexTestAnalysis(analysis), pinnedCallIndex: 1, ...callbacks() },
     });
     expect(view.container.querySelectorAll('.turn-boundary')).toHaveLength(2);
-    const firstX = view.container.querySelector('.turn-shading')!.getAttribute('x');
+    // Each tick is under its turn's first call label, and the band runs from the pinned turn's
+    // tick to the next turn's tick.
+    const labelX = (call: number) =>
+      Number(view.container.querySelector(`[data-call-index="${call}"] text`)!.getAttribute('x'));
+    const ticks = [...view.container.querySelectorAll('.turn-boundary')];
+    expect(ticks.map((tick) => Number(tick.getAttribute('x1')))).toEqual([labelX(1), labelX(3)]);
+    const shading = view.container.querySelector('.turn-shading')!;
+    const left = Number(shading.getAttribute('x'));
+    expect(left).toBe(labelX(1));
+    expect(left + Number(shading.getAttribute('width'))).toBeCloseTo(labelX(3));
+    const edges = [...view.container.querySelectorAll('.turn-edge')];
+    expect(edges.map((edge) => Number(edge.getAttribute('x1')))).toEqual([
+      labelX(1),
+      expect.closeTo(labelX(3)),
+    ]);
+    const firstX = shading.getAttribute('x');
     expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(1);
     await view.rerender({ pinnedCallIndex: 3 });
     expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(1);
     expect(view.container.querySelector('.turn-shading')!.getAttribute('x')).not.toBe(firstX);
+    // The last turn's end is past the last call, so only its start edge is drawn.
+    expect(view.container.querySelectorAll('.turn-edge')).toHaveLength(1);
     await view.rerender({ pinnedCallIndex: null });
     expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(0);
+    expect(view.container.querySelectorAll('.turn-edge')).toHaveLength(0);
   });
   it('hides turn starts less than five pixels apart', () => {
     riverClientWidth = 70;
