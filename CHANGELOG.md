@@ -6,6 +6,10 @@
 
 - Turn ticks on the Context River sit under each turn's first call instead of halfway between calls. The pinned call's turn is marked by a band under the call axis and faint lines through the River at its start and end; the previous shading was almost invisible.
 
+- The first and latest call buttons use arrows ending at a bar, and the previous and next turn buttons use double chevrons, the icons media players and chess move lists use for going to the start or end and for a bigger step.
+
+- Hovering a Composition group header shows the group's full name, including headers too narrow for their label.
+
 ## 0.7.0 – 2026-11-29
 
 - Show bb thread titles in Context tab mentions and open linked threads in a split pane.
