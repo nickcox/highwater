@@ -39,34 +39,58 @@
   let next = $derived(
     viewport.ready ? stepCallTarget(callIndices, pinnedCallIndex, viewport, 1) : null,
   );
+  // Each icon is an SVG path in a 16 × 16 box. Text glyphs such as « and ‹ sit at different
+  // heights in different fonts, so they could not be centred in the buttons.
+  const icons = {
+    first: 'M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5',
+    previousTurn: 'M2.5 3.5v9M4 8h9.5M8 4 4 8l4 4',
+    previous: 'M10 3.5 5.5 8l4.5 4.5',
+    next: 'M6 3.5 10.5 8 6 12.5',
+    nextTurn: 'M13.5 3.5v9M12 8H2.5M8 4l4 4-4 4',
+    latest: 'M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5',
+  };
   // Each button pins its target call, and is disabled when there is none to pin.
   let steps = $derived([
-    { label: 'First call', symbol: '«', target: pinnedCallIndex === firstCall ? null : firstCall },
+    {
+      label: 'First call',
+      icon: icons.first,
+      target: pinnedCallIndex === firstCall ? null : firstCall,
+    },
     ...(turns.length
       ? [
           {
             label: 'Previous turn',
-            symbol: '⇤',
+            icon: icons.previousTurn,
             target: stepTurnTarget(turns, pinnedCallIndex, viewport, -1),
             keys: 'Shift+ArrowLeft H',
             hint: 'Shift+← / H',
           },
         ]
       : []),
-    { label: 'Previous call', symbol: '‹', target: previous, keys: 'ArrowLeft h', hint: '← / h' },
-    { label: 'Next call', symbol: '›', target: next, keys: 'ArrowRight l', hint: '→ / l' },
+    {
+      label: 'Previous call',
+      icon: icons.previous,
+      target: previous,
+      keys: 'ArrowLeft h',
+      hint: '← / h',
+    },
+    { label: 'Next call', icon: icons.next, target: next, keys: 'ArrowRight l', hint: '→ / l' },
     ...(turns.length
       ? [
           {
             label: 'Next turn',
-            symbol: '⇥',
+            icon: icons.nextTurn,
             target: stepTurnTarget(turns, pinnedCallIndex, viewport, 1),
             keys: 'Shift+ArrowRight L',
             hint: 'Shift+→ / L',
           },
         ]
       : []),
-    { label: 'Latest call', symbol: '»', target: pinnedCallIndex === lastCall ? null : lastCall },
+    {
+      label: 'Latest call',
+      icon: icons.latest,
+      target: pinnedCallIndex === lastCall ? null : lastCall,
+    },
   ]);
   let stepDisabled = $derived(
     steps.map((step) => !viewport.ready || !isVisible || step.target === null),
@@ -124,8 +148,19 @@
     aria-keyshortcuts={step.keys}
     title={step.hint ? `${step.label} (${step.hint})` : step.label}
     disabled={stepDisabled[index]}
-    onclick={() => step.target !== null && onSelectCall(step.target)}>{step.symbol}</button
+    onclick={() => step.target !== null && onSelectCall(step.target)}
   >
+    <svg viewBox="0 0 16 16" aria-hidden="true">
+      <path
+        d={step.icon}
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.6"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    </svg>
+  </button>
 {/snippet}
 
 {#snippet viewControls()}
@@ -241,8 +276,12 @@
     height: var(--control-size);
     padding: 0;
     flex: 0 0 var(--control-size);
-    font-size: 22px;
-    line-height: 1;
+    display: grid;
+    place-items: center;
+  }
+  .step-call svg {
+    width: calc(var(--control-size) / 2);
+    height: calc(var(--control-size) / 2);
   }
   .zoom-level {
     min-width: 5ch;

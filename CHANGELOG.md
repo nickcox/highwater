@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Context River's call and turn buttons use drawn icons, so all six are centred vertically in every font.
+
 ## 0.7.0 – 2026-11-29
 
 - Show bb thread titles in Context tab mentions and open linked threads in a split pane.

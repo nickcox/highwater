@@ -1229,12 +1229,19 @@ test('compact call buttons and arrow/vim shortcuts step safely without stealing 
   await assertLoaded(page);
   const previous = page.getByRole('button', { name: 'Previous call', exact: true });
   const next = page.getByRole('button', { name: 'Next call', exact: true });
-  await expect(previous).toHaveText('‹');
-  await expect(next).toHaveText('›');
   const left = (await previous.boundingBox())!;
   const right = (await next.boundingBox())!;
   expect(left.width).toBe(right.width);
   expect(left.height).toBe(right.height);
+  // The icons are centred in their buttons whatever the font.
+  for (const [button, box] of [
+    [previous, left],
+    [next, right],
+  ] as const) {
+    const icon = (await button.locator('svg').boundingBox())!;
+    expect(icon.y + icon.height / 2).toBeCloseTo(box.y + box.height / 2, 0);
+    expect(icon.x + icon.width / 2).toBeCloseTo(box.x + box.width / 2, 0);
+  }
   await page.keyboard.press('l');
   await expect(page.locator('#pinned-call-summary')).toHaveCount(0);
   await page.keyboard.press('ArrowRight');

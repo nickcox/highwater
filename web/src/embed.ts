@@ -59,7 +59,7 @@ export function mountHighwater(options: HighwaterEmbedOptions): HighwaterEmbed {
     .highwater-embed-root { container-type:inline-size; container-name:highwater; min-width:0; }
     .highwater-embed-root.compact { font-size:13px; --control-padding:4px 8px; --control-size:24px;
       --toggle-height:24px; --toggle-padding:3px 8px; --panel-padding:12px; --panel-gap:10px; }
-    .highwater-embed-root.compact :is(button:not(.step-call), select, input, summary) { font-size:12px; }
+    .highwater-embed-root.compact :is(button, select, input, summary) { font-size:12px; }
   `;
   const container = document.createElement('div');
   container.className =

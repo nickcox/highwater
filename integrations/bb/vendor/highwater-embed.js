@@ -4363,17 +4363,17 @@ function ic(e, t) {
 }
 //#endregion
 //#region src/lib/components/ContextRiverNavigation.svelte
-var ac = /* @__PURE__ */ W("<button type=\"button\" class=\"step-call svelte-i2yay7\"> </button>"), oc = /* @__PURE__ */ W("<span class=\"range-block svelte-i2yay7\"><span class=\"range svelte-i2yay7\" aria-live=\"polite\" data-testid=\"visible-call-range\"> </span> <span class=\"separator svelte-i2yay7\" aria-hidden=\"true\"></span></span> <span class=\"zoom-group svelte-i2yay7\"><button type=\"button\" aria-label=\"Zoom out\" title=\"Zoom out\">−</button> <span class=\"zoom-level svelte-i2yay7\" title=\"Zoom\"> </span> <button type=\"button\" aria-label=\"Zoom in\" title=\"Zoom in\">+</button> <button type=\"button\" aria-label=\"Fit all calls\" title=\"Fit all calls\">Fit all</button></span>", 1), sc = /* @__PURE__ */ W("<div class=\"view-controls svelte-i2yay7\" role=\"group\" aria-label=\"Chart zoom\"><!></div>"), cc = /* @__PURE__ */ W("<p class=\"jump-message svelte-i2yay7\" role=\"status\"> </p>"), lc = /* @__PURE__ */ W("<div role=\"group\" aria-label=\"Context River navigation\"><div class=\"call-controls svelte-i2yay7\" role=\"group\" aria-label=\"Call selection\"><!> <!> <!></div> <!> <!></div>"), uc = {
+var ac = /* @__PURE__ */ W("<button type=\"button\" class=\"step-call svelte-i2yay7\"><svg viewBox=\"0 0 16 16\" aria-hidden=\"true\" class=\"svelte-i2yay7\"><path fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.6\" stroke-linecap=\"round\" stroke-linejoin=\"round\"></path></svg></button>"), oc = /* @__PURE__ */ W("<span class=\"range-block svelte-i2yay7\"><span class=\"range svelte-i2yay7\" aria-live=\"polite\" data-testid=\"visible-call-range\"> </span> <span class=\"separator svelte-i2yay7\" aria-hidden=\"true\"></span></span> <span class=\"zoom-group svelte-i2yay7\"><button type=\"button\" aria-label=\"Zoom out\" title=\"Zoom out\">−</button> <span class=\"zoom-level svelte-i2yay7\" title=\"Zoom\"> </span> <button type=\"button\" aria-label=\"Zoom in\" title=\"Zoom in\">+</button> <button type=\"button\" aria-label=\"Fit all calls\" title=\"Fit all calls\">Fit all</button></span>", 1), sc = /* @__PURE__ */ W("<div class=\"view-controls svelte-i2yay7\" role=\"group\" aria-label=\"Chart zoom\"><!></div>"), cc = /* @__PURE__ */ W("<p class=\"jump-message svelte-i2yay7\" role=\"status\"> </p>"), lc = /* @__PURE__ */ W("<div role=\"group\" aria-label=\"Context River navigation\"><div class=\"call-controls svelte-i2yay7\" role=\"group\" aria-label=\"Call selection\"><!> <!> <!></div> <!> <!></div>"), uc = {
 	hash: "svelte-i2yay7",
-	code: ".viewport-navigation.svelte-i2yay7 {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:8px 0 12px;min-width:0;}.call-controls.svelte-i2yay7,\n  .view-controls.svelte-i2yay7,\n  .range-block.svelte-i2yay7,\n  .zoom-group.svelte-i2yay7 {display:flex;align-items:center;gap:7px;min-width:0;}.call-controls.svelte-i2yay7 {flex:none;gap:4px;}.view-controls.svelte-i2yay7 {margin-inline-start:auto;}.range.svelte-i2yay7 {text-align:end;color:var(--secondary);font-size:var(--text-sm);font-variant-numeric:tabular-nums;white-space:nowrap;}.separator.svelte-i2yay7 {width:1px;height:20px;margin:0 4px;background:var(--separator);}.jump-message.svelte-i2yay7 {flex-basis:100%;margin:0;color:var(--secondary);font-size:var(--text-sm);}.step-call.svelte-i2yay7 {width:var(--control-size);height:var(--control-size);padding:0;flex:0 0 var(--control-size);font-size:22px;line-height:1;}.zoom-level.svelte-i2yay7 {min-width:5ch;text-align:center;color:var(--secondary);font-size:var(--text-sm);font-variant-numeric:tabular-nums;}\n  /* The compact layout has no container: it would confine the Zoom menu's stacking order. */.viewport-navigation.svelte-i2yay7:not(.compact) {container-type:inline-size;}\n  /* The x-axis labels show the visible calls too, so the range is dropped before it would push\n     the zoom controls onto a second row. 620px fits sessions of up to 9,999 calls. */\n  @container (max-width: 620px) {.range-block.svelte-i2yay7 {display:none;}\n  }.compact.svelte-i2yay7 .separator:where(.svelte-i2yay7) {display:none;}"
+	code: ".viewport-navigation.svelte-i2yay7 {display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px;margin:8px 0 12px;min-width:0;}.call-controls.svelte-i2yay7,\n  .view-controls.svelte-i2yay7,\n  .range-block.svelte-i2yay7,\n  .zoom-group.svelte-i2yay7 {display:flex;align-items:center;gap:7px;min-width:0;}.call-controls.svelte-i2yay7 {flex:none;gap:4px;}.view-controls.svelte-i2yay7 {margin-inline-start:auto;}.range.svelte-i2yay7 {text-align:end;color:var(--secondary);font-size:var(--text-sm);font-variant-numeric:tabular-nums;white-space:nowrap;}.separator.svelte-i2yay7 {width:1px;height:20px;margin:0 4px;background:var(--separator);}.jump-message.svelte-i2yay7 {flex-basis:100%;margin:0;color:var(--secondary);font-size:var(--text-sm);}.step-call.svelte-i2yay7 {width:var(--control-size);height:var(--control-size);padding:0;flex:0 0 var(--control-size);display:grid;place-items:center;}.step-call.svelte-i2yay7 svg:where(.svelte-i2yay7) {width:calc(var(--control-size) / 2);height:calc(var(--control-size) / 2);}.zoom-level.svelte-i2yay7 {min-width:5ch;text-align:center;color:var(--secondary);font-size:var(--text-sm);font-variant-numeric:tabular-nums;}\n  /* The compact layout has no container: it would confine the Zoom menu's stacking order. */.viewport-navigation.svelte-i2yay7:not(.compact) {container-type:inline-size;}\n  /* The x-axis labels show the visible calls too, so the range is dropped before it would push\n     the zoom controls onto a second row. 620px fits sessions of up to 9,999 calls. */\n  @container (max-width: 620px) {.range-block.svelte-i2yay7 {display:none;}\n  }.compact.svelte-i2yay7 .separator:where(.svelte-i2yay7) {display:none;}"
 };
 function dc(e, t) {
 	We(t, !0), hi(e, uc);
 	let n = (e, t = d) => {
-		let n = /* @__PURE__ */ P(() => H(g)[t()]);
-		var r = ac(), i = z(r, !0);
-		Gi(r, (e) => v[t()] = e, () => v?.[t()]), V(() => {
-			Y(r, "aria-label", H(n).label), Y(r, "aria-keyshortcuts", H(n).keys), Y(r, "title", H(n).hint ? `${H(n).label} (${H(n).hint})` : H(n).label), r.disabled = H(_)[t()], K(i, H(n).symbol);
+		let n = /* @__PURE__ */ P(() => H(_)[t()]);
+		var r = ac(), i = z(L(r));
+		M(r), Gi(r, (e) => y[t()] = e, () => y?.[t()]), V(() => {
+			Y(r, "aria-label", H(n).label), Y(r, "aria-keyshortcuts", H(n).keys), Y(r, "title", H(n).hint ? `${H(n).label} (${H(n).hint})` : H(n).label), r.disabled = H(v)[t()], Y(i, "d", H(n).icon);
 		}), U("click", r, () => H(n).target !== null && o()(H(n).target)), G(e, r);
 	}, r = (e) => {
 		var n = oc(), r = R(n), i = L(r);
@@ -4382,7 +4382,7 @@ function dc(e, t) {
 		xe(2), M(r);
 		var s = B(r, 2), c = L(s), l = B(c, 2), d = z(l), f = B(l, 2), p = B(f, 2);
 		M(s), V((e) => {
-			a = wi(i, "", a, { "min-width": `${H(y) ?? ""}ch` }), K(o, H(b)), c.disabled = !t.viewport.ready || H(u) || !t.viewport.canZoomOut, K(d, `${e ?? ""}×`), f.disabled = !t.viewport.ready || H(u) || !t.viewport.canZoomIn, p.disabled = !t.viewport.ready || H(u) || t.viewport.isFitAll;
+			a = wi(i, "", a, { "min-width": `${H(b) ?? ""}ch` }), K(o, H(x)), c.disabled = !t.viewport.ready || H(u) || !t.viewport.canZoomOut, K(d, `${e ?? ""}×`), f.disabled = !t.viewport.ready || H(u) || !t.viewport.canZoomIn, p.disabled = !t.viewport.ready || H(u) || t.viewport.isFitAll;
 		}, [() => t.viewport.zoomFactor.toFixed(1)]), U("click", c, function(...e) {
 			t.onZoomOut?.apply(this, e);
 		}), U("click", f, function(...e) {
@@ -4390,63 +4390,70 @@ function dc(e, t) {
 		}), U("click", p, function(...e) {
 			t.onFitAll?.apply(this, e);
 		}), G(e, n);
-	}, i = X(t, "turns", 19, () => []), a = X(t, "pinnedCallIndex", 3, null), o = X(t, "onSelectCall", 3, () => {}), s = X(t, "isVisible", 3, !0), c = X(t, "compact", 3, !1), l = /* @__PURE__ */ F(""), u = /* @__PURE__ */ P(() => t.callIndices.length === 0), f = /* @__PURE__ */ P(() => t.callIndices[0] ?? null), p = /* @__PURE__ */ P(() => t.callIndices[t.callIndices.length - 1] ?? null), m = /* @__PURE__ */ P(() => t.viewport.ready ? ga(t.callIndices, a(), t.viewport, -1) : null), h = /* @__PURE__ */ P(() => t.viewport.ready ? ga(t.callIndices, a(), t.viewport, 1) : null), g = /* @__PURE__ */ P(() => [
+	}, i = X(t, "turns", 19, () => []), a = X(t, "pinnedCallIndex", 3, null), o = X(t, "onSelectCall", 3, () => {}), s = X(t, "isVisible", 3, !0), c = X(t, "compact", 3, !1), l = /* @__PURE__ */ F(""), u = /* @__PURE__ */ P(() => t.callIndices.length === 0), f = /* @__PURE__ */ P(() => t.callIndices[0] ?? null), p = /* @__PURE__ */ P(() => t.callIndices[t.callIndices.length - 1] ?? null), m = /* @__PURE__ */ P(() => t.viewport.ready ? ga(t.callIndices, a(), t.viewport, -1) : null), h = /* @__PURE__ */ P(() => t.viewport.ready ? ga(t.callIndices, a(), t.viewport, 1) : null), g = {
+		first: "M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5",
+		previousTurn: "M2.5 3.5v9M4 8h9.5M8 4 4 8l4 4",
+		previous: "M10 3.5 5.5 8l4.5 4.5",
+		next: "M6 3.5 10.5 8 6 12.5",
+		nextTurn: "M13.5 3.5v9M12 8H2.5M8 4l4 4-4 4",
+		latest: "M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5"
+	}, _ = /* @__PURE__ */ P(() => [
 		{
 			label: "First call",
-			symbol: "«",
+			icon: g.first,
 			target: a() === H(f) ? null : H(f)
 		},
 		...i().length ? [{
 			label: "Previous turn",
-			symbol: "⇤",
+			icon: g.previousTurn,
 			target: _a(i(), a(), t.viewport, -1),
 			keys: "Shift+ArrowLeft H",
 			hint: "Shift+← / H"
 		}] : [],
 		{
 			label: "Previous call",
-			symbol: "‹",
+			icon: g.previous,
 			target: H(m),
 			keys: "ArrowLeft h",
 			hint: "← / h"
 		},
 		{
 			label: "Next call",
-			symbol: "›",
+			icon: g.next,
 			target: H(h),
 			keys: "ArrowRight l",
 			hint: "→ / l"
 		},
 		...i().length ? [{
 			label: "Next turn",
-			symbol: "⇥",
+			icon: g.nextTurn,
 			target: _a(i(), a(), t.viewport, 1),
 			keys: "Shift+ArrowRight L",
 			hint: "Shift+→ / L"
 		}] : [],
 		{
 			label: "Latest call",
-			symbol: "»",
+			icon: g.latest,
 			target: a() === H(p) ? null : H(p)
 		}
-	]), _ = /* @__PURE__ */ P(() => H(g).map((e) => !t.viewport.ready || !s() || e.target === null)), v = [];
+	]), v = /* @__PURE__ */ P(() => H(_).map((e) => !t.viewport.ready || !s() || e.target === null)), y = [];
 	An(() => {
-		let e = H(_), t = v.findIndex((e) => ta(e).activeElement === e);
+		let e = H(v), t = y.findIndex((e) => ta(e).activeElement === e);
 		if (t < 0 || !e[t]) return;
-		let n = H(g).findIndex((e) => e.label === "Next call"), r = H(g).map((e, t) => t).slice(0, n).reverse(), i = H(g).map((e, t) => t).slice(n), a = t < n ? [...r, ...i] : [...i, ...r];
-		xr().then(() => a.map((e) => v[e]).find((e) => !e.disabled)?.focus());
+		let n = H(_).findIndex((e) => e.label === "Next call"), r = H(_).map((e, t) => t).slice(0, n).reverse(), i = H(_).map((e, t) => t).slice(n), a = t < n ? [...r, ...i] : [...i, ...r];
+		xr().then(() => a.map((e) => y[e]).find((e) => !e.disabled)?.focus());
 	});
-	let y = /* @__PURE__ */ P(() => `Showing ${H(p) ?? 0}–${H(p) ?? 0}`.length), b = /* @__PURE__ */ P(() => H(u) ? "No model calls" : t.viewport.ready ? t.viewport.firstVisibleCallIndex === null || t.viewport.lastVisibleCallIndex === null ? "No calls visible" : t.viewport.firstVisibleCallIndex === H(f) && t.viewport.lastVisibleCallIndex === H(p) ? "Showing all" : t.viewport.firstVisibleCallIndex === t.viewport.lastVisibleCallIndex ? `Showing call ${t.viewport.firstVisibleCallIndex}` : `Showing ${t.viewport.firstVisibleCallIndex}–${t.viewport.lastVisibleCallIndex}` : "Measuring chart viewport…");
-	var x = lc();
-	let S;
-	var C = L(x), w = L(C);
-	J(w, 17, () => H(g).slice(0, i().length ? 3 : 2), ai, (e, t, r) => {
+	let b = /* @__PURE__ */ P(() => `Showing ${H(p) ?? 0}–${H(p) ?? 0}`.length), x = /* @__PURE__ */ P(() => H(u) ? "No model calls" : t.viewport.ready ? t.viewport.firstVisibleCallIndex === null || t.viewport.lastVisibleCallIndex === null ? "No calls visible" : t.viewport.firstVisibleCallIndex === H(f) && t.viewport.lastVisibleCallIndex === H(p) ? "Showing all" : t.viewport.firstVisibleCallIndex === t.viewport.lastVisibleCallIndex ? `Showing call ${t.viewport.firstVisibleCallIndex}` : `Showing ${t.viewport.firstVisibleCallIndex}–${t.viewport.lastVisibleCallIndex}` : "Measuring chart viewport…");
+	var S = lc();
+	let C;
+	var w = L(S), ee = L(w);
+	J(ee, 17, () => H(_).slice(0, i().length ? 3 : 2), ai, (e, t, r) => {
 		n(e, () => r);
 	});
-	var ee = B(w, 2);
+	var te = B(ee, 2);
 	{
 		let e = /* @__PURE__ */ P(() => t.viewport.ready && s()), n = /* @__PURE__ */ P(() => !c());
-		tc(ee, {
+		tc(te, {
 			get callIndices() {
 				return t.callIndices;
 			},
@@ -4470,10 +4477,10 @@ function dc(e, t) {
 			}
 		});
 	}
-	J(B(ee, 2), 17, () => H(g).slice(i().length ? 3 : 2), ai, (e, t, r) => {
+	J(B(te, 2), 17, () => H(_).slice(i().length ? 3 : 2), ai, (e, t, r) => {
 		n(e, () => r + (i().length ? 3 : 2));
-	}), M(C);
-	var te = B(C, 2), T = (e) => {
+	}), M(w);
+	var T = B(w, 2), E = (e) => {
 		ic(e, {
 			label: "Zoom",
 			children: (e, t) => {
@@ -4481,20 +4488,20 @@ function dc(e, t) {
 			},
 			$$slots: { default: !0 }
 		});
-	}, E = (e) => {
+	}, ne = (e) => {
 		var t = sc(), n = L(t);
 		r(n), M(t), G(e, t);
 	};
-	q(te, (e) => {
-		c() ? e(T) : e(E, -1);
+	q(T, (e) => {
+		c() ? e(E) : e(ne, -1);
 	});
-	var ne = B(te, 2), D = (e) => {
+	var D = B(T, 2), O = (e) => {
 		var t = cc(), n = z(t, !0);
 		V(() => K(n, H(l))), G(e, t);
 	};
-	q(ne, (e) => {
-		H(l) && e(D);
-	}), M(x), V(() => S = Si(x, 1, "viewport-navigation svelte-i2yay7", null, S, { compact: c() })), G(e, x), Ge();
+	q(D, (e) => {
+		H(l) && e(O);
+	}), M(S), V(() => C = Si(S, 1, "viewport-navigation svelte-i2yay7", null, C, { compact: c() })), G(e, S), Ge();
 }
 Pr(["click"]);
 //#endregion
@@ -13515,7 +13522,7 @@ function Vb(e) {
 	if (n.hasChildNodes()) throw Error("Highwater is already mounted in this target");
 	Bb.set(t, n);
 	let r = t.getAttribute("data-theme"), i = document.createElement("style");
-	i.textContent = Ib(void 0, ":host") + Lb + "\n    :host { display:block; background:var(--page); color:var(--text);\n      font:14px/1.45 Inter,ui-sans-serif,system-ui,sans-serif; }\n    .highwater-embed-root { container-type:inline-size; container-name:highwater; min-width:0; }\n    .highwater-embed-root.compact { font-size:13px; --control-padding:4px 8px; --control-size:24px;\n      --toggle-height:24px; --toggle-padding:3px 8px; --panel-padding:12px; --panel-gap:10px; }\n    .highwater-embed-root.compact :is(button:not(.step-call), select, input, summary) { font-size:12px; }\n  ";
+	i.textContent = Ib(void 0, ":host") + Lb + "\n    :host { display:block; background:var(--page); color:var(--text);\n      font:14px/1.45 Inter,ui-sans-serif,system-ui,sans-serif; }\n    .highwater-embed-root { container-type:inline-size; container-name:highwater; min-width:0; }\n    .highwater-embed-root.compact { font-size:13px; --control-padding:4px 8px; --control-size:24px;\n      --toggle-height:24px; --toggle-padding:3px 8px; --panel-padding:12px; --panel-gap:10px; }\n    .highwater-embed-root.compact :is(button, select, input, summary) { font-size:12px; }\n  ";
 	let a = document.createElement("div");
 	a.className = e.density === "compact" ? "highwater-embed-root compact" : "highwater-embed-root", n.append(i, a);
 	let o = !1;
