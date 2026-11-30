@@ -563,6 +563,15 @@
             <g class="kind-group" aria-label={`${group.label} group`}>
               <title>{group.label}</title>
               <rect x={group.x} y={group.y} width={group.width} height={group.height} />
+              <!-- The outline and label ignore the pointer, so this rectangle over the header
+                   shows the title, which gives the full name of a label that is cut short. -->
+              <rect
+                class="header-hover"
+                x={group.x}
+                y={group.y}
+                width={group.width}
+                height={Math.min(15, group.height)}
+              />
               {#if group.labelText}
                 <text
                   x={group.x + 5}
@@ -910,6 +919,10 @@
     stroke-opacity: 0.52;
     stroke-width: 1;
     pointer-events: none;
+  }
+  .kind-group .header-hover {
+    stroke: none;
+    pointer-events: all;
   }
   .kind-group text {
     fill: var(--text-strong);

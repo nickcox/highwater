@@ -487,6 +487,27 @@ test('treemap selection offers first inclusion even when the item is present at 
   ).toHaveCount(0);
 });
 
+test('treemap group headers show their full name on hover', async ({ page }) => {
+  test.skip(integrated, 'Uses deterministic mocked analysis.');
+  await mockApi(page);
+  await page.goto('/');
+  await assertLoaded(page);
+  await page.getByRole('button', { name: 'Pin model call 2', exact: true }).click();
+  await page.getByRole('tab', { name: 'Composition' }).click();
+  const group = page.locator('.composition-treemap .kind-group').first();
+  const bounds = await group.locator('.header-hover').boundingBox();
+  expect(bounds).not.toBeNull();
+  // A <title> is shown for the element under the pointer, so the header must receive it.
+  const hoveredTitle = await page.evaluate(
+    ({ x, y }) =>
+      document.elementFromPoint(x, y)?.closest('.kind-group')?.querySelector('title')
+        ?.textContent ?? null,
+    { x: bounds!.x + bounds!.width / 2, y: bounds!.y + bounds!.height / 2 },
+  );
+  expect(hoveredTitle).toBe(await group.locator('title').textContent());
+  expect(hoveredTitle).toBeTruthy();
+});
+
 test('Composition pins explicitly, shares selection state, and reveals from its inspector', async ({
   page,
 }) => {
