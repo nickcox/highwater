@@ -41,13 +41,16 @@
   );
   // Each icon is an SVG path in a 16 × 16 box. Text glyphs such as « and ‹ sit at different
   // heights in different fonts, so they could not be centred in the buttons.
+  // The first and latest buttons use an arrow ending at a bar, which media players and chess
+  // move lists use for going to the start or end. The turn buttons use double chevrons, which
+  // media players use for a step bigger than one.
   const icons = {
-    first: 'M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5',
-    previousTurn: 'M2.5 3.5v9M4 8h9.5M8 4 4 8l4 4',
+    first: 'M2.5 3.5v9M4 8h9.5M8 4 4 8l4 4',
+    previousTurn: 'M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5',
     previous: 'M10 3.5 5.5 8l4.5 4.5',
     next: 'M6 3.5 10.5 8 6 12.5',
-    nextTurn: 'M13.5 3.5v9M12 8H2.5M8 4l4 4-4 4',
-    latest: 'M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5',
+    nextTurn: 'M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5',
+    latest: 'M13.5 3.5v9M12 8H2.5M8 4l4 4-4 4',
   };
   // Each button pins its target call, and is disabled when there is none to pin.
   let steps = $derived([
