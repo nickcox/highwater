@@ -7,3 +7,7 @@ Run `scripts/check.sh --full` on the branch before merging it into `main`, and m
 If a check fails, fix it on the branch. Do not skip a check or mark a test as skipped to get a passing run without saying so.
 
 [docs/development.md](docs/development.md#checks) describes what the checks cover and how CI runs them.
+
+## Releases
+
+Follow [the release steps](docs/development.md#releases), starting with `scripts/check-release.sh`. Do not push tags, publish or edit a release, or submit a marketplace entry without the maintainer's approval.

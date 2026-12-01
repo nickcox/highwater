@@ -82,15 +82,17 @@ For a focused iteration after dependencies and binaries exist, run `npm --prefix
 
 The crate and plugin versions are bumped together. A Highwater release is followed by a plugin release of the same version:
 
-1. Run `python3 integrations/bb/scripts/check-bb-release.py`, `scripts/check.sh --full`, the release acceptance suite and a production-only dependency build, then tag `vX.Y.Z` and publish the release as above. At this tag the plugin still pins the previous release.
+1. On a clean checkout of the commit to tag, run `scripts/check-release.sh`. It runs `integrations/bb/scripts/check-bb-release.py` and `scripts/check.sh --full`, fails if the full check rebuilt `web/dist/` or the embed module (both ship as committed), then runs the release acceptance suite and installs the plugin's runtime dependencies alone in a temporary folder and loads them. `cargo` must be on PATH. Then tag `vX.Y.Z` and publish the release as above. At this tag the plugin still pins the previous release.
 2. Run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z`; review the release provenance, archive digests, executable hashes and licence. The script replaces the previous pin.
-3. Commit only `integrations/bb/host/binary-release.json`, and tag that commit `bb-plugin-vX.Y.Z`. The `bb-plugin-release` job in `check.yml` checks that the tag matches the plugin version, that the pin is the same version, and that the commit differs from `vX.Y.Z` only in the pin file, so the plugin's UI and binary come from the same source.
+3. Commit only `integrations/bb/host/binary-release.json`, and tag that commit `bb-plugin-vX.Y.Z`. The `bb-plugin-release` job in `check.yml` checks that the tag matches the plugin version, that the pin is the same version, and that the commit differs from `vX.Y.Z` only in the pin file, so the plugin's UI and binary come from the same source. Make the pin commit on `vX.Y.Z` itself: merge other work into `main` only after it.
+
+A draft release is not linked to its tag until it is published, so it appears as `untagged-…` and `gh release view vX.Y.Z` cannot find it; list releases with `gh api repos/nickcox/highwater/releases` instead. When editing a draft through the API, send `tag_name` with the change: an edit without it can publish the release under the `untagged-…` name. Before publishing, check that the release's tag is `vX.Y.Z`. If a release was published under the wrong tag, set its `tag_name` to `vX.Y.Z` and delete the `untagged-…` tag that publishing created.
 
 Runtime code never fetches checksums to establish trust. The existing release executables are not Developer ID signed or notarised; the plugin does not change OS security settings. Its MIT licence is retained beside the cached executable, with npm dependency notices in `integrations/bb/THIRD_PARTY_NOTICES.md`.
 
 The remote Git install must be checked after the plugin tag is published, using a clean bb and `bb plugin install 'git:https://github.com/nickcox/highwater.git@^0.5' --tag-prefix bb-plugin- --plugin highwater`. Local builds cannot establish that unpublished installation path. Do not tag, push, publish a release or submit a marketplace entry without the maintainer's approval.
 
-Publishing a release runs `.github/workflows/homebrew.yml`, which asks the [Homebrew tap](https://github.com/nickcox/homebrew-highwater) to open a pull request updating its formula. It needs a `HOMEBREW_TAP_DISPATCH_TOKEN` secret, a fine-grained personal access token with read and write access to the tap's contents; without it, the workflow only logs a warning.
+Publishing a release runs `.github/workflows/homebrew.yml`, which asks the [Homebrew tap](https://github.com/nickcox/homebrew-highwater) to open a pull request updating its formula. It needs a `HOMEBREW_TAP_DISPATCH_TOKEN` secret, a fine-grained personal access token with read and write access to the tap's contents; without it, the workflow only logs a warning. If the tap's update fails, correct the release first, then run the tap's `update-formula.yml` workflow by hand: without a tag, it uses the latest release. Re-running the failed run would send the same tag again.
 
 ## Price data
 
