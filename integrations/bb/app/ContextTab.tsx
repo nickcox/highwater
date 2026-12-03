@@ -63,28 +63,52 @@ export function ContextTab({ threadId }: { threadId: string }) {
     }
   }, [snapshot, visible]);
 
+  const explanation = `This plugin was built for Highwater ${pinned.version}. ${
+    version === null
+      ? 'The running binary version is unknown.'
+      : `The running binary is ${version}.${version === pinned.version ? '' : ' Some views may not work.'}`
+  }`;
+  const versions = (
+    <span
+      slot="header-end"
+      role="note"
+      title={explanation}
+      aria-label={explanation}
+      className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground"
+      style={{
+        color:
+          version === null
+            ? undefined
+            : version === pinned.version
+              ? 'var(--event-success)'
+              : 'var(--error)',
+      }}
+    >
+      {pinned.version}
+      {version !== pinned.version && ` / ${version ?? '?'}`}
+    </span>
+  );
   return (
     <div
       className="flex h-full min-h-0 flex-col overflow-auto text-foreground"
       data-highwater-thread={threadId}
     >
       {!hasAnalysis && (
-        <ContextState
-          state={snapshot.state}
-          loading={snapshot.loading}
-          previous={hasAnalysis}
-          retry={() => thread.request({ retry: true })}
-        />
-      )}
-      {version !== null && version !== pinned.version && (
-        <p className="px-3 pt-3 text-xs text-muted-foreground" role="note">
-          Using Highwater {version} from the Highwater binary setting. This plugin was built for{' '}
-          {pinned.version}, so some views may not work.
-        </p>
+        <>
+          <span className="flex px-3 pt-3">{versions}</span>
+          <ContextState
+            state={snapshot.state}
+            loading={snapshot.loading}
+            previous={hasAnalysis}
+            retry={() => thread.request({ retry: true })}
+          />
+        </>
       )}
       {/* Fills the rest of the panel, so Highwater's background reaches the bottom of the panel
           when the content is shorter. */}
-      <div ref={target} hidden={!hasAnalysis} className="shrink-0 grow bg-transparent" />
+      <div ref={target} hidden={!hasAnalysis} className="shrink-0 grow bg-transparent">
+        {hasAnalysis && versions}
+      </div>
     </div>
   );
 }

@@ -102,6 +102,7 @@ describe('Context tab', () => {
       const slot = await mount({ mode });
       await ready(slot);
       expect(target(slot).dataset.theme).toBe(mode);
+      expect(slot.getByRole('note').textContent).toBe(`${pinned.version} / ?`);
       expect(document.documentElement.getAttribute('data-theme')).toBe(previousTheme);
       expect(target(slot).shadowRoot?.querySelector('style')).not.toBeNull();
       expect(fetcher).toHaveBeenCalledTimes(1);
@@ -127,7 +128,7 @@ describe('Context tab', () => {
     );
     expect(sections.indexOf('call-section')).toBeLessThan(sections.indexOf('panel'));
   });
-  it('says when an explicit binary is a different version from the pin', async () => {
+  it('shows the pinned and running versions in the header and explains mismatches on hover', async () => {
     let version = '9.9.9';
     vi.stubGlobal(
       'fetch',
@@ -139,13 +140,14 @@ describe('Context tab', () => {
     );
     const slot = await mount();
     await ready(slot);
-    expect(slot.getByRole('note').textContent).toBe(
-      `Using Highwater 9.9.9 from the Highwater binary setting. This plugin was built for ${pinned.version}, so some views may not work.`,
-    );
+    const note = slot.getByRole('note');
+    expect(note.textContent).toBe(`${pinned.version} / 9.9.9`);
+    expect(note.title).toContain('Some views may not work.');
+    expect(note.assignedSlot?.closest('header')).toBeTruthy();
     version = pinned.version;
     const matching = await mount();
     await ready(matching);
-    expect(matching.container.querySelector('[role="note"]')).toBeNull();
+    expect(matching.container.querySelector('[role="note"]')?.textContent).toBe(pinned.version);
   });
   it('shares a single analysis request between two views of the same thread', async () => {
     const fetcher = vi
