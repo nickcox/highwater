@@ -1,49 +1,49 @@
 {
-  "version": "0.7.0",
+  "version": "0.7.1",
   "platforms": {
     "darwin-arm64": {
       "target": "aarch64-apple-darwin",
       "format": "tar.gz",
-      "archiveSha256": "984dbfde23f1ab5066c3bb9d02d6813e23e29509057e3921bdc01bee75a23f1e",
-      "archiveBytes": 6223144,
-      "binarySha256": "a5708010663d62aacc9acdaf4eedade772a6da4a756566656ae769107362ed58",
-      "binaryBytes": 17112608,
+      "archiveSha256": "78c9c105f68d74965d48182d14df8e55cb8a8dd3aa446d36c9e5d786e2becb60",
+      "archiveBytes": 6224896,
+      "binarySha256": "f0ae5f4048540e037b3bc2b64698d4257fd9857666752053bb2d8c3066264d1d",
+      "binaryBytes": 17112400,
       "licenceSha256": "1bafc073e66be1dac7904d5f3d267df46aef5ddf4be98fb3dcb6b7a467db9ab9"
     },
     "darwin-x64": {
       "target": "x86_64-apple-darwin",
       "format": "tar.gz",
-      "archiveSha256": "2f6c338cf52b326942de2ce0d1428757a313305a233b0ac37a110cbaa0b93a92",
-      "archiveBytes": 6386844,
-      "binarySha256": "e7341af1eb397d23b9480b6d25838d9000b4294d45b8bd331c19fc1c8e61b512",
-      "binaryBytes": 17491096,
+      "archiveSha256": "54e9ca7159abbdfb3288e762f0c618b0865907c680627c4e0fe78050e57b2699",
+      "archiveBytes": 6386480,
+      "binarySha256": "800b88e6a85126be7db24dde597c625389e8f7f0b37d11a54e45b4658fb46230",
+      "binaryBytes": 17495224,
       "licenceSha256": "1bafc073e66be1dac7904d5f3d267df46aef5ddf4be98fb3dcb6b7a467db9ab9"
     },
     "linux-arm64": {
       "target": "aarch64-unknown-linux-gnu",
       "format": "tar.gz",
-      "archiveSha256": "f935a72bf7c3ad63acc9f204f52347fc9b7b4cd64cec2a6761f3150f543ec78b",
-      "archiveBytes": 6614589,
-      "binarySha256": "2e26c96ba843a27621b088838e1534693d6451ba9abd88707582c28ef51bb799",
-      "binaryBytes": 18634640,
+      "archiveSha256": "491626474b29ac04f25f7ba29f89de8d359fed0a8343ffc414a01d3605b3cd0a",
+      "archiveBytes": 6614501,
+      "binarySha256": "728289150a5c9e2dccb953656b6e1bf524d26a777a5bc7b68e0703254a60e929",
+      "binaryBytes": 18634624,
       "licenceSha256": "1bafc073e66be1dac7904d5f3d267df46aef5ddf4be98fb3dcb6b7a467db9ab9"
     },
     "linux-x64": {
       "target": "x86_64-unknown-linux-gnu",
       "format": "tar.gz",
-      "archiveSha256": "a4728b24f207efeb050cc75f4bba330464255da8299fc23cf48b52e098d1aeeb",
-      "archiveBytes": 6674189,
-      "binarySha256": "ca79a705212ed0f51c4adff80c4691160e426aba15f46d2f39b00e411f15bb61",
-      "binaryBytes": 19177352,
+      "archiveSha256": "f93a0d693d6eb45645cb7ebacadce50c150b709675b62314863eb75268ec58d8",
+      "archiveBytes": 6675676,
+      "binarySha256": "0bb90c81fd36fb88452fcf1cdb349e13953f19836ff5a3f6b0f006986ab46860",
+      "binaryBytes": 19179200,
       "licenceSha256": "1bafc073e66be1dac7904d5f3d267df46aef5ddf4be98fb3dcb6b7a467db9ab9"
     },
     "win32-x64": {
       "target": "x86_64-pc-windows-msvc",
       "format": "zip",
-      "archiveSha256": "08b8c930f900a5e9a6a3bb71ee158c0bf56890220c73100a59349ad00a65a0b4",
-      "archiveBytes": 5869727,
-      "binarySha256": "97d2ff5cece9e5ccc5347af38d2040b0c86244168f2b10bcd8b38484d886db39",
-      "binaryBytes": 16335360,
+      "archiveSha256": "1254dcd4b38c4347fefe13182227af4dba9c31396eefef8cb5c66b8a0c944057",
+      "archiveBytes": 5870830,
+      "binarySha256": "a6f28799817c9dc7b60e22b26fe4e407d8a5f748804b8bee1675d51c53d7ad77",
+      "binaryBytes": 16336896,
       "licenceSha256": "022a12fccb77514e825a2e6488057c3df5002d38f6c5cc43744574dfd564105c"
     }
   }
