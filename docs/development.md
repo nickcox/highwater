@@ -78,7 +78,7 @@ For a focused iteration after dependencies and binaries exist, run `npm --prefix
 
 ## Releases
 
-`.github/workflows/release.yml` builds release archives for macOS, Linux and Windows. Pushing a tag such as `v0.1.0` checks that the tag matches `Cargo.toml` and the plugin package version, and that the binary pin is valid and not newer than the plugin, builds and packages each binary with the README, licence and changelog, and creates a draft GitHub release with the archives and a `SHA256SUMS` file. Write the release notes and publish it by hand. Running the workflow by hand from the Actions tab builds the archives without creating a release.
+`.github/workflows/release.yml` builds release archives for macOS, Linux and Windows. Pushing a tag such as `v0.1.0` checks that the tag matches `Cargo.toml` and the plugin package version, and that the binary pin is valid and not newer than the plugin, then builds and packages each binary with the README, licence and changelog, and creates a draft GitHub release with the archives and a `SHA256SUMS` file. Write the release notes and publish it by hand. Running the workflow by hand from the Actions tab builds the archives without creating a release.
 
 The crate and plugin versions are bumped together. A Highwater release is followed by a plugin release of the same version:
 
