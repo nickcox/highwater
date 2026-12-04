@@ -4,9 +4,9 @@
 
 ## 0.7.2 – 2026-12-04
 
-- Turn ticks on the Context River are thinner and shorter. They are shown all together or not at all: while any two ticks in view are too close together, all of them are hidden except the pinned call’s turn, and zooming in shows them once they fit. Previously some ticks in a crowded stretch were hidden and others were not.
+- Turn ticks on the Context River are thinner and shorter. They are shown all together or not at all. While any two ticks in view are too close together, all of them are hidden except the tick for the pinned call’s turn, and zooming in shows them once they fit. Previously some ticks in a crowded part of the chart were hidden and others were not.
 
-- When the Context River is scrolled, compaction markers, turn ticks and call labels are hidden as they pass the vertical axis, like the River itself, instead of staying visible to the chart’s left edge. The **Cache & cost** track’s axis labels stay in view while it scrolls, and its bars are hidden at the axis too.
+- When the Context River is scrolled, compaction markers, turn ticks and call labels are hidden as they pass the vertical axis, like the River, instead of staying visible to the chart’s left edge. The **Cache & cost** track’s axis labels stay in view while it scrolls, and its bars are hidden at the axis too.
 
 - The bb plugin’s Context tab header shows the Highwater version. If the plugin’s pinned version and the running binary’s version differ, it shows both, pinned version first, instead of a notice above the session. Hover over the versions for details.
 
