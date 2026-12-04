@@ -6,7 +6,7 @@ Rust **1.88 or newer**, Node **24 LTS or newer**, npm, Bash, Python 3, curl and 
 
 `Cargo.toml` declares the Rust minimum, and it is tested with 1.88.0: the locked dependencies include `ruzstd`, which needs 1.87, and the pinned `tiktoken` 4.1.2 uses let-chains, which need 1.88. A dependency change must keep this minimum, or raise it and test the new one; the Rust edition alone does not guarantee it.
 
-With Nix, `nix develop` opens a shell with Rust, Node 24, Python 3, curl and rsync, and `nix build` builds the package from `flake.nix` and runs the Rust tests.
+With Nix, `nix develop` opens a shell with Rust, Node 24, Python 3, curl and rsync, and `nix build` builds the package from `flake.nix`. On Linux it also runs the Rust tests; on macOS, Nix builds without a sandbox by default, so the tests would add nothing to `cargo test` there.
 
 ## Building
 

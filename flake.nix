@@ -39,6 +39,10 @@
           };
           cargoLock.lockFile = ./Cargo.lock;
 
+          # Nix on macOS builds without a sandbox by default, so the tests there would
+          # add nothing to the Linux build's tests and the Rust tests CI runs on macOS.
+          doCheck = !pkgs.stdenv.hostPlatform.isDarwin;
+
           doInstallCheck = true;
           installCheckPhase = ''
             $out/bin/highwater --version | grep -F "${cargoToml.package.version}"

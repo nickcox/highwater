@@ -31,5 +31,5 @@ jobs:
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
       - run: nix flake check -L
-      # flake check only evaluates packages, so build the package (and run its tests) as well.
+      # flake check only evaluates packages, so build the package (and run its tests on Linux) as well.
       - run: nix build -L
