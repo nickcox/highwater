@@ -1,0 +1,18 @@
+name: bb plugin release
+on:
+  push:
+    tags: ['bb-plugin-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  # A plugin release tag must pin the Highwater release of the same version and differ from
+  # that release's tag only in the pin, so the plugin's UI and binary come from the same source.
+  check-pin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - run: python integrations/bb/scripts/check-bb-release.py --plugin-tag "$GITHUB_REF_NAME"
