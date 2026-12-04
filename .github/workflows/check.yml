@@ -27,12 +27,8 @@ jobs:
       - run: cargo clippy --all-targets --locked -- -D warnings
       - run: cargo test --all-targets --locked
 
-  rust-other-platforms:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  rust-windows:
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -41,29 +37,10 @@ jobs:
           cache-on-failure: true
       - run: cargo test --all-targets --locked
 
-  contract-and-browser:
+  # Everything in scripts/check.sh --full except rustfmt, clippy and the Rust tests, which the
+  # rust job runs. This includes scripts/check-bb-plugin.sh, so the macos job runs that only on macOS.
+  full-check:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: web/package-lock.json
-      - uses: Swatinem/rust-cache@v2
-        with:
-          cache-on-failure: true
-      - run: scripts/check.sh --full --skip-rust-checks
-
-  bb-plugin:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -77,10 +54,34 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
+      # The bb-app version in package.json decides which bb plugin toolchain is downloaded.
       - uses: actions/cache@v5
         with:
           path: ~/.bb/plugins/toolchain-*
-          key: ${{ runner.os }}-bb-toolchain-0.49.0
+          key: ${{ runner.os }}-bb-toolchain-${{ hashFiles('integrations/bb/package.json') }}
+      - run: scripts/check.sh --full --skip-rust-checks
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            web/package-lock.json
+            integrations/bb/package-lock.json
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      # The bb-app version in package.json decides which bb plugin toolchain is downloaded.
+      - uses: actions/cache@v5
+        with:
+          path: ~/.bb/plugins/toolchain-*
+          key: ${{ runner.os }}-bb-toolchain-${{ hashFiles('integrations/bb/package.json') }}
+      - run: cargo test --all-targets --locked
       - run: scripts/check-bb-plugin.sh
 
   nix:
