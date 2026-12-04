@@ -23,7 +23,8 @@
 
           # The built frontend in web/dist is committed and embedded by rust-embed,
           # so the build needs no Node. The agent skill in skills is embedded with
-          # include_str!. The tests read files in data and fixtures.
+          # include_str!. The tests read files in data and fixtures. Keep the
+          # paths in .github/workflows/nix.yml in step with this fileset.
           src = pkgs.lib.fileset.toSource {
             root = ./.;
             fileset = pkgs.lib.fileset.unions [

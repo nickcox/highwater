@@ -1,0 +1,35 @@
+name: Nix
+on:
+  # Only when the package's sources or the flake change. Keep these paths in step with the
+  # fileset in flake.nix.
+  push:
+    branches: ['**']
+    paths: &paths
+      - flake.nix
+      - flake.lock
+      - Cargo.toml
+      - Cargo.lock
+      - src/**
+      - data/**
+      - fixtures/**
+      - skills/**
+      - web/dist/**
+      - .github/workflows/nix.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+jobs:
+  nix:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: cachix/install-nix-action@v31
+      - run: nix flake check -L
+      # flake check only evaluates packages, so build the package (and run its tests) as well.
+      - run: nix build -L

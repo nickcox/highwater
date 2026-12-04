@@ -83,15 +83,3 @@ jobs:
           key: ${{ runner.os }}-bb-toolchain-${{ hashFiles('integrations/bb/package.json') }}
       - run: cargo test --all-targets --locked
       - run: scripts/check-bb-plugin.sh
-
-  nix:
-    strategy:
-      matrix:
-        os: [ubuntu-latest, macos-latest]
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: cachix/install-nix-action@v31
-      - run: nix flake check -L
-      # flake check only evaluates packages, so build the package (and run its tests) as well.
-      - run: nix build -L
