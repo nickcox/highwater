@@ -296,3 +296,16 @@ describe('EconomicsTrack compaction span', () => {
     expect(container.querySelector('line.compaction-span')).toBeNull();
   });
 });
+
+describe('EconomicsTrack y-axis', () => {
+  it('keeps its labels outside the scrolling drawing and covers the margin only when scrolled', async () => {
+    const props = cacheTrackProps();
+    const view = render(EconomicsTrack, { props });
+    const axis = view.container.querySelector('.track-y-axis')!;
+    expect(axis.querySelectorAll('.track-y-label').length).toBeGreaterThan(0);
+    expect(view.container.querySelector('svg .track-y-label')).toBeNull();
+    expect(axis.classList.contains('scrolled')).toBe(false);
+    await view.rerender({ ...props, scrolled: true });
+    expect(axis.classList.contains('scrolled')).toBe(true);
+  });
+});

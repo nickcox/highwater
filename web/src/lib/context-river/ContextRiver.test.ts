@@ -1773,3 +1773,29 @@ describe('River turn marks', () => {
     }
   });
 });
+
+describe('River vertical axis', () => {
+  it('covers the left margin above and below the plot only while scrolled', async () => {
+    const view = render(ContextRiver, {
+      props: { indexed: indexTestAnalysis(testAnalysis()), ...callbacks() },
+    });
+    await view.rerender({ navigationCommand: { id: 1, kind: 'zoom-in' } });
+    const host = view.container.querySelector('.river-scroll') as HTMLDivElement;
+    const scrollTo = async (scrollLeft: number) => {
+      host.scrollLeft = scrollLeft;
+      await fireEvent.scroll(host);
+      // Scroll work runs in the next animation frame.
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    };
+    await scrollTo(0);
+    expect(view.container.querySelector('.vertical-axis-margin-cover')).toBeNull();
+    await scrollTo(50);
+    const cover = view.container.querySelector('.vertical-axis-margin-cover') as HTMLElement;
+    expect(cover).not.toBeNull();
+    expect(cover.style.height).toBe(
+      `${view.container.querySelector('svg')!.getAttribute('height')}px`,
+    );
+    await scrollTo(0);
+    expect(view.container.querySelector('.vertical-axis-margin-cover')).toBeNull();
+  });
+});

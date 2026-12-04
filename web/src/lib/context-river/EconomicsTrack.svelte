@@ -38,6 +38,7 @@
     onMarkClick,
     onReadoutChange = () => {},
     onEventBreakdownChange = () => {},
+    scrolled = false,
   }: {
     indexed: IndexedAnalysis;
     columns: readonly CallColumn[];
@@ -51,6 +52,8 @@
     onMarkClick: (event: MouseEvent, index: number) => void;
     onReadoutChange?: (readout: string) => void;
     onEventBreakdownChange?: (breakdown: EconomicsEventBreakdown | null) => void;
+    /** Whether the chart is scrolled away from its start. */
+    scrolled?: boolean;
   } = $props();
   const eventFocus = createOverlayFocus();
   $effect.pre(() => eventFocus.observeIdentity(indexed));
@@ -651,6 +654,22 @@
   role="presentation"
   onpointerleave={() => onHoverCall(null)}
 >
+  <!-- The y-axis labels stay at the left edge while the chart scrolls. Once it is scrolled, the
+       margin behind them hides bars and event marks as they pass the axis, as in the River. At
+       the start the margin is transparent, because the first call's marks extend left of it. -->
+  <div
+    class="track-y-axis"
+    class:scrolled
+    style:width={`${margin.left}px`}
+    style:height={`${trackHeight}px`}
+    style:margin-bottom={`${-trackHeight}px`}
+  >
+    {#each tickData as tick, position (position)}
+      <span class="track-y-label" style:top={`${tick.y}px`}>
+        {mode === 'cache' ? cacheTick(tick.value) : costTick(tick.value)}
+      </span>
+    {/each}
+  </div>
   <svg
     class="economics-track-svg"
     viewBox={`0 0 ${width} ${trackHeight}`}
@@ -703,9 +722,6 @@
         y1={tick.y}
         y2={tick.y}
       />
-      <text class="track-y-label" x={margin.left - 5} y={tick.y + 3} text-anchor="end">
-        {mode === 'cache' ? cacheTick(tick.value) : costTick(tick.value)}
-      </text>
     {/each}
     <g class="track-event-header" aria-label="Economics event annotations">
       <text x={margin.left + 4} y={eventHeaderTop + 12}>Events</text>
@@ -989,10 +1005,23 @@
     stroke: var(--selection);
     stroke-width: 2.5;
   }
-  .track-y-label {
-    fill: var(--text);
-    font-size: 9px;
+  .track-y-axis {
+    position: sticky;
+    z-index: 1;
+    left: 0;
     pointer-events: none;
+  }
+  .track-y-axis.scrolled {
+    background: var(--plot);
+  }
+  .track-y-label {
+    position: absolute;
+    right: 5px;
+    color: var(--text);
+    font-size: 9px;
+    line-height: 1;
+    white-space: nowrap;
+    transform: translateY(-50%);
   }
   .economics-mark {
     cursor: pointer;

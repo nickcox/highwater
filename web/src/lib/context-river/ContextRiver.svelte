@@ -299,6 +299,7 @@
   let visiblePlotRight = $derived(
     Math.min(width - margin.right, viewportScrollLeft - measuredChartOffsetX + observedWidth),
   );
+  let isScrolled = $derived(selectionViewportScrollLeft - measuredChartOffsetX > 0);
   let selectionPlotLeft = $derived(
     Math.max(margin.left, selectionViewportScrollLeft - measuredChartOffsetX),
   );
@@ -1536,6 +1537,13 @@
 </div>
 <div class="chart-frame" style:--plot-left={`${margin.left}px`}>
   <div class="chart-plot" bind:this={chartPlot}>
+    <!-- The axis overlay covers only the plot. While the chart is scrolled, this also covers the
+         left margin above and below it, so compaction markers, turn ticks and call labels are
+         hidden at the axis like the ribbons. At the start it is left out, because the first call's
+         label and marks extend left of the axis. -->
+    {#if isScrolled}
+      <div class="vertical-axis-margin-cover" style:height={`${height}px`}></div>
+    {/if}
     <div
       class="vertical-axis-overlay"
       role="img"
@@ -2072,6 +2080,7 @@
           onMarkClick={economicsMarkClick}
           onReadoutChange={updateEconomicsReadout}
           onEventBreakdownChange={updateEconomicsEventBreakdown}
+          scrolled={isScrolled}
         />
       {/if}
     </div>
@@ -2195,6 +2204,16 @@
     left: 0;
     width: var(--plot-left);
     border-right: 1px solid var(--control-border);
+    background: var(--plot);
+    pointer-events: none;
+  }
+  .vertical-axis-margin-cover {
+    position: absolute;
+    z-index: 2;
+    top: 0;
+    left: 0;
+    width: var(--plot-left);
+    border-radius: var(--radius) 0 0 var(--radius);
     background: var(--plot);
     pointer-events: none;
   }
