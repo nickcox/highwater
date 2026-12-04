@@ -836,6 +836,8 @@ describe('Context River interactions', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
     await waitFor(() => expect(container.querySelector('.selection-location-note')).not.toBeNull());
     const widthAtZoom = container.querySelector('.river-scroll svg')?.getAttribute('width');
+    const scrollIntoView = vi.mocked(HTMLElement.prototype.scrollIntoView);
+    scrollIntoView.mockClear();
 
     await fireEvent.click(
       within(container.querySelector('.item-details') as HTMLElement).getByRole('button', {
@@ -843,6 +845,10 @@ describe('Context River interactions', () => {
       }),
     );
     await waitFor(() => expect(container.querySelector('.selection-location-note')).toBeNull());
+    expect(scrollIntoView.mock.contexts).toContain(
+      container.querySelector('#river-panel .chart-area'),
+    );
+    expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' });
     expect(container.querySelector('.river-scroll')?.scrollLeft).toBe(0);
     expect(container.querySelector('.river-scroll svg')?.getAttribute('width')).toBe(widthAtZoom);
     expect(screen.getByText('Pinned call 2')).toBeInTheDocument();

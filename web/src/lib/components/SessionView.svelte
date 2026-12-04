@@ -414,6 +414,12 @@
       itemId,
       referenceCallIndex: interaction.pinnedCallIndex,
     };
+    // In a narrow layout the River can be above the button that asked for it.
+    void tick().then(() => {
+      domRoot(appRoot)
+        .querySelector('#river-panel .chart-area')
+        ?.scrollIntoView({ block: 'nearest' });
+    });
   }
 
   function findItemInLifespans(itemId: string): void {

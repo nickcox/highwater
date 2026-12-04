@@ -12628,6 +12628,8 @@ function xb(e, t) {
 			kind: "reveal-item",
 			itemId: e,
 			referenceCallIndex: H(E).pinnedCallIndex
+		}), Tr().then(() => {
+			Ea(D).querySelector("#river-panel .chart-area")?.scrollIntoView({ block: "nearest" });
 		}));
 	}
 	function Le(e) {
