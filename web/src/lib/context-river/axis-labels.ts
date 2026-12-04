@@ -113,3 +113,19 @@ export function nonOverlappingCallLabelPositions(
   }
   return visible;
 }
+
+/**
+ * Whether the turn-start ticks between `left` and `right` are all at least `minimumGap` apart.
+ * Ticks are shown together or not at all, so a missing tick never hides a turn among visible ones.
+ */
+export function turnTicksFit(
+  starts: readonly number[],
+  left: number,
+  right: number,
+  minimumGap: number,
+): boolean {
+  const inView = starts
+    .filter((x) => x >= left && x <= right)
+    .sort((first, second) => first - second);
+  return inView.every((x, position) => position === 0 || x - inView[position - 1]! >= minimumGap);
+}

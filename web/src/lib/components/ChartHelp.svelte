@@ -142,9 +142,10 @@
       </p>
     {/if}
     <p>
-      Solid ticks on the call axis mark the first call of each recognised turn. Hover a tick for its
-      prompt. Crowded ticks are hidden. A band under the call axis and faint lines through the River
-      mark the pinned call’s turn.
+      Ticks on the call axis mark the first call of each recognised turn. Hover a tick for its
+      prompt. While any two ticks in view are too close together, only the pinned call’s turn keeps
+      its tick; zoom in to show the rest. A band under the call axis and faint lines through the
+      River mark the pinned call’s turn.
     </p>
     <h4>Read the scale</h4>
     <p>

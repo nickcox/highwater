@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nonOverlappingCallLabelPositions } from './axis-labels';
+import { nonOverlappingCallLabelPositions, turnTicksFit } from './axis-labels';
 
 describe('nonOverlappingCallLabelPositions', () => {
   it('keeps the pinned turn label and removes nearby regular labels', () => {
@@ -38,5 +38,21 @@ describe('nonOverlappingCallLabelPositions', () => {
     expect(nonOverlappingCallLabelPositions([{ callIndex: 1, x: 0 }], Number.NaN, null)).toEqual(
       new Set([0]),
     );
+  });
+});
+
+describe('turnTicksFit', () => {
+  it('fits when every pair of neighbouring ticks in view is far enough apart', () => {
+    expect(turnTicksFit([50, 10, 30], 0, 100, 20)).toBe(true);
+    expect(turnTicksFit([], 0, 100, 20)).toBe(true);
+  });
+
+  it('does not fit when any two ticks in view are too close', () => {
+    expect(turnTicksFit([10, 40, 45, 90], 0, 100, 20)).toBe(false);
+  });
+
+  it('ignores crowded ticks outside the view', () => {
+    expect(turnTicksFit([10, 40, 45, 90], 0, 42, 20)).toBe(true);
+    expect(turnTicksFit([10, 40, 45, 90], 44, 100, 20)).toBe(true);
   });
 });

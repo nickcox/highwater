@@ -42,7 +42,7 @@
     type EconomicsTrackMode,
   } from './economics-track';
   import { clientXToViewBox, nearestCallIndex } from './hit-testing';
-  import { nonOverlappingCallLabelPositions } from './axis-labels';
+  import { nonOverlappingCallLabelPositions, turnTicksFit } from './axis-labels';
   import { chartUnitLabel } from './format';
   import { describeCostBasis } from '../cost-basis';
   import { layoutCallColumns, layoutContextRiver } from './layout';
@@ -237,6 +237,7 @@
   // Width is a presentation transform, not a reason to rebuild item-call stacks/paths.
   const geometryWidth = 960;
   const condensedTargetSpacing = 52;
+  const turnTickMinimumGap = 3;
   const dragThreshold = 7;
   const zoomMultiplier = 1.5;
   const wheelZoomSensitivity = 0.0035;
@@ -426,17 +427,41 @@
       return [{ turn, start, right }];
     }),
   );
-  let visibleTurnBoundaries = $derived(
-    turnRegions.filter(
-      (region, index) => index === 0 || region.start - turnRegions[index - 1].start >= 5,
-    ),
-  );
   let pinnedTurnRegion = $derived(
     pinnedCallIndex === null
       ? null
       : (turnRegions.find(
           ({ turn }) => pinnedCallIndex >= turn.firstCall && pinnedCallIndex <= turn.lastCall,
         ) ?? null),
+  );
+  // Ticks on screen are drawn only when they all fit, so zooming in shows every turn at once.
+  // The pinned call's turn keeps its tick either way, at the left edge of its band.
+  let visibleTurnBoundaries = $derived(
+    turnTicksFit(
+      turnRegions.map((region) => region.start),
+      selectionPlotLeft,
+      selectionPlotRight,
+      turnTickMinimumGap,
+    )
+      ? turnRegions
+      : pinnedTurnRegion
+        ? [pinnedTurnRegion]
+        : [],
+  );
+  // Each tick's hover area reaches at most halfway to its neighbours, so close ticks do not
+  // cover each other.
+  let turnBoundaryHitAreas = $derived(
+    visibleTurnBoundaries.map((region, index) => {
+      const previous = visibleTurnBoundaries[index - 1];
+      const next = visibleTurnBoundaries[index + 1];
+      const left = previous
+        ? Math.max(region.start - 5, (previous.start + region.start) / 2)
+        : region.start - 5;
+      const right = next
+        ? Math.min(region.start + 5, (region.start + next.start) / 2)
+        : region.start + 5;
+      return { region, left, right };
+    }),
   );
   let columnByCall = $derived(new Map(river.columns.map((column) => [column.callIndex, column])));
   // Individual-item ribbons only; grouped Item types bands have no item emphasis.
@@ -1549,10 +1574,11 @@
         >Context items flow horizontally through model calls. Tab reaches one context item and one
         call label; Up and Down arrows move between items in the stack, Home and End move to its
         bottom and top, Left and Right arrows move between calls, and Enter selects. Dashed vertical
-        markers indicate compaction. Solid ticks under the first call of each turn mark turn starts;
-        crowded ticks are hidden. A band under the call axis and faint lines through the River mark
-        the pinned call’s turn. In individual-item view, colour-blended connections show lossy
-        summarization, not conserved tokens or source contributions to the summary. {verticalAxisDescription}.
+        markers indicate compaction. Ticks under the first call of each turn mark turn starts; while
+        any two in view are too close together, only the pinned call’s turn keeps its tick. A band
+        under the call axis and faint lines through the River mark the pinned call’s turn. In
+        individual-item view, colour-blended connections show lossy summarization, not conserved
+        tokens or source contributions to the summary. {verticalAxisDescription}.
         {inputComparison.size > 0
           ? 'The dashed reported-input reference is recorded after each call. Hatched unreconciled input is its approximate excess over reconstructed content, not recovered items or cost attribution. Where a session does not record its system prompt or tools, an Unrecorded request context item is measured from the reported input at the first call and after each compaction or model change, so the hatching shows change since then. Scaling includes the reference. Missing comparisons break the line.'
           : ''}
@@ -1828,7 +1854,7 @@
               x1={region.start}
               x2={region.start}
               y1={height - margin.bottom}
-              y2={height - margin.bottom + 10}
+              y2={height - margin.bottom + 6}
             />
           {/each}
           <!-- Call labels move with the pin, so they are drawn here and stay clickable. -->
@@ -1855,12 +1881,12 @@
             {/if}
           {/each}
           <!-- After the call labels, so a tick's hover area wins where it overlaps a label's. -->
-          {#each visibleTurnBoundaries as region}
+          {#each turnBoundaryHitAreas as { region, left, right }}
             <rect
               class="turn-boundary-hit"
-              x={region.start - 5}
+              x={left}
               y={height - margin.bottom}
-              width="10"
+              width={right - left}
               height="10"
             >
               <title
@@ -2241,7 +2267,8 @@
   }
   .turn-boundary {
     stroke: var(--secondary);
-    stroke-width: 2;
+    stroke-width: 1;
+    opacity: 0.75;
   }
   .turn-boundary-hit {
     fill: transparent;

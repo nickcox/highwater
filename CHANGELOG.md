@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Turn ticks on the Context River are thinner and shorter. They are shown all together or not at all: while any two ticks in view are too close together, all of them are hidden except the pinned call’s turn, and zooming in shows them once they fit. Previously some ticks in a crowded stretch were hidden and others were not.
+
 ## 0.7.1 – 2026-12-01
 
 - The Context River's call and turn buttons use drawn icons, so all six are centred vertically in every font.

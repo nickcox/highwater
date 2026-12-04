@@ -1689,7 +1689,7 @@ describe('River turn marks', () => {
     expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(0);
     expect(view.container.querySelectorAll('.turn-edge')).toHaveLength(0);
   });
-  it('hides turn starts less than five pixels apart', () => {
+  it('hides every turn start while any two in view are too close together', () => {
     riverClientWidth = 70;
     const analysis = testAnalysis();
     analysis.turns = analysis.modelCalls.map((call) => ({
@@ -1703,6 +1703,73 @@ describe('River turn marks', () => {
     const view = render(ContextRiver, {
       props: { indexed: indexTestAnalysis(analysis), ...callbacks() },
     });
-    expect(view.container.querySelectorAll('.turn-boundary')).toHaveLength(1);
+    expect(view.container.querySelectorAll('.turn-boundary')).toHaveLength(0);
+  });
+  it('keeps the pinned turn start while the others are too close together', () => {
+    riverClientWidth = 70;
+    const analysis = testAnalysis();
+    analysis.turns = analysis.modelCalls.map((call) => ({
+      firstCall: call.index,
+      lastCall: call.index,
+      prompt: `Crowded turn ${call.index}`,
+      durationMs: null,
+      status: 'completed',
+      combinedCalls: false,
+    }));
+    const pinned = analysis.modelCalls[1]!.index;
+    const view = render(ContextRiver, {
+      props: { indexed: indexTestAnalysis(analysis), pinnedCallIndex: pinned, ...callbacks() },
+    });
+    const ticks = [...view.container.querySelectorAll('.turn-boundary')];
+    expect(ticks).toHaveLength(1);
+    expect(Number(ticks[0]!.getAttribute('x1'))).toBe(
+      Number(view.container.querySelector('.turn-shading')!.getAttribute('x')),
+    );
+    expect(view.container.querySelector('.turn-boundary-hit title')?.textContent).toBe(
+      `Crowded turn ${pinned}`,
+    );
+  });
+  it('shows every turn start once they all fit', () => {
+    riverClientWidth = 400;
+    const analysis = testAnalysis();
+    analysis.turns = analysis.modelCalls.map((call) => ({
+      firstCall: call.index,
+      lastCall: call.index,
+      prompt: 'Spaced turn',
+      durationMs: null,
+      status: 'completed',
+      combinedCalls: false,
+    }));
+    const view = render(ContextRiver, {
+      props: { indexed: indexTestAnalysis(analysis), ...callbacks() },
+    });
+    expect(view.container.querySelectorAll('.turn-boundary')).toHaveLength(
+      analysis.modelCalls.length,
+    );
+  });
+  it('keeps hover areas of close turn starts from overlapping', () => {
+    // Close enough that the usual 10px hover areas would overlap, but far enough apart to show.
+    const turns = testAnalysis();
+    // The plot margins are 66px in total.
+    riverClientWidth = 66 + 4 * (turns.modelCalls.length - 1);
+    turns.turns = turns.modelCalls.map((call) => ({
+      firstCall: call.index,
+      lastCall: call.index,
+      prompt: 'Close turn',
+      durationMs: null,
+      status: 'completed',
+      combinedCalls: false,
+    }));
+    const view = render(ContextRiver, {
+      props: { indexed: indexTestAnalysis(turns), ...callbacks() },
+    });
+    const areas = [...view.container.querySelectorAll('.turn-boundary-hit')].map((area) => {
+      const left = Number(area.getAttribute('x'));
+      return { left, right: left + Number(area.getAttribute('width')) };
+    });
+    expect(areas).toHaveLength(turns.modelCalls.length);
+    for (let index = 1; index < areas.length; index += 1) {
+      expect(areas[index]!.left).toBeGreaterThanOrEqual(areas[index - 1]!.right - 1e-9);
+    }
   });
 });
