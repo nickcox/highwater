@@ -42,7 +42,7 @@ export async function readReleaseArchive(
       return;
     }
     if (
-      ![executable, 'LICENSE', 'README.md', 'CHANGELOG.md'].some(
+      ![executable, 'LICENSE', 'README.md', 'CHANGELOG.md', 'THIRD_PARTY_NOTICES.md'].some(
         (file) => name === directory + '/' + file,
       )
     )

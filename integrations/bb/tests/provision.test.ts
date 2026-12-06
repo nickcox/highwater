@@ -359,6 +359,37 @@ describe('binary provisioning', () => {
 });
 
 describe('archive safety', () => {
+  it.each(['tar.gz', 'zip'] as const)(
+    'accepts old and new %s releases and rejects unlisted files',
+    async (format) => {
+      const executable = format === 'zip' ? 'highwater.exe' : 'highwater';
+      const binary = Buffer.from('binary');
+      const licence = Buffer.from('MIT');
+      const entries = [
+        { name: 'root/' + executable, data: binary },
+        { name: 'root/LICENSE', data: licence },
+        { name: 'root/README.md', data: Buffer.from('README') },
+        { name: 'root/CHANGELOG.md', data: Buffer.from('changelog') },
+      ];
+      const notices = { name: 'root/THIRD_PARTY_NOTICES.md', data: Buffer.from('Notices') };
+      const read = async (files: typeof entries) =>
+        readReleaseArchive(
+          format === 'zip' ? zip(files) : await tar(files),
+          format,
+          'root',
+          executable,
+          signal(),
+        );
+
+      await expect(read(entries)).resolves.toEqual({ binary, licence });
+      await expect(read([...entries, notices])).resolves.toEqual({ binary, licence });
+      await expect(read([...entries, notices, notices])).rejects.toThrow('Duplicate');
+      await expect(
+        read([...entries, { ...notices, name: 'root/other/THIRD_PARTY_NOTICES.md' }]),
+      ).rejects.toThrow('Unexpected member');
+    },
+  );
+
   it.each(['../escape', '/absolute', 'root/../escape', 'root\\escape', 'other/highwater'])(
     'rejects unsafe or unexpected tar paths: %s',
     async (name) => {

@@ -10,6 +10,7 @@ import io
 import json
 from pathlib import Path
 import re
+import stat
 import tarfile
 import urllib.request
 import zipfile
@@ -38,6 +39,61 @@ def download(url, limit=LIMIT):
 def sha(data):
     return hashlib.sha256(data).hexdigest()
 
+def read_release_archive(data, archive_format, directory, executable):
+    if len(data) > LIMIT:
+        raise ValueError("Release archive exceeds size limit")
+
+    required = {f"{directory}/{name}" for name in (executable, "LICENSE", "README.md", "CHANGELOG.md")}
+    allowed = required | {f"{directory}/THIRD_PARTY_NOTICES.md"}
+    seen = set()
+    contents = {}
+    expanded = 0
+
+    def validate_member(name, is_directory, size):
+        nonlocal expanded
+        expanded += size
+        if len(seen) >= 16 or size < 0 or expanded > EXPANDED:
+            raise ValueError("Release archive exceeds expanded size or entry limit")
+        if name in seen:
+            raise ValueError(f"Duplicate release member: {name}")
+        seen.add(name)
+        if is_directory:
+            if name not in (directory, directory + "/") or size != 0:
+                raise ValueError(f"Unexpected release directory: {name}")
+        elif name not in allowed:
+            raise ValueError(f"Unexpected release file: {name}")
+
+    if archive_format == "zip":
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            for entry in archive.infolist():
+                kind = stat.S_IFMT(entry.external_attr >> 16)
+                is_directory = entry.is_dir()
+                expected_kind = stat.S_IFDIR if is_directory else stat.S_IFREG
+                if entry.filename != entry.orig_filename:
+                    raise ValueError("Invalid release member name")
+                if entry.flag_bits & 1 or kind not in (0, expected_kind):
+                    raise ValueError("Encrypted entries, links and special files are forbidden")
+                validate_member(entry.filename, is_directory, entry.file_size)
+                if not is_directory:
+                    contents[entry.filename] = archive.read(entry)
+    else:
+        with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
+            for entry in archive:
+                if entry.type not in (tarfile.DIRTYPE, tarfile.REGTYPE, tarfile.AREGTYPE):
+                    raise ValueError("Links and special files are forbidden")
+                validate_member(entry.name, entry.isdir(), entry.size)
+                if entry.isfile():
+                    with archive.extractfile(entry) as stream:
+                        contents[entry.name] = stream.read()
+
+    if not required <= contents.keys():
+        raise ValueError("Release archive is missing required files")
+    binary = contents[f"{directory}/{executable}"]
+    licence = contents[f"{directory}/LICENSE"]
+    if not binary or not licence:
+        raise ValueError("Release archive has an empty executable or licence")
+    return binary, licence
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("version", help="Published release version, without v")
@@ -64,23 +120,8 @@ def main():
         if len(data) != asset["size"] or digest != sums[name] or "sha256:" + digest != asset["digest"]:
             raise ValueError(f"Release checksum mismatch: {name}")
         path.write_bytes(data)
-        if archive_format == "zip":
-            with zipfile.ZipFile(io.BytesIO(data)) as archive:
-                if sum(e.file_size for e in archive.infolist()) > EXPANDED:
-                    raise ValueError("Expanded archive exceeds size limit")
-                contents = {e.filename: archive.read(e) for e in archive.infolist() if not e.is_dir()}
-        else:
-            with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as archive:
-                entries = archive.getmembers()
-                if sum(e.size for e in entries) > EXPANDED or any(not (e.isdir() or e.isfile()) for e in entries):
-                    raise ValueError("Unsafe release archive")
-                contents = {e.name: archive.extractfile(e).read() for e in entries if e.isfile()}
-        expected = {f"{directory}/{n}" for n in ["LICENSE", "README.md", "CHANGELOG.md", "highwater.exe" if platform.startswith("win32") else "highwater"]}
-        if set(contents) != expected:
-            raise ValueError(f"Unexpected release files: {name}")
         binary = "highwater.exe" if platform.startswith("win32") else "highwater"
-        payload = contents[f"{directory}/{binary}"]
-        licence = contents[f"{directory}/LICENSE"]
+        payload, licence = read_release_archive(data, archive_format, directory, binary)
         if licence.replace(b"\r\n", b"\n") != (ROOT / "LICENSE").read_bytes().replace(b"\r\n", b"\n"):
             raise ValueError("Release licence differs; review before pinning")
         platforms[platform] = {"target": target, "format": archive_format, "archiveSha256": digest, "archiveBytes": len(data), "binarySha256": sha(payload), "binaryBytes": len(payload), "licenceSha256": sha(licence)}

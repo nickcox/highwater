@@ -21,6 +21,7 @@ scripts/check.sh --full --skip-rust-checks   # as CI runs it: leaves out rustfmt
 
 # Optional focused checks:
 scripts/check-contract.sh
+python3 scripts/generate-third-party-notices.py --check
 rustup toolchain install 1.91.0 --profile minimal --component rustfmt --component clippy
 RUSTUP_TOOLCHAIN=1.91.0 scripts/check.sh
 ```
@@ -78,12 +79,21 @@ For a focused iteration after dependencies and binaries exist, run `npm --prefix
 
 ## Releases
 
-`.github/workflows/release.yml` builds release archives for macOS, Linux and Windows. Pushing a tag such as `v0.1.0` checks that the tag matches `Cargo.toml` and the plugin package version, and that the binary pin is valid and not newer than the plugin, then builds and packages each binary with the README, licence and changelog, and creates a draft GitHub release with the archives and a `SHA256SUMS` file. Write the release notes and publish it by hand. Running the workflow by hand from the Actions tab builds the archives without creating a release.
+`.github/workflows/release.yml` builds release archives for macOS, Linux and Windows. Pushing a tag such as `v0.1.0` checks that the tag matches `Cargo.toml` and the plugin package version, and that the binary pin is valid and not newer than the plugin. The workflow checks the notices before building and packaging each binary with the README, licence, changelog and `THIRD_PARTY_NOTICES.md`. It creates a draft GitHub release with the archives and a `SHA256SUMS` file. Write the release notes and publish it by hand. Running the workflow by hand from the Actions tab builds the archives without creating a release.
+
+When release dependencies, embedded data or adapted code change, regenerate [the release notices](../THIRD_PARTY_NOTICES.md) from the repository root:
+
+```bash
+scripts/npm-install.sh web
+python3 scripts/generate-third-party-notices.py
+```
+
+The generator uses Cargo's locked dependency graph for every release target and runs a production Vite build in memory to identify the npm packages that contribute to the browser bundle. It needs Cargo, Node and Python on PATH and may download missing locked crates. Review the licence and attribution files for new dependencies, including vendored code and data. Update the generator's explicit sources when bundled data, adapted code or the release target matrix changes. Both `scripts/check.sh` and the release workflow verify the committed notices with `--check`.
 
 The crate and plugin versions are bumped together. A Highwater release is followed by a plugin release of the same version:
 
 1. On a clean checkout of the commit to tag, run `scripts/check-release.sh`. It runs `integrations/bb/scripts/check-bb-release.py` and `scripts/check.sh --full`, fails if the full check rebuilt `web/dist/` or the embed module (both ship as committed), then runs the release acceptance suite and installs the plugin's runtime dependencies alone in a temporary folder and loads them. `cargo` must be on PATH. Then tag `vX.Y.Z` and publish the release as above. At this tag the plugin still pins the previous release.
-2. Run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z`; review the release provenance, archive digests, executable hashes and licence. The script replaces the previous pin.
+2. Run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z` and review the release provenance, archive digests, executable hashes, licence and third-party notices. The script replaces the previous pin. Both the pinning script and bb provisioning accept older archives that predate the notices file.
 3. Commit only `integrations/bb/host/binary-release.json`, and tag that commit `bb-plugin-vX.Y.Z`. Pushing the tag runs `.github/workflows/bb-plugin-release.yml`, which checks that the tag matches the plugin version, that the pin is the same version, and that the commit differs from `vX.Y.Z` only in the pin file, so the plugin's UI and binary come from the same source. Make the pin commit on `vX.Y.Z` itself: merge other work into `main` only after it.
 
 A draft release is not linked to its tag until it is published, so it appears as `untagged-…` and `gh release view vX.Y.Z` cannot find it; list releases with `gh api repos/nickcox/highwater/releases` instead. When editing a draft through the API, send `tag_name` with the change: an edit without it can publish the release under the `untagged-…` name. Before publishing, check that the release's tag is `vX.Y.Z`. If a release was published under the wrong tag, set its `tag_name` to `vX.Y.Z` and delete the `untagged-…` tag that publishing created.
