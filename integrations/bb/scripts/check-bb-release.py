@@ -16,7 +16,7 @@ repository = package.parents[1]
 PIN = 'integrations/bb/host/binary-release.json'
 
 parser = argparse.ArgumentParser(description=__doc__)
-parser.add_argument('--plugin-tag', help='The bb-plugin-vX.Y.Z tag being released')
+parser.add_argument('--plugin-tag', help='The bb/vX.Y.Z tag being released')
 args = parser.parse_args()
 
 crate = re.search(r'^version = "([^"]+)"', (repository / 'Cargo.toml').read_text(), re.M).group(1)
@@ -38,7 +38,7 @@ for key, asset in pin['platforms'].items():
     assert 0 < asset['binaryBytes'] <= 128 * 1024 * 1024
 
 if args.plugin_tag:
-    assert args.plugin_tag == f'bb-plugin-v{plugin}', f'Tag {args.plugin_tag} does not match plugin version {plugin}'
+    assert args.plugin_tag == f'bb/v{plugin}', f'Tag {args.plugin_tag} does not match plugin version {plugin}'
     assert pin['version'] == plugin, f'Plugin {plugin} must pin Highwater {plugin}, not {pin["version"]}'
     changed = subprocess.run(
         ['git', 'diff', '--name-only', f'v{plugin}', 'HEAD'],

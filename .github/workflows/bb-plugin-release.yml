@@ -1,7 +1,7 @@
 name: bb plugin release
 on:
   push:
-    tags: ['bb-plugin-v*']
+    tags: ['bb/v*']
 
 permissions:
   contents: read
