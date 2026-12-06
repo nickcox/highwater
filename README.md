@@ -80,6 +80,8 @@ Session files record how many input tokens each call used, and some record its c
 
 ## Third-party data
 
+See [Third-party notices](THIRD_PARTY_NOTICES.md) for licences and attributions for code and data included in Highwater release archives.
+
 Highwater includes data from other projects:
 
 - Model prices from [models.dev](https://github.com/sst/models.dev) and corrections from [wakamex/model-prices](https://github.com/wakamex/model-prices), under the MIT licence: see [data/prices](data/prices/README.md).

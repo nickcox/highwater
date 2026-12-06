@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Highwater release archives now include `THIRD_PARTY_NOTICES.md` with licences and attributions for bundled code and data.
+
 ## 0.7.2 – 2026-12-04
 
 - Turn ticks on the Context River are thinner and shorter. They are shown all together or not at all. While any two ticks in view are too close together, all of them are hidden except the tick for the pinned call’s turn, and zooming in shows them once they fit. Previously some ticks in a crowded part of the chart were hidden and others were not.
