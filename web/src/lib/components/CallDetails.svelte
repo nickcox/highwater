@@ -17,7 +17,7 @@
   const { labels: threadLabels } = useThreadMentions();
   const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
     formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
-  import { claudeEstimateNote, estimateMethodLabel } from '../token-estimate';
+  import { tokenizerNote, estimateMethodLabel } from '../token-estimate';
   import { sessionWideExplanationCodes } from '../estimate-quality';
   import type { IndexedAnalysis, ModelCall } from '../types';
   import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
@@ -687,8 +687,8 @@
               {tokenProfile.provider} / {tokenProfile.model} · {estimateMethodLabel(
                 tokenProfile.method,
               )}
-              {#if claudeEstimateNote(tokenProfile)}<small class="metric-note"
-                  >{claudeEstimateNote(tokenProfile)}</small
+              {#if tokenizerNote(tokenProfile)}<small class="metric-note"
+                  >{tokenizerNote(tokenProfile)}</small
                 >{/if}
             {:else if call.tokenizationProfileId}
               Tokenizer profile unavailable · {call.tokenizationProfileId}

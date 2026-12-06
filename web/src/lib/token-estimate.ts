@@ -7,11 +7,17 @@ const CLAUDE_GENERATIONS: Record<string, string> = {
   'ctok-claude-v5': 'Claude Opus 5 and later, Sonnet 5.5, Haiku 5.5 and Fable 5.1 and later',
 };
 
-/** How a Claude estimate was made, or null for other profiles. Anthropic publishes no
- * tokenizer, so these counts come from ctok's reconstruction of each tokenizer generation. */
-export function claudeEstimateNote(
+/** Where a tokenizer that the provider does not publish came from, or null for other
+ * profiles. Claude counts come from ctok's reconstruction of each tokenizer generation, and
+ * Gemini counts from the Gemma 4 vocabulary. */
+export function tokenizerNote(
   profile: Pick<TokenizationProfileSummary, 'tokenizerFamily' | 'rule'> | null | undefined,
 ): string | null {
+  if (profile?.tokenizerFamily === 'gemma4-gemini') {
+    return profile.rule === 'gemini-4-gemma4-vocabulary'
+      ? 'Gemma 4 vocabulary; Gemini 4 counts differ slightly, especially for code and whitespace'
+      : 'Gemma 4 vocabulary, which matches Gemini 3 counts closely';
+  }
   const generation = profile ? CLAUDE_GENERATIONS[profile.tokenizerFamily] : undefined;
   if (!profile || !generation) return null;
   if (profile.rule === 'assumed-latest-claude-ctok') {

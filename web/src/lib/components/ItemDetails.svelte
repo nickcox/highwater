@@ -4,7 +4,7 @@
   const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
     formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   import InfoPopover from './InfoPopover.svelte';
-  import { claudeEstimateNote, estimateMethodLabel } from '../token-estimate';
+  import { tokenizerNote, estimateMethodLabel } from '../token-estimate';
   import type { ContextItem, IndexedAnalysis } from '../types';
   import type { ItemContentLoader, SessionListItem } from '../api/client';
   import ItemPreview from './ItemPreview.svelte';
@@ -371,8 +371,8 @@
               {selectedProfile
                 ? `${selectedProfile.provider} / ${selectedProfile.model} · ${estimateMethodLabel(selectedEstimate.method)}`
                 : estimateMethodLabel(selectedEstimate.method)} · call {selectedCall.index}
-              {#if claudeEstimateNote(selectedProfile)}<small class="metric-note"
-                  >{claudeEstimateNote(selectedProfile)}</small
+              {#if tokenizerNote(selectedProfile)}<small class="metric-note"
+                  >{tokenizerNote(selectedProfile)}</small
                 >{/if}
             {:else if pinnedCallIndex !== null}
               No applicable estimate at pinned call {pinnedCallIndex}

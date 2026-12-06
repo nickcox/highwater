@@ -33,7 +33,7 @@ nix profile install github:nickcox/highwater
 nix run github:nickcox/highwater
 ```
 
-With Cargo (Rust 1.88 or newer). The built interface is included in the repository, so Node is not needed:
+With Cargo (Rust 1.91 or newer). The built interface is included in the repository, so Node is not needed:
 
 ```bash
 cargo install --git https://github.com/nickcox/highwater --locked
@@ -68,7 +68,7 @@ Highwater rejects requests addressed to any name other than `127.0.0.1` or `loca
 
 ## How accurate it is
 
-Session files record how many input tokens each call used, and some record its cost, but none record how those tokens divide between items. Highwater counts each item's tokens locally, with OpenAI's tokenizers, a port of [ctok](https://github.com/sanderland/ctok)'s reconstructed Claude tokenizers, or a character estimate, and compares the total with the input each call reported. The **Estimates** indicator rates how closely they match. Some content is not recorded at all, such as the system prompt in Claude Code; Highwater shows that as a separate measured item rather than guessing its contents. [Data semantics](docs/data-semantics.md) explains what is recorded, what is estimated and how missing values are kept apart.
+Session files record how many input tokens each call used, and some record its cost, but none record how those tokens divide between items. Highwater counts each item's tokens locally, with OpenAI's tokenizers, a port of [ctok](https://github.com/sanderland/ctok)'s reconstructed Claude tokenizers, the Gemma 4 vocabulary for Gemini models, or a character estimate, and compares the total with the input each call reported. The **Estimates** indicator rates how closely they match. Some content is not recorded at all, such as the system prompt in Claude Code; Highwater shows that as a separate measured item rather than guessing its contents. [Data semantics](docs/data-semantics.md) explains what is recorded, what is estimated and how missing values are kept apart.
 
 ## Documentation
 
@@ -80,10 +80,11 @@ Session files record how many input tokens each call used, and some record its c
 
 ## Third-party data
 
-Highwater includes data from other projects, each under the MIT licence:
+Highwater includes data from other projects:
 
-- Model prices from [models.dev](https://github.com/sst/models.dev) and corrections from [wakamex/model-prices](https://github.com/wakamex/model-prices): see [data/prices](data/prices/README.md).
-- Claude tokenizer vocabularies from [ctok](https://github.com/sanderland/ctok): see `data/tokenization/LICENSE.ctok`.
+- Model prices from [models.dev](https://github.com/sst/models.dev) and corrections from [wakamex/model-prices](https://github.com/wakamex/model-prices), under the MIT licence: see [data/prices](data/prices/README.md).
+- Claude tokenizer vocabularies from [ctok](https://github.com/sanderland/ctok), under the MIT licence: see `data/tokenization/LICENSE.ctok`.
+- The Gemma 4 tokenizer vocabulary, from [google/gemma-4-12B-it](https://huggingface.co/google/gemma-4-12B-it), under the Apache License 2.0 (`data/tokenization/LICENSE.gemma`), and the `o200k_base` vocabulary, under the MIT licence (`data/tokenization/LICENSE.tiktoken`). Both are built in through the [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) crate, which repacks them without other changes; its `NOTICE.md` describes the packing.
 
 ## Licence
 

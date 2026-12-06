@@ -7,7 +7,7 @@ What Highwater reads, what it calculates itself, what it takes from the usage pr
 Highwater counts tokens locally, without network access. With `--tokenization auto`, the default, it uses:
 
 - the pinned `o200k_base` or `cl100k_base` tokenizer for recognised OpenAI model families;
-- a provider's own serialisation estimate where one is documented, as for [Claude models](#claude-models);
+- a provider's own serialisation estimate where one is documented, as for [Claude models](#claude-models) and [Gemini models](#gemini-models);
 - a versioned estimate from the number of Unicode characters for any other model.
 
 GPT-6 models on OpenAI, OpenAI Codex and GitHub Copilot's OpenAI Responses route use `o200k_base` for now. Local counts of text-only output agree with it, but OpenAI has not published which encoding GPT-6 uses. Item counts are estimates either way, not the exact prompt tokens that were billed.
@@ -27,6 +27,15 @@ Anthropic publishes no tokenizer for Claude 3 or later. Highwater counts Claude 
 | Images | An image whose width and height can be read from its recorded data (PNG, GIF, WebP or JPEG, in Claude Code, Pi, and OpenCode `data:` URLs) is counted by Anthropic's documented rule: scaled down to fit 1,568 px on its longer side (2,576 px from Opus 4.7 and Sonnet 5), then width × height ÷ 750 tokens, at most about 1,600 (4,784). The estimate is partial, with the note `estimatedImageSize`. An image whose size cannot be read stays an `[image]` placeholder, as do images for other models. |
 | Unrecorded request content | Claude Code and OpenCode do not record the system prompt or tool definitions they send, Codex does not record its built-in tool definitions, and Copilot does not record any of its tool definitions. So Highwater adds an **Unrecorded request context** item (kind `unrecordedContext`) at the first call that reports its input, and again at the first such call after each compaction, each change of model and each Codex response that ran web searches. Failed attempts, such as Claude Code's `<synthetic>` error messages, never reached a model and are skipped. The item is that call's reported input less the estimates of its other items, with the method `reportedUsage` and the note `inferredFromReportedUsage`. It is approximate when one of those estimates is partial, and is left out when the difference is not positive. It stays in context to the end of its segment, so the reported-input comparison is zero at the call where it was measured and then shows how the context drifted from the reported input after that. Pi records its system context and gets no such item (see [Pi system context](sources/pi.md#system-context)). |
 | Accuracy | `scripts/measure-claude-usage.py` fits the growth in each call's reported prompt size against the estimates of the items it adds, with image tokens as their own term. On the local sessions measured when this was written, Pi's Claude sessions matched exactly: 1.00 for each kind of item, a median error of 0.5% per step, and nothing left over per tool round trip. Claude Code's matched at 0.97–1.00 per kind, with a median error of 2.9% per step and about 34 tokens left over per tool round trip. With the unrecorded-context item, the median gap per call between reported input and calculated context is 0.1% of the reported input in Claude Code, and 1.2% in OpenCode on Claude models. |
+
+### Gemini models
+
+Google publishes no Gemini tokenizer. Highwater counts Gemini 3 and Gemini 4 models with the Gemma 4 vocabulary, as packed by [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) 0.2.0 (MIT; the vocabulary is Apache-2.0).
+
+| Topic | Rule |
+| --- | --- |
+| Matching | A model is matched by its ID whichever provider served it (Google, GitHub Copilot, OpenCode and others), after removing any route prefix ending in `/` and any `@…` suffix. IDs starting `gemini-3` use the rule `gemini-3-gemma4-vocabulary`, and IDs starting `gemini-4` use `gemini-4-gemma4-vocabulary`. Both use the family `gemma4-gemini` and the method `apiSerializationEstimate`. Earlier Gemini models, later ones and aliases such as `gemini-pro-latest` keep the character estimate. |
+| Counts | Each item's text is counted on its own, without the token Gemini adds to each request. Images and other files are not counted. |
 
 ## Sources
 

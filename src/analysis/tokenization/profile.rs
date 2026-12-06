@@ -5,6 +5,9 @@ const TIKTOKEN_VERSION: &str = "tiktoken-4.1.2";
 // of ctok in `claude/`, a reconstruction of each tokenizer generation from count_tokens
 // measurements, at the ctok commit named here.
 const CTOK_VERSION: &str = "ctok-8c43ffd+highwater-port-v1";
+// Google publishes no Gemini tokenizer. Gemini 3 and 4 estimates use the Gemma 4 vocabulary,
+// as packed by cortexkit-tokens; its family revision is the number after `gemini-`.
+const CORTEXKIT_GEMINI_VERSION: &str = "cortexkit-tokens-0.2.0+gemini-1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum TokenizationPolicy {
@@ -34,6 +37,8 @@ pub(crate) enum TokenizerFamily {
     ClaudeV4_7,
     ClaudeV4_8,
     ClaudeV5,
+    /// Gemini 3 and 4, counted with the Gemma 4 vocabulary.
+    Gemini,
     CharacterHeuristic,
     Unavailable,
 }
@@ -59,6 +64,7 @@ impl TokenizerFamily {
             Self::ClaudeV4_7 => "ctok-claude-v4.7",
             Self::ClaudeV4_8 => "ctok-claude-v4.8",
             Self::ClaudeV5 => "ctok-claude-v5",
+            Self::Gemini => "gemma4-gemini",
             Self::CharacterHeuristic => "unicode-scalar-div-4",
             Self::Unavailable => "unavailable",
         }
@@ -254,6 +260,17 @@ pub(crate) fn resolve_profile(
         );
     }
 
+    // The same holds for Gemini models.
+    if let Some(rule) = target.model.as_deref().and_then(gemini_rule) {
+        return build_profile(
+            target,
+            policy,
+            TokenizerFamily::Gemini,
+            TokenizationMethod::ApiSerializationEstimate,
+            rule,
+        );
+    }
+
     let lower_provider = provider.to_ascii_lowercase();
     let lower_model = model.to_ascii_lowercase();
     let is_gpt6 = lower_model.starts_with("gpt-6");
@@ -329,6 +346,7 @@ fn build_profile(
         | TokenizerFamily::ClaudeV4_7
         | TokenizerFamily::ClaudeV4_8
         | TokenizerFamily::ClaudeV5 => CTOK_VERSION,
+        TokenizerFamily::Gemini => CORTEXKIT_GEMINI_VERSION,
         TokenizerFamily::CharacterHeuristic => "highwater-character-heuristic-v1",
         TokenizerFamily::Unavailable => "highwater-unavailable-v1",
     };
@@ -455,6 +473,25 @@ fn claude_generation(model: &str) -> Option<(TokenizerFamily, &'static str)> {
         ("opus", (5, _)) | ("sonnet" | "haiku" | "fable", (5, _)) => V5,
         _ => ASSUMED,
     })
+}
+
+/// The rule for a Gemini model ID that the Gemma 4 vocabulary counts, or `None`.
+/// Earlier and later versions and aliases such as `gemini-pro-latest` keep the character estimate.
+fn gemini_rule(model: &str) -> Option<&'static str> {
+    let mut id = model.trim().to_ascii_lowercase();
+    if let Some((_, rest)) = id.rsplit_once('/') {
+        id = rest.to_owned();
+    }
+    if let Some((head, _)) = id.split_once('@') {
+        id = head.to_owned();
+    }
+    let version = id.strip_prefix("gemini-")?.split('-').next()?;
+    let major = version.split('.').next()?.parse::<u32>().ok()?;
+    match major {
+        3 => Some("gemini-3-gemma4-vocabulary"),
+        4 => Some("gemini-4-gemma4-vocabulary"),
+        _ => None,
+    }
 }
 
 /// Whether a Claude model keeps thinking from earlier turns in context, or `None` for a
@@ -711,6 +748,74 @@ mod tests {
             heuristic.projection_rules(),
             super::super::ProjectionRules::GENERIC
         );
+    }
+
+    #[test]
+    fn gemini_3_and_4_use_the_gemma_4_vocabulary_whichever_provider_served_them() {
+        for (model, rule) in [
+            ("gemini-3-flash-preview", "gemini-3-gemma4-vocabulary"),
+            ("gemini-3.1-pro-preview", "gemini-3-gemma4-vocabulary"),
+            ("Gemini-3.5-Flash", "gemini-3-gemma4-vocabulary"),
+            ("google/gemini-3.5-flash", "gemini-3-gemma4-vocabulary"),
+            ("models/gemini-3.8-flash", "gemini-3-gemma4-vocabulary"),
+            ("gemini-3.1-pro-preview@001", "gemini-3-gemma4-vocabulary"),
+            ("gemini-4-carbon", "gemini-4-gemma4-vocabulary"),
+        ] {
+            for provider in [
+                Some("google"),
+                Some("github-copilot"),
+                Some("opencode"),
+                None,
+            ] {
+                let target = ModelTarget {
+                    provider: provider.map(str::to_owned),
+                    model: Some(model.into()),
+                    api: None,
+                };
+                for policy in [TokenizationPolicy::Auto, TokenizationPolicy::Strict] {
+                    let profile = resolve_profile(&target, policy);
+                    assert_eq!(
+                        profile.family,
+                        TokenizerFamily::Gemini,
+                        "{model} {provider:?}"
+                    );
+                    assert_eq!(profile.rule, rule, "{model}");
+                    assert_eq!(profile.method, TokenizationMethod::ApiSerializationEstimate);
+                    assert_eq!(profile.key.implementation, CORTEXKIT_GEMINI_VERSION);
+                    assert_eq!(profile.framing_overhead(1), None);
+                    assert_eq!(
+                        profile.projection_rules(),
+                        super::super::ProjectionRules::GENERIC
+                    );
+                }
+                assert_eq!(
+                    resolve_profile(&target, TokenizationPolicy::Heuristic).family,
+                    TokenizerFamily::CharacterHeuristic
+                );
+            }
+        }
+        // Unmeasured versions and aliases keep the character estimate.
+        for model in [
+            "gemini-2.5-pro",
+            "gemini-1.5-flash",
+            "gemini-5-pro",
+            "gemini-pro-latest",
+            "gemma-4-12b-it",
+        ] {
+            let profile = resolve_profile(
+                &ModelTarget {
+                    provider: Some("google".into()),
+                    model: Some(model.into()),
+                    api: None,
+                },
+                TokenizationPolicy::Auto,
+            );
+            assert_eq!(
+                profile.family,
+                TokenizerFamily::CharacterHeuristic,
+                "{model}"
+            );
+        }
     }
 
     #[test]

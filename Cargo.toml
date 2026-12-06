@@ -2,7 +2,7 @@
 name = "highwater"
 version = "0.7.2"
 edition = "2021"
-rust-version = "1.88"
+rust-version = "1.91"
 description = "A local viewer for how coding-agent sessions use their context window, call by call"
 license = "MIT"
 repository = "https://github.com/nickcox/highwater"
@@ -39,11 +39,14 @@ rustc-hash = "2"
 unicode-normalization = "0.1"
 unicode-general-category = "1.1.0"
 ruzstd = "0.9.1"
+# Gemini estimates use the Gemma 4 vocabulary. Only that family is enabled; the crate always
+# includes o200k as well.
+cortexkit-tokens = { version = "=0.2.0", default-features = false, features = ["gemma"] }
 
 [dev-dependencies]
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 
-# Newer clippy versions leave this out of the default set, but the 1.88 check in CI reports it.
+# Newer clippy versions leave this out of the default set, but the 1.91 check in CI reports it.
 [lints.clippy]
 uninlined_format_args = "warn"

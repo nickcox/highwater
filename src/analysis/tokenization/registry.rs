@@ -370,6 +370,10 @@ fn calculate(
                 .map(|generation| super::claude::count(&projected.text, generation)),
             None,
         ),
+        TokenizerFamily::Gemini => (
+            cortexkit_tokens::count(cortexkit_tokens::Family::Gemini, &projected.text),
+            None,
+        ),
         TokenizerFamily::CharacterHeuristic => (
             Some(heuristic::count(&projected.text)),
             Some(DiagnosticCode::HeuristicTokenizer),
@@ -547,6 +551,27 @@ mod tests {
             assert_eq!(estimate.tokens, Some(2));
             assert_eq!(estimate.method, TokenizationMethod::ModelTokenizer);
         }
+    }
+
+    /// cortexkit-tokens pins this text at 44 tokens for its `gemini/1` family revision.
+    #[test]
+    fn gemini_profiles_count_text_with_the_gemma_4_vocabulary() {
+        let target = ModelTarget {
+            provider: Some("github-copilot".into()),
+            model: Some("gemini-3.1-pro-preview".into()),
+            api: None,
+        };
+        let mut registry = ProfileRegistry::default();
+        let profile = registry.profile(&target, super::super::TokenizationPolicy::Auto);
+        let text = "fn main() {\n    println!(\"Héllo, wörld — 你好, 1234567 tokens!\");\n}\n\nThe QUICK brown fox's tail isn't here.";
+        let estimate = registry.estimate(&item(text), &profile, &target);
+        assert_eq!(estimate.tokens, Some(44));
+        assert_eq!(
+            estimate.method,
+            TokenizationMethod::ApiSerializationEstimate
+        );
+        assert_eq!(estimate.coverage, TokenCoverage::Complete);
+        assert!(estimate.note_codes.is_empty());
     }
 
     #[test]

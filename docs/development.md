@@ -2,9 +2,9 @@
 
 ## Requirements
 
-Rust **1.88 or newer**, Node **24 LTS or newer**, npm, Bash, Python 3, curl and rsync.
+Rust **1.91 or newer**, Node **24 LTS or newer**, npm, Bash, Python 3, curl and rsync.
 
-`Cargo.toml` declares the Rust minimum, and it is tested with 1.88.0: the locked dependencies include `ruzstd`, which needs 1.87, and the pinned `tiktoken` 4.1.2 uses let-chains, which need 1.88. A dependency change must keep this minimum, or raise it and test the new one; the Rust edition alone does not guarantee it.
+`Cargo.toml` declares the Rust minimum, and it is tested with 1.91.0: the pinned `cortexkit-tokens` 0.2.0 uses `str::floor_char_boundary`, which needs 1.91. A dependency change must keep this minimum, or raise it and test the new one; the Rust edition alone does not guarantee it.
 
 With Nix, `nix develop` opens a shell with Rust, Node 24, Python 3, curl and rsync, and `nix build` builds the package from `flake.nix`. On Linux it also runs the Rust tests; on macOS, Nix builds without a sandbox by default, so the tests would add nothing to `cargo test` there.
 
@@ -21,15 +21,15 @@ scripts/check.sh --full --skip-rust-checks   # as CI runs it: leaves out rustfmt
 
 # Optional focused checks:
 scripts/check-contract.sh
-rustup toolchain install 1.88.0 --profile minimal --component rustfmt --component clippy
-RUSTUP_TOOLCHAIN=1.88.0 scripts/check.sh
+rustup toolchain install 1.91.0 --profile minimal --component rustfmt --component clippy
+RUSTUP_TOOLCHAIN=1.91.0 scripts/check.sh
 ```
 
 `--full` includes the standard checks, so there is no need to run both before merging. After the embed check, the Rust checks run in parallel with the Python and frontend checks. Steps within each group run in order. Both groups must pass before the contract check starts. With `--skip-rust-checks`, only the Python and frontend group runs at this stage. Each `[check]` line reports elapsed time for one step; times from overlapping groups do not add up to the total run time.
 
 The checks install npm dependencies with `scripts/npm-install.sh`, which runs `npm ci` in CI and `npm install` locally, so an unchanged folder is not reinstalled. They build the frontend with `scripts/build-web.sh`, which replaces only the `web/dist/` files whose contents changed, so an unchanged frontend does not make Cargo rebuild the release binary.
 
-`.github/workflows/check.yml` runs on GitHub Actions for every branch push and pull request, but not for tag pushes, because a tag points at a commit already checked on its branch. It runs the Rust checks on 1.88 and stable, and `scripts/check.sh --full --skip-rust-checks` on Node 24. It also runs the Rust tests on Windows, and the Rust tests and `scripts/check-bb-plugin.sh` on macOS. `.github/workflows/nix.yml` builds the Nix package on Linux and macOS, but only when the flake or a file the package builds from changes. Its path list must match the fileset in `flake.nix`. Every check also runs locally.
+`.github/workflows/check.yml` runs on GitHub Actions for every branch push and pull request, but not for tag pushes, because a tag points at a commit already checked on its branch. It runs the Rust checks on 1.91 and stable, and `scripts/check.sh --full --skip-rust-checks` on Node 24. It also runs the Rust tests on Windows, and the Rust tests and `scripts/check-bb-plugin.sh` on macOS. `.github/workflows/nix.yml` builds the Nix package on Linux and macOS, but only when the flake or a file the package builds from changes. Its path list must match the fileset in `flake.nix`. Every check also runs locally.
 
 **Contract check.** `check-contract.sh` runs a test-only Rust exporter that uses the production parser, analyser and serialiser, then passes its 137 fresh outputs to the frontend's production `indexAnalysis` validator. The cases cover every tokenization policy, profile IDs, exposure and economics coverage, summaries at the end of a session, per-call timing and its sources, the largest safe numbers, and totals that exceed them. Controlled estimates go through the same production stages without needing huge test inputs, and invalid inputs must be rejected in Rust before they are exported. The temporary export folder is always removed, and the contract tests fail, rather than skip, when the exports are missing. They have their own Vitest config, so the normal frontend tests never depend on generated files.
 
@@ -119,7 +119,7 @@ The [benchmark design](plans/tokenizer-accuracy-benchmark.md) describes the expe
 Build the Highwater test executable and use the exact path Cargo prints on the `Executable unittests src/main.rs` line. This is the **binary** test target, not a library. Build the candidate worker separately in a clean environment with no credentials or session access. Follow the [worker build instructions](../tools/tokenizer-bench/README.md); once dependencies are present in a dedicated cache, use offline release builds. The main worker needs an installed Rust 1.99 toolchain; CortexKit is not needed for this test. From the repository root, with `$exporter` set to the printed executable path:
 
 ```powershell
-cargo +1.88.0 test --locked --offline --bin highwater --no-run
+cargo +1.91.0 test --locked --offline --bin highwater --no-run
 # Set $exporter to the executable path printed by Cargo before running these commands.
 $env:HIGHWATER_TOKENIZER_BENCH_TEST_EXPORTER = (Resolve-Path $exporter).Path
 python3 -B -m unittest discover -s scripts/tests -p 'test_tokenizer_bench*.py' -v
@@ -133,7 +133,7 @@ The end-to-end test generates seven synthetic Pi sessions and checks 68 cases an
 
 ### Prepare and run locally
 
-Independent review passed for the macOS workflow. Private-corpus runs require an explicit, bounded source selection and user authorisation; review readiness is not itself authorisation. Prepare workers *before* exporting content. `prepare` currently requires macOS `sandbox-exec` and Apple Command Line Tools. It stages declared inputs in a separate sandbox with a clean home and Cargo cache, limited system file access and explicit SDK and compiler dependencies. This stage may fetch locked dependencies; it does not install Rust toolchains. Linux `prepare` does not build anything. Older prepared manifests are rejected; prepare again into a new directory rather than relabelling them. The separate candidate workspaces need Rust 1.99 for the main worker and at least 1.91 for CortexKit. Highwater needs Rust 1.88. The [27-profile catalogue](../tools/tokenizer-bench/catalogue.json) selects six defaults: OpenAI automatic, GPT-6 with assumed `o200k_base`, tokwc and CortexKit Claude automatic, Gemini with an assumed Gemma 4 vocabulary, and the tokenx generic heuristic. Other forced profiles are opt-in diagnostics. Optional Hugging Face support needs reviewed, pinned local files, not a download or a Muse alias.
+Independent review passed for the macOS workflow. Private-corpus runs require an explicit, bounded source selection and user authorisation; review readiness is not itself authorisation. Prepare workers *before* exporting content. `prepare` currently requires macOS `sandbox-exec` and Apple Command Line Tools. It stages declared inputs in a separate sandbox with a clean home and Cargo cache, limited system file access and explicit SDK and compiler dependencies. This stage may fetch locked dependencies; it does not install Rust toolchains. Linux `prepare` does not build anything. Older prepared manifests are rejected; prepare again into a new directory rather than relabelling them. The separate candidate workspaces need Rust 1.99 for the main worker and at least 1.91 for CortexKit. Highwater needs Rust 1.91. The [27-profile catalogue](../tools/tokenizer-bench/catalogue.json) selects six defaults: OpenAI automatic, GPT-6 with assumed `o200k_base`, tokwc and CortexKit Claude automatic, Gemini with an assumed Gemma 4 vocabulary, and the tokenx generic heuristic. Other forced profiles are opt-in diagnostics. Optional Hugging Face support needs reviewed, pinned local files, not a download or a Muse alias.
 
 Example with two candidates and a bounded explicit source selection, using an already built `$exporter`:
 
