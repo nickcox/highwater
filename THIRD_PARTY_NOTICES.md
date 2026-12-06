@@ -6,7 +6,7 @@ Licences and attributions for third-party code and data included in Highwater re
 
 ### Claude tokenizer code and vocabularies from ctok
 
-Source: <https://github.com/sanderland/ctok>
+Source: <https://github.com/sanderland/ctok/tree/8c43ffd3c7be467622a540f025516e49ef78d8b1/ctok>
 
 ```text
 MIT License

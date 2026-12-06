@@ -20,7 +20,8 @@ RELEASE_TARGETS = (
 )
 CORTEXKIT_REVISION = '8911156e90513d09bc85f58500d97fb4f5c518dc'
 LOCAL_NOTICES = (
-    ('Claude tokenizer code and vocabularies from ctok', 'https://github.com/sanderland/ctok',
+    ('Claude tokenizer code and vocabularies from ctok',
+     'https://github.com/sanderland/ctok/tree/8c43ffd3c7be467622a540f025516e49ef78d8b1/ctok',
      'data/tokenization/LICENSE.ctok'),
     ('Claude tokenizer whitespace rule from tokwc 0.1.0',
      'https://docs.rs/crate/tokwc/0.1.0/source/LICENSE', 'data/tokenization/LICENSE.tokwc'),
