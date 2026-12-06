@@ -1,8 +1,16 @@
 # Changelog
 
-## Unreleased
+## 0.8.0 – 2026-12-06
+
+- Gemini 3 and Gemini 4 models are counted with the Gemma 4 vocabulary instead of a character estimate. On the samples tested, the mean error per text compared with Gemini's own token counts fell from about 210 tokens to 1.4 for Gemini 3 and 18 for Gemini 4.
+
+- Opus 5 and 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 use a new Claude tokenizer generation in which trailing spaces, tabs and newlines cost nothing. Counts for all 13 measured Claude models now match Anthropic's token counts exactly on the samples tested. Unknown newer Claude models use this generation too.
+
+- Building Highwater from source now requires Rust 1.91 or newer.
 
 - Highwater release archives now include `THIRD_PARTY_NOTICES.md` with licences and attributions for bundled code and data.
+
+- Revealing an item from elsewhere in the page scrolls the Context River into view, so the item can be seen in a narrow layout.
 
 - The bb thread status card's Context row replaces the sparkline with the coloured bar from the summary above the composer. The row fits on one line without overlapping the row above, and its tooltip shows call count, compactions, recent growth and the forecast.
 
