@@ -10,13 +10,13 @@ Highwater counts tokens locally, without network access. With `--tokenization au
 - a provider's own serialisation estimate where one is documented, as for [Claude models](#claude-models) and [Gemini models](#gemini-models);
 - a versioned estimate from the number of Unicode characters for any other model.
 
-GPT-6 models on OpenAI, OpenAI Codex and GitHub Copilot's OpenAI Responses route use `o200k_base` for now. Local counts of text-only output agree with it, but OpenAI has not published which encoding GPT-6 uses. Item counts are estimates either way, not the exact prompt tokens that were billed.
+GPT-6 models on OpenAI, OpenAI Codex and GitHub Copilot's OpenAI Responses route use `o200k_base`. OpenAI has not published which encoding GPT-6 uses, but on 6 December 2026 OpenAI's token-counting endpoint agreed with `o200k_base` on every one of 2,202 text samples from local sessions, for GPT-6, 6.1 and 6.2 as for GPT-4o and GPT-5. Item counts are estimates either way, not the exact prompt tokens that were billed.
 
 `--tokenization strict` reports models it cannot count instead of falling back to the character estimate, `heuristic` uses the character estimate for everything, and `off` turns token counting off. `--perf-diagnostics` prints how long each stage took and how many operations it ran, without any session content.
 
 ### Claude models
 
-Anthropic publishes no tokenizer for Claude 3 or later. Highwater counts Claude models with a Rust port of [ctok](https://github.com/sanderland/ctok) (MIT, commit `8c43ffd`), which reconstructs each tokenizer generation from `count_tokens` measurements. The vocabularies are in `data/tokenization/`, converted by `scripts/convert-ctok-vocabulary.py`. The v5 generation's trailing whitespace rule is from [tokwc](https://github.com/hourianto/tokwc) 0.1.0 (MIT).
+Anthropic publishes no tokenizer for Claude 3 or later. Highwater counts Claude models with a Rust port of [ctok](https://github.com/sanderland/ctok) (MIT, commit `8c43ffd`), which reconstructs each tokenizer generation from `count_tokens` measurements. The vocabularies are in `data/tokenization/`, converted by `scripts/convert-ctok-vocabulary.py`. The v5 generation's trailing whitespace rule is from [tokwc](https://github.com/hourianto/tokwc) 0.1.0 (MIT). On 6 December 2026, the port's counts matched `count_tokens` exactly on all 2,202 text samples from local sessions, for each of the 13 Claude models listed below.
 
 | Topic | Rule |
 | --- | --- |
@@ -36,6 +36,7 @@ Google publishes no Gemini tokenizer. Highwater counts Gemini 3 and Gemini 4 mod
 | --- | --- |
 | Matching | A model is matched by its ID whichever provider served it (Google, GitHub Copilot, OpenCode and others), after removing any route prefix ending in `/` and any `@…` suffix. IDs starting `gemini-3` use the rule `gemini-3-gemma4-vocabulary`, and IDs starting `gemini-4` use `gemini-4-gemma4-vocabulary`. Both use the family `gemma4-gemini` and the method `apiSerializationEstimate`. Earlier Gemini models, later ones and aliases such as `gemini-pro-latest` keep the character estimate. |
 | Counts | Each item's text is counted on its own, without the token Gemini adds to each request. Images and other files are not counted. |
+| Accuracy | On 6 December 2026, compared with Gemini's `countTokens` on 2,202 text samples from local sessions: for the eight Gemini 3 models tried, 97% of samples matched exactly and the mean error was 1.4 tokens; for Gemini 4 Carbon, Hydrogen and Neon, 28% matched exactly and the mean error was 18 tokens (1.8%), mostly in code, shell output and long runs of whitespace. The character estimate's mean error on the same samples was about 210 tokens (19%). |
 
 ## Sources
 

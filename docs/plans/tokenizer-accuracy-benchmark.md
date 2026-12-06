@@ -4,7 +4,7 @@
 
 Compare Highwater's current token estimates with candidate Rust libraries on real sessions already on this machine. Identify improvements by model family, provider route and content type, rather than select one library from a single overall score.
 
-This is a test design, not a completed benchmark. The inventory below was read locally on 5 December 2026. Trials A to F send no session content to an external service. Candidate performance and accuracy claims still need independent verification.
+This is a test design, not a completed benchmark. The inventory below was read locally on 5 December 2026. Trials A to F send no session content to an external service. Trial G, added later, sends reviewed text samples to provider token-counting endpoints. Candidate performance and accuracy claims still need independent verification.
 
 The benchmark must answer:
 
@@ -143,6 +143,62 @@ Synthetic cases without an independent reference measure robustness, not accurac
 
 Measure release-mode cold load, warm counting throughput, peak resident memory and binary/vocabulary size in isolated processes on identical hardware and thread limits. Turn memoisation off for engine throughput, then measure representative cached session analysis separately. Exclude process startup and IPC from warm engine timing and report them separately.
 
+### G. Provider token-count references
+
+Added on 6 December 2026, after the first private runs. Trials B to D compare candidates with recorded session usage. That usage covers the whole request, and the sessions do not record all of it: hidden system prompts, request formatting, reasoning and some attachments end up in the residual. The first runs found too few comparable cases and independent groups to rank any candidate (see the revision 3 evidence audit). Trial G becomes the primary accuracy trial. Trials B to D become a second-stage check that a candidate's advantage still holds on real requests.
+
+Each provider has an endpoint that counts the tokens in a request without running the model:
+
+| Provider | Endpoint | Known facts | To confirm with test calls |
+| --- | --- | --- | --- |
+| Anthropic | `POST /v1/messages/count_tokens` | Free, rate limited | Rate limit for this account; which models in the local sessions it still accepts |
+| Google | Gemini `models.countTokens` | Free, rate limited | Rate limit; which Gemini models it accepts |
+| OpenAI | `POST /v1/responses/input_tokens` | Returns `input_tokens`; the count includes formatting tokens for roles and message boundaries | Whether calls are billed; rate limit; whether it accepts every GPT model in the sessions |
+
+**Keys.** The keys are in `target/tokenizer-bench/provider-keys.env`, which git ignores and only the owner can read. Only the step that calls the endpoints reads this file. Candidate workers never receive the keys and keep running without network access. Keys never appear in arguments, logs, manifests or reports.
+
+**Test calls before implementation.** Use synthetic text only. For each provider: confirm the key works; count an empty or one-character request several times to check the fixed overhead is stable; count a few known strings to check that subtracting that overhead gives the text's own count; read rate-limit response headers; and try each model ID found in the local sessions. For OpenAI, check the account's usage page after the calls to find out whether counting is billed. Update this section if a result differs from the plan.
+
+Results of the first test calls, 6 December 2026:
+
+- **Anthropic** rejected every count with "credit balance is too low", although counting itself is free. The account needs a credit balance before the endpoint works. Listing models worked.
+- **OpenAI** accepted all 14 GPT models from the sessions. The empty string is rejected. A one-character request is 7 tokens on GPT-5.x and GPT-6.x and 8 on GPT-4o and GPT-4.1, the same on every repeat, and longer texts add exactly one count per added token. The fixed overhead is therefore 6 or 7 tokens. No rate-limit headers were returned. Billing is not yet known.
+- **Gemini** accepted Gemini 3.1 Pro preview and 3.5 Flash. Gemini 3 Pro preview is retired (it appears in 4 session records). The empty string counts as 1 token, and longer texts add exactly one count per added token.
+- On the synthetic texts, all GPT models gave the same counts once the overhead was subtracted, and the two Gemini models gave the same counts as each other.
+
+**Samples.** The existing frozen corpus comes from only 12 source snapshots, which is too few sessions per model. Make a new export with the existing exporter from a larger explicit selection of local sessions, chosen to cover as many models as possible, and draw text samples from it. The maintainer approved using local session text for this trial on 6 December 2026, subject to the check below. Stratify by content kind (user prose, assistant replies, tool results, code, JSON, shell output, non-Latin scripts, whitespace-heavy text) and by size. Deduplicate identical texts. Take at most 50 samples from any one session so one large session cannot dominate. Send only the sample text. Paths, session identifiers and other metadata stay local.
+
+**Secret and personal information check.** Before anything is sent, scan every sample locally for:
+
+- known API key and token formats, private keys, passwords in connection strings, and long high-entropy strings;
+- email addresses, phone numbers, street addresses and payment card numbers.
+
+Drop flagged samples rather than edit them, because editing would change the token count. Report how many samples each rule removed. Pattern scanning cannot reliably find personal names or confidential business details, so the maintainer reviews a summary and a random set of at least 50 approved samples before the first upload. Record that approval and the approved sample set's digest in the run manifest. A later run with a different sample set needs a new review.
+
+**Counting.** Send each sample as the only content of a minimal single user message, with no system prompt or tools. The reference count is the endpoint's count minus the empty-request count for the same model. Candidates count the same sample text with no added formatting. Store each reference with the sample digest, model, endpoint, overhead value and date in the private run folder. A rerun or report reuses the stored references and does not call the endpoints again.
+
+**Models.** Count every model in the local sessions that an endpoint still accepts, plus each provider's current models. Record any model an endpoint rejects. If models give identical counts for every sample, report them together as one tokeniser and say which models were in the group.
+
+**Candidates.** For each model, compare Highwater's current estimate, the character fallback, and every candidate with a mapping for that model, whether automatic or assumed. Report assumed mappings separately. Upstream ctok runs here too, because this trial can show whether its newer vocabulary is more accurate than our port.
+
+**Metrics.** For each model or tokeniser group, report the exact-match rate, signed bias, MAE, median and p95 absolute error, and relative error, by content kind and size. Bootstrap by session, because samples from one session are related.
+
+**First results, 6 December 2026.** 2,202 approved samples from 63 sessions in 59 independent groups, from a new export of 80 local sessions. 198 selected samples were dropped by the secret and personal information check. Every model listed below counted all 2,202 samples, except GPT-4o and GPT-5.5 at first (200 each), later completed. OpenAI's counting endpoint showed no usage charge. Gemini 2.5 models and Gemini 4 Argon rejected `countTokens`. Models that gave identical counts on every sample:
+
+| Tokeniser group | Models | Best candidate (exact matches, MAE in tokens) | Highwater today |
+| --- | --- | --- | --- |
+| GPT | 20 models: GPT-4o, GPT-4.1, GPT-5 to 5.6 (including mini and Codex variants), GPT-6, 6.1 and 6.2 (Sol, Astra, Luna and Terra) | `o200k_base` in every implementation (100%, 0) | Same (100%, 0) |
+| Claude 4.5 and 4.6 | Haiku 4.5, Sonnet 4.6, Opus 4.6 | Highwater's v3 port (100%, 0); CortexKit v3 is 86.7%, 1.01 | Same |
+| Claude Opus 4.7 | Opus 4.7 | Highwater, tokwc and CortexKit v4.7 (100%, 0) | Same |
+| Claude 4.8 and 5 | Opus 4.8, Sonnet 5, Fable 5 | Highwater's v4.8 port and tokwc v4.8 (100%, 0) | Same |
+| Claude 5.1 and 5.5 | Opus 5, Opus 5.5, Sonnet 5.5, Haiku 5.5, Fable 5.1, Fable 5.2 | tokwc v5.5 and CortexKit v5 (100%, 0) | v4.8 port (99.5%, 0.01; 11 samples off by one token) |
+| Gemini 3.x | 3 Flash preview, 3.1 Pro preview, 3.1 Flash Lite, 3.5 Flash, 3.5 Flash Lite, 3.6, 3.7 and 3.8 Flash | CortexKit with the Gemma 4 vocabulary (97.3%, 1.44) | Characters ÷ 4 (2.0%, 211) |
+| Gemini 4 | Carbon, Hydrogen, Neon | CortexKit with the Gemma 4 vocabulary (27.8%, 18.4; errors mostly in code, shell output and whitespace) | Characters ÷ 4 (2.0%, 208) |
+
+`tokenx-generic` was not better than characters ÷ 4 on every group: lower MAE for Claude and Gemini, higher for GPT, with large bias throughout. Aggregates are in the private run folder `target/tokenizer-bench/trial-g/counts-001/analysis-full.json`.
+
+**When the comparison is complete.** A per-model conclusion needs at least 1,000 approved samples from at least 20 sessions. If a model's sessions cannot provide that, report its result as exploratory. A candidate counts as better than the current estimator for a model when the paired 95% confidence interval shows lower MAE, the relative MAE reduction is at least 10% (as in the decision rules below), and no content kind has a materially worse p95. These thresholds are fixed before any reference counts are collected. The candidate must then not do worse than the current estimator on the held-out cases of trials B to D, and must meet the performance, dependency and licence gates below before it is proposed for production.
+
 ## Sampling and statistical analysis
 
 1. Inventory all sources through production readers. Count unique calls, sessions, evidence-qualified trials and exclusions by harness/provider/API/model, not just raw records.
@@ -166,7 +222,7 @@ Decide per model family and route. Proposed promotion gates:
 - No silent fallback, accounting change, content upload or new licence obligation without review.
 - Performance and memory acceptable on the actual local corpus; investigate regressions over 20% before promotion rather than hiding them behind accuracy gains.
 
-If candidates disagree but evidence is insufficient, retain the current estimator and publish the uncertainty. Do not use reference parity or provider marketing accuracy as a substitute for measured references.
+If candidates disagree but evidence is insufficient, retain the current estimator and publish the uncertainty. Do not use reference parity or provider marketing accuracy as a substitute for measured references. Provider token-count endpoints (trial G) are measured references; the general accuracy gate above applies to them as samples from at least 20 sessions, as described in that trial.
 
 ## Deliverables and implementation order
 
@@ -175,7 +231,8 @@ If candidates disagree but evidence is insufficient, retain the current estimato
 3. **Candidate workers.** Pin versions and data. Add engine parity and model-mapping trials before request-level ranking.
 4. **Frozen evaluation.** Run strict output and growth trials first, then whole-context, anchored drift, compaction and multimodal diagnostics.
 5. **Local report.** JSON/CSV metrics plus a Markdown summary with per-family decisions, confidence intervals, coverage, exclusions, performance and unresolved questions. Keep raw private cases outside version control.
-6. **Regression protection.** Add public or purpose-written edge cases and a small non-sensitive golden suite to CI. Private local runs stay opt-in. Any production change updates tokenizer profile versions, provenance and relevant pinned expectations deliberately.
+6. **Provider token-count references (trial G).** Added after the first private runs. Test calls, a new export, the secret and personal information check with maintainer review, endpoint counting, then a report against the completion thresholds in trial G. Then rerun trials B to D only for candidates that pass.
+7. **Regression protection.** Add public or purpose-written edge cases and a small non-sensitive golden suite to CI. Private local runs stay opt-in. Any production change updates tokenizer profile versions, provenance and relevant pinned expectations deliberately.
 
 Suggested user-facing entry points, to implement later:
 
