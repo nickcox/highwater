@@ -11,7 +11,9 @@ The cost a harness records is often missing or misleading on its own:
 - **OpenCode with a ChatGPT login records $0**, because OpenCode removes the price for that login ("the subscription covers usage"), although models.dev lists those models at API prices.
 - **GitHub Copilot changed billing on 1 June 2026.** Before then it charged per request and models.dev listed its models at $0; from then it charges credits at each model's API rates.
 - **Pi records an API-equivalent cost for subscriptions without saying so**, because it prices its `openai-codex` (ChatGPT plan) provider at OpenAI's API rates.
-- **Claude Code records no cost per call**, and a recorded $0 cannot be told apart from a free call using the call record alone.
+- **Claude Code records no cost per call.**
+
+A $0 cost in a call record, such as an OpenCode call made with a ChatGPT login, does not by itself establish that the call was free.
 
 So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 4 MB uncompressed (424 KB with gzip). Prices are updated by hand. Time-of-day pricing is not modelled; no supported harness's sessions use a provider that has it.
 
@@ -106,6 +108,6 @@ When several amendments cover the same time, `manual.toml` wins, then model-pric
 
 ## Known limitations
 
-- **Reseller dates.** model-prices only corrects lab APIs. A reseller's price change, such as GitHub Copilot's move to token billing, starts when models.dev recorded it. Copilot's change took effect on 1 June 2026, but models.dev's commit reached main at 21:10 UTC that day, so earlier Copilot calls that day are priced at the old $0 listing. A manual amendment can correct this for a specific model if it matters.
+- **Reseller dates.** model-prices only corrects lab APIs. A reseller's price change, such as GitHub Copilot's move to token billing, starts when models.dev recorded it. Copilot's change took effect on 1 June 2026, but models.dev's commit reached main at 21:10 UTC that day, so earlier Copilot calls that day are priced at the old $0 listing. A manual amendment can correct this for a specific model.
 - **Modes.** Only standard rates are kept. No supported harness records whether a call used a fast, flex or priority mode.
 - **Coverage.** A model that models.dev never listed with a price, such as OpenCode's `openai/gpt-5.5-fast`, has no entry and its cost stays unknown.

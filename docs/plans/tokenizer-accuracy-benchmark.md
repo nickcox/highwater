@@ -1,4 +1,4 @@
-# Local tokenizer accuracy benchmark
+# Local tokeniser accuracy benchmark
 
 ## Goal and scope
 
@@ -43,7 +43,7 @@ Freeze exact crate versions, features, vocabulary hashes and upstream commits in
 | `tokwc` 0.1.0 | Alternative Rust ctok implementation and newer Claude counting profiles. |
 | `cortexkit-tokens` 0.2.0 | Alternative Claude implementation and model families currently using a character estimate, especially Gemini. |
 | `tiktoken` 5.7.4 | Updated OpenAI implementation and additional published model vocabularies. Enable and record only the required features. |
-| Hugging Face `tokenizers` | Published tokenizer files for matched open models; independent reference for compatible vocabularies. Pin crate version, upstream tokenizer revision and files. |
+| Hugging Face `tokenizers` | Published tokeniser files for matched open models; independent reference for compatible vocabularies. Pin crate version, upstream tokeniser revision and files. |
 | `tokenx-rs` 0.1.0 | Candidate replacement for the generic fallback, not a reference count. |
 | `aft-tokenizer` 0.69.0 and `claude-tokenizer` 0.3.0 | Optional comparison controls. Do not assume that their Claude names imply modern-model compatibility. |
 
@@ -77,7 +77,7 @@ Retain an immutable local manifest so different candidates see the same snapshot
 
 Extract unique text from local user messages, assistant messages, tool arguments and tool results. Preserve original UTF-8, whitespace and ordering. Keep raw text and rendered tool-call text as different case types.
 
-For models with a verified published encoding, compare candidate token counts and, where available, token IDs against a pinned vendor tokenizer or independently validated published tokenizer configuration. An encoding selected by assumption, such as Highwater's current GPT-6 mapping, is not a verified model reference.
+For models with a verified published encoding, compare candidate token counts and, where available, token IDs against a pinned vendor tokeniser or independently validated published tokeniser configuration. An encoding selected by assumption, such as Highwater's current GPT-6 mapping, is not a verified model reference.
 
 For reconstructed Claude counts, comparison with Python ctok is implementation parity only. It is not independent evidence of agreement with Anthropic. Add existing recorded API fixtures from `fixtures/tokenization/` as a separate external-evidence suite, with provenance and training/mining status.
 
@@ -106,14 +106,14 @@ Use the total input including cache reads and writes, under the source's verifie
 The strict subset requires:
 
 - No compaction, reset, branch transition, inherited-call duplication or dropped/rewritten context.
-- No changed system prompt, tool definitions, tool-search loadout or request settings that affect rendering.
+- No changes to the system prompt, tool definitions, tools made available through tool search or request settings that affect rendering.
 - No images, documents, audio, video or other unmeasured payloads.
 - No provider-managed web search or other aggregated internal steps.
 - No retry, failed-attempt placeholder, cumulative-only usage or uncertain call boundary.
 - No unmeasurable retained reasoning changes.
 - Recorded positive prompt totals on both calls and at least one added item.
 
-Unknown stability is not verified stability. Separate Pi's stronger recorded-context evidence from Claude Code and OpenCode, where hidden context can still change. Record evidence quality with each pair.
+Exclude pairs from the strict subset when stability cannot be verified. Separate Pi's stronger recorded-context evidence from Claude Code and OpenCode, where hidden context can still change. Record evidence quality with each pair.
 
 Keep zero and negative observed growth for diagnostic reporting; do not discard them based on the candidate's error. Percentage error is undefined or misleading at zero and unstable on small deltas, so use absolute-token errors there. A semantic strict-subset rejection needs a recorded reason, not just an unexpected usage difference.
 
@@ -123,7 +123,7 @@ First score uncalibrated predictions. Then, as a secondary diagnostic, fit per-k
 
 Compare unreconciled context estimates with provider prompt totals, stratified by completeness. Pi's recorded system/tool context is the strongest starting point, but recorded context is not proof of exact API serialisation.
 
-Disable Highwater's `unrecordedContext` inference, usage-sized thinking items and any other target-derived estimate in the primary accuracy trial. Otherwise a candidate can appear accurate by reusing the value being predicted. A secondary hybrid trial may hold independently measured reasoning constant across candidates; disclose its contribution and never describe it as text-tokenizer accuracy.
+Disable Highwater's `unrecordedContext` inference, usage-sized thinking items and any other target-derived estimate in the primary accuracy trial. Otherwise a candidate can appear accurate by reusing the value being predicted. A secondary hybrid trial may hold independently measured reasoning constant across candidates; disclose its contribution and never describe it as text tokeniser accuracy.
 
 For incomplete transcripts, optionally anchor a constant hidden-context residual at the first development/segment call and score later calls only. Do not score the anchor, recompute it at every call, or call these absolute counts. Report this as drift after an anchor, separately from raw error. The same anchor procedure applies to every candidate.
 
@@ -131,9 +131,9 @@ Keep request rendering fixed when comparing engines. In a separate trial vary on
 
 ### E. Compactions and unsupported formats
 
-Score compaction calls and post-compaction requests separately from ordinary requests. Validate retained history, summary placement, and changed loadouts before interpreting token residuals.
+Score compaction calls and post-compaction requests separately from ordinary requests. Validate retained history, summary placement and any changes to which tools are available before interpreting token residuals.
 
-The Muse/Hatch checkpoint counters are provisional evidence only. Establish whether they are provider measurements or runtime estimates, what context they include, and which model produced them. Until then use them for consistency checks, not ranking, fitting calibration, or validating a Muse tokenizer alias. Inferred ordinary calls without usage cannot contribute accuracy scores.
+The Muse/Hatch checkpoint counters are provisional evidence only. Establish whether they are provider measurements or runtime estimates, what context they include, and which model produced them. Until then use them for consistency checks, not ranking, fitting calibration, or validating a Muse tokeniser alias. Inferred ordinary calls without usage cannot contribute accuracy scores.
 
 ### F. Robustness and performance
 
@@ -220,7 +220,7 @@ Decide per model family and route. Proposed promotion gates:
 - At least 10 independent evaluation groups and 200 eligible cases for a general accuracy claim.
 - A paired 95% confidence interval supporting lower primary MAE, a practically useful reduction (initial target: at least 10% relative MAE), and no material p95 regression in adequately sampled strata. Report absolute improvements too; a fraction of a token does not justify a major dependency change.
 - No silent fallback, accounting change, content upload or new licence obligation without review.
-- Performance and memory acceptable on the actual local corpus; investigate regressions over 20% before promotion rather than hiding them behind accuracy gains.
+- Performance and memory acceptable on the actual local corpus; investigate regressions over 20% before promotion.
 
 If candidates disagree but evidence is insufficient, retain the current estimator and publish the uncertainty. Do not use reference parity or provider marketing accuracy as a substitute for measured references. Provider token-count endpoints (trial G) are measured references; the general accuracy gate above applies to them as samples from at least 20 sessions, as described in that trial.
 
@@ -232,7 +232,7 @@ If candidates disagree but evidence is insufficient, retain the current estimato
 4. **Frozen evaluation.** Run strict output and growth trials first, then whole-context, anchored drift, compaction and multimodal diagnostics.
 5. **Local report.** JSON/CSV metrics plus a Markdown summary with per-family decisions, confidence intervals, coverage, exclusions, performance and unresolved questions. Keep raw private cases outside version control.
 6. **Provider token-count references (trial G).** Added after the first private runs. Test calls, a new export, the secret and personal information check with maintainer review, endpoint counting, then a report against the completion thresholds in trial G. Then rerun trials B to D only for candidates that pass.
-7. **Regression protection.** Add public or purpose-written edge cases and a small non-sensitive golden suite to CI. Private local runs stay opt-in. Any production change updates tokenizer profile versions, provenance and relevant pinned expectations deliberately.
+7. **Regression protection.** Add public or purpose-written edge cases and a small non-sensitive golden suite to CI. Private local runs stay opt-in. Any production change updates tokeniser profile versions, provenance and relevant pinned expectations deliberately.
 
 Suggested user-facing entry points, to implement later:
 
@@ -246,7 +246,7 @@ The manifest pins dependencies and corpus selections; `run` must not refresh eit
 
 ## Existing code to reuse and limitations to fix
 
-- `src/analysis/usage_export.rs`: existing local loading and consecutive-call export, currently Claude/Pi and Claude Code only. Export needs richer identities, target/route checks, exclusion evidence and pre-reconciliation payloads.
+- `src/analysis/usage_export.rs`: existing local loading and consecutive-call export, currently Claude/Pi and Claude Code only. The exporter needs source snapshot and branch identifiers, response IDs, call and context fingerprints, and renderer versions. It also needs target and route checks, exclusion evidence and pre-reconciliation payloads.
 - `scripts/measure-claude-usage.py`: useful per-kind diagnostics, but currently scores fitted predictions on the same observations, bootstraps individual steps, drops non-positive growth and omits session identities. Do not use that method as the candidate ranking metric.
 - `scripts/check-claude-tokenizer-parity.py`: useful local-text and edge-case corpus plus recorded API fixtures. Keep implementation parity distinct from provider accuracy.
 - `src/analysis/tokenization/`: reuse payload projection and profile provenance without allowing one candidate to alter another candidate's inputs.

@@ -1,6 +1,6 @@
 # <img src="docs/images/logo.svg" alt="" width="32" height="32"> Highwater
 
-Highwater shows how a coding agent's context window fills up over a session. It reads the session files that Pi, OpenCode, Claude Code, Codex, the Copilot app and CLI, and VS Code Copilot Chat already write, rebuilds what was in context at every model call, and draws each item (messages, tool results, the system prompt, compaction summaries) as a band that you can follow from the call where it appears to the call where it leaves.
+Highwater shows how a coding agent's context window fills up over a session. It reads the session files that Pi, OpenCode, Claude Code, Codex, the Copilot app and CLI, and VS Code Copilot Chat already write. Highwater rebuilds what was in context at every model call and draws each item (messages, tool results, the system prompt, compaction summaries) as a band that you can follow from the call where it appears to the call where it leaves.
 
 ![Highwater showing a 1,118-call Claude Code session: the session summary, and the Context River in Item types view as the context grows to 966K tokens, mostly tool results, assistant messages and thinking, before one compaction](docs/images/context-river.png)
 
@@ -68,12 +68,12 @@ Highwater rejects requests addressed to any name other than `127.0.0.1` or `loca
 
 ## How accurate it is
 
-Session files record how many input tokens each call used, and some record its cost, but none record how those tokens divide between items. Highwater counts each item's tokens locally, with OpenAI's tokenizers, a port of [ctok](https://github.com/sanderland/ctok)'s reconstructed Claude tokenizers, the Gemma 4 vocabulary for Gemini models, or a character estimate, and compares the total with the input each call reported. The **Estimates** indicator rates how closely they match. Some content is not recorded at all, such as the system prompt in Claude Code; Highwater shows that as a separate measured item rather than guessing its contents. [Data semantics](docs/data-semantics.md) explains what is recorded, what is estimated and how missing values are kept apart.
+Session files record how many input tokens each call used, and some record its cost, but none record how those tokens divide between items. Highwater counts each item's tokens locally, with OpenAI's tokenisers, a port of [ctok](https://github.com/sanderland/ctok)'s reconstructed Claude tokenisers, the Gemma 4 vocabulary for Gemini models, or a character estimate, and compares the total with the input each call reported. The **Estimates** indicator rates how closely they match. Some content is not recorded at all, such as the system prompt in Claude Code; Highwater shows that as a separate measured item rather than guessing its contents. [Data semantics](docs/data-semantics.md) explains what is recorded, what is estimated and how missing values are kept apart.
 
 ## Documentation
 
 - [User guide](docs/user-guide.md): the River, Composition, lifespans, view links and the cache and cost track.
-- [Data semantics](docs/data-semantics.md): tokenization, cost, the analysis API, and what each number means.
+- [Data semantics](docs/data-semantics.md): tokenisation, cost, the analysis API, and what each number means.
 - [Token reports](docs/report.md): `highwater report`, `session list`, `session turns`, `session show` and the `token-efficiency` skill.
 - Sources: [Pi](docs/sources/pi.md), [OpenCode](docs/sources/opencode.md), [Claude Code](docs/sources/claude-code.md), [Codex](docs/sources/codex.md), [Copilot app and CLI](docs/sources/copilot.md) and [VS Code Copilot Chat](docs/sources/vscode-copilot.md).
 - [Architecture](docs/architecture.md) and [development](docs/development.md): how it is built, and how to change and check it.
@@ -85,8 +85,8 @@ See [Third-party notices](THIRD_PARTY_NOTICES.md) for licences and attributions 
 Highwater includes data from other projects:
 
 - Model prices from [models.dev](https://github.com/sst/models.dev) and corrections from [wakamex/model-prices](https://github.com/wakamex/model-prices), under the MIT licence: see [data/prices](data/prices/README.md).
-- Claude tokenizer vocabularies from [ctok](https://github.com/sanderland/ctok), under the MIT licence: see `data/tokenization/LICENSE.ctok`.
-- The Gemma 4 tokenizer vocabulary, from [google/gemma-4-12B-it](https://huggingface.co/google/gemma-4-12B-it), under the Apache License 2.0 (`data/tokenization/LICENSE.gemma`), and the `o200k_base` vocabulary, under the MIT licence (`data/tokenization/LICENSE.tiktoken`). Both are built in through the [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) crate, which repacks them without other changes; its `NOTICE.md` describes the packing.
+- Claude tokeniser vocabularies from [ctok](https://github.com/sanderland/ctok), under the MIT licence: see `data/tokenization/LICENSE.ctok`.
+- The Gemma 4 tokeniser vocabulary, from [google/gemma-4-12B-it](https://huggingface.co/google/gemma-4-12B-it), under the Apache License 2.0 (`data/tokenization/LICENSE.gemma`), and the `o200k_base` vocabulary, under the MIT licence (`data/tokenization/LICENSE.tiktoken`). Both are built in through the [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) crate, which repacks them without other changes; its `NOTICE.md` describes the packing.
 
 ## Licence
 

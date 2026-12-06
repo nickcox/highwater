@@ -1,12 +1,12 @@
 # Highwater data semantics
 
-What Highwater reads, what it calculates itself, what it takes from the usage providers recorded, and how it keeps missing values apart from zeros. For using the interface, see the [user guide](user-guide.md).
+What Highwater reads, what it calculates, which usage figures come from providers, and how it keeps missing values apart from zeros. For using the interface, see the [user guide](user-guide.md).
 
-## Tokenization
+## Tokenisation
 
 Highwater counts tokens locally, without network access. With `--tokenization auto`, the default, it uses:
 
-- the pinned `o200k_base` or `cl100k_base` tokenizer for recognised OpenAI model families;
+- the pinned `o200k_base` or `cl100k_base` tokeniser for recognised OpenAI model families;
 - a provider's own serialisation estimate where one is documented, as for [Claude models](#claude-models) and [Gemini models](#gemini-models);
 - a versioned estimate from the number of Unicode characters for any other model.
 
@@ -16,7 +16,7 @@ GPT-6 models on OpenAI, OpenAI Codex and GitHub Copilot's OpenAI Responses route
 
 ### Claude models
 
-Anthropic publishes no tokenizer for Claude 3 or later. Highwater counts Claude models with a Rust port of [ctok](https://github.com/sanderland/ctok) (MIT, commit `8c43ffd`), which reconstructs each tokenizer generation from `count_tokens` measurements. The vocabularies are in `data/tokenization/`, converted by `scripts/convert-ctok-vocabulary.py`. The v5 generation's trailing whitespace rule is from [tokwc](https://github.com/hourianto/tokwc) 0.1.0 (MIT). On 6 December 2026, the port's counts matched `count_tokens` exactly on all 2,202 text samples from local sessions, for each of the 13 Claude models listed below.
+Anthropic publishes no tokeniser for Claude 3 or later. Highwater counts Claude models with a Rust port of [ctok](https://github.com/sanderland/ctok) (MIT, commit `8c43ffd`), which reconstructs each tokeniser generation from `count_tokens` measurements. The vocabularies are in `data/tokenization/`, converted by `scripts/convert-ctok-vocabulary.py`. The v5 generation's trailing whitespace rule is from [tokwc](https://github.com/hourianto/tokwc) 0.1.0 (MIT). On 6 December 2026, the port's counts matched `count_tokens` exactly on all 2,202 text samples from local sessions, for each of the 13 Claude models listed below.
 
 | Topic | Rule |
 | --- | --- |
@@ -24,13 +24,13 @@ Anthropic publishes no tokenizer for Claude 3 or later. Highwater counts Claude 
 | Counts | Each item is counted as the content of one message. The fixed tokens Anthropic adds per message (7, 11, 6 or 8 depending on the model) are not added, because Highwater does not know how items are grouped into messages. `scripts/check-claude-tokenizer-parity.py` checks that the port counts exactly as Python ctok does, on ctok's test texts and optionally on local Claude Code texts. |
 | Tool calls | A tool call is counted in the form Claude models read it: `<invoke name="…">`, one `<parameter name="…">value</parameter>` line per argument with string values unescaped, and `</invoke>`. Arguments that are not a JSON object are counted as recorded. Counting the arguments' JSON text instead would overestimate them by about 15%, because of the escaping. |
 | Thinking | Anthropic keeps a response's thinking in later requests and bills it as input, although a transcript records it only as a summary or not at all. When a response reports its reasoning tokens (Claude Code's `usage.output_tokens_details.thinking_tokens`, or Pi's reasoning count on Claude models), the thinking becomes a separate context item of kind `thinking`, sized by that count (method `reportedUsage`), and the recorded thinking text is no longer counted in the response item. OpenCode records no reasoning count for its Claude messages, so it has no thinking items. Opus 4.5 and later, Sonnet 4.6 and later, Haiku 5.5 and later, and the Fable and Mythos models keep thinking from all earlier turns; earlier models keep it until the next user message. For a call to a different model, the item counts 0 tokens with the note `thinkingNotReadByModel`, because a model does not read another model's thinking. |
-| Images | An image whose width and height can be read from its recorded data (PNG, GIF, WebP or JPEG, in Claude Code, Pi, and OpenCode `data:` URLs) is counted by Anthropic's documented rule: scaled down to fit 1,568 px on its longer side (2,576 px from Opus 4.7 and Sonnet 5), then width × height ÷ 750 tokens, at most about 1,600 (4,784). The estimate is partial, with the note `estimatedImageSize`. An image whose size cannot be read stays an `[image]` placeholder, as do images for other models. |
+| Images | An image whose width and height can be read from its recorded data (PNG, GIF, WebP or JPEG, in Claude Code, Pi, and OpenCode `data:` URLs) is counted using Anthropic's documented rule. Highwater scales the image down to the limit on its longer side if needed, then divides width × height by 750 and applies the token cap. For models using `ctok-claude-v3`, including Opus 4.6 and Sonnet 4.6, those limits are 1,568 px and about 1,600 tokens. For models using `ctok-claude-v4.7`, `ctok-claude-v4.8` or `ctok-claude-v5`, including Opus 4.7 and Sonnet 5, they are 2,576 px and 4,784 tokens. The estimate is partial, with the note `estimatedImageSize`. An image whose size cannot be read stays an `[image]` placeholder, as do images for other models. |
 | Unrecorded request content | Claude Code and OpenCode do not record the system prompt or tool definitions they send, Codex does not record its built-in tool definitions, and Copilot does not record any of its tool definitions. So Highwater adds an **Unrecorded request context** item (kind `unrecordedContext`) at the first call that reports its input, and again at the first such call after each compaction, each change of model and each Codex response that ran web searches. Failed attempts, such as Claude Code's `<synthetic>` error messages, never reached a model and are skipped. The item is that call's reported input less the estimates of its other items, with the method `reportedUsage` and the note `inferredFromReportedUsage`. It is approximate when one of those estimates is partial, and is left out when the difference is not positive. It stays in context to the end of its segment, so the reported-input comparison is zero at the call where it was measured and then shows how the context drifted from the reported input after that. Pi records its system context and gets no such item (see [Pi system context](sources/pi.md#system-context)). |
-| Accuracy | `scripts/measure-claude-usage.py` fits the growth in each call's reported prompt size against the estimates of the items it adds, with image tokens as their own term. On the local sessions measured when this was written, Pi's Claude sessions matched exactly: 1.00 for each kind of item, a median error of 0.5% per step, and nothing left over per tool round trip. Claude Code's matched at 0.97–1.00 per kind, with a median error of 2.9% per step and about 34 tokens left over per tool round trip. With the unrecorded-context item, the median gap per call between reported input and calculated context is 0.1% of the reported input in Claude Code, and 1.2% in OpenCode on Claude models. |
+| Accuracy | `scripts/measure-claude-usage.py` fits the growth in each call's reported prompt size against the estimates of the items it adds, with image tokens as their own term. On the local sessions measured when this was written, Pi's Claude sessions had a fitted coefficient of 1.00 for each kind of item, a median error of 0.5% per step, and nothing left over per tool round trip. Claude Code's fitted coefficients were 0.97–1.00 per kind, with a median error of 2.9% per step and about 34 tokens left over per tool round trip. With the unrecorded-context item, the median gap per call between reported input and calculated context is 0.1% of the reported input in Claude Code, and 1.2% in OpenCode on Claude models. |
 
 ### Gemini models
 
-Google publishes no Gemini tokenizer. Highwater counts Gemini 3 and Gemini 4 models with the Gemma 4 vocabulary, as packed by [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) 0.2.0 (MIT; the vocabulary is Apache-2.0).
+Google publishes no Gemini tokeniser. Highwater counts Gemini 3 and Gemini 4 models with the Gemma 4 vocabulary, as packed by [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) 0.2.0 (MIT; the vocabulary is Apache-2.0).
 
 | Topic | Rule |
 | --- | --- |
@@ -112,7 +112,7 @@ Claude Code keeps this last turn when no duration marker matches, or, without ma
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (1), the tokenization profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (1), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -136,15 +136,15 @@ Each model call has a `costAssessment`, and the session has a `costSummary` that
 - **Prices** come from `data/prices/prices.json`, generated from models.dev's git history plus amendments, including corrections converted from wakamex/model-prices; see [data/prices/README.md](../data/prices/README.md). Each rate records when it started and how that date is known: documented, first seen on a pricing page, or the date of a models.dev commit, which can be days after the provider's change. A call before a model's first listed price uses that first price. Highwater never downloads prices.
 - **The calculation** is uncached input, cache reads, cache writes and output, each times its rate, using whichever long-prompt tier applies. A missing cache rate falls back to the input rate, and one-hour cache writes cost twice the input rate. Output must include reasoning exactly once. When that can't be established for a call (see [OpenCode usage](sources/opencode.md#usage-and-cost)), the amount is a range from output alone to output plus reasoning, shown when the ends differ by at least 1%.
 - **Pi's own figure** for subscription calls is kept in `recordedByHarness` but not used as the amount, so Pi and OpenCode calls are priced the same way. Pi recorded its figure at the time of the call with its own rates, which can differ: for example, for GPT-5.6 Sol calls after OpenAI's price cut on 21 August 2026.
-- `reportedCostTotal` and `reportedCostCoverage` are unchanged by all this: they are the costs the harness recorded.
+- `reportedCostTotal` and `reportedCostCoverage` summarise the costs the harness recorded.
 
 ## Cache and cost policies
 
 A cache policy says how a provider's usage counters add up to the prompt, so the Cache & cost track can show cache reads, writes and fresh input. Model names alone never select a policy.
 
 - **Claude Code** calls use `anthropic-messages-cache-v1`: prompt tokens are uncached input + cache reads + cache writes. Pi's rules for recorded cost components don't apply, because Claude Code records no cost.
-- **GitHub Copilot's `openai-responses` route** has its own three-bucket policy: prompt tokens are uncached input + cache reads + cache writes. A missing bucket makes the call incomplete rather than zero, and a call with a recorded prompt of zero has no ratios. Pi's cost components, worked out from its configured rates, are shown when all of them are recorded, but they are not Copilot subscription charges, premium-request counts or invoices.
-- **Direct OpenAI** policies treat older adapters' missing cache writes with caution, and reject a positive cache-write count where none is expected.
+- **GitHub Copilot's `openai-responses` route** adds the uncached input, cache read and cache write counters to get prompt tokens. If any counter is missing, the usage is incomplete. A call with a recorded prompt of zero has no ratios. Pi's cost components, worked out from its configured rates, are shown when all of them are recorded, but they are not Copilot subscription charges, premium-request counts or invoices.
+- **Direct OpenAI** policies only need the uncached input and cache read counters to calculate prompt tokens. They mark cache writes as unreported for Completions or as not retained by Pi for Responses. A positive cache write count makes the call unsupported by these policies.
 
 Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and may not hold for other versions.
 

@@ -1,6 +1,6 @@
 # OpenCode sessions
 
-How Highwater reads [OpenCode](https://github.com/anomalyco/opencode) sessions. For the rules that apply to every source, such as tokenization and cost, see [data semantics](../data-semantics.md).
+How Highwater reads [OpenCode](https://github.com/anomalyco/opencode) sessions. For the rules that apply to every source, such as tokenisation and cost, see [data semantics](../data-semantics.md).
 
 ## Where sessions are
 
@@ -22,8 +22,8 @@ Modern `synthetic` and `skill` messages remain user-message items with `sentBy: 
 
 - **Layouts.** Highwater reads the legacy `session`, `message` and `part` tables and the modern `session_v2` and `session_message` tables, including databases with only the modern ones. Modern records are read in their own `seq` order. When a database has both layouts, each session is read from one of them, never a mix of the two. The experimental context and input tables are not supported.
 - **Duplicate sessions.** When both layouts hold the same session, a legacy row that is strictly newer wins; otherwise the modern one does. If the modern session has no messages, the legacy one is used only when their timestamps are equal and it has messages. A newer, empty modern session never brings back older legacy content. This is a rule based on recency, not proof of which version OpenCode last wrote.
-- **Legacy sessions.** A tool part holds both the call and its result. When OpenCode prunes an old tool result, calls before and after the pruning see different versions of it. A compaction is a `compaction` part on a user message, whose `auto` flag is its trigger, followed by the summary message, whose call is the compaction's own call; it keeps only the summary (rule `summaryOnly`).
-- **Child sessions.** A session's `parent_id` lists it as a child session of that session. The task tool that started it records the child's ID in `state.metadata.sessionId`, so the tool's result links to the child session (the item's `childSession` metadata).
+- **Legacy sessions.** A tool part holds both the call and its result. When OpenCode prunes an old tool result, calls before and after the pruning see different versions of it. A compaction starts with a `compaction` part on a user message. The part's `auto` flag indicates whether the compaction was automatic or manual. The model call that writes the following summary message is the compaction's own call. The compaction keeps only the summary (rule `summaryOnly`).
+- **Child sessions.** A child session's `parent_id` identifies its parent. The task tool that started it records the child's ID in `state.metadata.sessionId`, so the tool's result links to the child session (the item's `childSession` metadata).
 - **Modern sessions.** Reasoning and tool calls inside messages, assistant records that carry only usage, recorded system prompt updates and injected context are all read. A completed compaction replaces the history with the recorded summary and the recent exchange OpenCode saved with it (rule `recentExchange`). Its trigger is the compaction's `reason` (`auto` or `manual`), and the call added for its recorded usage is its own call. A failed or still-running compaction leaves the history as it was. A compaction at the very end of a session, or one replaced by a later one, is shown but appears in no call's context.
 - **Rejected sessions.** Sessions with reverts, OpenCode's encrypted checkpoints, unknown record types, or legacy histories with tails, synthetic messages or multiple steps that have not been checked against OpenCode's source are rejected rather than guessed at.
 
@@ -41,13 +41,13 @@ The recorded cost is kept as it is; the [cost assessment](../data-semantics.md#c
 
 ## Freshness and limits
 
-Each analysis reads a committed snapshot of the database, and checks a digest of the session's content before reusing a cached result or answering `304`. Changes to the database or its `-wal` and `-shm` files, plus polling every two seconds, refresh the catalogue and notice when a database is replaced. If one database fails to read, the others keep updating, and the failed one keeps the last catalogue it read successfully.
+Each analysis reads a committed snapshot of the database, and checks a digest of the session's content before reusing a cached result or answering `304`. Highwater watches the database and its `-wal` and `-shm` files and polls every two seconds to refresh the catalogue and detect database replacements. If one database fails to read, the others keep updating, and the failed one keeps the last catalogue it read successfully.
 
 Reads from SQLite are limited to 32 MiB per value or row, 256 MiB of loaded strings in total, 200,000 rows (legacy messages and parts, or modern messages) and 50,000 sessions, with a 250 ms busy timeout. These limit what is read from the database, not the server's total memory: a stress test with a large database and oversized responses used about 848 MiB, so very large sessions need plenty of memory. A conditional request still reads and hashes the current snapshot, which took about 445 ms for a synthetic 128 MiB database. Responses larger than the 16 MiB response cache are rebuilt even for conditional requests. A response reflects the snapshot its request read; later writes appear on the next refresh.
 
 ## Not supported
 
-- Compactions that keep a recorded tail (`tail_start_id`), reverts and forks, multi-step or retried calls in legacy histories, and synthetic shell or subtask assistants. Sessions with these histories are rejected rather than guessed.
+- Compactions that keep a recorded tail (`tail_start_id`), reverts and forks, multi-step or retried calls in legacy histories, and synthetic shell or subtask assistants. Highwater rejects sessions with these histories.
 - Populated alternate modern storage, and cache or output policies that would need to know which OpenCode version and provider API wrote each message.
 - The system instructions, tool schemas, environment, skills and plugin transforms that OpenCode assembles at request time. Stored chat is not the exact request, and current project files or settings cannot reconstruct it.
 - The compaction's own model call, which has its own prompt and is not stored as a normal call.

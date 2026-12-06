@@ -9,7 +9,7 @@ This verification step adds `missing_file_never_returns_a_cached_not_modified` i
 ## Acceptance coverage reviewed
 
 - Mandatory locators, exhaustive harness mapping, all six source fixtures, private-field omission, startup summaries and unchanged session relationships are covered by server tests. Pi deduplication uses native paths rather than display strings.
-- Executor tests check that the supplied locator, not the key reader, controls loading, and that injected execution receives the original path.
+- Executor tests check that the supplied locator controls which reader loads the file, and that the injected file executor receives the original locator, including its path.
 - Typed-key tests compare equality and ETags across readers, Claude subtypes, file stamps, auxiliary fingerprints, database IDs/revisions and response options. Performance diagnostics remain excluded. Unix native-byte and field-boundary tests run on macOS.
 - Existing file-change, concurrency, cancellation, panic, retry, oversized-response and eviction coverage remains. OpenCode HTTP tests check committed snapshots, unchanged 304, changed 200, WAL updates, busy/checkpoint and deletion cases. Sidecar key tests cover trace and workspace changes.
 - Report/show/turns, item-content, analysis contract, usage export, source loading and session totals are exercised by the Rust suite. No analysis parity expectations were changed.
@@ -30,12 +30,12 @@ Results:
 - Integrated debug OpenCode: 2 passed, 1 failed. The mixed-source case passed its analysis/WAL checks, then could not find the Harness control after changing to a narrow viewport.
 - Integrated debug Claude Code: 1 passed, 1 failed. The catalogue case matched a parent row by the subagent prompt text, then incorrectly expected that row to be absent before enabling child sessions.
 
-All three failing cases were reproduced against a clean archive of `HEAD` under the ignored `target/locator-verification-baseline/` directory, using the same environment and browser dependencies. The baseline OpenCode and Claude Code cases fail at the same assertions. These are existing test/UI mismatches, not regressions introduced by the combined implementation; no unrelated corrections were made. Baseline focused frontend results were 9 passed and 1 failed.
+All three failing cases were reproduced against a clean archive of `HEAD` under the ignored `target/locator-verification-baseline/` directory, using the same environment and browser dependencies. The baseline OpenCode and Claude Code cases fail at the same assertions. Baseline focused frontend results were 9 passed and 1 failed.
 
-The five ignored Rust tests require local OpenCode data, local Codex sessions, local Claude usage data, explicitly configured totals logs, or generated Claude tokenizer parity cases. They were not enabled.
+The five ignored Rust tests require local OpenCode data, local Codex sessions, local Claude usage data, explicitly configured totals logs, or generated Claude tokeniser parity cases. They were not enabled.
 
 `scripts/check.sh` does not run browsers by default. `--full` additionally runs BB plugin checks, browser installation and mocked tests, integrated debug/release checks and performance benchmarks. Focused browser checks were added here because catalogue and analysis consumers changed. The entire `--full` suite, BB plugin tests and performance benchmarks were not run; no frontend, plugin or performance-policy changes are included.
 
 ## Outstanding checks
 
-The ordinary script is not green because of the pre-existing frontend unit failure. The two pre-existing browser failures also prevent claiming a green full suite. Their assertions need separate maintenance. OpenCode and Claude Code integrated release cases were not run after reproducing the same failures on the baseline. Run the Linux native-path case on Linux. No commits, pushes or PRs were created, and the implementation plan was not edited.
+`scripts/check.sh` stopped at the `SessionPicker.test.ts` failure. The focused OpenCode and Claude Code browser checks each had a failure, and the full `scripts/check.sh --full` suite was not run. The failing assertions need separate maintenance. OpenCode and Claude Code integrated release cases were not run after reproducing the same failures on the baseline. Run the Linux native-path case on Linux. No commits, pushes or PRs were created, and the implementation plan was not edited.

@@ -1,6 +1,6 @@
 # Pi sessions
 
-How Highwater reads sessions written by the Pi coding agent (`@earendil-works/pi-coding-agent`). For the rules that apply to every source, such as tokenization and cost, see [data semantics](../data-semantics.md).
+How Highwater reads sessions written by the Pi coding agent (`@earendil-works/pi-coding-agent`). For the rules that apply to every source, such as tokenisation and cost, see [data semantics](../data-semantics.md).
 
 ## Where sessions are
 
@@ -27,7 +27,7 @@ Each line is one entry with a `type`. Entries other than the header have an `id`
 | `message` | `message.role` is `user`, `assistant`, `toolResult` (or `tool`), `system` or `toolDefinition`. An assistant message has `content` blocks (text, thinking, tool calls with `id`, `name` and `arguments`), `provider`, `model`, `api`, `stopReason`, `timestamp`, `usage` and `cost`. A tool result has `toolCallId`, `toolName`, `content` and `isError`. |
 | `custom_message`, `branch_summary` | Context added by extensions, and the summary Pi writes when a session moves to another branch. |
 | `compaction` | `summary`, `tokensBefore`, `firstKeptEntryId`, and usually `usage`, the usage and cost of the call that wrote the summary. |
-| Others | Ignored. Command-shaped records never enter the context. |
+| Others | Ignored for context, including entries with a `type` of `command`. |
 
 ## How Highwater reads a session
 
@@ -36,7 +36,7 @@ Each line is one entry with a `type`. Entries other than the header have an `id`
 - **Context items.** User messages, assistant messages, tool results, agent-added context from extensions, branch summaries, and the system prompt and tool definitions (see below). A tool result is labelled from its tool call on the selected branch, for example **Write result · filename**.
 - **Compaction.** After a `compaction` entry the context is its summary, followed by the branch's entries from `firstKeptEntryId` onwards, which continue as retained items. Items before that point end at the last call before the compaction, and are drawn as the summary's sources. The compaction's rule is `keptFromEntry`.
 - **Compaction calls.** A `compaction` entry with `usage` (101 of 102 surveyed) records the call that wrote the summary. It becomes a call before the compaction, with the stop reason `compaction-call`, the previous call's model, and the entry's usage and cost. Pi does not record what it sent: on 95 local compaction calls, the removed items were a median of 2.3 times the call's input, so Pi sends them in a shortened form. The call's context is therefore one item, **Compaction input · not recorded**, sized by its reported input.
-- **Forks.** A session made with `/fork` or `/clone` starts with a copy of its parent's entries, which keep their own timestamps, after a header with the time the fork was made. The entries older than the header are the parent's. Their messages, responses, tool results and compactions shape the context of the fork's first call, and those items have the `inherited` metadata; their calls, with their usage, and their compactions are not the fork's.
+- **Forks.** A session made with `/fork` or `/clone` starts with a copy of its parent's entries, which keep their own timestamps, after a header with the time the fork was made. The entries older than the header are the parent's. The fork's first call uses the context formed by the parent's messages, responses, tool results and compactions, with `inherited` metadata on the context items. The calls, their usage and the compactions count only towards the parent session.
 - **Failed attempts.** An aborted or errored response with default-zero counters keeps them as placeholder usage (`usage.placeholder`), not as measurements, and its cost is unknown.
 - **Unfinished last line.** While Pi is still writing a session, its last line is skipped if it has no trailing newline and is not yet valid JSON. Every completed line must be valid.
 
@@ -52,7 +52,7 @@ Pi records its system instructions and tool declarations, including later change
 
 These estimates describe the context Pi meant to send, not the exact request the provider received: the generic JSON of the tool declarations, and the way each provider sends updates partway through a conversation, can differ from what was transmitted. So they are reported as partial. Older sessions can lack this material, and its absence does not mean zero tokens. Provider-reported usage and cost are kept separate from these estimates.
 
-Pi 1.0.4's documentation describes `replace: true`, but its replay code ignores it. Rather than guess, Highwater marks the system context as unavailable from that point until a compaction saves a complete state again. A modern recorded tool loadout replaces older standalone declaration records. No earlier prompt is worked out from current installation files or from the gap between reported and estimated input.
+Pi 1.0.4's documentation describes `replace: true`, but its replay code ignores it. Highwater marks the system context as unavailable from that point until a compaction saves a complete state again. A modern recorded tool loadout replaces older standalone declaration records. No earlier prompt is worked out from current installation files or from the gap between reported and estimated input.
 
 ## Freshness
 

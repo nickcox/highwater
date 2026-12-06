@@ -15,6 +15,6 @@ Thread IDs are UUID-shaped, with the fixture number in the last digits.
 | `sessions/2026/10/01/rollout-…-05` | `…005` | A session with no reported usage, which is not listed. |
 | `archived_sessions/rollout-…-06.jsonl.zst` | `…006` | An archived session, compressed as two zstd frames with a skippable frame between them. |
 | `sessions/2026/10/01/rollout-…-07` | `…007` | A main session read in full: system prompt and an app tool, Codex's own developer and tagged user messages, an image, reasoning kept within a turn and dropped at the next, `exec_command` and `apply_patch` results, a compaction that keeps one message, adds another and has an encrypted summary, and the zero `token_count` after it. |
-| `sessions/2026/10/01/rollout-…-08` | `…008` (thread `01a30000-…`) | A fork of `…007`: a copied parent turn (its turn ID sorts before the thread ID), its own turn, and an empty compaction followed by a history without a summary, read as one compaction. |
+| `sessions/2026/10/01/rollout-…-08` | `…008` (thread `01a30000-…`) | A fork of `…007`: a copied parent turn (its turn ID sorts before the thread ID), its own turn, and two `compacted` records that Highwater reads as one compaction. The first has an empty replacement history. The second has a replacement history without a summary. |
 | `sessions/2026/10/01/too/deep/rollout-…-99` | `…099` | A session file deeper than the date folders, which discovery ignores. |
 | `sessions/2026/10/01/notes.txt` | – | A file that is not a session. |

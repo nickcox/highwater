@@ -1,6 +1,6 @@
 # Claude Code sessions
 
-How Highwater reads Claude Code CLI transcripts. For the rules that apply to every source, such as tokenization and cost, see [data semantics](../data-semantics.md).
+How Highwater reads Claude Code CLI transcripts. For the rules that apply to every source, such as tokenisation and cost, see [data semantics](../data-semantics.md).
 
 Claude Code is not open source and its transcript format is not documented. The rules here come from transcripts written by versions 2.1.229, 2.1.287 and 2.1.304 and from the synthetic fixtures in `fixtures/claude-code/`; other versions may record things differently.
 
@@ -43,7 +43,7 @@ Duplicate UUIDs, cycles and missing parents fail the session, except a boundary'
 3. **Compaction.** A `compact_boundary` has no parent; the walk continues from its `logicalParentUuid`. A boundary whose `logicalParentUuid` names a record written after it (seen in 2.1.287), or a record that is not in the file (seen in 2.1.304 after `/compact`), is read as continuing from the record before the boundary, with the limitation `repairedCompactionLink`.
 4. **Parallel tool results.** When one response has several tool calls, the second call's record and the first call's `tool_result` both have the first call's record as their parent, so the result is off the chain. A tool result that is not on the chain, whose `tool_use_id` matches a tool call in a response on the chain, is placed after the last record of that response, in file order. A tool result whose call is not on the branch belongs to another branch and is left out.
 
-The rules are in `src/claude_code/branch.rs`, kept in one module so that a later way of showing several branches can replace it.
+The rules are in `src/claude_code/branch.rs`.
 
 ## Calls and context
 
@@ -68,7 +68,7 @@ A `compact_boundary` records `compactMetadata`: `trigger`, `preTokens`, `postTok
 
 After the boundary, the context is the summary, then the conversation records of the preserved segment, which continue as retained items, then the records after the summary on the chain. Items before the boundary that are not preserved end at the last call before it and are drawn as the summary's sources. A boundary without `preservedSegment` keeps only the summary, with the limitation `unverifiedCompactionRetention`. The compaction's own model call is not recorded, so no call is created for it, and `missingCompactionUsage` is added.
 
-The compaction's details come from the same metadata: `trigger` (`auto` or `manual`), `durationMs`, `postTokens` as the tokens after it, and the number of `preservedMessages.uuids` as the messages it kept. Its rule is `preservedSegment`, or `summaryOnly` without one. A manual compaction's focus text is not on the boundary; it is read from the `/compact …` command queued just before it (a `queue-operation` record). The compaction's own call is not recorded.
+The compaction's details come from the same metadata: `trigger` (`auto` or `manual`), `durationMs`, `postTokens` as the tokens after it, and the number of `preservedMessages.uuids` as the messages it kept. Its rule is `preservedSegment`, or `summaryOnly` without one. A manual compaction's focus text is not on the boundary; it is read from the `/compact …` command queued just before it (a `queue-operation` record).
 
 ## Coverage
 
@@ -87,7 +87,7 @@ Every analysis has `reconstruction: {status: "partial"}`, because the transcript
 
 Missing fields stay empty, never zero. The model target is provider `anthropic`, the recorded model ID and API `anthropic-messages`. Cache figures use the `anthropic-messages-cache-v1` policy.
 
-No cost is recorded per call. The transcript does not record whether a session used a Claude subscription or an API key, so `billing-modes.toml` treats Claude Code's `anthropic` calls as a subscription and prices them as `apiEquivalent` at Anthropic's API rate. That is also what an API key pays, so the amount is the same either way. When the transcript has a `cost-state` record, the latest one's `totalCostUSD` and `startTime` become `session.harnessSessionCost`: a running total that also includes subagents and Claude Code's own calls, so it is shown only in Session details and never added to other costs. Whether a resumed session continues that total or starts again from zero is not known.
+No cost is recorded per call. The transcript does not record whether a session used a Claude subscription or an API key, so `billing-modes.toml` treats Claude Code's `anthropic` calls as a subscription and prices them as `apiEquivalent` at Anthropic's rate for API-key use. When the transcript has a `cost-state` record, the latest one's `totalCostUSD` and `startTime` become `session.harnessSessionCost`: a running total that also includes subagents and Claude Code's own calls, so it is shown only in Session details and never added to other costs. Whether a resumed session continues that total or starts again from zero is not known.
 
 Only the time each response was written is recorded, so `startedAtMs` is empty and duration and output rate are unavailable. The time since the previous record would include tool run time and waiting, so it is not used.
 

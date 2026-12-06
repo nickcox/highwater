@@ -10,7 +10,7 @@
 
 - Gemini 3 and Gemini 4 models are counted with the Gemma 4 vocabulary instead of a character estimate. On the samples tested, the mean error per text compared with Gemini's own token counts fell from about 210 tokens to 1.4 for Gemini 3 and 18 for Gemini 4.
 
-- Opus 5 and 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 use a new Claude tokenizer generation in which trailing spaces, tabs and newlines cost nothing. Counts for all 13 measured Claude models now match Anthropic's token counts exactly on the samples tested. Unknown newer Claude models use this generation too.
+- Opus 5 and 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 use a new Claude tokeniser generation in which trailing spaces, tabs and newlines cost nothing. Counts for all 13 measured Claude models now match Anthropic's token counts exactly on the samples tested. Unknown newer Claude models use this generation too.
 
 - Building Highwater from source now requires Rust 1.91 or newer.
 
@@ -22,7 +22,7 @@
 
 ## 0.7.2 – 2026-12-04
 
-- Turn ticks on the Context River are thinner and shorter. They are shown all together or not at all. While any two ticks in view are too close together, all of them are hidden except the tick for the pinned call’s turn, and zooming in shows them once they fit. Previously some ticks in a crowded part of the chart were hidden and others were not.
+- Turn ticks on the Context River are thinner and shorter. When all ticks in view fit, Highwater shows them together. If any two are too close, Highwater hides every tick except the one for the pinned call’s turn, when present. Zoom in to show all ticks once they fit. Previously some ticks in a crowded part of the chart were hidden and others were not.
 
 - When the Context River is scrolled, compaction markers, turn ticks and call labels are hidden as they pass the vertical axis, like the River, instead of staying visible to the chart’s left edge. The **Cache & cost** track’s axis labels stay in view while it scrolls, and its bars are hidden at the axis too.
 
@@ -58,13 +58,13 @@
 - `highwater session turns` lists report turns with costs, breaks, prompt sizes and tool activity, with sorting and pagination. `show` moves to `highwater session show`, keeping the old spelling as a hidden alias. Session commands search only the referenced harness's folders.
 - Reports add turn, call and cost totals by starter and each session's three most expensive turns.
 - Cache-miss estimates use the one-hour write rate for calls that wrote one-hour entries. Findings also give whole-call costs for missed calls and their total.
-- Copilot reports use recorded token-detail charges for input cost components, including compactions. New report costs and cache-rewrite breaks use compact precision; text costs are formatted as dollars.
+- Copilot reports use recorded token-detail charges for input cost components, including compactions. In the new JSON fields, costs are rounded to four decimal places and breaks before cache rewrites are given in whole seconds. Text reports show costs in dollars and cents.
 - Reports add input costs, context-size costs, cache rewrites and the ten most expensive items with full IDs.
 - Report schema version 2 adds `turns` for all requests and counts only requests the user started in `userTurns` and carried context age. Recorded turns keep messages sent during a request together; harness notifications and injected context are not user turns.
 - `highwater show` includes the producing tool's name and arguments, selects lines with `--lines` or `--grep` and `--around`, and gives a character `--offset` to continue cut output. Missing item IDs now point to the report's findings and `largestItems`.
 - A Claude Code session copied from another, such as a bb fork, counts only its own calls. The copied history is context for its first call, as for Pi and Codex forks, and the session shows **Forked from** its source. Reports no longer count copied calls more than once.
 - The session table shows each session's Git branch under its project, so sessions in different worktrees of the same repository can be told apart. In narrow windows it follows the project name under the title. Search matches every recorded branch. Sessions that used several branches show the last one and list all of them in a tooltip. Claude Code, Codex and Copilot provide branches; sessions without one stay blank. The list API adds optional `gitBranch` and, for several branches, `gitBranches`.
-- The session table has **Model**, **Calls** and **Peak input** columns and a **Model** filter, for finding the sessions run on a model or the biggest sessions. **Calls** counts the same calls as the session summary's **Model calls**. **Peak input** is the largest input any one call recorded, which is not the same as the summary's **Peak calculated context**. A session that used several models shows the one with the most calls, followed by the number of others, and matches the filter for any of them. With child sessions hidden, a session's figures include its child sessions'. The figures fill in as each session is read, like costs. Costs and figures are now read for the most recently changed sessions first, several sessions at a time. Narrower windows leave out some columns. The session list gives them as `calls`.
+- The session table has **Model**, **Calls** and **Peak input** columns and a **Model** filter, for finding the sessions run on a model or the biggest sessions. **Calls** counts the same calls as the session summary's **Model calls**. **Peak input** is the largest input any one call recorded, which is not the same as the summary's **Peak calculated context**. A session that used several models shows the one with the most calls, followed by the number of others, and matches the filter for any of them. With child sessions hidden, a session's figures include its child sessions'. The figures fill in as each session is read, like costs. Costs and figures are now read for the most recently changed sessions first, several sessions at a time. Narrower windows leave out some columns. The session list's `calls` field gives the model call count, peak recorded input and call counts per model.
 - A Codex guardian review no longer shows the review request Codex wrote as its first prompt.
 - A Claude Code session started with a skill command, as T3 Code and Claude Code record it, shows the command as its first prompt, such as `/review-source-refresh-pr`.
 - `highwater serve`, `report` and `show` find Pi sessions in Pi's configured session folder (`PI_CODING_AGENT_SESSION_DIR` or `sessionDir` in Pi's settings) and the sessions bb runs through Pi, as well as `~/.pi/agent/sessions`. `--session-root` can be given more than once.
@@ -104,13 +104,13 @@
 - The session picker shows costs in the background as they become available. Codex shows an estimated API-equivalent cost instead of a recorded charge. Sessions without a cost are labelled **Cost unknown**.
 - `highwater report` gives each session's compaction calls and their cost (`compactionCalls`), and its cache-miss finding no longer counts a compaction's own call as a miss.
 - Selecting a compaction's summary shows how the harness decided what to keep and what it recorded about the compaction: what started it, when, how long it took, what it removed and kept, and its own call. The events lane's compaction marker opens the same details, and a dashed line shows the calls a background compaction ran over.
-- The call that writes a compaction summary is shown and counted in costs for Pi, Copilot, and Codex 0.167 and later, which record it. Before, those sessions' totals left it out. In the call details, a compaction call says what it is.
+- The call that writes a compaction summary is shown and counted in costs for Pi, Copilot, and Codex 0.167 and later, which record it. Before, those sessions' totals left it out. The call details label it as the compaction's own call.
 - Highwater reads sessions from the GitHub Copilot desktop app and the Copilot CLI, found in `$COPILOT_HOME` (default `~/.copilot`) or the folders given with `--copilot-home`. Each call shows its usage, what Copilot charged for it and how long it took. Compactions, including those Copilot runs in the background, keep the messages Copilot kept. Session details shows Copilot's own running total at its last usage checkpoint. Subagents' calls are not shown yet.
 
 ## 0.5.3 – 2026-11-17
 
 - Claude Code sessions compacted with `/compact` in Claude Code 2.1.304 open again. Their compaction marker points to a record that is not in the transcript, which made Highwater report "source session is invalid"; the conversation now continues from the record before the marker, with a notice.
-- A tidier header: the title with the theme choice at the right, then the harness and session menus with **Child sessions** on their own row, then the status line. The menus' labels are read out to screen readers but no longer shown, and Light, Dark and Auto are three small icons (sun, moon and half-filled circle).
+- The header shows the title with the theme choice on the right. The harness and session menus and **Child sessions** share the next row, with the status line below. The menus' labels are read out to screen readers but no longer shown, and Light, Dark and Auto are three small icons (sun, moon and half-filled circle).
 
 ## 0.5.2 – 2026-11-16
 
@@ -140,7 +140,7 @@
 
 ## 0.4.0 – 2026-10-19
 
-- `highwater report` summarises where recent sessions spent tokens, as text or JSON, without starting the viewer: each session's usage and cost, what made up its context, its most expensive tools and shell commands by program, how much of its input went on conversation from several user turns earlier, large tool results that stayed in context for many calls, commands run repeatedly within a session or across sessions, and commands run again after a compaction removed their results. By default it covers the 10 most recent sessions in the current directory's git repository and its worktrees. The JSON format (`--json`) is new and may still change in 0.4 releases.
+- `highwater report` summarises where recent sessions spent tokens, as text or JSON, without starting the viewer. It shows each session's usage and cost, what made up its context, and its most expensive tools and shell commands, with commands grouped by program. It also shows how much input came from conversation several user turns earlier and which large tool results stayed in context for many calls. It lists commands run repeatedly within or across sessions, including commands run again after a compaction removed their results. By default it covers the 10 most recent sessions in the current directory's git repository and its worktrees. The JSON format (`--json`) is new and may still change in 0.4 releases.
 - `highwater show` prints one item from a session, such as a tool result a report points to.
 - `highwater skill print` and `highwater skill install` provide the `token-efficiency` agent skill, which runs the report and suggests ways to spend fewer tokens. `skill install` writes it to `~/.agents/skills` by default, to `~/.claude/skills` with `--agent claude-code`, or to the current repository's folder with `--project`.
 - The viewer is now the `highwater serve` command. It is the default, so `highwater` on its own, or with the viewer's options, works as before. `highwater --help` lists the commands, and `highwater serve --help` the viewer's options.
@@ -173,5 +173,5 @@ The first release.
 - Context lifespans, searchable and filterable.
 - Cache and cost track, with each call's recorded cost, an estimate from bundled models.dev price data, or an API-equivalent cost for calls covered by a subscription.
 - Live updates while a session is being written, and shareable view links.
-- Local token counting with OpenAI tokenizers, reconstructed Claude tokenizers and a character estimate.
+- Local token counting with OpenAI tokenisers, reconstructed Claude tokenisers and a character estimate.
 - Prebuilt binaries for macOS, Linux and Windows, and installs with Nix or Cargo.

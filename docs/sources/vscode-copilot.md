@@ -1,6 +1,6 @@
 # VS Code Copilot Chat sessions
 
-How Highwater reads GitHub Copilot Chat sessions from VS Code. For the rules that apply to every source, such as tokenization and cost, see [data semantics](../data-semantics.md).
+How Highwater reads GitHub Copilot Chat sessions from VS Code. For the rules that apply to every source, such as tokenisation and cost, see [data semantics](../data-semantics.md).
 
 Copilot Chat's formats are not documented. The rules here come from sessions written by Copilot Chat 0.41 to 0.69 and from the synthetic fixtures in `fixtures/vscode-copilot/`.
 
@@ -76,7 +76,7 @@ session file (chatSessions/<id>.jsonl)          trace database
 - **Calls.** Each round in `toolCallRounds` is a model call. A request with no rounds (older versions, or one still running) is one call. A request cancelled or failed before any response is left out. A request that was stopped can record no rounds although its response shows several tool calls; it is shown as one call without output, with the `unrecordedRounds` note, unless trace records can split it.
 - **Model.** The round's `modelId`, otherwise `resolvedModel`, otherwise the request's `modelId` without the `copilot/` prefix. When only `copilot/auto` is recorded, the model is unknown.
 - **Context items.** The user message as sent (`renderedUserMessage`, otherwise `message.text`), the workspace context on the first request, each round's response with its tool calls, each round's thinking (sized by the reasoning tokens Copilot records with it, because OpenAI models' thinking is stored encrypted) and each tool result. A round's context is everything before it in the session.
-- **Usage from the session file.** A request's `promptTokens` is its last call's input, recorded as a total because the cached part is not known. `outputTokens` or `completionTokens` is the request's total output, so it is a call's own only when the request made one call. The system prompt and tool definitions are not in the session file, so they are measured as an **Unrecorded request context** item; see [Claude models](../data-semantics.md#claude-models).
+- **Usage from the session file.** A request's `promptTokens` is its last call's input, recorded as a total because the cached part is not known. `outputTokens` or `completionTokens` is the request's total output. Highwater attributes that total to a model call only if the request made a single call. The system prompt and tool definitions are not in the session file, so they are measured as an **Unrecorded request context** item; see [Claude models](../data-semantics.md#claude-models).
 
 ## What trace records add
 
@@ -86,7 +86,7 @@ While a request's trace records exist, they are matched to its rounds by `respon
 - **Timing.** The span runs from sending the request to the end of the response, giving a duration and output rate with the basis `vscode-copilot-trace-spans`.
 - **System prompt and tool definitions** in place of Unrecorded request context, one item per distinct text, so a change becomes a new version. A Responses API call that continues an earlier response keeps the latest system prompt recorded for its model. For Claude, Copilot sends in full only the tools up to and including `tool_search`; the rest are loaded on demand, so they are not counted.
 - **Tool results as sent.** Copilot can shorten a long result before sending it, so the text from a later call's input replaces the session file's.
-- **Compaction.** Copilot can replace older conversation with a `<conversation-summary>` in a call's input, which the session file does not record. A call whose input has a new summary has a compaction before it: the summary becomes a Compaction summary item, the workspace context and the responses and tool results the input still includes are kept, and other conversation items are dropped. Its rule is `inferredFromInput`; no other details are recorded.
+- **Compaction.** Copilot can replace older conversation with a `<conversation-summary>` in a call's input, which the session file does not record. Highwater places a compaction before a call whose input has a new summary and creates a Compaction summary item. It keeps the workspace context along with any responses and tool results still present in the call's input. It drops other conversation items. Its rule is `inferredFromInput`; no other details are recorded.
 - **Stopped requests.** A request with no rounds and no `responseId` takes the unclaimed trace calls between its timestamp and the next request's, each as a call.
 
 ## Coverage
