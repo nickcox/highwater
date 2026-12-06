@@ -85,34 +85,18 @@ export function summariseAnalysis(input: unknown): Summary {
       'Highwater returned an unsupported or invalid analysis for the context summary.',
     );
   const analysis = parsed.data;
-  const binCount = Math.min(60, analysis.modelCalls.length);
-  const binOf = (index: number) => Math.floor((index * binCount) / analysis.modelCalls.length);
-  const bins = new Map<number, number>();
   let peak: number | null = null;
-  analysis.modelCalls.forEach((call, index) => {
-    const value = call.reportedPromptTokens;
-    if (value === null) return;
-    peak = peak === null ? value : Math.max(peak, value);
-    const bin = binOf(index);
-    bins.set(bin, Math.max(bins.get(bin) ?? 0, value));
-  });
-  // Positions in `series` of the points whose calls include one just after a compaction.
-  const binIndices = [...bins.keys()];
-  const compactionPoints = [
-    ...new Set(
-      analysis.modelCalls.flatMap((call, index) =>
-        call.compactionBefore ? [binIndices.indexOf(binOf(index))] : [],
-      ),
-    ),
-  ].filter((position) => position >= 0);
+  for (const { reportedPromptTokens } of analysis.modelCalls) {
+    if (reportedPromptTokens !== null) {
+      peak = peak === null ? reportedPromptTokens : Math.max(peak, reportedPromptTokens);
+    }
+  }
   const composition = latestComposition(analysis);
   return {
     callCount: analysis.modelCalls.length,
     compactionCount: analysis.compactions.length,
     latestInputTokens: analysis.modelCalls.at(-1)?.reportedPromptTokens ?? null,
     peakInputTokens: peak,
-    series: [...bins.values()],
-    compactionPoints,
     recentGrowth: recentGrowth(analysis.modelCalls),
     ...(composition ? { latestComposition: composition } : {}),
   };

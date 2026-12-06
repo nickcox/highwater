@@ -93,25 +93,20 @@ describe('summary', () => {
       compactionCount: 1,
       latestInputTokens: null,
       peakInputTokens: 45,
-      series: [0, 45],
-      compactionPoints: [],
       recentGrowth: 45,
     });
     expect(summariseAnalysis(analysis([]))).toMatchObject({
       callCount: 0,
-      series: [],
       latestInputTokens: null,
       peakInputTokens: null,
-      compactionPoints: [],
       recentGrowth: null,
     });
   });
-  it('marks compactions in the series and measures growth since the latest one', () => {
+  it('measures growth since the latest compaction', () => {
     const tokens = [100, 300, 600, 900, 200, 260, 380, 400, 700];
     const input = analysis(tokens);
     (input.modelCalls[4] as { compactionBefore?: string }).compactionBefore = 'c1';
     const summary = summariseAnalysis({ ...input, compactions: [{}] });
-    expect(summary.compactionPoints).toEqual([4]);
     // Changes since the compaction: +60, +120, +20, +300; the median is (60 + 120) / 2.
     expect(summary.recentGrowth).toBe(90);
   });
@@ -180,11 +175,9 @@ describe('summary', () => {
     const tokens = [...Array.from({ length: 20 }, (_, i) => i * 1000), 19500];
     expect(summariseAnalysis(analysis(tokens)).recentGrowth).toBe(1000);
   });
-  it('keeps the highest reported value per call group in a series of at most 60 points', () => {
+  it('keeps the highest reported value across all calls', () => {
     const tokens = Array.from({ length: 600 }, (_, i) => (i === 149 ? 9000 : i));
     const summary = summariseAnalysis(analysis(tokens));
-    expect(summary.series).toHaveLength(60);
-    expect(summary.series).toContain(9000);
     expect(summary.peakInputTokens).toBe(9000);
     expect(summary.latestInputTokens).toBe(599);
   });

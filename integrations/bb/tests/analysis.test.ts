@@ -23,8 +23,6 @@ function entry(key: string, bytes = 60): AnalysisEntry {
       compactionCount: 0,
       latestInputTokens: null,
       peakInputTokens: null,
-      series: [],
-      compactionPoints: [],
       recentGrowth: null,
     },
   };

@@ -195,8 +195,6 @@ describe('Context tab', () => {
                 compactionCount: 1,
                 latestInputTokens: 560,
                 peakInputTokens: 600,
-                series: [600, 550, 560],
-                compactionPoints: [],
                 recentGrowth: null,
               },
               usage: { usedTokens: 62400, contextWindowTokens: 200000 },

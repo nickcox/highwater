@@ -10,8 +10,6 @@ const metrics = {
   compactionCount: 1,
   latestInputTokens: 62400,
   peakInputTokens: 90000,
-  series: [10, 20, 5],
-  compactionPoints: [],
   recentGrowth: null,
 };
 const summary = (etag = '"v1"', usedTokens = 62400): ThreadSummaryResult => ({
@@ -235,7 +233,7 @@ describe('cancellable summary RPC client', () => {
       body: JSON.stringify({ threadId: 'thr_test1', ifNoneMatch: '"old"' }),
     });
   });
-  it('validates states, unchanged usage and bounded series at the wire boundary', async () => {
+  it('validates states, unchanged usage and summary counts at the wire boundary', async () => {
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ ok: true, result: { state: 'noSession' } }))
@@ -245,7 +243,7 @@ describe('cancellable summary RPC client', () => {
       .mockResolvedValueOnce(
         Response.json({
           ok: true,
-          result: { ...summary(), summary: { ...metrics, series: Array(61).fill(1) } },
+          result: { ...summary(), summary: { ...metrics, callCount: -1 } },
         }),
       );
     const load = () =>

@@ -18,8 +18,6 @@ const metrics = {
   compactionCount: 1,
   latestInputTokens: 99000,
   peakInputTokens: 120000,
-  series: [20, 100, 40],
-  compactionPoints: [1],
   recentGrowth: 1200,
 };
 const composition: ContextComposition = {
@@ -105,7 +103,7 @@ it('leaves out compactions when there are none', async () => {
         ok: true,
         result: {
           ...ok().result,
-          summary: { ...metrics, compactionCount: 0, compactionPoints: [] },
+          summary: { ...metrics, compactionCount: 0 },
         },
       }),
     ),
