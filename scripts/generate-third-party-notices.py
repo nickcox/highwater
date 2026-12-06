@@ -54,13 +54,22 @@ const result = await build({ logLevel: 'silent', build: { write: false } });
 const moduleIds = [result].flat().flatMap(({ output }) =>
   output.flatMap((chunk) => Object.keys(chunk.modules ?? {})),
 );
+const viteRuntimeIds = new Set([
+  '\0vite/dynamic-import-helper.js',
+  '\0vite/modulepreload-polyfill.js',
+  '\0vite/preload-helper.js',
+  '\0vite/wasm-helper.js',
+]);
 const root = normalizePath(process.cwd()) + '/';
 const packages = new Set();
 for (const id of moduleIds) {
-  if (id.startsWith('\0vite/')) {
+  if (viteRuntimeIds.has(id)) {
     packages.add('node_modules/vite');
     // Vite's native plugins supply these browser helpers through Rolldown.
     packages.add('node_modules/rolldown');
+  } else if (id.startsWith('\0')) {
+    throw new Error(`Unrecognised bundler module ID ${JSON.stringify(id)}. ` +
+      'Check its source and licence, then update the attribution in scripts/generate-third-party-notices.py.');
   } else if (id.includes('/node_modules/')) {
     if (!id.startsWith(root)) throw new Error(`Dependency outside web/: ${id}`);
     const path = id.slice(root.length);
