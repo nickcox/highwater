@@ -3,13 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app';
 import app from '../app';
-import {
-  ContextSegment,
-  forecast,
-  GROWTH_EXPLANATION,
-  formatTokens,
-  useContextSegmentVisible,
-} from '../app/ContextRow';
+import { ContextSegment, formatTokens, useContextSegmentVisible } from '../app/ContextRow';
 import type { ContextComposition, ThreadState } from '../state';
 import { skippableTimers } from './helpers';
 
@@ -18,7 +12,6 @@ const metrics = {
   compactionCount: 1,
   latestInputTokens: 99000,
   peakInputTokens: 120000,
-  recentGrowth: 1200,
 };
 const composition: ContextComposition = {
   segments: [
@@ -111,28 +104,8 @@ it('leaves out compactions when there are none', async () => {
   const slot = await mount('card');
   await slot.findByText('62.4k / 200k · 31%');
   const row = slot.getByRole('button', { name: /Context/ });
-  expect(row.getAttribute('title')).toContain(
-    `84 calls · input +1.2k/call (${GROWTH_EXPLANATION})`,
-  );
-  expect(row.getAttribute('title')).not.toContain('compaction');
+  expect(row.getAttribute('title')).toBe('62k of 200k tokens (31%).\n84 calls');
 });
-it('estimates calls until the window is full only from a positive recent rate', () => {
-  const data = (recentGrowth: number | null, usedTokens = 62400) => ({
-    state: 'ok' as const,
-    etag: '"v1"',
-    summary: { ...metrics, recentGrowth },
-    usage: { usedTokens, contextWindowTokens: 200000 },
-  });
-  // (200,000 − 62,400) / 1,200 = 114.7: 115 calls, shown to the nearest 10.
-  expect(forecast(data(1200))).toBe('Full in about 120 calls at the recent rate.');
-  // Below 20 calls the exact number is shown.
-  expect(forecast(data(1200, 190000))).toBe('Full in about 9 calls at the recent rate.');
-  expect(forecast(data(0))).toBe('');
-  expect(forecast(data(-300))).toBe('');
-  expect(forecast(data(null))).toBe('');
-  expect(forecast(data(1200, 200000))).toBe('');
-});
-
 describe('Context row and segment', () => {
   it.each(['card', 'banner'] as const)('disables the %s summary and its requests', async (kind) => {
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(ok()));
@@ -160,11 +133,7 @@ describe('Context row and segment', () => {
         const row = slot.getByRole('button', { name: /Context/ });
         expect(row.textContent).toBe('Context62.4k / 200k · 31%');
         expect(row.getAttribute('title')).toBe(
-          [
-            '62k of 200k tokens (31%).',
-            `84 calls · 1 compaction · input +1.2k/call (${GROWTH_EXPLANATION})`,
-            'Full in about 120 calls at the recent rate.',
-          ].join('\n'),
+          '62k of 200k tokens (31%).\n84 calls · 1 compaction',
         );
       } else {
         const button = slot.getByRole('button', { name: /Open Context tab/ });
@@ -172,9 +141,7 @@ describe('Context row and segment', () => {
         expect(button.firstElementChild?.getAttribute('data-icon')).toBe('highwater/gauge');
         act(() => button.focus());
         const tooltip = await slot.findByRole('tooltip');
-        const [heading, forecastLine] = tooltip.querySelectorAll('p');
-        expect(heading.textContent).toBe('62k of 200k tokens (31%)');
-        expect(forecastLine.textContent).toBe('Full in about 120 calls at the recent rate.');
+        expect(tooltip.querySelector('p')?.textContent).toBe('62k of 200k tokens (31%)');
         expect(tooltip.textContent).toContain('Latest call · share of estimated input tokens');
         expect(tooltip.textContent).toContain('Agent-added context');
         expect(Array.from(tooltip.querySelectorAll('dd'), (value) => value.textContent)).toEqual([
@@ -300,22 +267,6 @@ describe('Context row and segment', () => {
       expect(await slot.findByText(usage ? '0 / 200k · 0%' : 'Usage unavailable')).toBeTruthy();
     },
   );
-  it('leaves out growth and its forecast when growth is unavailable', async () => {
-    const result = ok().result;
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>().mockImplementation(async () =>
-        Response.json({
-          ok: true,
-          result: { ...result, summary: { ...result.summary, recentGrowth: null } },
-        }),
-      ),
-    );
-    const slot = await mount();
-    await slot.findByText('62.4k / 200k · 31%');
-    const row = slot.getByRole('button', { name: /Context/ });
-    expect(row.getAttribute('title')).toBe('62k of 200k tokens (31%).\n84 calls · 1 compaction');
-  });
   it.each([
     [{ state: 'noEnvironment' }, 'No machine assigned'],
     [

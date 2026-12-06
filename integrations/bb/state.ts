@@ -56,8 +56,6 @@ export const summarySchema = z
     compactionCount: z.number().int().nonnegative(),
     latestInputTokens: z.number().int().nonnegative().safe().nullable(),
     peakInputTokens: z.number().int().nonnegative().safe().nullable(),
-    /** Median change in reported input per call, over recent calls since the last compaction. */
-    recentGrowth: z.number().int().safe().nullable(),
     latestComposition: compositionSchema.optional(),
   })
   .strict();

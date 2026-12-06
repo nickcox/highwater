@@ -10,7 +10,6 @@ const metrics = {
   compactionCount: 1,
   latestInputTokens: 62400,
   peakInputTokens: 90000,
-  recentGrowth: null,
 };
 const summary = (etag = '"v1"', usedTokens = 62400): ThreadSummaryResult => ({
   state: 'ok',

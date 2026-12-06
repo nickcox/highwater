@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The bb Context row's tooltip no longer shows the recent input growth per call or the estimate of how many calls remain until the context window is full. Both assumed the recent rate would continue, which one large tool result could change, and model calls do not match how many prompts you have left.
+
 ## 0.8.0 – 2026-12-06
 
 - Gemini 3 and Gemini 4 models are counted with the Gemma 4 vocabulary instead of a character estimate. On the samples tested, the mean error per text compared with Gemini's own token counts fell from about 210 tokens to 1.4 for Gemini 3 and 18 for Gemini 4.

@@ -8,7 +8,7 @@ The view refreshes when the thread advances. A Latest call panel above the chart
 
 The summary above the composer shows bb's current context-window percentage beside a coloured bar. The bar shows how the latest recorded model call's estimated input tokens break down by item type. Hover over the bar or focus it with the keyboard to see each type's share and token count.
 
-The wider thread card also shows call and compaction counts, recent input growth per call and a small chart of input against the context window. Select either summary to open the Context tab. Turn off **Show context summary** in Highwater's plugin settings to hide both summaries.
+The wider thread card shows the same bar beside bb's token usage, with call and compaction counts in its tooltip. Select either summary to open the Context tab. Turn off **Show context summary** in Highwater's plugin settings to hide both summaries.
 
 ## Requirements
 

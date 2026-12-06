@@ -19,7 +19,6 @@ const analysisSchema = z.object({
   modelCalls: z.array(
     z.object({
       reportedPromptTokens: tokens,
-      compactionBefore: z.string().nullable().optional(),
       contextItemIndexes: z.unknown().optional(),
       tokenizationProfileId: z.unknown().optional(),
     }),
@@ -97,35 +96,6 @@ export function summariseAnalysis(input: unknown): Summary {
     compactionCount: analysis.compactions.length,
     latestInputTokens: analysis.modelCalls.at(-1)?.reportedPromptTokens ?? null,
     peakInputTokens: peak,
-    recentGrowth: recentGrowth(analysis.modelCalls),
     ...(composition ? { latestComposition: composition } : {}),
   };
-}
-
-/**
- * The median change in reported input over the last ten calls since the latest compaction, or
- * null with fewer than two recorded values. The median keeps one large tool result from
- * dominating the rate.
- */
-function recentGrowth(
-  calls: { reportedPromptTokens: number | null; compactionBefore?: string | null }[],
-): number | null {
-  let start = 0;
-  calls.forEach((call, index) => {
-    if (call.compactionBefore) start = index;
-  });
-  const values = calls
-    .slice(start)
-    .map((call) => call.reportedPromptTokens)
-    .filter((value): value is number => value !== null)
-    .slice(-11);
-  if (values.length < 2) return null;
-  const changes = values
-    .slice(1)
-    .map((value, index) => value - values[index])
-    .sort((left, right) => left - right);
-  const middle = changes.length >> 1;
-  return changes.length % 2
-    ? changes[middle]
-    : Math.round((changes[middle - 1] + changes[middle]) / 2);
 }

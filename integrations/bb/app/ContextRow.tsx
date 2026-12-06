@@ -20,18 +20,11 @@ export function formatTokens(value: number): string {
     ) + (unit === 1_000_000 ? 'm' : unit === 1000 ? 'k' : '')
   );
 }
-function signedTokens(value: number): string {
-  return `${value > 0 ? '+' : value < 0 ? '−' : '±'}${formatTokens(Math.abs(value))}`;
-}
-export const GROWTH_EXPLANATION = 'Median growth per call over the last 10 calls';
 function summaryDetail(data: ThreadSummaryData): string {
-  const { callCount, compactionCount, recentGrowth } = data.summary;
+  const { callCount, compactionCount } = data.summary;
   const parts = [`${callCount} ${callCount === 1 ? 'call' : 'calls'}`];
   if (compactionCount > 0) {
     parts.push(`${compactionCount} ${compactionCount === 1 ? 'compaction' : 'compactions'}`);
-  }
-  if (recentGrowth !== null) {
-    parts.push(`input ${signedTokens(recentGrowth)}/call (${GROWTH_EXPLANATION})`);
   }
   return parts.join(' · ');
 }
@@ -49,17 +42,6 @@ function usageText(data: ThreadSummaryData): string {
 function roundedTokens(value: number): string {
   return value >= 1000 ? formatTokens(Math.round(value / 1000) * 1000) : formatTokens(value);
 }
-/** An estimate for the tooltip only: it assumes the recent rate continues. */
-export function forecast(data: ThreadSummaryData): string {
-  const growth = data.summary.recentGrowth;
-  if (!data.usage || growth === null || growth <= 0) return '';
-  const remaining = data.usage.contextWindowTokens - data.usage.usedTokens;
-  if (remaining <= 0) return '';
-  // Rounded so the tooltip's text changes rarely; a changing title hides a native tooltip.
-  const exact = Math.ceil(remaining / growth);
-  const calls = exact > 20 ? Math.round(exact / 10) * 10 : exact;
-  return `Full in about ${calls.toLocaleString('en-AU')} ${calls === 1 ? 'call' : 'calls'} at the recent rate.`;
-}
 
 function ContextContent({ threadId, compact }: { threadId: string; compact: boolean }) {
   const panel = experimental_useAppPanel();
@@ -75,7 +57,6 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
     data?.usage && percent !== null
       ? `${roundedTokens(data.usage.usedTokens)} of ${roundedTokens(data.usage.contextWindowTokens)} tokens (${percent})`
       : 'No current usage from bb';
-  const usageForecast = data && percent !== null ? forecast(data) : '';
   const open = () => {
     panel.openTab({ tab: { id: 'context', context: { kind: 'thread' }, availability: 'action' } });
   };
@@ -86,14 +67,13 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
         compositionIncomplete={composition?.incomplete}
         usagePercent={percent}
         usageHeading={usageHeading}
-        usageForecast={usageForecast}
         onOpen={open}
       />
     );
   const title = state
     ? stateMessage(state).detail
     : data
-      ? [`${usageHeading}.`, summaryDetail(data), usageForecast].filter(Boolean).join('\n')
+      ? `${usageHeading}.\n${summaryDetail(data)}`
       : 'Loading Highwater context summary.';
   if (compact)
     return (

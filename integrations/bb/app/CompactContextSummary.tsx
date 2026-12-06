@@ -13,14 +13,12 @@ export function CompactContextSummary({
   compositionIncomplete,
   usagePercent,
   usageHeading,
-  usageForecast,
   onOpen,
 }: {
   segments: ContextCompositionSegments;
   compositionIncomplete?: boolean;
   usagePercent: string | null;
   usageHeading: string;
-  usageForecast: string;
   onOpen: () => void;
 }) {
   const pluginId = experimental_usePluginId();
@@ -55,7 +53,6 @@ export function CompactContextSummary({
             className="z-50 max-w-[min(360px,var(--radix-tooltip-content-available-width))] rounded-md border border-border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md"
           >
             <p className="text-sm font-semibold">{usageHeading}</p>
-            {usageForecast && <p className="mt-0.5 text-muted-foreground">{usageForecast}</p>}
             {segments && (
               <>
                 <p className="mt-2 font-medium">Latest call · share of estimated input tokens</p>
