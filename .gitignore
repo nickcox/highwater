@@ -8,6 +8,7 @@ web/dist/assets/*
 !web/dist/assets/index-*.css
 .playwright/
 .DS_Store
+__pycache__/
 
 # Local agent tooling
 .agents/

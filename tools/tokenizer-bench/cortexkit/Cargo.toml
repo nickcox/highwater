@@ -1,0 +1,13 @@
+[workspace]
+resolver = "3"
+
+[package]
+name = "tokenizer-bench-cortexkit-worker"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.91"
+publish = false
+
+[dependencies]
+cortexkit-tokens = { version = "=0.2.0", default-features = false, features = ["claude", "cl100k", "deepseek", "gemma", "glm", "kimi", "qwen"] }
+tokenizer-bench-protocol = { path = "../protocol" }

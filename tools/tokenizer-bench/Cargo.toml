@@ -1,0 +1,29 @@
+[workspace]
+resolver = "3"
+exclude = ["cortexkit", "protocol"]
+
+[package]
+name = "tokenizer-bench-worker"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.99"
+publish = false
+
+[features]
+default = []
+hf-local = ["dep:sha2", "dep:tokenizers"]
+
+[dependencies]
+tokenizer-bench-protocol = { path = "protocol" }
+serde = { version = "=1.0.228", features = ["derive"] }
+serde_json = "=1.0.150"
+sha2 = { version = "=0.10.9", optional = true }
+tiktoken = { version = "=5.7.4", default-features = false, features = ["vocab-openai"] }
+tokenizers = { version = "=0.22.2", default-features = false, features = ["fancy-regex"], optional = true }
+tokenx-rs = "=0.1.0"
+tokwc = { version = "=0.1.0", default-features = false }
+
+[[bin]]
+name = "tokenizer-bench-hf-worker"
+path = "src/bin/hf.rs"
+required-features = ["hf-local"]

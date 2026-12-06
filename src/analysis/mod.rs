@@ -15,6 +15,8 @@ mod test_support;
 mod tests;
 mod timing;
 mod tokenization;
+#[cfg(test)]
+mod tokenizer_bench_export;
 pub(crate) use tokenization::{claude_keeps_prior_thinking, tool_result_hash};
 mod unrecorded;
 mod usage;
