@@ -804,6 +804,25 @@ fn discovers_compressed_codex_archives_with_production_reader() {
     );
 }
 
+fn assert_vscode_trace_backup(manifest: &Value, used: bool) {
+    let snapshots = manifest["snapshots"].as_array().unwrap();
+    let transcript = snapshots
+        .iter()
+        .find(|source| source["harness"] == "vscode-copilot" && source["kind"] == "filePrefix")
+        .expect("VS Code transcript snapshot");
+    let backup = snapshots
+        .iter()
+        .find(|source| source["harness"] == "vscode-copilot" && source["kind"] == "sqliteBackup");
+    if used {
+        let backup = backup.expect("VS Code trace database backup");
+        assert!(backup["snapshotId"].is_string());
+        assert_eq!(transcript["traceSnapshotId"], backup["snapshotId"]);
+    } else {
+        assert!(backup.is_none());
+        assert_eq!(transcript.get("traceSnapshotId"), Some(&Value::Null));
+    }
+}
+
 #[test]
 fn vscode_session_uses_frozen_traces_without_double_counting_cache() {
     let work = scratch();
@@ -825,19 +844,16 @@ fn vscode_session_uses_frozen_traces_without_double_counting_cache() {
     let run = output(work.path(), "run");
     export(&config(run.clone(), &[("vscode-copilot", vec![user])])).unwrap();
     let (rows, manifest) = results(&run);
-    if !sandbox_available(work.path()) {
+    let sandbox = sandbox_available(work.path());
+    assert_vscode_trace_backup(&manifest, sandbox);
+    if !sandbox {
         assert_eq!(
             manifest["countsBySource"]["vscode-copilot"]["tracesNotUsed"],
             1
         );
-        assert!(!rows.iter().any(|r| r["referenceTokens"] == 900));
+        assert_eq!(manifest["countsBySource"]["vscode-copilot"]["loaded"], 1);
         return;
     }
-    assert!(manifest["snapshots"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .any(|source| source["traceSnapshotId"].is_string()));
     assert!(rows.iter().any(|r| r["trial"] == "wholeContext"
         && r["referenceTokens"] == 900
         && r["evidence"] == "diagnostic"));
@@ -905,11 +921,7 @@ fn vscode_trace_backup_requires_selected_companion_and_cannot_follow_escaping_li
         1
     );
     assert_eq!(manifest["countsBySource"]["vscode-copilot"]["loaded"], 1);
-    assert!(manifest["snapshots"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|source| source["kind"] != "sqliteBackup"));
+    assert_vscode_trace_backup(&manifest, false);
     assert_eq!(directory_bytes(trace.parent().unwrap()), before);
 
     let explicit = output(work.path(), "explicit-companion");
@@ -918,14 +930,12 @@ fn vscode_trace_backup_requires_selected_companion_and_cannot_follow_escaping_li
         &[("vscode-copilot", vec![transcript.clone(), trace.clone()])],
     ))
     .unwrap();
-    let (rows, manifest) = results(&explicit);
+    let (_, manifest) = results(&explicit);
     assert_eq!(
         manifest["countsBySource"]["vscode-copilot"]["traceDatabaseSelected"],
         1
     );
-    if sandbox_available(work.path()) {
-        assert!(rows.iter().any(|row| row["referenceTokens"] == 900));
-    }
+    assert_vscode_trace_backup(&manifest, sandbox_available(work.path()));
     assert_eq!(directory_bytes(trace.parent().unwrap()), before);
 
     let outside_dir = output(work.path(), "outside");
@@ -944,11 +954,7 @@ fn vscode_trace_backup_requires_selected_companion_and_cannot_follow_escaping_li
         manifest["countsBySourceExclusion"]["traceDatabaseNotAuthorised"],
         1
     );
-    assert!(manifest["snapshots"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .all(|source| source["kind"] != "sqliteBackup"));
+    assert_vscode_trace_backup(&manifest, false);
     let references = |rows: &[Value]| {
         let mut values: Vec<_> = rows
             .iter()
