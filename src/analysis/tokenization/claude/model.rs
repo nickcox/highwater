@@ -13,8 +13,19 @@ pub(crate) enum Generation {
     V3,
     /// Opus 4.7.
     V4_7,
-    /// Opus 4.8 and later, which reuse the v4.7 vocabulary under a different message frame.
+    /// Opus 4.8, Sonnet 5 and Fable 5, which reuse the v4.7 vocabulary under a different
+    /// message frame.
     V4_8,
+    /// Opus 5 and later, Sonnet 5.5, Haiku 5.5 and Fable 5.1 and later: the v4.8 frame, which
+    /// also absorbs the content's trailing ASCII whitespace.
+    V5,
+}
+
+impl Generation {
+    /// Whether the message frame absorbs trailing ASCII whitespace, so it costs nothing.
+    pub(super) fn absorbs_trailing_whitespace(self) -> bool {
+        self == Self::V5
+    }
 }
 
 #[derive(Deserialize)]
@@ -147,6 +158,6 @@ pub(super) fn model(generation: Generation) -> &'static Model {
         Generation::V3 => V3.get_or_init(|| build(V3_SOURCE, true)),
         Generation::V4_7 => V4_7.get_or_init(|| build(V4_7_SOURCE, true)),
         // Opus 4.8 and later: the v4.7 vocabulary under a frame that does not end in ⟨bow⟩.
-        Generation::V4_8 => V4_8.get_or_init(|| build(V4_7_SOURCE, false)),
+        Generation::V4_8 | Generation::V5 => V4_8.get_or_init(|| build(V4_7_SOURCE, false)),
     }
 }

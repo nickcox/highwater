@@ -33,6 +33,7 @@ pub(crate) enum TokenizerFamily {
     ClaudeV3,
     ClaudeV4_7,
     ClaudeV4_8,
+    ClaudeV5,
     CharacterHeuristic,
     Unavailable,
 }
@@ -45,6 +46,7 @@ impl TokenizerFamily {
             Self::ClaudeV3 => Some(Generation::V3),
             Self::ClaudeV4_7 => Some(Generation::V4_7),
             Self::ClaudeV4_8 => Some(Generation::V4_8),
+            Self::ClaudeV5 => Some(Generation::V5),
             _ => None,
         }
     }
@@ -56,6 +58,7 @@ impl TokenizerFamily {
             Self::ClaudeV3 => "ctok-claude-v3",
             Self::ClaudeV4_7 => "ctok-claude-v4.7",
             Self::ClaudeV4_8 => "ctok-claude-v4.8",
+            Self::ClaudeV5 => "ctok-claude-v5",
             Self::CharacterHeuristic => "unicode-scalar-div-4",
             Self::Unavailable => "unavailable",
         }
@@ -198,7 +201,9 @@ impl TokenizationProfile {
                 long_edge: 1568,
                 max_tokens: 1600,
             },
-            TokenizerFamily::ClaudeV4_7 | TokenizerFamily::ClaudeV4_8 => ImageSizing::Claude {
+            TokenizerFamily::ClaudeV4_7
+            | TokenizerFamily::ClaudeV4_8
+            | TokenizerFamily::ClaudeV5 => ImageSizing::Claude {
                 long_edge: 2576,
                 max_tokens: 4784,
             },
@@ -320,9 +325,10 @@ fn build_profile(
     let api = target.api.clone();
     let implementation = match family {
         TokenizerFamily::O200k | TokenizerFamily::Cl100k => TIKTOKEN_VERSION,
-        TokenizerFamily::ClaudeV3 | TokenizerFamily::ClaudeV4_7 | TokenizerFamily::ClaudeV4_8 => {
-            CTOK_VERSION
-        }
+        TokenizerFamily::ClaudeV3
+        | TokenizerFamily::ClaudeV4_7
+        | TokenizerFamily::ClaudeV4_8
+        | TokenizerFamily::ClaudeV5 => CTOK_VERSION,
         TokenizerFamily::CharacterHeuristic => "highwater-character-heuristic-v1",
         TokenizerFamily::Unavailable => "highwater-unavailable-v1",
     };
@@ -411,9 +417,10 @@ fn claude_generation(model: &str) -> Option<(TokenizerFamily, &'static str)> {
     const V3: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV3, "claude-v3-ctok");
     const V4_7: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV4_7, "claude-v4.7-ctok");
     const V4_8: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV4_8, "claude-v4.8-ctok");
+    const V5: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV5, "claude-v5-ctok");
     // An unmeasured model uses the newest measured generation, and its rule says so.
     const ASSUMED: (TokenizerFamily, &str) =
-        (TokenizerFamily::ClaudeV4_8, "assumed-latest-claude-ctok");
+        (TokenizerFamily::ClaudeV5, "assumed-latest-claude-ctok");
     let id = normalised_claude_model(model)?;
     let parts: Vec<&str> = id.split('-').skip(1).collect();
     let number = |part: Option<&&str>| part.and_then(|part| part.parse::<u32>().ok());
@@ -444,8 +451,8 @@ fn claude_generation(model: &str) -> Option<(TokenizerFamily, &'static str)> {
     Some(match (name, version) {
         (_, version) if version < (4, 7) && major >= 3 => V3,
         ("opus", (4, 7)) => V4_7,
-        ("opus", version) if version >= (4, 8) && major <= 5 => V4_8,
-        ("sonnet" | "fable", (5, _)) => V4_8,
+        ("opus", (4, 8)) | ("sonnet" | "fable", (5, 0)) => V4_8,
+        ("opus", (5, _)) | ("sonnet" | "haiku" | "fable", (5, _)) => V5,
         _ => ASSUMED,
     })
 }
@@ -586,7 +593,8 @@ mod tests {
         let measured = |family| match family {
             ClaudeV3 => "claude-v3-ctok",
             ClaudeV4_7 => "claude-v4.7-ctok",
-            _ => "claude-v4.8-ctok",
+            ClaudeV4_8 => "claude-v4.8-ctok",
+            _ => "claude-v5-ctok",
         };
         for (model, family) in [
             ("claude-3-opus-20240229", ClaudeV3),
@@ -600,11 +608,15 @@ mod tests {
             ("claude-opus-4.6", ClaudeV3),
             ("claude-opus-4-7", ClaudeV4_7),
             ("claude-opus-4-8", ClaudeV4_8),
-            ("claude-opus-5", ClaudeV4_8),
-            ("claude-opus-5-5", ClaudeV4_8),
-            ("claude-opus-5.5", ClaudeV4_8),
-            ("claude-sonnet-5-5", ClaudeV4_8),
-            ("claude-fable-5-1", ClaudeV4_8),
+            ("claude-sonnet-5", ClaudeV4_8),
+            ("claude-fable-5", ClaudeV4_8),
+            ("claude-opus-5", ClaudeV5),
+            ("claude-opus-5-5", ClaudeV5),
+            ("claude-opus-5.5", ClaudeV5),
+            ("claude-sonnet-5-5", ClaudeV5),
+            ("claude-haiku-5-5", ClaudeV5),
+            ("claude-fable-5-1", ClaudeV5),
+            ("claude-fable-5-2", ClaudeV5),
         ] {
             for (provider, api) in [
                 (Some("anthropic"), Some("anthropic-messages")),
@@ -635,12 +647,7 @@ mod tests {
                 );
             }
         }
-        for model in [
-            "claude-haiku-5-5",
-            "claude-opus-6",
-            "claude-sonnet-4-7",
-            "claude-sonnet",
-        ] {
+        for model in ["claude-opus-6", "claude-sonnet-4-7", "claude-sonnet"] {
             let profile = resolve_profile(
                 &ModelTarget {
                     provider: Some("anthropic".into()),
@@ -649,7 +656,7 @@ mod tests {
                 },
                 TokenizationPolicy::Auto,
             );
-            assert_eq!(profile.family, ClaudeV4_8, "{model}");
+            assert_eq!(profile.family, ClaudeV5, "{model}");
             assert_eq!(profile.rule, "assumed-latest-claude-ctok", "{model}");
         }
         for model in [

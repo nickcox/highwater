@@ -360,7 +360,10 @@ fn calculate(
                 .and_then(|encoding| u64::try_from(encoding.count(&projected.text)).ok()),
             None,
         ),
-        TokenizerFamily::ClaudeV3 | TokenizerFamily::ClaudeV4_7 | TokenizerFamily::ClaudeV4_8 => (
+        TokenizerFamily::ClaudeV3
+        | TokenizerFamily::ClaudeV4_7
+        | TokenizerFamily::ClaudeV4_8
+        | TokenizerFamily::ClaudeV5 => (
             profile
                 .family
                 .claude_generation()

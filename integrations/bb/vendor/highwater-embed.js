@@ -2919,7 +2919,8 @@ function Xa(e, t) {
 var Za = {
 	"ctok-claude-v3": "Claude 3 to Opus 4.6",
 	"ctok-claude-v4.7": "Claude Opus 4.7",
-	"ctok-claude-v4.8": "Claude Opus 4.8 and later"
+	"ctok-claude-v4.8": "Claude Opus 4.8, Sonnet 5 and Fable 5",
+	"ctok-claude-v5": "Claude Opus 5 and later, Sonnet 5.5, Haiku 5.5 and Fable 5.1 and later"
 };
 function Qa(e) {
 	let t = e ? Za[e.tokenizerFamily] : void 0;
