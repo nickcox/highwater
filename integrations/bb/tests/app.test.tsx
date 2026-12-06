@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { act, waitFor, fireEvent } from '@testing-library/react';
 import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app';
 import app from '../app';
-import { repository, deferred, skippableTimers, wholeText } from './helpers';
+import { repository, deferred, skippableTimers } from './helpers';
 import type { ThreadState } from '../state';
 import pinned from '../host/binary-release.json';
 import type {
@@ -214,7 +214,7 @@ describe('Context tab', () => {
     slots.push(row);
     const tab = await mount({ threadId });
     await ready(tab);
-    expect(await row.findByText(wholeText('3 calls · 1 compaction'))).toBeTruthy();
+    expect(await row.findByText('62.4k / 200k · 31%')).toBeTruthy();
     expect(target(tab).shadowRoot?.textContent).toMatch(/Model calls3/);
     expect(
       fetcher.mock.calls.filter(([url]) => String(url).includes('/http/analysis')),

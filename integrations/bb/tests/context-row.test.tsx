@@ -8,11 +8,10 @@ import {
   forecast,
   GROWTH_EXPLANATION,
   formatTokens,
-  sparklinePoints,
   useContextSegmentVisible,
 } from '../app/ContextRow';
 import type { ContextComposition, ThreadState } from '../state';
-import { skippableTimers, wholeText } from './helpers';
+import { skippableTimers } from './helpers';
 
 const metrics = {
   callCount: 84,
@@ -98,21 +97,6 @@ it.each([
 ])('formats %s tokens as %s', (value, expected) => {
   expect(formatTokens(value as number)).toBe(expected);
 });
-it('bounds sparkline geometry against the given maximum, including zero and single points', () => {
-  expect(sparklinePoints([0, 0], 0)).toEqual([
-    [1, 17],
-    [63, 17],
-  ]);
-  expect(sparklinePoints([5], 5)).toEqual([[32, 1]]);
-  expect(sparklinePoints([20, 100, 40], 100)).toEqual([
-    [1, 13.8],
-    [32, 1],
-    [63, 10.6],
-  ]);
-  // Against a window twice the peak, the peak reaches only halfway up.
-  expect(sparklinePoints([100], 200)).toEqual([[32, 9]]);
-});
-
 it('leaves out compactions when there are none', async () => {
   vi.stubGlobal(
     'fetch',
@@ -127,7 +111,12 @@ it('leaves out compactions when there are none', async () => {
     ),
   );
   const slot = await mount('card');
-  expect(await slot.findByText(wholeText('84 calls · input +1.2k/call'))).toBeTruthy();
+  await slot.findByText('62.4k / 200k · 31%');
+  const row = slot.getByRole('button', { name: /Context/ });
+  expect(row.getAttribute('title')).toContain(
+    `84 calls · input +1.2k/call (${GROWTH_EXPLANATION})`,
+  );
+  expect(row.getAttribute('title')).not.toContain('compaction');
 });
 it('estimates calls until the window is full only from a positive recent rate', () => {
   const data = (recentGrowth: number | null, usedTokens = 62400) => ({
@@ -163,31 +152,26 @@ describe('Context row and segment', () => {
       vi.stubGlobal('fetch', fetcher);
       const slot = await mount(kind);
       expect(await slot.findByText(kind === 'card' ? '62.4k / 200k · 31%' : '31%')).toBeTruthy();
+      const bar = slot.container.querySelector('[data-context-composition]')!;
+      expect(Array.from(bar.querySelectorAll('span'), (part) => part.style.width)).toEqual([
+        '25%',
+        '0.01%',
+        '74.99%',
+      ]);
       if (kind === 'card') {
-        expect(
-          slot.getByText(wholeText('84 calls · 1 compaction · input +1.2k/call')),
-        ).toBeTruthy();
-        const chart = slot.getByRole('img', {
-          name: 'Reported input tokens per model call, against the context window',
-        });
-        expect(chart.querySelector('[data-part="window"]')).not.toBeNull();
-        expect(chart.querySelectorAll('[data-part="compaction"]')).toHaveLength(1);
-        expect(chart.querySelector('[data-part="latest"]')).not.toBeNull();
-        expect(chart.querySelector('title')?.textContent).toBe(
-          'Input per call across the session. Dashed line: context window.',
+        const row = slot.getByRole('button', { name: /Context/ });
+        expect(row.textContent).toBe('Context62.4k / 200k · 31%');
+        expect(row.getAttribute('title')).toBe(
+          [
+            '62k of 200k tokens (31%).',
+            `84 calls · 1 compaction · input +1.2k/call (${GROWTH_EXPLANATION})`,
+            'Full in about 120 calls at the recent rate.',
+          ].join('\n'),
         );
-        expect(slot.getByText('input +1.2k/call')).toHaveProperty('title', GROWTH_EXPLANATION);
-        expect(slot.container.querySelector('[data-context-composition]')).toBeNull();
       } else {
         const button = slot.getByRole('button', { name: /Open Context tab/ });
         expect(button.textContent).toBe('31%');
         expect(button.firstElementChild?.getAttribute('data-icon')).toBe('highwater/gauge');
-        const bar = button.querySelector('[data-context-composition]')!;
-        expect(Array.from(bar.querySelectorAll('span'), (part) => part.style.width)).toEqual([
-          '25%',
-          '0.01%',
-          '74.99%',
-        ]);
         act(() => button.focus());
         const tooltip = await slot.findByRole('tooltip');
         const [heading, forecastLine] = tooltip.querySelectorAll('p');
@@ -220,15 +204,18 @@ describe('Context row and segment', () => {
       );
     },
   );
-  it('keeps the percentage in the banner when composition is unavailable', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>().mockImplementation(async () => Response.json(ok(undefined, null))),
-    );
-    const slot = await mount('banner');
-    expect(await slot.findByText('31%')).toBeTruthy();
-    expect(slot.container.querySelector('[data-context-composition]')).toBeNull();
-  });
+  it.each(['card', 'banner'] as const)(
+    'keeps usage visible in the %s layout when composition is unavailable',
+    async (kind) => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn<typeof fetch>().mockImplementation(async () => Response.json(ok(undefined, null))),
+      );
+      const slot = await mount(kind);
+      expect(await slot.findByText(kind === 'card' ? '62.4k / 200k · 31%' : '31%')).toBeTruthy();
+      expect(slot.container.querySelector('[data-context-composition]')).toBeNull();
+    },
+  );
   it('does not render or fetch a redundant segment while bb shows the card', async () => {
     const fetcher = vi.fn<typeof fetch>();
     vi.stubGlobal('fetch', fetcher);
@@ -302,7 +289,7 @@ describe('Context row and segment', () => {
     expect(await slot.findByText('Highwater binary not found')).toBeTruthy();
     fireEvent.click(slot.getByRole('button', { name: /Context/ }));
     expect(slot.inspection.experimental_panelCalls).toHaveLength(1);
-    expect(slot.queryByRole('img', { name: 'Reported input tokens per model call' })).toBeNull();
+    expect(slot.container.querySelector('[data-context-composition]')).toBeNull();
   });
   it.each([null, { usedTokens: 0, contextWindowTokens: 200000 }])(
     'preserves unknown or zero usage: %s',
@@ -315,28 +302,21 @@ describe('Context row and segment', () => {
       expect(await slot.findByText(usage ? '0 / 200k · 0%' : 'Usage unavailable')).toBeTruthy();
     },
   );
-  it('does not draw a fabricated chart when reported token points are missing', async () => {
+  it('leaves out growth and its forecast when growth is unavailable', async () => {
+    const result = ok().result;
     vi.stubGlobal(
       'fetch',
       vi.fn<typeof fetch>().mockImplementation(async () =>
         Response.json({
           ok: true,
-          result: {
-            ...ok().result,
-            summary: {
-              ...metrics,
-              series: [],
-              compactionPoints: [],
-              recentGrowth: null,
-              latestInputTokens: null,
-            },
-          },
+          result: { ...result, summary: { ...result.summary, recentGrowth: null } },
         }),
       ),
     );
     const slot = await mount();
-    expect(await slot.findByText(wholeText('84 calls · 1 compaction'))).toBeTruthy();
-    expect(slot.queryByRole('img', { name: /^Reported input tokens per model call/ })).toBeNull();
+    await slot.findByText('62.4k / 200k · 31%');
+    const row = slot.getByRole('button', { name: /Context/ });
+    expect(row.getAttribute('title')).toBe('62k of 200k tokens (31%).\n84 calls · 1 compaction');
   });
   it.each([
     [{ state: 'noEnvironment' }, 'No machine assigned'],

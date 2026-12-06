@@ -8,6 +8,7 @@ import {
 import { Button } from '../components/ui/button';
 import type { ThreadSummaryData } from '../state';
 import { CompactContextSummary } from './CompactContextSummary';
+import { ContextCompositionBar, useContextComposition } from './ContextCompositionBar';
 import { useThreadAnalysis } from './use-thread-analysis';
 import { stateMessage } from './ContextState';
 
@@ -19,130 +20,20 @@ export function formatTokens(value: number): string {
     ) + (unit === 1_000_000 ? 'm' : unit === 1000 ? 'k' : '')
   );
 }
-/** Points in a 64×18 box; the top of the box is `maximum`, normally bb's context window. */
-export function sparklinePoints(series: number[], maximum: number): [number, number][] {
-  return series.map((value, index) => [
-    series.length === 1 ? 32 : 1 + (index * 62) / (series.length - 1),
-    maximum === 0 ? 17 : 17 - (value * 16) / maximum,
-  ]);
-}
-/**
- * Reported input across the session as a filled area under a dashed context-window line, with
- * ticks from the top edge for compactions (like the Context River's markers) and a dot on the
- * latest value. Without a window, the session's peak is
- * the top and no line is drawn.
- */
-export function Sparkline({
-  series,
-  compactionPoints = [],
-  contextWindow = null,
-  compact = false,
-}: {
-  series: number[];
-  compactionPoints?: number[];
-  contextWindow?: number | null;
-  compact?: boolean;
-}) {
-  if (!series.length) return null;
-  const maximum = Math.max(contextWindow ?? 0, ...series);
-  const points = sparklinePoints(series, maximum);
-  const line = points
-    .map(([x, y], index) => `${index ? 'L' : 'M'}${x.toFixed(2)},${y.toFixed(2)}`)
-    .join(' ');
-  const [lastX, lastY] = points[points.length - 1];
-  const windowY = contextWindow ? 17 - (contextWindow * 16) / maximum : null;
-  return (
-    <svg
-      width={compact ? 48 : 64}
-      height={compact ? 14 : 18}
-      viewBox="0 0 64 18"
-      role="img"
-      aria-label={
-        contextWindow
-          ? 'Reported input tokens per model call, against the context window'
-          : 'Reported input tokens per model call'
-      }
-      className="shrink-0 text-muted-foreground"
-    >
-      <title>
-        {contextWindow
-          ? 'Input per call across the session. Dashed line: context window.'
-          : 'Input per call across the session.'}
-      </title>
-      {windowY !== null && (
-        <line
-          x1="1"
-          x2="63"
-          y1={windowY}
-          y2={windowY}
-          stroke="currentColor"
-          strokeWidth="1"
-          strokeDasharray="2 2"
-          vectorEffect="non-scaling-stroke"
-          data-part="window"
-        />
-      )}
-      {points.length > 1 && (
-        <path
-          d={`${line} L${lastX.toFixed(2)},17 L${points[0][0].toFixed(2)},17 Z`}
-          fill="currentColor"
-          fillOpacity="0.25"
-          data-part="area"
-        />
-      )}
-      {points.length > 1 && (
-        <path
-          d={line}
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.25"
-          vectorEffect="non-scaling-stroke"
-        />
-      )}
-      {compactionPoints
-        .filter((position) => position < points.length)
-        .map((position) => (
-          <line
-            key={position}
-            x1={points[position][0]}
-            x2={points[position][0]}
-            y1="0"
-            y2="5"
-            stroke="currentColor"
-            strokeWidth="1.25"
-            vectorEffect="non-scaling-stroke"
-            data-part="compaction"
-          />
-        ))}
-      <circle cx={lastX} cy={lastY} r="1.6" fill="currentColor" data-part="latest" />
-    </svg>
-  );
-}
 function signedTokens(value: number): string {
   return `${value > 0 ? '+' : value < 0 ? '−' : '±'}${formatTokens(Math.abs(value))}`;
 }
 export const GROWTH_EXPLANATION = 'Median growth per call over the last 10 calls';
-/** The summary's parts; compactions are left out when there are none. */
-function describeParts(data: ThreadSummaryData): { text: string; growth?: true }[] {
+function summaryDetail(data: ThreadSummaryData): string {
   const { callCount, compactionCount, recentGrowth } = data.summary;
-  return [
-    { text: `${callCount} ${callCount === 1 ? 'call' : 'calls'}` },
-    ...(compactionCount > 0
-      ? [{ text: `${compactionCount} ${compactionCount === 1 ? 'compaction' : 'compactions'}` }]
-      : []),
-    ...(recentGrowth === null
-      ? []
-      : [{ text: `input ${signedTokens(recentGrowth)}/call`, growth: true as const }]),
-  ];
-}
-/** The summary with its own tooltip on the growth rate, which is not self-explanatory. */
-function Detail({ data }: { data: ThreadSummaryData }) {
-  return describeParts(data).map((part, index) => (
-    <span key={part.text}>
-      {index > 0 && ' · '}
-      {part.growth ? <span title={GROWTH_EXPLANATION}>{part.text}</span> : part.text}
-    </span>
-  ));
+  const parts = [`${callCount} ${callCount === 1 ? 'call' : 'calls'}`];
+  if (compactionCount > 0) {
+    parts.push(`${compactionCount} ${compactionCount === 1 ? 'compaction' : 'compactions'}`);
+  }
+  if (recentGrowth !== null) {
+    parts.push(`input ${signedTokens(recentGrowth)}/call (${GROWTH_EXPLANATION})`);
+  }
+  return parts.join(' · ');
 }
 function usagePercent(data: ThreadSummaryData): string | null {
   return data.usage && data.usage.contextWindowTokens > 0
@@ -170,20 +61,14 @@ export function forecast(data: ThreadSummaryData): string {
   return `Full in about ${calls.toLocaleString('en-AU')} ${calls === 1 ? 'call' : 'calls'} at the recent rate.`;
 }
 
-function sparklineProps(data: ThreadSummaryData) {
-  return {
-    series: data.summary.series,
-    compactionPoints: data.summary.compactionPoints,
-    contextWindow: data.usage?.contextWindowTokens ?? null,
-  };
-}
-
 function ContextContent({ threadId, compact }: { threadId: string; compact: boolean }) {
   const panel = experimental_useAppPanel();
   const { snapshot } = useThreadAnalysis(threadId, true, 'summary');
   const state = snapshot.summaryState;
+  const data = state ? null : snapshot.summary;
+  const composition = data?.summary.latestComposition;
+  const segments = useContextComposition(composition);
   if (state?.state === 'unsupportedAgent' || state?.state === 'noSession') return null;
-  const data = snapshot.summary;
   const detail = state ? stateMessage(state).title : 'Loading…';
   const percent = data ? usagePercent(data) : null;
   const usageHeading =
@@ -194,10 +79,11 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
   const open = () => {
     panel.openTab({ tab: { id: 'context', context: { kind: 'thread' }, availability: 'action' } });
   };
-  if (compact && !state && data)
+  if (compact && data)
     return (
       <CompactContextSummary
-        composition={data.summary.latestComposition}
+        segments={segments}
+        compositionIncomplete={composition?.incomplete}
         usagePercent={percent}
         usageHeading={usageHeading}
         usageForecast={usageForecast}
@@ -207,9 +93,7 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
   const title = state
     ? stateMessage(state).detail
     : data
-      ? usageForecast
-        ? `${usageHeading}. ${usageForecast}`
-        : `${usageHeading}.`
+      ? [`${usageHeading}.`, summaryDetail(data), usageForecast].filter(Boolean).join('\n')
       : 'Loading Highwater context summary.';
   if (compact)
     return (
@@ -232,17 +116,21 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
     <CardRow
       icon="highwater/gauge"
       label={
-        <span className="flex min-w-0 flex-col">
-          <span className="flex items-center gap-2">
-            Context{!state && data && <Sparkline {...sparklineProps(data)} compact />}
+        <span className="flex min-w-0 items-center gap-2 overflow-hidden">
+          <span className="truncate">
+            Context
+            {!data && (
+              <>
+                {' · '}
+                <span className="text-muted-foreground">{detail}</span>
+              </>
+            )}
           </span>
-          <span className="whitespace-normal text-xs leading-snug text-muted-foreground">
-            {!state && data ? <Detail data={data} /> : detail}
-          </span>
+          <ContextCompositionBar segments={segments} />
         </span>
       }
       trailing={
-        !state && data && <span className="whitespace-nowrap tabular-nums">{usageText(data)}</span>
+        data && <span className="shrink-0 whitespace-nowrap tabular-nums">{usageText(data)}</span>
       }
       title={title}
       onClick={open}
