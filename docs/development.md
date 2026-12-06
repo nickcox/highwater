@@ -93,7 +93,16 @@ The generator uses Cargo's locked dependency graph for every release target and 
 The crate and plugin versions are bumped together. A Highwater release is followed by a plugin release of the same version:
 
 1. On a clean checkout of the commit to tag, run `scripts/check-release.sh`. It runs `integrations/bb/scripts/check-bb-release.py` and `scripts/check.sh --full`, fails if the full check rebuilt `web/dist/` or the embed module (both ship as committed), then runs the release acceptance suite and installs the plugin's runtime dependencies alone in a temporary folder and loads them. `cargo` must be on PATH. Then tag `vX.Y.Z` and publish the release as above. At this tag the plugin still pins the previous release.
-2. Run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z` and review the release provenance, archive digests, executable hashes, licence and third-party notices. The script replaces the previous pin. Both the pinning script and bb provisioning accept older archives that predate the notices file.
+2. From the repository root, run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z`. The script replaces the previous pin and saves the release archives under `target/bb-release-pins/X.Y.Z/`. The macOS and Linux archives are named `highwater-X.Y.Z-<target>.tar.gz`, and the Windows archive is named `highwater-X.Y.Z-x86_64-pc-windows-msvc.zip`.
+
+   Before accepting the pin, review the release provenance, archive digests, executable hashes and licence. Open each saved archive and read `THIRD_PARTY_NOTICES.md` inside its top-level `highwater-X.Y.Z-<target>/` directory. You can extract the archive and open the Markdown file, or print it directly as shown below for macOS arm64 and Windows x64. Replace `X.Y.Z` with the release version and use the target from the archive name.
+
+   ```bash
+   tar -xOzf target/bb-release-pins/X.Y.Z/highwater-X.Y.Z-aarch64-apple-darwin.tar.gz highwater-X.Y.Z-aarch64-apple-darwin/THIRD_PARTY_NOTICES.md
+   unzip -p target/bb-release-pins/X.Y.Z/highwater-X.Y.Z-x86_64-pc-windows-msvc.zip highwater-X.Y.Z-x86_64-pc-windows-msvc/THIRD_PARTY_NOTICES.md
+   ```
+
+   Check that the licences and attributions cover the components bundled in that release. The pinning script and bb provisioning both accept older archives published before the notices file was introduced. Confirm the release predates the file before accepting an archive without it.
 3. Commit only `integrations/bb/host/binary-release.json`, and tag that commit `bb-plugin-vX.Y.Z`. Pushing the tag runs `.github/workflows/bb-plugin-release.yml`, which checks that the tag matches the plugin version, that the pin is the same version, and that the commit differs from `vX.Y.Z` only in the pin file, so the plugin's UI and binary come from the same source. Make the pin commit on `vX.Y.Z` itself: merge other work into `main` only after it.
 
 A draft release is not linked to its tag until it is published, so it appears as `untagged-…` and `gh release view vX.Y.Z` cannot find it; list releases with `gh api repos/nickcox/highwater/releases` instead. When editing a draft through the API, send `tag_name` with the change: an edit without it can publish the release under the `untagged-…` name. Before publishing, check that the release's tag is `vX.Y.Z`. If a release was published under the wrong tag, set its `tag_name` to `vX.Y.Z` and delete the `untagged-…` tag that publishing created.
