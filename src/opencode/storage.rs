@@ -500,6 +500,54 @@ pub(crate) fn discover(
     path: &Path,
     signal: Option<Arc<AtomicBool>>,
 ) -> Result<Vec<SessionMetadata>, StorageError> {
+    discover_with_prompt(path, signal, first_prompt)
+}
+
+const LEGACY_FIRST_PROMPT: &str = "SELECT json_extract(p.data, '$.text') FROM part p WHERE p.message_id = (SELECT id FROM message WHERE session_id = ?1 AND json_extract(data, '$.role') = 'user' ORDER BY time_created, id LIMIT 1) AND json_extract(p.data, '$.type') = 'text' ORDER BY p.id";
+const MODERN_FIRST_PROMPT: &str = "SELECT json_extract(data, '$.text') FROM session_message WHERE session_id = ?1 AND type = 'user' ORDER BY seq, id LIMIT 1";
+
+fn first_prompt(
+    tx: &Transaction<'_>,
+    generation: Generation,
+    id: &str,
+) -> Result<Option<String>, StorageError> {
+    use crate::discovery::compact_prompt;
+
+    match generation {
+        Generation::Legacy => {
+            let mut statement = tx.prepare_cached(LEGACY_FIRST_PROMPT)?;
+            let texts = statement
+                .query_map([id], |row| row.get::<_, Option<String>>(0))?
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(compact_prompt(
+                &texts.into_iter().flatten().collect::<Vec<_>>().join(" "),
+            ))
+        }
+        Generation::Modern => {
+            let mut statement = tx.prepare_cached(MODERN_FIRST_PROMPT)?;
+            let mut rows = statement.query([id])?;
+            let Some(row) = rows.next()? else {
+                return Ok(None);
+            };
+            // A single inline prompt can be large. Compact it while borrowing SQLite's text.
+            let value = row.get_ref(0)?;
+            match value.as_str_or_null() {
+                Ok(text) => Ok(text.and_then(compact_prompt)),
+                // Use the typed getter to report the original conversion error.
+                Err(_) => Ok(row
+                    .get::<_, Option<String>>(0)?
+                    .as_deref()
+                    .and_then(compact_prompt)),
+            }
+        }
+    }
+}
+
+fn discover_with_prompt(
+    path: &Path,
+    signal: Option<Arc<AtomicBool>>,
+    first_prompt: impl Fn(&Transaction<'_>, Generation, &str) -> Result<Option<String>, StorageError>,
+) -> Result<Vec<SessionMetadata>, StorageError> {
     let mut connection = open(path, signal.clone())?;
     let tx = connection.transaction()?;
     let layout = validate_layout(&tx)?;
@@ -518,17 +566,7 @@ pub(crate) fn discover(
             return Err(StorageError::BudgetExceeded);
         }
         let mut session = metadata(row)?;
-        let sql = match generation(row)? {
-            Generation::Legacy => "SELECT json_extract(p.data, '$.text') FROM part p WHERE p.message_id = (SELECT id FROM message WHERE session_id = ?1 AND json_extract(data, '$.role') = 'user' ORDER BY time_created, id LIMIT 1) AND json_extract(p.data, '$.type') = 'text' ORDER BY p.id",
-            Generation::Modern => "SELECT json_extract(data, '$.text') FROM session_message WHERE session_id = ?1 AND type = 'user' ORDER BY seq, id LIMIT 1",
-        };
-        let mut prompt_statement = tx.prepare(sql)?;
-        let texts = prompt_statement
-            .query_map([&session.id], |row| row.get::<_, Option<String>>(0))?
-            .collect::<Result<Vec<_>, _>>()?;
-        session.first_prompt = crate::discovery::compact_prompt(
-            &texts.into_iter().flatten().collect::<Vec<_>>().join(" "),
-        );
+        session.first_prompt = first_prompt(&tx, generation(row)?, &session.id)?;
         if !ids.insert(session.id.clone()) {
             return Err(StorageError::InvalidRecords);
         }
@@ -547,6 +585,25 @@ pub(crate) fn discover(
         }
     }
     Ok(sessions)
+}
+
+#[cfg(test)]
+pub(super) fn discover_with_uncached_prompts(
+    path: &Path,
+) -> Result<Vec<SessionMetadata>, StorageError> {
+    discover_with_prompt(path, None, |tx, generation, id| {
+        let sql = match generation {
+            Generation::Legacy => LEGACY_FIRST_PROMPT,
+            Generation::Modern => MODERN_FIRST_PROMPT,
+        };
+        let mut statement = tx.prepare(sql)?;
+        let texts = statement
+            .query_map([id], |row| row.get::<_, Option<String>>(0))?
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(crate::discovery::compact_prompt(
+            &texts.into_iter().flatten().collect::<Vec<_>>().join(" "),
+        ))
+    })
 }
 
 /// Sum recorded charges without replaying messages or reading tool output.

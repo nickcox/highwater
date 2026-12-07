@@ -1,8 +1,11 @@
-use super::storage::{discover, load_session, load_with_budget, StorageError};
+use super::storage::{
+    discover, discover_with_uncached_prompts, load_session, load_with_budget, SessionMetadata,
+    StorageError,
+};
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
         Arc,
@@ -76,6 +79,30 @@ impl Fixture {
             .execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;")
             .expect("WAL fixture");
     }
+}
+
+fn assert_same_discovery(path: &Path) -> Vec<SessionMetadata> {
+    let sessions = discover(path, None).expect("discover");
+    assert_eq!(
+        sessions,
+        discover_with_uncached_prompts(path).expect("discovery with the original prompt reads")
+    );
+    sessions
+}
+
+#[test]
+fn legacy_fixture_discovery_matches_uncached_prompt_reads() {
+    let fixture = Fixture::new(false);
+    fixture
+        .writer
+        .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
+        .expect("simple records");
+    assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
+    fixture
+        .writer
+        .execute_batch(include_str!("../../fixtures/opencode/compaction.sql"))
+        .expect("compaction records");
+    assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
 }
 
 #[test]

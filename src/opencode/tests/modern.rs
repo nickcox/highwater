@@ -78,7 +78,7 @@ fn validate(result: &ReplayResult) {
 fn native_sequence_and_inline_payloads_are_preserved_without_private_tables() {
     let f = ModernFixture::new();
     f.writer.execute_batch("CREATE TABLE credential(secret TEXT); INSERT INTO credential VALUES('synthetic-secret'); CREATE TABLE event(data TEXT); INSERT INTO event VALUES('not JSON');").expect("unrelated tables");
-    let sessions = discover(&f.path, None).expect("modern discovery");
+    let sessions = assert_same_discovery(&f.path);
     assert_eq!(sessions.len(), 1);
     assert!(sessions[0].first_prompt.is_some());
     let snapshot = load_session(&f.path, "ses_modern", None).expect("snapshot");
@@ -93,6 +93,23 @@ fn native_sequence_and_inline_payloads_are_preserved_without_private_tables() {
     assert!(snapshot.messages[2].parts.is_empty());
     assert_eq!(snapshot.messages[2].data["content"][0]["type"], "reasoning");
     assert!(!format!("{snapshot:?}").contains("synthetic-secret"));
+}
+
+#[test]
+fn discovery_compacts_long_inline_text_and_keeps_the_first_user_message() {
+    let f = ModernFixture::new();
+    f.update(
+        "msg_user",
+        json!({"text": format!("\u{2003}{}\u{a0}tail", "😀".repeat(100_000))}),
+    );
+    f.record("msg_later_user", 8, "user", json!({"text":"Later prompt"}));
+    let sessions = assert_same_discovery(&f.path);
+    assert_eq!(
+        sessions[0].first_prompt.as_deref(),
+        Some(format!("{}…", "😀".repeat(300)).as_str())
+    );
+    f.update("msg_user", json!({"text": null}));
+    assert_eq!(assert_same_discovery(&f.path)[0].first_prompt, None);
 }
 
 #[test]
@@ -463,7 +480,7 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
             [],
         )
         .expect("legacy body");
-    assert_eq!(discover(&f.path, None).expect("deduplicated").len(), 1);
+    assert_eq!(assert_same_discovery(&f.path).len(), 1);
     assert_eq!(
         load_session(&f.path, "ses_modern", None)
             .expect("tie")
@@ -476,13 +493,11 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     let snapshot = load_session(&f.path, "ses_modern", None).expect("legacy chosen");
     assert_eq!(snapshot.generation, Generation::Legacy);
     assert_eq!(snapshot.messages.len(), 1);
-    assert_eq!(
-        discover(&f.path, None).expect("catalog")[0].title,
-        "Legacy copy"
-    );
+    assert_eq!(assert_same_discovery(&f.path)[0].title, "Legacy copy");
     f.writer
         .execute_batch("UPDATE session SET time_updated=100; DELETE FROM session_message;")
         .expect("missing projection");
+    assert_eq!(assert_same_discovery(&f.path)[0].title, "Legacy copy");
     assert_eq!(
         load_session(&f.path, "ses_modern", None)
             .expect("tie fallback")
@@ -495,6 +510,7 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     let snapshot = load_session(&f.path, "ses_modern", None).expect("no resurrection");
     assert_eq!(snapshot.generation, Generation::Modern);
     assert!(snapshot.messages.is_empty());
+    assert!(assert_same_discovery(&f.path).is_empty());
 }
 
 #[test]
