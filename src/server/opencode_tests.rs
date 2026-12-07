@@ -403,15 +403,79 @@ fn database_catalog_changes_for_part_only_commits_and_removes_deleted_sessions()
     let scanner = scanner(&fixture.sources());
     let before = scan(&scanner);
     assert_eq!(before, scan(&scanner));
+    assert_eq!(scanner.database_discovery_attempts(), [1]);
     fixture.edit();
     let after = scan(&scanner);
     assert_ne!(before, after);
     assert_eq!(before[0].modified_at, after[0].modified_at);
+    assert_eq!(scanner.database_discovery_attempts(), [2]);
     fixture
         .writer
         .execute("DELETE FROM session", [])
         .expect("delete session");
     assert!(scan(&scanner).is_empty());
+    assert!(scan(&scanner).is_empty());
+    assert_eq!(scanner.database_discovery_attempts(), [3]);
+}
+
+// Windows cannot replace or remove a database while the tracker has it open.
+#[cfg(unix)]
+#[test]
+fn database_catalog_discovers_a_replacement() {
+    let fixture = DatabaseFixture::new();
+    let scanner = scanner(&fixture.sources());
+    let before = scan(&scanner);
+    let replacement = DatabaseFixture::new();
+    replacement
+        .writer
+        .execute("UPDATE session SET title = 'Replacement task'", [])
+        .expect("replacement title");
+    std::fs::rename(&replacement.path, &fixture.path).expect("replace database");
+
+    let after = scan(&scanner);
+    assert_eq!(after.len(), 1);
+    assert_eq!(after[0].display_name, "Replacement task");
+    assert!(after[0].source_revision > before[0].source_revision);
+    assert_eq!(scanner.database_discovery_attempts(), [2]);
+}
+
+// Windows cannot replace or remove a database while the tracker has it open.
+#[cfg(unix)]
+#[test]
+fn database_catalog_rediscovers_a_restored_database_at_the_same_revision() {
+    let fixture = DatabaseFixture::new();
+    let scanner = scanner(&fixture.sources());
+    let before = scan(&scanner);
+    let backup = fixture.path.with_extension("bak");
+    std::fs::rename(&fixture.path, &backup).expect("remove database from the configured path");
+    assert!(scan(&scanner).is_empty());
+    assert_eq!(scanner.database_discovery_attempts(), [1]);
+
+    std::fs::rename(&backup, &fixture.path).expect("restore the same database");
+    assert_eq!(scan(&scanner), before);
+    assert_eq!(scanner.database_discovery_attempts(), [2]);
+
+    std::fs::remove_file(&fixture.path).expect("delete database");
+    assert!(scan(&scanner).is_empty());
+    let replacement = DatabaseFixture::new();
+    std::fs::copy(&replacement.path, &fixture.path).expect("recreate database");
+    let after = scan(&scanner);
+    assert_eq!(after.len(), 1);
+    assert!(after[0].source_revision > before[0].source_revision);
+    assert_eq!(scanner.database_discovery_attempts(), [3]);
+}
+
+#[test]
+fn database_catalog_retries_failed_discovery_without_a_new_revision() {
+    let fixture = DatabaseFixture::new();
+    fixture
+        .writer
+        .execute_batch("DROP TABLE part")
+        .expect("make layout invalid");
+    let scanner = scanner(&fixture.sources());
+    assert!(scan(&scanner).is_empty());
+    assert!(scan(&scanner).is_empty());
+    assert_eq!(scanner.database_discovery_attempts(), [2]);
 }
 
 #[test]
@@ -449,6 +513,7 @@ fn failed_database_retains_its_catalogue_while_healthy_sources_advance() {
     assert!(!signals.watcher_failed.load(Ordering::Acquire));
     fixture.writer.execute_batch("ROLLBACK").expect("recover");
     assert_eq!(scan(&scanner).len(), 2);
+    assert_eq!(scanner.database_discovery_attempts(), [2, 2]);
     assert!(!signals.sources_degraded.load(Ordering::Acquire));
 }
 

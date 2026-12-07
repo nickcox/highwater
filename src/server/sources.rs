@@ -725,6 +725,9 @@ struct DatabaseSource {
     path: PathBuf,
     tracker: Option<CatalogTracker>,
     last_good: Vec<SessionFile>,
+    last_good_revision: Option<u64>,
+    #[cfg(test)]
+    discovery_attempts: usize,
 }
 struct PiSource {
     root: PathBuf,
@@ -767,6 +770,9 @@ impl MixedScanner {
                         path: path.clone(),
                         tracker: None,
                         last_good: Vec::new(),
+                        last_good_revision: None,
+                        #[cfg(test)]
+                        discovery_attempts: 0,
                     })
                     .collect(),
                 claude_code: sources
@@ -812,6 +818,17 @@ impl MixedScanner {
         }
     }
 
+    #[cfg(test)]
+    pub(super) fn database_discovery_attempts(&self) -> Vec<usize> {
+        self.state
+            .lock()
+            .expect("discovery state")
+            .databases
+            .iter()
+            .map(|source| source.discovery_attempts)
+            .collect()
+    }
+
     /// One scanner runs at a time. Its mutex never crosses an await; source work
     /// runs on the scan coordinator's blocking worker, not an async executor.
     pub fn scan(&self, cancelled: Arc<AtomicBool>) -> Result<Vec<SessionFile>, ScanError> {
@@ -841,6 +858,9 @@ impl MixedScanner {
             if cancelled.load(Ordering::Acquire) {
                 return Err(ScanError::Cancelled);
             }
+            // Reuse entries only after a successful observation. A missing database,
+            // failure or cancellation must leave the next scan free to retry.
+            let last_good_revision = source.last_good_revision.take();
             match fs::metadata(&source.path) {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     source.last_good.clear();
@@ -862,48 +882,65 @@ impl MixedScanner {
                     .as_mut()
                     .ok_or(storage::StorageError::InvalidRecords)?
                     .observe(&source.path)?;
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(storage::StorageError::Cancelled);
+                }
+                if last_good_revision == Some(revision) {
+                    source.last_good_revision = Some(revision);
+                    return Ok(());
+                }
+                #[cfg(test)]
+                {
+                    source.discovery_attempts += 1;
+                }
                 let sessions = storage::discover(&source.path, Some(Arc::clone(&cancelled)))?;
-                Ok::<_, storage::StorageError>(
-                    sessions
-                        .into_iter()
-                        .map(|session| {
-                            let locator = SessionLocator::OpenCode {
-                                database: source.path.clone(),
-                                native_id: session.id.clone(),
-                            };
-                            SessionFile {
-                                git_branch: None,
-                                git_branches: Vec::new(),
-                                first_prompt: session.first_prompt,
-                                id: opencode_reference(&session.id),
-                                path: String::new(),
-                                file_name: String::new(),
-                                display_name: session.title.chars().take(160).collect(),
-                                working_directory: Some(session.directory),
-                                started_at: DateTime::<Utc>::from_timestamp_millis(
-                                    session.created_at_ms,
-                                ),
-                                byte_size: None,
-                                modified_at: DateTime::<Utc>::from_timestamp_millis(
-                                    session.updated_at_ms,
-                                ),
-                                modified_nanos: None,
-                                harness: locator.harness(),
-                                parent_reference: session
-                                    .parent_id
-                                    .as_deref()
-                                    .map(opencode_reference),
-                                forked_from_reference: None,
-                                subagent_type: None,
-                                locator,
-                                source_revision: Some(revision),
-                            }
-                        })
-                        .collect::<Vec<_>>(),
-                )
+                let entries = sessions
+                    .into_iter()
+                    .map(|session| {
+                        let locator = SessionLocator::OpenCode {
+                            database: source.path.clone(),
+                            native_id: session.id.clone(),
+                        };
+                        SessionFile {
+                            git_branch: None,
+                            git_branches: Vec::new(),
+                            first_prompt: session.first_prompt,
+                            id: opencode_reference(&session.id),
+                            path: String::new(),
+                            file_name: String::new(),
+                            display_name: session.title.chars().take(160).collect(),
+                            working_directory: Some(session.directory),
+                            started_at: DateTime::<Utc>::from_timestamp_millis(
+                                session.created_at_ms,
+                            ),
+                            byte_size: None,
+                            modified_at: DateTime::<Utc>::from_timestamp_millis(
+                                session.updated_at_ms,
+                            ),
+                            modified_nanos: None,
+                            harness: locator.harness(),
+                            parent_reference: session.parent_id.as_deref().map(opencode_reference),
+                            forked_from_reference: None,
+                            subagent_type: None,
+                            locator,
+                            source_revision: Some(revision),
+                        }
+                    })
+                    .collect();
+                if cancelled.load(Ordering::Acquire) {
+                    return Err(storage::StorageError::Cancelled);
+                }
+                source.last_good = entries;
+                source.last_good_revision = Some(revision);
+                Ok(())
             })();
             match result {
-                Ok(entries) => source.last_good = entries,
+                Ok(()) => {}
+                Err(storage::StorageError::Io(error))
+                    if error.kind() == std::io::ErrorKind::NotFound =>
+                {
+                    source.last_good.clear();
+                }
                 Err(storage::StorageError::Cancelled) => return Err(ScanError::Cancelled),
                 Err(_) => failed = true,
             }
