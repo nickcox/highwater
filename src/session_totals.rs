@@ -4,7 +4,7 @@ use crate::{
     claude_code, copilot,
     domain::{Harness, HarnessSessionCost, NormalizedModelCall, NormalizedSession},
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::{
     fs::File,
     io::{self, BufRead, BufReader, Read, Seek, SeekFrom},
@@ -278,7 +278,7 @@ pub(crate) fn codex_total(session: &NormalizedSession) -> Option<(f64, bool)> {
 }
 
 /// The session table's call figures: the calls the session summary counts as Model calls.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SessionCalls {
     pub count: u64,
@@ -288,7 +288,7 @@ pub(crate) struct SessionCalls {
     pub models: Vec<ModelCalls>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ModelCalls {
     pub model: String,
     pub calls: u64,

@@ -20,6 +20,10 @@ use crate::domain::{Harness, ReportedUsage};
 
 const EMBEDDED: &str = include_str!("../../data/prices/prices.json");
 
+pub(crate) fn embedded_digest() -> blake3::Hash {
+    blake3::hash(EMBEDDED.as_bytes())
+}
+
 /// The embedded table, parsed on first use. It is generated and checked by tests, so a
 /// parse failure is a build defect rather than a runtime condition.
 pub(crate) fn embedded() -> &'static PriceTable {

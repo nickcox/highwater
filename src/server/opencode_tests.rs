@@ -143,7 +143,7 @@ fn app(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> axum::Router
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     router(AppState {
-        catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries)),
+        catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),
         live_state,
         shutdown,
         coordinator: Arc::new(ScanCoordinator { controls }),
@@ -608,7 +608,7 @@ async fn transient_database_health_recovers_and_lost_watchers_still_refresh() {
     let signals = Arc::new(watcher::WatchSignals::default());
     let scanner = Arc::new(MixedScanner::new(&fixture.sources(), Arc::clone(&signals)));
     let initial = scan(&scanner);
-    let catalog = Arc::new(SessionCatalog::new("0".repeat(32), initial));
+    let catalog = Arc::new(SessionCatalog::new("0".repeat(32), initial, true));
     let (live_state, _) = watch::channel(LiveState {
         generation: "0".repeat(32),
         revision: 0,

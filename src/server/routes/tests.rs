@@ -98,6 +98,7 @@ async fn catalogue_etags_track_generation_and_revision_while_availability_header
         generation: "first-generation".into(),
         revision: 4,
         sessions: Arc::from(Vec::<SessionFile>::new()),
+        complete: true,
         total_keys: Arc::default(),
         totals: Arc::default(),
     };

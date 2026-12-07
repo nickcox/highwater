@@ -87,7 +87,7 @@ fn test_state_with_executor(
     analysis_executor: Arc<AnalysisExecutor>,
 ) -> AppState {
     let generation = "0123456789abcdef0123456789abcdef".to_owned();
-    let catalog = Arc::new(SessionCatalog::new(generation.clone(), sessions));
+    let catalog = Arc::new(SessionCatalog::new(generation.clone(), sessions, true));
     let (live_state, _receiver) = watch::channel(LiveState {
         generation,
         revision: 0,
@@ -153,7 +153,7 @@ struct ScanHarness {
 
 fn scan_harness(scanner: Arc<ScanOperation>) -> ScanHarness {
     let generation = "0123456789abcdef0123456789abcdef".to_owned();
-    let catalog = Arc::new(SessionCatalog::new(generation.clone(), Vec::new()));
+    let catalog = Arc::new(SessionCatalog::new(generation.clone(), Vec::new(), true));
     let (live_state, _live_receiver) = watch::channel(LiveState {
         generation,
         revision: 0,

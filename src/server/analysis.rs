@@ -506,6 +506,30 @@ pub(super) fn file_cache_key(
     reader: FileReader,
     config: AnalysisConfig,
 ) -> Result<FileAnalysisKey, FlightError> {
+    let identity = file_identity(path, reader)?;
+    Ok(FileAnalysisKey {
+        path: identity.path,
+        auxiliary: identity.auxiliary,
+        byte_size: identity.byte_size,
+        modified_nanos: identity.modified_nanos,
+        reader: identity.reader,
+        tokenization: config.tokenization,
+        schema_version: crate::analysis::ANALYSIS_SCHEMA_VERSION,
+        output_version: crate::analysis::ANALYSIS_OUTPUT_VERSION,
+        compact_previews: false,
+    })
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct FileIdentity {
+    pub path: PathBuf,
+    pub auxiliary: Option<AuxiliaryFingerprint>,
+    pub byte_size: u64,
+    pub modified_nanos: u128,
+    pub reader: FileReader,
+}
+
+pub(super) fn file_identity(path: &Path, reader: FileReader) -> Result<FileIdentity, FlightError> {
     let metadata = fs::metadata(path).map_err(FlightError::Io)?;
     let modified_nanos = metadata
         .modified()
@@ -528,16 +552,12 @@ pub(super) fn file_cache_key(
         )),
         _ => None,
     };
-    Ok(FileAnalysisKey {
+    Ok(FileIdentity {
         path: canonical_path,
         auxiliary,
         byte_size: metadata.len(),
         modified_nanos,
         reader,
-        tokenization: config.tokenization,
-        schema_version: crate::analysis::ANALYSIS_SCHEMA_VERSION,
-        output_version: crate::analysis::ANALYSIS_OUTPUT_VERSION,
-        compact_previews: false,
     })
 }
 
@@ -618,40 +638,74 @@ fn fingerprint_matches(path: &Path, key: &FileAnalysisKey) -> Result<bool, Fligh
         .as_nanos();
     Ok(metadata.len() == key.byte_size && modified_nanos == key.modified_nanos)
 }
+pub(super) fn hash_bytes(hasher: &mut blake3::Hasher, value: &[u8]) {
+    hasher.update(&(value.len() as u64).to_le_bytes());
+    hasher.update(value);
+}
+
+fn hash_file_identity(
+    hasher: &mut blake3::Hasher,
+    path: &Path,
+    reader: FileReader,
+    byte_size: u64,
+    modified_nanos: u128,
+    auxiliary: Option<&AuxiliaryFingerprint>,
+) {
+    hash_bytes(hasher, path.as_os_str().as_encoded_bytes());
+    hasher.update(&[match reader {
+        FileReader::Pi => 0,
+        FileReader::ClaudeCode(FileKind::Main) => 1,
+        FileReader::ClaudeCode(FileKind::Subagent) => 2,
+        FileReader::VsCodeCopilot => 3,
+        FileReader::Codex => 4,
+        FileReader::Copilot => 5,
+    }]);
+    hasher.update(&byte_size.to_le_bytes());
+    hasher.update(&modified_nanos.to_le_bytes());
+    match auxiliary {
+        None => {
+            hasher.update(&[0]);
+        }
+        Some(AuxiliaryFingerprint::VsCodeTraces(hash)) => {
+            hasher.update(&[1]);
+            hasher.update(hash);
+        }
+        Some(AuxiliaryFingerprint::CopilotWorkspace(hash)) => {
+            hasher.update(&[2]);
+            hasher.update(hash);
+        }
+    }
+}
+
+impl FileIdentity {
+    pub(super) fn digest(&self) -> blake3::Hash {
+        let mut hasher = blake3::Hasher::new();
+        hash_file_identity(
+            &mut hasher,
+            &self.path,
+            self.reader,
+            self.byte_size,
+            self.modified_nanos,
+            self.auxiliary.as_ref(),
+        );
+        hasher.finalize()
+    }
+}
+
 /// Local opaque validator: native path bytes are not a portable storage format.
 pub(super) fn etag_for_key(key: &AnalysisCacheKey) -> String {
-    fn bytes(hasher: &mut blake3::Hasher, value: &[u8]) {
-        hasher.update(&(value.len() as u64).to_le_bytes());
-        hasher.update(value);
-    }
     let mut hasher = blake3::Hasher::new();
     let (tokenization, schema, output, compact) = match key {
         AnalysisCacheKey::File(key) => {
             hasher.update(b"file");
-            bytes(&mut hasher, key.path.as_os_str().as_encoded_bytes());
-            hasher.update(&[match key.reader {
-                FileReader::Pi => 0,
-                FileReader::ClaudeCode(FileKind::Main) => 1,
-                FileReader::ClaudeCode(FileKind::Subagent) => 2,
-                FileReader::VsCodeCopilot => 3,
-                FileReader::Codex => 4,
-                FileReader::Copilot => 5,
-            }]);
-            hasher.update(&key.byte_size.to_le_bytes());
-            hasher.update(&key.modified_nanos.to_le_bytes());
-            match &key.auxiliary {
-                None => {
-                    hasher.update(&[0]);
-                }
-                Some(AuxiliaryFingerprint::VsCodeTraces(hash)) => {
-                    hasher.update(&[1]);
-                    hasher.update(hash);
-                }
-                Some(AuxiliaryFingerprint::CopilotWorkspace(hash)) => {
-                    hasher.update(&[2]);
-                    hasher.update(hash);
-                }
-            }
+            hash_file_identity(
+                &mut hasher,
+                &key.path,
+                key.reader,
+                key.byte_size,
+                key.modified_nanos,
+                key.auxiliary.as_ref(),
+            );
             (
                 key.tokenization,
                 key.schema_version,
@@ -661,8 +715,8 @@ pub(super) fn etag_for_key(key: &AnalysisCacheKey) -> String {
         }
         AnalysisCacheKey::Database(key) => {
             hasher.update(b"database");
-            bytes(&mut hasher, key.database.as_os_str().as_encoded_bytes());
-            bytes(&mut hasher, key.native_id.as_bytes());
+            hash_bytes(&mut hasher, key.database.as_os_str().as_encoded_bytes());
+            hash_bytes(&mut hasher, key.native_id.as_bytes());
             hasher.update(&key.revision);
             (
                 key.tokenization,
@@ -672,7 +726,7 @@ pub(super) fn etag_for_key(key: &AnalysisCacheKey) -> String {
             )
         }
     };
-    bytes(&mut hasher, tokenization.as_str().as_bytes());
+    hash_bytes(&mut hasher, tokenization.as_str().as_bytes());
     hasher.update(&schema.to_le_bytes());
     hasher.update(&output.to_le_bytes());
     hasher.update(&[u8::from(compact)]);

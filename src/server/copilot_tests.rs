@@ -136,7 +136,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
         .join("1c000000-0000-4000-8000-000000000001")
         .join("events.jsonl");
     let files = copilot_only(vec![copy]);
-    let catalog = Arc::new(SessionCatalog::new("0".repeat(32), scan(&files)));
+    let catalog = Arc::new(SessionCatalog::new("0".repeat(32), scan(&files), true));
     let id = reference("001");
     let (live_state, mut revisions) = watch::channel(LiveState {
         generation: "0".repeat(32),
@@ -175,6 +175,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
         Arc::clone(&catalog),
         live_state,
         shutdown.subscribe(),
+        None,
     ));
     tokio::time::timeout(Duration::from_secs(5), revisions.changed())
         .await
@@ -191,7 +192,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
         r#"{{"type":"session.usage_checkpoint","data":{{"totalNanoAiu":125000000000}}}}"#
     )
     .unwrap();
-    assert!(catalog.install(scan(&files)).unwrap());
+    assert!(catalog.install(scan(&files), true).unwrap());
     tokio::time::timeout(Duration::from_secs(5), revisions.changed())
         .await
         .unwrap()
@@ -204,7 +205,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
         })
     );
     let listed_calls = json["sessions"][0]["calls"].clone();
-    assert!(!catalog.install(scan(&files)).unwrap());
+    assert!(!catalog.install(scan(&files), true).unwrap());
     assert_eq!(decode(list().await.unwrap()).await, json);
     let analysis = app
         .clone()
@@ -256,7 +257,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
         r#"{{"type":"session.usage_checkpoint","data":{{"totalNanoAiu":150000000000}}}}"#
     )
     .unwrap();
-    assert!(catalog.install(scan(&files)).unwrap());
+    assert!(catalog.install(scan(&files), true).unwrap());
     assert!(decode(list().await.unwrap()).await["sessions"][0]
         .get("total")
         .is_none());

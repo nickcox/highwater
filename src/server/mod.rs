@@ -17,6 +17,7 @@ mod opencode_tests;
 mod pi_source_tests;
 mod routes;
 mod scan;
+mod session_cache;
 mod sources;
 mod totals;
 #[cfg(test)]
@@ -126,6 +127,12 @@ pub(crate) struct ServeArgs {
         value_parser = clap::builder::FalseyValueParser::new()
     )]
     pub no_session_figures: bool,
+    /// Use this SQLite file for the session figures cache.
+    #[arg(long, env = "HIGHWATER_SESSION_CACHE")]
+    pub session_cache: Option<PathBuf>,
+    /// Compute session figures without using a cache file.
+    #[arg(long, env = "HIGHWATER_NO_SESSION_CACHE", value_parser = clap::builder::FalseyValueParser::new())]
+    pub no_session_cache: bool,
 }
 
 type ScanOperation =
@@ -500,7 +507,11 @@ async fn run_with_watcher(
         .store(sessions.len() as u64, Ordering::Relaxed);
     println!("{}", discovery_summary(&sessions));
 
-    let catalog = Arc::new(SessionCatalog::new(generation.clone(), sessions));
+    let catalog = Arc::new(SessionCatalog::new(
+        generation.clone(),
+        sessions,
+        !signals.sources_degraded.load(Ordering::Acquire),
+    ));
     let (live_state, _live_receiver) = watch::channel(LiveState {
         generation: generation.clone(),
         revision: 0,
@@ -515,10 +526,20 @@ async fn run_with_watcher(
     });
     let (shutdown, _shutdown_receiver) = watch::channel(false);
     let totals_worker = (!args.no_session_figures).then(|| {
+        let location = if args.no_session_cache {
+            None
+        } else {
+            let location = session_cache::Location::new(&sources, args.session_cache);
+            if location.is_none() {
+                session_cache::unavailable("no cache directory is available");
+            }
+            location
+        };
         tokio::spawn(totals::run(
             Arc::clone(&catalog),
             live_state.clone(),
             shutdown.subscribe(),
+            location,
         ))
     });
     let (control_sender, control_receiver) = mpsc::channel(32);
@@ -849,7 +870,7 @@ async fn scan_worker(
                 match result.expect("active scan result") {
                     Ok(sessions) => {
                         diagnostics.catalogue_sessions.store(sessions.len() as u64, Ordering::Relaxed);
-                        match catalog.install(sessions) {
+                        match catalog.install(sessions, !signals.sources_degraded.load(Ordering::Acquire)) {
                             Ok(changed) => {
                                 if changed {
                                     diagnostics.watch_refreshes_changed.fetch_add(1, Ordering::Relaxed);

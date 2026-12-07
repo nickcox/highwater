@@ -24,6 +24,7 @@ pub(super) struct CatalogSnapshot {
     pub(super) generation: String,
     pub(super) revision: u64,
     pub(super) sessions: Arc<[SessionFile]>,
+    pub(super) complete: bool,
     pub(super) total_keys: Arc<HashSet<TotalKey>>,
     /// An entry means the worker checked this stamp; its missing figures were not found.
     pub(super) totals: Arc<HashMap<TotalKey, SessionTotals>>,
@@ -36,11 +37,12 @@ pub(super) struct SessionCatalog {
 }
 
 impl SessionCatalog {
-    pub(super) fn new(generation: String, sessions: Vec<SessionFile>) -> Self {
+    pub(super) fn new(generation: String, sessions: Vec<SessionFile>, complete: bool) -> Self {
         Self {
             snapshot: RwLock::new(CatalogSnapshot {
                 generation,
                 revision: 0,
+                complete,
                 total_keys: Arc::new(sessions.iter().filter_map(TotalKey::of).collect()),
                 totals: Arc::default(),
                 sessions: Arc::from(sessions.into_boxed_slice()),
@@ -56,12 +58,20 @@ impl SessionCatalog {
             .map_err(|_| AppError::Message("session catalogue is unavailable".into()))
     }
 
-    pub(super) fn install(&self, sessions: Vec<SessionFile>) -> Result<bool, AppError> {
+    pub(super) fn install(
+        &self,
+        sessions: Vec<SessionFile>,
+        complete: bool,
+    ) -> Result<bool, AppError> {
         let sessions: Arc<[SessionFile]> = Arc::from(sessions.into_boxed_slice());
         let mut snapshot = self
             .snapshot
             .write()
             .map_err(|_| AppError::Message("session catalogue is unavailable".into()))?;
+        if snapshot.complete != complete {
+            snapshot.complete = complete;
+            self.sessions_changed.notify_one();
+        }
         if snapshot.sessions.as_ref() == sessions.as_ref() {
             return Ok(false);
         }
