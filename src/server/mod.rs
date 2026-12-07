@@ -119,6 +119,13 @@ pub(crate) struct ServeArgs {
     pub tokenization: TokenizationArg,
     #[arg(long)]
     pub perf_diagnostics: bool,
+    /// Skip computing Cost, Model, Calls and Peak input for the session table.
+    #[arg(
+        long,
+        env = "HIGHWATER_NO_SESSION_FIGURES",
+        value_parser = clap::builder::FalseyValueParser::new()
+    )]
+    pub no_session_figures: bool,
 }
 
 type ScanOperation =
@@ -507,11 +514,13 @@ async fn run_with_watcher(
         },
     });
     let (shutdown, _shutdown_receiver) = watch::channel(false);
-    let totals_worker = tokio::spawn(totals::run(
-        Arc::clone(&catalog),
-        live_state.clone(),
-        shutdown.subscribe(),
-    ));
+    let totals_worker = (!args.no_session_figures).then(|| {
+        tokio::spawn(totals::run(
+            Arc::clone(&catalog),
+            live_state.clone(),
+            shutdown.subscribe(),
+        ))
+    });
     let (control_sender, control_receiver) = mpsc::channel(32);
     let coordinator = Arc::new(ScanCoordinator {
         controls: control_sender,
@@ -586,7 +595,9 @@ async fn run_with_watcher(
             "catalogue worker shutdown timed out; blocking catalogue work may still be running"
         ),
     }
-    let _ = tokio::time::timeout(SCAN_SHUTDOWN_DRAIN, totals_worker).await;
+    if let Some(totals_worker) = totals_worker {
+        let _ = tokio::time::timeout(SCAN_SHUTDOWN_DRAIN, totals_worker).await;
+    }
     if let Some(poller) = poller {
         poller.abort();
     }

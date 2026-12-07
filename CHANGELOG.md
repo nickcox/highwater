@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `highwater serve --no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` skips the background work for the session table's Cost, Model, Calls and Peak input columns. Session discovery and analysis remain available. The bb plugin sets the variable when it starts its private server.
+
 - bb plugin releases are now tagged `bb/vX.Y.Z`, the tags the bb marketplace reads, so the marketplace listing offers new releases again. If you installed the plugin from GitHub with `--tag-prefix bb-plugin-`, install it again with `bb plugin install highwater`: releases after 0.8.0 are not tagged `bb-plugin-vX.Y.Z`.
 
 - The bb Context row's tooltip no longer shows the recent input growth per call or the estimate of how many calls remain until the context window is full. Both assumed the recent rate would continue, which one large tool result could change, and model calls do not match how many prompts you have left.

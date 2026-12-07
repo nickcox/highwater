@@ -16,6 +16,8 @@ Session costs appear on the right as they load, starting with the most recently 
 
 **Model**, **Calls** and **Peak input** fill in as each session is read, like costs. **Calls** is the number of model calls, counted as in the session summary's **Model calls**. **Model** is the model with the most calls, followed by "+1", "+2" and so on when the session used others; hover over it to see every model and its number of calls. Sorting by **Model** orders sessions by that main model, then by their number of calls. The **Model** filter keeps the sessions that used the chosen model for any call. **Peak input** is the largest input that any one call recorded: uncached input, cache reads and cache writes together. It is not the summary's **Peak calculated context**, which is Highwater's own token estimate of each call's context and needs the whole session to be analysed. The two can differ because the recorded input includes parts of the request Highwater cannot see, such as system prompts and tool definitions, and because the estimate's tokeniser is not the provider's. A call that recorded only part of its input is left out of **Peak input**.
 
+With `highwater serve --no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1`, the **Cost**, **Model**, **Calls** and **Peak input** cells stay blank. You can still open and analyse sessions.
+
 The table shows fewer columns in narrower windows.
 
 | Viewer width | Columns hidden |
