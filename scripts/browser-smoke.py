@@ -95,7 +95,8 @@ def main():
             args = fixtures(name, folder, env)
             port = os.environ.get('HIGHWATER_BROWSER_PORT', '0') if index == 0 else '0'
             url = start_server(stack, [binary, 'serve', *args, '--port', port,
-                                       '--tokenization', 'heuristic'], folder / 'server.log')
+                                       '--tokenization', 'heuristic', '--session-cache',
+                                       folder / 'session-cache.db'], folder / 'server.log')
             if name == 'pi':
                 with urlopen(url, timeout=10) as response:
                     if b'Highwater' not in response.read():

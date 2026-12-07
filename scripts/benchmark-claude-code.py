@@ -7,6 +7,7 @@ transcript seen locally (17 MB) unless --calls says otherwise.
 """
 import argparse
 import json
+import os
 import pathlib
 import socket
 import statistics
@@ -106,7 +107,8 @@ def main():
             port = port_socket.getsockname()[1]
         server = subprocess.Popen([arguments.binary, 'serve', '--session-root', str(temporary / 'pi'), '--claude-root',
                                    str(temporary / 'projects'), '--port', str(port), '--tokenization', 'auto'],
-                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                  env={**os.environ, 'HIGHWATER_NO_SESSION_CACHE': '1'})
         peak = [0]
         stop = threading.Event()
 

@@ -3,6 +3,7 @@
 import argparse
 import concurrent.futures
 import json
+import os
 import pathlib
 import signal
 import socket
@@ -61,7 +62,8 @@ def run(binary, full):
         peak = [0]
         with (temporary / 'server.log').open('w') as log:
             server = subprocess.Popen([str(binary), 'serve', '--session-root', str(temporary / 'pi'), '--opencode-db', str(database),
-                                       '--port', str(port), '--tokenization', 'heuristic'], stdout=log, stderr=log)
+                                       '--port', str(port), '--tokenization', 'heuristic'], stdout=log, stderr=log,
+                                      env={**os.environ, 'HIGHWATER_NO_SESSION_CACHE': '1'})
             base = f'http://127.0.0.1:{port}'
 
             def request(path, etag=None):
