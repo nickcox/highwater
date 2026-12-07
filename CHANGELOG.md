@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Highwater saves file-session costs and call figures in a local cache. On restart, unchanged sessions get their figures after the first catalogue scan without rereading their logs. Use `--session-cache <path>` to choose the cache file or `--no-session-cache` to compute the figures on every start.
+
 - Highwater starts faster and uses less memory with large OpenCode databases, including sessions with long first prompts. It also skips rereading the OpenCode session catalogue while the database is unchanged.
 
 - Session figures appear sooner when an OpenCode database contains both legacy and modern records.

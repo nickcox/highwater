@@ -58,7 +58,7 @@ Without options, Highwater finds sessions in each tool's default location, when 
 | Copilot app and CLI | `$COPILOT_HOME` (default `~/.copilot`) | `--copilot-home <dir>` (repeatable) |
 | VS Code Copilot Chat | VS Code's and VS Code Insiders' user data folders | `--vscode-user-dir <dir>` (repeatable) |
 
-An option replaces that source's default, as in `highwater serve --claude-root <dir>`. `--session-root` on its own reads only Pi sessions; add the other options to include them too. Other options include `--port` (default 43123), `--tokenization auto|strict|heuristic|off` and `--no-session-figures`, which skips the background work for the session table's Cost, Model, Calls and Peak input columns. Setting `HIGHWATER_NO_SESSION_FIGURES=1` has the same effect. `highwater serve --help` lists all options.
+An option replaces that source's default, as in `highwater serve --claude-root <dir>`. `--session-root` on its own reads only Pi sessions. Add the other source options to include them too. Other options include `--port` (default 43123) and `--tokenization auto|strict|heuristic|off`. Use `--session-cache <path>` or `HIGHWATER_SESSION_CACHE` to choose the session figures cache file, and `--no-session-cache` or `HIGHWATER_NO_SESSION_CACHE=1` to compute figures without a cache file. Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to skip computing Cost, Model, Calls and Peak input. `highwater serve --help` lists all options.
 
 Highwater rejects requests addressed to any name other than `127.0.0.1` or `localhost`, so other web pages cannot read session data through it.
 

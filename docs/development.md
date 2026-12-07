@@ -12,6 +12,8 @@ With Nix, `nix develop` opens a shell with Rust, Node 24, Python 3, curl and rsy
 
 Build the frontend before the Rust binary, because `rust-embed` packs the current `web/dist/` files into the executable. `web/dist/` is committed so that a fresh clone can build the binary without Node; rebuild and commit it whenever the frontend changes.
 
+When changing how the session table's figures are computed, delete the session cache file after stopping servers that use it, or run with `--no-session-cache`. During development, changes to figure code can share a package version and price data with an earlier build.
+
 ## Checks
 
 ```bash
