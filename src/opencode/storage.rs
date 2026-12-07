@@ -33,6 +33,12 @@ enum Layout {
     Mixed,
 }
 
+#[derive(Clone, Copy)]
+enum SessionSelection {
+    All,
+    ById,
+}
+
 const BUSY_TIMEOUT: Duration = Duration::from_millis(250);
 const MAX_SQLITE_VALUE_BYTES: i32 = 32 * 1024 * 1024;
 const MAX_SNAPSHOT_BYTES: usize = 256 * 1024 * 1024;
@@ -297,7 +303,7 @@ fn validate_layout(tx: &Transaction<'_>) -> Result<Layout, StorageError> {
 }
 
 // Migration copies timestamps and IDs. A strictly newer legacy row wins; ties
-// favor a modern projection. If the projection is absent, fall back to legacy
+// favour a modern projection. If the projection is absent, fall back to legacy
 // only on a tie, not when v2 is newer (that could resurrect obsolete history).
 const MODERN_SELECTED: &str = "SELECT s.id FROM session_v2 s WHERE
     NOT EXISTS (SELECT 1 FROM session o WHERE o.id = s.id AND o.time_updated > s.time_updated)
@@ -305,13 +311,20 @@ const MODERN_SELECTED: &str = "SELECT s.id FROM session_v2 s WHERE
          OR NOT EXISTS (SELECT 1 FROM session o JOIN message m ON m.session_id = o.id
                         WHERE o.id = s.id AND o.time_updated = s.time_updated))";
 
-fn sessions_query(layout: Layout) -> String {
+fn sessions_query(layout: Layout, selection: SessionSelection) -> String {
     let legacy = format!("SELECT {METADATA_COLUMNS}, 0 AS generation FROM session");
     let modern = format!("SELECT {METADATA_COLUMNS}, 1 AS generation FROM session_v2");
     match layout {
         Layout::Legacy => legacy,
         Layout::Modern => modern,
-        Layout::Mixed => format!("{modern} WHERE id IN ({MODERN_SELECTED}) UNION ALL {legacy} WHERE id NOT IN ({MODERN_SELECTED})"),
+        Layout::Mixed => {
+            let filter = match selection {
+                SessionSelection::All => "",
+                // Keep NULL IDs in the selection because they affect the legacy NOT IN test.
+                SessionSelection::ById => " AND (s.id = ?1 OR s.id IS NULL)",
+            };
+            format!("{modern} WHERE id IN ({MODERN_SELECTED}{filter}) UNION ALL {legacy} WHERE id NOT IN ({MODERN_SELECTED}{filter})")
+        }
     }
 }
 
@@ -553,7 +566,7 @@ fn discover_with_prompt(
     let layout = validate_layout(&tx)?;
     let mut statement = tx.prepare(&format!(
         "SELECT *, {1} AS responded FROM ({0}) AS s ORDER BY time_updated DESC, id",
-        sessions_query(layout),
+        sessions_query(layout, SessionSelection::All),
         has_responses(layout)
     ))?;
     let mut rows = statement.query([])?;
@@ -612,10 +625,29 @@ pub(crate) fn session_totals(
     path: &Path,
     native_id: &str,
 ) -> Result<(Option<f64>, crate::session_totals::SessionCalls), StorageError> {
+    session_totals_with_selection(path, native_id, SessionSelection::ById)
+}
+
+#[cfg(test)]
+pub(super) fn session_totals_with_unfiltered_selection(
+    path: &Path,
+    native_id: &str,
+) -> Result<(Option<f64>, crate::session_totals::SessionCalls), StorageError> {
+    session_totals_with_selection(path, native_id, SessionSelection::All)
+}
+
+fn session_totals_with_selection(
+    path: &Path,
+    native_id: &str,
+    selection: SessionSelection,
+) -> Result<(Option<f64>, crate::session_totals::SessionCalls), StorageError> {
     let mut connection = open(path, None)?;
     let tx = connection.transaction()?;
     let layout = validate_layout(&tx)?;
-    let selected = format!("SELECT * FROM ({}) WHERE id = ?1", sessions_query(layout));
+    let selected = format!(
+        "SELECT * FROM ({}) WHERE id = ?1",
+        sessions_query(layout, selection)
+    );
     let mut statement = tx.prepare(&selected)?;
     let mut rows = statement.query([native_id])?;
     let selected = generation(rows.next()?.ok_or(StorageError::NotFound)?)?;
@@ -709,7 +741,7 @@ fn load_with_limits(
     let (session, generation) = {
         let mut statement = tx.prepare(&format!(
             "SELECT * FROM ({}) WHERE id = ?1",
-            sessions_query(layout)
+            sessions_query(layout, SessionSelection::All)
         ))?;
         let mut rows = statement.query([native_id])?;
         let row = rows.next()?.ok_or(StorageError::NotFound)?;

@@ -81,6 +81,7 @@ fn native_sequence_and_inline_payloads_are_preserved_without_private_tables() {
     let sessions = assert_same_discovery(&f.path);
     assert_eq!(sessions.len(), 1);
     assert!(sessions[0].first_prompt.is_some());
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
     let snapshot = load_session(&f.path, "ses_modern", None).expect("snapshot");
     assert_eq!(snapshot.generation, Generation::Modern);
     assert_eq!(snapshot.messages[1].id, "msg_user");
@@ -480,7 +481,14 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
             [],
         )
         .expect("legacy body");
+    f.writer
+        .execute_batch(
+            r#"INSERT INTO part VALUES ('part_legacy', 'msg_legacy', 'ses_modern', 1, 1,
+               '{"type":"step-finish","cost":0.125}')"#,
+        )
+        .expect("legacy charge");
     assert_eq!(assert_same_discovery(&f.path).len(), 1);
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
     assert_eq!(
         load_session(&f.path, "ses_modern", None)
             .expect("tie")
@@ -493,7 +501,9 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     let snapshot = load_session(&f.path, "ses_modern", None).expect("legacy chosen");
     assert_eq!(snapshot.generation, Generation::Legacy);
     assert_eq!(snapshot.messages.len(), 1);
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.125), 1));
     assert_eq!(assert_same_discovery(&f.path)[0].title, "Legacy copy");
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.125), 1));
     f.writer
         .execute_batch("UPDATE session SET time_updated=100; DELETE FROM session_message;")
         .expect("missing projection");
@@ -511,6 +521,39 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     assert_eq!(snapshot.generation, Generation::Modern);
     assert!(snapshot.messages.is_empty());
     assert!(assert_same_discovery(&f.path).is_empty());
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (None, 0));
+    f.writer
+        .execute_batch("UPDATE session_v2 SET time_updated=100; DELETE FROM message;")
+        .expect("tie with both projections empty");
+    assert_eq!(
+        load_session(&f.path, "ses_modern", None)
+            .expect("tie with no messages")
+            .generation,
+        Generation::Modern
+    );
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (None, 0));
+}
+
+#[test]
+fn scoped_figures_preserve_mixed_selection_with_an_unrelated_null_id() {
+    let f = ModernFixture::new();
+    f.writer.execute_batch(SCHEMA).expect("legacy schema");
+    f.writer
+        .execute_batch(include_str!("../../../fixtures/opencode/simple.sql"))
+        .expect("legacy records");
+    assert_eq!(assert_same_figures(&f.path, "ses_synthetic").1, 2);
+    f.writer
+        .execute_batch(
+            "INSERT INTO session_v2 VALUES (NULL, NULL, '/synthetic', NULL, '2.0.20', 1, 100, NULL, NULL)",
+        )
+        .expect("nullable primary key");
+    for result in [
+        session_totals_with_unfiltered_selection(&f.path, "ses_synthetic"),
+        session_totals(&f.path, "ses_synthetic"),
+    ] {
+        assert!(matches!(result, Err(StorageError::NotFound)));
+    }
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
 }
 
 #[test]

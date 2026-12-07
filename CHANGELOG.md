@@ -4,6 +4,8 @@
 
 - Highwater starts faster and uses less memory with large OpenCode databases, including sessions with long first prompts. It also skips rereading the OpenCode session catalogue while the database is unchanged.
 
+- Session figures appear sooner when an OpenCode database contains both legacy and modern records.
+
 - `highwater serve --no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` skips the background work for the session table's Cost, Model, Calls and Peak input columns. Session discovery and analysis remain available. The bb plugin sets the variable when it starts its private server.
 
 - bb plugin releases are now tagged `bb/vX.Y.Z`, the tags the bb marketplace reads, so the marketplace listing offers new releases again. If you installed the plugin from GitHub with `--tag-prefix bb-plugin-`, install it again with `bb plugin install highwater`: releases after 0.8.0 are not tagged `bb-plugin-vX.Y.Z`.

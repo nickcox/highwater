@@ -1,6 +1,6 @@
 use super::storage::{
-    discover, discover_with_uncached_prompts, load_session, load_with_budget, SessionMetadata,
-    StorageError,
+    discover, discover_with_uncached_prompts, load_session, load_with_budget, session_totals,
+    session_totals_with_unfiltered_selection, SessionMetadata, StorageError,
 };
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
@@ -91,18 +91,29 @@ fn assert_same_discovery(path: &Path) -> Vec<SessionMetadata> {
 }
 
 #[test]
-fn legacy_fixture_discovery_matches_uncached_prompt_reads() {
+fn legacy_fixture_discovery_and_figures_match_the_previous_queries() {
     let fixture = Fixture::new(false);
     fixture
         .writer
         .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
         .expect("simple records");
     assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
+    assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic").1, 2);
     fixture
         .writer
         .execute_batch(include_str!("../../fixtures/opencode/compaction.sql"))
         .expect("compaction records");
     assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
+    assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic").1, 4);
+}
+
+fn assert_same_figures(path: &Path, id: &str) -> (Option<f64>, u64) {
+    let (cost, calls) = session_totals(path, id).expect("session figures");
+    let (old_cost, old_calls) =
+        session_totals_with_unfiltered_selection(path, id).expect("original figures");
+    assert_eq!(cost, old_cost);
+    assert_eq!(calls, old_calls);
+    (cost, calls.count)
 }
 
 #[test]
