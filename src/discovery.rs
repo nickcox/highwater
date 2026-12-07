@@ -190,32 +190,61 @@ mod tests {
 
 /// Keep catalogue prompts small without splitting a Unicode character.
 pub(crate) fn compact_prompt(text: &str) -> Option<String> {
-    let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    if text.is_empty() {
-        return None;
+    let mut result = String::new();
+    let mut remaining = 300;
+    let mut separator = false;
+    for character in text.trim_start().chars() {
+        if character.is_whitespace() {
+            separator = true;
+            continue;
+        }
+        if separator && remaining > 0 {
+            result.push(' ');
+            remaining -= 1;
+        }
+        if remaining == 0 {
+            result.push('…');
+            break;
+        }
+        result.push(character);
+        remaining -= 1;
+        separator = false;
     }
-    let mut result: String = text.chars().take(300).collect();
-    if text.chars().count() > 300 {
-        result.push('…');
-    }
-    Some(result)
+    (!result.is_empty()).then_some(result)
 }
 
 #[cfg(test)]
 mod prompt_tests {
+    use super::compact_prompt;
+
+    fn old_compact_prompt(text: &str) -> Option<String> {
+        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if text.is_empty() {
+            return None;
+        }
+        let mut result: String = text.chars().take(300).collect();
+        if text.chars().count() > 300 {
+            result.push('…');
+        }
+        Some(result)
+    }
+
     #[test]
-    fn whitespace_and_unicode_limit() {
-        assert_eq!(
-            super::compact_prompt("  hello\n world "),
-            Some("hello world".into())
-        );
-        assert_eq!(
-            super::compact_prompt(&"😀".repeat(301))
-                .unwrap()
-                .chars()
-                .count(),
-            301
-        );
-        assert_eq!(super::compact_prompt(" "), None);
+    fn compact_prompt_matches_the_previous_normalisation() {
+        for text in [
+            "",
+            " \t\n\r\u{a0}\u{2003}\u{3000}",
+            " \t hello \r\n\u{2003} world\u{a0}again \t ",
+            "中文 😀 cafe\u{301}\u{200b}ine",
+        ] {
+            assert_eq!(compact_prompt(text), old_compact_prompt(text));
+        }
+        for prefix in ["a", "😀", "e\u{301}"] {
+            let prefix = prefix.repeat(299 / prefix.chars().count());
+            for suffix in ["", "a", "ab", "abc", "a \t\u{a0}", "\t x", "a\n\u{2003}y"] {
+                let text = format!(" \u{3000}{prefix}{suffix}");
+                assert_eq!(compact_prompt(&text), old_compact_prompt(&text));
+            }
+        }
     }
 }
