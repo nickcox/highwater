@@ -17,7 +17,11 @@ const sessions = [
   session('pi-one', { displayName: 'First task', firstPrompt: 'Fix tests' }),
   session('codex-two', { harness: 'codex', displayName: 'Second task' }),
 ];
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
 const button = () => screen.getByRole('button', { name: /^Session:/ });
 const search = () => screen.getByRole('textbox', { name: 'Search sessions' });
 const grid = () => screen.getByRole('grid', { name: 'Sessions' });
@@ -26,6 +30,129 @@ function setup(rows = sessions) {
   render(SessionPicker, { props: { sessions: rows, selectedId: 'pi-one', onSelect } });
   return onSelect;
 }
+
+describe('prompt search', () => {
+  const result = {
+    indexed: 412,
+    total: 1880,
+    results: [
+      {
+        id: 'codex-two',
+        score: -7.2,
+        snippet: '…<img src=x> \uE000Fix\uE001 & \uE000tests\uE001…',
+      },
+    ],
+  };
+  const type = (value: string) => fireEvent.input(search(), { target: { value } });
+  const debounce = () => vi.advanceTimersByTimeAsync(150);
+
+  it('shows catalogue matches immediately and safely renders prompt snippets and progress', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => Response.json(result));
+    vi.stubGlobal('fetch', fetchMock);
+    setup();
+    await fireEvent.click(button());
+    await type('Fix tests');
+    expect(grid()).toHaveTextContent('First task');
+    expect(grid()).not.toHaveTextContent('Second task');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    await debounce();
+    const row = screen.getByRole('row', { name: /^Second task/ });
+    expect(row).toHaveAccessibleDescription(/…<img src=x> Fix & tests\s*…/);
+    expect(row.querySelector('.prompt-snippet')?.textContent).toBe('…<img src=x> Fix & tests…');
+    expect(row.querySelector('img')).toBeNull();
+    expect([...row.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual([
+      'Fix',
+      'tests',
+    ]);
+    expect(screen.getByRole('row', { name: /^First task/ })).not.toHaveAttribute(
+      'aria-describedby',
+    );
+    expect(screen.getByText('Prompts indexed: 412 of 1,880')).toBeVisible();
+
+    fetchMock.mockResolvedValueOnce(Response.json({ ...result, indexed: 1880 }));
+    await type('Fix');
+    await debounce();
+    expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
+    expect(screen.getByRole('row', { name: /^Second task/ })).toBeVisible();
+  });
+
+  it('hides progress on 404 and stops requesting prompt matches for this picker', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn(async () => new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(Response.json(result));
+    vi.stubGlobal('fetch', fetchMock);
+    setup();
+    await fireEvent.click(button());
+    await type('Fix');
+    await debounce();
+    expect(screen.getByText('Prompts indexed: 412 of 1,880')).toBeVisible();
+    await type('Fix tests');
+    await debounce();
+    expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
+    expect(grid()).toHaveTextContent('First task');
+    expect(grid()).not.toHaveTextContent('Second task');
+    await fireEvent.click(button());
+    await fireEvent.click(button());
+    await type('Second');
+    await debounce();
+    expect(grid()).toHaveTextContent('Second task');
+    expect(grid().querySelector('mark')).toBeNull();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('aborts a stale request and ignores its response even if it completes later', async () => {
+    vi.useFakeTimers();
+    let resolveStale!: (response: Response) => void;
+    const staleResponse = new Promise<Response>((resolve) => (resolveStale = resolve));
+    const fetchMock = vi
+      .fn(async (_url: string, _options: RequestInit) =>
+        Response.json({ ...result, indexed: 1880, results: [] }),
+      )
+      .mockReturnValueOnce(staleResponse);
+    vi.stubGlobal('fetch', fetchMock);
+    setup();
+    await fireEvent.click(button());
+    await type('Fix');
+    await debounce();
+    await type('Fix tests');
+    expect(fetchMock.mock.calls[0][1].signal?.aborted).toBe(true);
+    await debounce();
+    resolveStale(Response.json(result));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(grid()).toHaveTextContent('First task');
+    expect(grid()).not.toHaveTextContent('Second task');
+    expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
+
+    await type('   ');
+    await debounce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each(['network', '500', 'invalid response'])(
+    'uses catalogue matches on %s failure',
+    async (failure) => {
+      vi.useFakeTimers();
+      const fetchMock = vi.fn(async () => {
+        if (failure === 'network') throw new TypeError('Network error');
+        return failure === '500' ? new Response(null, { status: 500 }) : Response.json({});
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      setup();
+      await fireEvent.click(button());
+      await type('Fix tests');
+      await debounce();
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+      expect(grid()).toHaveTextContent('First task');
+      expect(grid()).not.toHaveTextContent('Second task');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
+    },
+  );
+});
+
 describe('session table control', () => {
   it('has one session button and moves the filters into the expanded table', async () => {
     setup();

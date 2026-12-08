@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { SessionListItem } from '../api/client';
+  import { fetchPromptSearch, type PromptSearchResult, type SessionListItem } from '../api/client';
   import {
     activeFilters,
     printableKey,
@@ -21,6 +21,7 @@
   let {
     sessions,
     browserState = $bindable(),
+    promptSearchOff = $bindable(),
     selectedId,
     onSelect,
     onClose,
@@ -28,6 +29,7 @@
   }: {
     sessions: SessionListItem[];
     browserState: SessionBrowserState;
+    promptSearchOff: boolean;
     selectedId: string | null;
     onSelect: (s: SessionListItem) => void;
     onClose: () => void;
@@ -36,7 +38,44 @@
   let searchInput: HTMLInputElement;
   let table: HTMLTableElement;
   let index = $state(0);
-  let entries = $derived(browserEntries(sessions, browserState));
+  let promptMatch = $state.raw<{ text: string; snippets: ReadonlyMap<string, string> }>();
+  let promptProgress = $state.raw<Pick<PromptSearchResult, 'indexed' | 'total'>>();
+  let entries = $derived(
+    browserEntries(
+      sessions,
+      browserState,
+      undefined,
+      promptMatch?.text === browserState.search ? promptMatch?.snippets : undefined,
+    ),
+  );
+  $effect(() => {
+    const text = browserState.search;
+    promptMatch = undefined;
+    if (promptSearchOff || !text.trim()) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetchPromptSearch(text, signal);
+        if (signal.aborted || text !== browserState.search) return;
+        if (response === null) {
+          promptProgress = undefined;
+          promptSearchOff = true;
+          return;
+        }
+        const { indexed, total, results } = response;
+        promptProgress = indexed < total ? { indexed, total } : undefined;
+        promptMatch = { text, snippets: new Map(results.map(({ id, snippet }) => [id, snippet])) };
+      } catch {
+        if (!signal.aborted && text === browserState.search) promptProgress = undefined;
+      }
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  });
   $effect(() => {
     index = Math.max(0, Math.min(index, entries.length - 1));
   });
@@ -190,6 +229,13 @@
       onclick={() => (browserState = clearFilters(browserState))}>Clear filters</button
     >
   </div>
+  {#if promptProgress && !promptSearchOff}
+    <p role="status">
+      Prompts indexed: {formatInteger(promptProgress.indexed)} of {formatInteger(
+        promptProgress.total,
+      )}
+    </p>
+  {/if}
   <div class="scroll">
     <table
       role="grid"
@@ -224,7 +270,7 @@
         ></thead
       >
       <tbody
-        >{#each entries as { session, depth, total, note, calls, callsNote }, i (session.id)}
+        >{#each entries as { session, depth, total, note, calls, callsNote, promptSnippet }, i (session.id)}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
           <tr
             id={`${id}-row-${i}`}
@@ -241,6 +287,7 @@
             ]
               .filter(Boolean)
               .join(', ')}
+            aria-describedby={promptSnippet ? `${id}-snippet-${i}` : undefined}
             onclick={() => onSelect(session)}
           >
             <td style:padding-left={`${8 + depth * 16}px`}
@@ -253,6 +300,10 @@
               >{#if browserState.includeChildren && browserState.sort.key !== 'changed' && session.parentReference}<small
                   >child of {sessions.find((s) => s.id === session.parentReference)?.displayName ??
                     session.parentReference}</small
+                >{/if}{#if promptSnippet}<small class="prompt-snippet" id={`${id}-snippet-${i}`}
+                  >{#each promptSnippet.split(/\uE000([^\uE000\uE001]*)\uE001/) as part, j}{#if j % 2}<mark
+                        >{part}</mark
+                      >{:else}{part}{/if}{/each}</small
                 >{/if}</td
             >
             <td class="hide-{hiddenBelow('project')}" title={branchTooltip(session)}
@@ -456,6 +507,12 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .prompt-snippet mark {
+    background: var(--action);
+    color: var(--text);
+    font-weight: 700;
+    text-decoration: underline;
   }
   p {
     margin: 0;

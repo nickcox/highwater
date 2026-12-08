@@ -59,12 +59,13 @@ export function sessionTree(
 /** The entries that match, with the sessions they descend from, so a match keeps its context. */
 export function withAncestors<T extends { session: SessionListItem }>(
   entries: readonly T[],
-  matches: (session: SessionListItem) => boolean,
+  matches: (session: SessionListItem, entry: T) => boolean,
 ): T[] {
   const byId = new Map(entries.map((entry) => [entry.session.id, entry.session]));
   const kept = new Set<string>();
-  for (const { session } of entries) {
-    if (!matches(session)) continue;
+  for (const entry of entries) {
+    const { session } = entry;
+    if (!matches(session, entry)) continue;
     for (
       let current: SessionListItem | undefined = session;
       current && !kept.has(current.id);

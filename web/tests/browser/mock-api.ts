@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import type { PromptSearchResult } from '../../src/lib/api/client';
 import { testAnalysis } from '../../src/lib/context-river/test-data';
 import type { SessionAnalysis, WireSessionAnalysis } from '../../src/lib/types';
 import { toWireAnalysis } from '../../src/lib/testing/wire-analysis';
@@ -8,6 +9,7 @@ export const generation = '0123456789abcdef0123456789abcdef';
 export async function mockApi(
   page: Page,
   sourceAnalysis: SessionAnalysis | WireSessionAnalysis = testAnalysis(),
+  promptSearch: PromptSearchResult | null = null,
 ): Promise<void> {
   await page.addInitScript((liveGeneration: string) => {
     class StableEventSource extends EventTarget {
@@ -81,5 +83,8 @@ export async function mockApi(
       headers: { etag: '"analysis-v0"' },
       body: JSON.stringify(toWireAnalysis(analysis)),
     });
+  });
+  await page.route('**/api/sessions/search?*', async (route) => {
+    await route.fulfill(promptSearch ? { json: promptSearch } : { status: 404 });
   });
 }

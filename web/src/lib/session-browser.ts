@@ -259,7 +259,12 @@ export function formatDuration(s: Session): string {
       ? `${(minutes / 60).toFixed(1)} h`
       : `${(minutes / 1440).toFixed(1)} d`;
 }
-export function browserEntries(sessions: Session[], state: SessionBrowserState, now = new Date()) {
+export function browserEntries(
+  sessions: Session[],
+  state: SessionBrowserState,
+  now = new Date(),
+  promptMatches?: ReadonlyMap<string, string>,
+) {
   const costs = new Map(sessions.map((s) => [s.id, rowCost(s, sessions, state.includeChildren)]));
   const calls = new Map(sessions.map((s) => [s.id, rowCalls(s, sessions, state.includeChildren)]));
   const modelsOf = (s: Session) => calls.get(s.id)?.calls?.models.map((m) => m.model) ?? [];
@@ -310,11 +315,6 @@ export function browserEntries(sessions: Session[], state: SessionBrowserState, 
       a.id.localeCompare(b.id)
     );
   });
-  let entries = sessionTree(ordered).filter((e) => state.includeChildren || e.depth === 0);
-  if (state.sort.key !== 'changed')
-    entries = ordered.flatMap((session) =>
-      entries.filter((e) => e.session === session).map((e) => ({ ...e, depth: 0 })),
-    );
   const midnight = new Date(now);
   midnight.setHours(0, 0, 0, 0);
   const since =
@@ -327,7 +327,10 @@ export function browserEntries(sessions: Session[], state: SessionBrowserState, 
     ? state.project
     : null;
   const model = models(sessions).some((m) => m.model === state.model) ? state.model : null;
-  return withAncestors(entries, (s) => {
+  const shown = (entry: { depth: number }) => state.includeChildren || entry.depth === 0;
+  let entries = withAncestors(sessionTree(ordered), (s, entry) => {
+    if (!promptMatches?.has(s.id) && (!shown(entry) || !matches(s, state.search, modelsOf(s))))
+      return false;
     const total = costs.get(s.id)?.total;
     return (
       (state.harness === 'all' || harnessOf(s) === state.harness) &&
@@ -337,10 +340,21 @@ export function browserEntries(sessions: Session[], state: SessionBrowserState, 
       (state.cost === 'any' ||
         (state.cost === 'unknown'
           ? total === null
-          : !!total && total.usd > Number(state.cost.slice(4)))) &&
-      matches(s, state.search, modelsOf(s))
+          : !!total && total.usd > Number(state.cost.slice(4))))
     );
-  }).map((e) => ({ ...e, ...costs.get(e.session.id)!, ...calls.get(e.session.id)! }));
+  }).filter(shown);
+  if (state.sort.key !== 'changed') {
+    const ids = new Set(entries.map(({ session }) => session.id));
+    entries = ordered
+      .filter((session) => ids.has(session.id))
+      .map((session) => ({ session, depth: 0 }));
+  }
+  return entries.map((e) => ({
+    ...e,
+    ...costs.get(e.session.id)!,
+    ...calls.get(e.session.id)!,
+    promptSnippet: promptMatches?.get(e.session.id),
+  }));
 }
 
 export function costNote(session: Session, total: NonNullable<Session['total']>): string {

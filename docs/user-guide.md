@@ -10,6 +10,8 @@ The **Session** button shows the open session’s title, project and last-change
 
 The table contains the **Harness** menu, **Child sessions** checkbox, search, project, model, changed-time and cost filters. Search words can match different fields, including the directory, first prompt, models and session ID. Filters never switch the open session; a note explains when it is hidden. The button counts active filters, including the harness but not child sessions. **Clear filters** resets all filters except **Child sessions**. Only the sort order and **Child sessions** setting are remembered between visits. Search, harness, project, model, changed-time and cost filters start at their defaults. Startup still opens the view link’s session, or otherwise the most recently changed session.
 
+With a server that supports prompt search and has it enabled, the picker also searches across the prompts you typed in each session. A matching row shows a short excerpt with the matching words highlighted below the session title and details. **Prompts indexed** shows how much of the catalogue has been indexed so far.
+
 OpenCode sessions can appear before their first prompts. Highwater reads the prompts in the background and adds them a few seconds later if it finds them. Search can match those prompts once they appear. If you edit or revert a first prompt in OpenCode, Highwater keeps the previous text until you restart it. Deleting the session in OpenCode or replacing its database clears the remembered prompt.
 
 With child sessions hidden, a parent shows its combined cost, calls, peak input and models with all descendants. Claude Code cost totals already include subagents and are not added again. Incomplete combined costs are marked partial as costs arrive.

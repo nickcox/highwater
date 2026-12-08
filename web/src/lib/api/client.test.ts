@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fetchAnalysis, fetchSessions } from './client';
+import { fetchAnalysis, fetchPromptSearch, fetchSessions } from './client';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -70,5 +70,73 @@ describe('fetchSessions', () => {
       code: 'CATALOG_REFRESH_UNAVAILABLE',
       status: 503,
     });
+  });
+});
+
+describe('fetchPromptSearch', () => {
+  const result = {
+    indexed: 412,
+    total: 1880,
+    results: [{ id: 'session', score: -7.2, snippet: '…the \uE000release\uE001 notes…' }],
+  };
+
+  it('sends the exact query text and returns the validated result', async () => {
+    const fetchMock = vi.fn(async () => Response.json(result));
+    vi.stubGlobal('fetch', fetchMock);
+    const { signal } = new AbortController();
+    await expect(fetchPromptSearch('  release + café ', signal)).resolves.toEqual(result);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      '/api/sessions/search?q=++release+%2B+caf%C3%A9+',
+      { signal, cache: 'no-store' },
+    );
+  });
+
+  it.each([
+    null,
+    { ...result, indexed: '412' },
+    { ...result, indexed: -1 },
+    { ...result, total: 411 },
+    { ...result, total: 1880.5 },
+    { ...result, results: {} },
+    { ...result, results: [null] },
+    { ...result, results: [{ ...result.results[0], id: '' }] },
+    { ...result, results: [{ ...result.results[0], score: 'low' }] },
+    { ...result, results: [{ ...result.results[0], snippet: null }] },
+    { ...result, results: Array(201).fill(result.results[0]) },
+  ])('rejects invalid response %j', async (body) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(body)),
+    );
+    await expect(fetchPromptSearch('release', new AbortController().signal)).rejects.toMatchObject({
+      code: 'INVALID_PROMPT_SEARCH',
+    });
+  });
+
+  it('returns null on 404 without reading the response body', async () => {
+    const response = new Response('Not found', { status: 404 });
+    const json = vi.spyOn(response, 'json');
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => response),
+    );
+    await expect(fetchPromptSearch('release', new AbortController().signal)).resolves.toBeNull();
+    expect(json).not.toHaveBeenCalled();
+  });
+
+  it('forwards aborts when a query becomes stale', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_input: string, { signal }: { signal: AbortSignal }) =>
+          new Promise<Response>((_resolve, reject) => {
+            signal.addEventListener('abort', () => reject(signal.reason), { once: true });
+          }),
+      ),
+    );
+    const controller = new AbortController();
+    const stale = fetchPromptSearch('relea', controller.signal);
+    controller.abort();
+    await expect(stale).rejects.toMatchObject({ name: 'AbortError' });
   });
 });

@@ -24,6 +24,7 @@
   }
   let browserState = $state(restore(readPreferences()));
   let browsing = $state(false);
+  let promptSearchOff = $state(false);
   let sessionButton: HTMLButtonElement;
   const saved = () =>
     JSON.stringify({
@@ -107,6 +108,7 @@
   {#if browsing}<SessionBrowser
       sessions={unique}
       bind:browserState
+      bind:promptSearchOff
       {selectedId}
       onSelect={choose}
       onClose={closeBrowser}

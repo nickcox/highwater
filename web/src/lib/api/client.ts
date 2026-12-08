@@ -168,6 +168,50 @@ export async function fetchSessions(
   return { ...metadata, status: 'ok', sessions: body.sessions };
 }
 
+export interface PromptSearchResult {
+  indexed: number;
+  total: number;
+  results: { id: string; score: number; snippet: string }[];
+}
+
+function isCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+}
+
+/** A null response means the server has prompt search turned off. */
+export async function fetchPromptSearch(
+  text: string,
+  signal: AbortSignal,
+): Promise<PromptSearchResult | null> {
+  const query = new URLSearchParams({ q: text });
+  const response = await fetch(`/api/sessions/search?${query}`, { signal, cache: 'no-store' });
+  if (response.status === 404) return null;
+  const body = await responseJson<Partial<PromptSearchResult> | null>(response);
+  if (
+    !body ||
+    !isCount(body.indexed) ||
+    !isCount(body.total) ||
+    body.indexed > body.total ||
+    !Array.isArray(body.results) ||
+    body.results.length > 200 ||
+    !body.results.every(
+      (hit) =>
+        hit &&
+        typeof hit.id === 'string' &&
+        hit.id.length > 0 &&
+        Number.isFinite(hit.score) &&
+        typeof hit.snippet === 'string',
+    )
+  ) {
+    throw new ApiError(
+      'Server returned an invalid prompt search response',
+      response.status,
+      'INVALID_PROMPT_SEARCH',
+    );
+  }
+  return { indexed: body.indexed, total: body.total, results: body.results };
+}
+
 export type AnalysisFetchResult =
   | { status: 'ok'; analysis: WireSessionAnalysis; etag: string | null }
   | { status: 'notModified'; etag: string | null };

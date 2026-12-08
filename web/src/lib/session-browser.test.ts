@@ -132,6 +132,54 @@ describe('session browser', () => {
       }).every((e) => e.depth === 0),
     ).toBe(true);
   });
+  it('combines catalogue and prompt matches in table order and applies the other filters', () => {
+    const catalogue = session('a', { displayName: 'Release catalogue' });
+    const prompt = session('b', {
+      displayName: 'Build',
+      harness: 'codex',
+      calls: { count: 1, peakInput: null, models: [{ model: 'gpt', calls: 1 }] },
+    });
+    const other = session('c');
+    const sessions = [catalogue, other, prompt];
+    const state = {
+      ...defaults(),
+      search: 'release',
+      sort: { key: 'title', direction: 'desc' } as const,
+    };
+    const hits = new Map([
+      ['b', '…release…'],
+      ['unlisted', '…release…'],
+    ]);
+    const rows = browserEntries(sessions, state, undefined, hits);
+    expect(rows.map(({ session, promptSnippet }) => [session.id, promptSnippet])).toEqual([
+      ['a', undefined],
+      ['b', '…release…'],
+    ]);
+    for (const filters of [{ harness: 'codex' }, { model: 'gpt' }] as const)
+      expect(
+        browserEntries(sessions, { ...state, ...filters }, undefined, hits).map(
+          ({ session }) => session.id,
+        ),
+      ).toEqual(['b']);
+  });
+  it('keeps the parent of a prompt match and only shows the matched child snippet when visible', () => {
+    const parent = session('a');
+    const child = session('b', { parentReference: 'a' });
+    const grandchild = session('c', { parentReference: 'b' });
+    const sessions = [grandchild, child, parent];
+    const hits = new Map([['c', '…release…']]);
+    const state = { ...defaults(), search: 'release' };
+    const rows = (includeChildren: boolean) =>
+      browserEntries(sessions, { ...state, includeChildren }, undefined, hits).map(
+        ({ session, promptSnippet }) => [session.id, promptSnippet],
+      );
+    expect(rows(false)).toEqual([['a', undefined]]);
+    expect(rows(true)).toEqual([
+      ['a', undefined],
+      ['b', undefined],
+      ['c', '…release…'],
+    ]);
+  });
   it('uses combined costs and local midnight for filters', () => {
     const a = session('a', { total: total(0.5) }),
       b = session('b', { parentReference: 'a', total: total(1) });

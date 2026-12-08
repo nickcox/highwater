@@ -1,5 +1,41 @@
 import { expect, test } from '@playwright/test';
 import { mockApi } from './mock-api';
+
+test('debounces typed prompt search and shows a highlighted match and indexing progress', async ({
+  page,
+}) => {
+  test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses mocked prompt search.');
+  await mockApi(page, undefined, {
+    indexed: 412,
+    total: 1880,
+    results: [{ id: 'browser-smoke', score: -7.2, snippet: '…the \uE000release\uE001 notes…' }],
+  });
+  const sent: (string | null)[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/sessions/search') sent.push(url.searchParams.get('q'));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /^Session:/ }).click();
+  const search = page.getByRole('textbox', { name: 'Search sessions' });
+  await expect(search).toBeFocused();
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.keyboard.type('re');
+  await page.clock.runFor(100);
+  await page.keyboard.type('lease');
+  await expect(search).toHaveValue('release');
+  await expect(page.getByText('No sessions match these filters.')).toBeVisible();
+  await page.clock.runFor(149);
+  expect(sent).toEqual([]);
+  await page.clock.runFor(1);
+  const row = page.getByRole('row', { name: /^Sanitized browser smoke fixture/ });
+  await expect(row.locator('mark')).toHaveText('release');
+  await expect(row).toHaveAccessibleDescription('…the release notes…');
+  await expect(page.getByText('Prompts indexed: 412 of 1,880')).toBeVisible();
+  expect(sent).toEqual(['release']);
+});
+
 for (const width of [500, 1280]) {
   test(`session browser filters, sorts and closes at ${width}px`, async ({ page }) => {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');
