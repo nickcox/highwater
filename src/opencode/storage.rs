@@ -430,20 +430,26 @@ fn charge(bytes: &mut usize, amount: usize, limit: usize) -> Result<(), StorageE
     Ok(())
 }
 
+#[cfg(windows)]
+type FileIdentity = same_file::Handle;
+
+#[cfg(not(windows))]
 #[derive(PartialEq, Eq)]
 struct FileIdentity {
     #[cfg(unix)]
     device: u64,
     #[cfg(unix)]
     inode: u64,
-    #[cfg(not(unix))]
+    #[cfg(not(any(unix, windows)))]
     created: Option<std::time::SystemTime>,
-    #[cfg(not(unix))]
-    modified: Option<std::time::SystemTime>,
-    #[cfg(not(unix))]
-    length: u64,
 }
 
+#[cfg(windows)]
+fn file_identity(path: &Path) -> Result<FileIdentity, StorageError> {
+    same_file::Handle::from_path(path).map_err(StorageError::Io)
+}
+
+#[cfg(not(windows))]
 fn file_identity(path: &Path) -> Result<FileIdentity, StorageError> {
     let metadata = std::fs::metadata(path).map_err(StorageError::Io)?;
     #[cfg(unix)]
@@ -458,10 +464,36 @@ fn file_identity(path: &Path) -> Result<FileIdentity, StorageError> {
     {
         Ok(FileIdentity {
             created: metadata.created().ok(),
-            modified: metadata.modified().ok(),
-            length: metadata.len(),
         })
     }
+}
+
+#[derive(PartialEq, Eq)]
+struct EmptyWalStamp {
+    modified: std::time::SystemTime,
+    #[cfg(unix)]
+    changed: (i64, i64),
+    length: u64,
+}
+
+fn empty_wal_stamp(path: &Path) -> Result<Option<EmptyWalStamp>, StorageError> {
+    let mut wal = path.as_os_str().to_owned();
+    wal.push("-wal");
+    match std::fs::metadata(wal) {
+        Ok(metadata) if metadata.len() < 32 => {}
+        Ok(_) => return Ok(None),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => return Err(StorageError::Io(error)),
+    }
+    let metadata = std::fs::metadata(path).map_err(StorageError::Io)?;
+    #[cfg(unix)]
+    use std::os::unix::fs::MetadataExt;
+    Ok(Some(EmptyWalStamp {
+        modified: metadata.modified().map_err(StorageError::Io)?,
+        #[cfg(unix)]
+        changed: (metadata.ctime(), metadata.ctime_nsec()),
+        length: metadata.len(),
+    }))
 }
 
 /// A persistent read-only connection observes SQLite commits via data_version,
@@ -471,49 +503,147 @@ pub(crate) struct CatalogTracker {
     connection: Connection,
     identity: FileIdentity,
     data_version: i64,
+    empty_wal: Option<EmptyWalStamp>,
     revision: u64,
+    instance: u64,
+    missing: bool,
 }
 
 impl CatalogTracker {
     pub(crate) fn new(path: &Path) -> Result<Self, StorageError> {
+        let identity = file_identity(path)?;
         let connection = open(path, None)?;
         let data_version = connection.query_row("PRAGMA data_version", [], |row| row.get(0))?;
         Ok(Self {
             connection,
-            identity: file_identity(path)?,
+            identity,
             data_version,
+            empty_wal: empty_wal_stamp(path)?,
             revision: 1,
+            instance: 1,
+            missing: false,
         })
     }
 
     pub(crate) fn observe(&mut self, path: &Path) -> Result<u64, StorageError> {
         let identity = file_identity(path)?;
-        let replaced = identity != self.identity;
+        let replaced = self.missing || identity != self.identity;
         if replaced {
             self.connection = open(path, None)?;
         }
         let version = self
             .connection
             .query_row("PRAGMA data_version", [], |row| row.get(0))?;
-        if replaced || version != self.data_version {
+        // When SQLite cannot write the WAL index and the WAL has no header,
+        // it increments data_version every read to invalidate its page cache.
+        // With no frames, any commit since the last empty WAL has reached
+        // the main file. Use its metadata until the WAL contains a header again.
+        // A commit followed by a TRUNCATE checkpoint can go undetected on file
+        // systems with coarse timestamps if the database length stays the same.
+        let empty_wal = empty_wal_stamp(path)?;
+        let changed = if empty_wal.is_some() || self.empty_wal.is_some() {
+            empty_wal != self.empty_wal
+        } else {
+            version != self.data_version
+        };
+        if replaced || changed {
             self.revision = self
                 .revision
                 .checked_add(1)
                 .ok_or(StorageError::InvalidRecords)?;
-            self.identity = identity;
-            self.data_version = version;
         }
+        if replaced {
+            self.identity = identity;
+            self.instance = self.revision;
+            self.missing = false;
+        }
+        self.data_version = version;
+        self.empty_wal = empty_wal;
         Ok(self.revision)
+    }
+
+    pub(crate) fn mark_missing(&mut self) {
+        self.missing = true;
+    }
+
+    pub(crate) fn instance(&self) -> u64 {
+        self.instance
+    }
+
+    pub(crate) fn is_instance(&self, path: &Path, instance: u64) -> bool {
+        !self.missing
+            && self.instance == instance
+            && file_identity(path).is_ok_and(|identity| identity == self.identity)
     }
 }
 
-/// Enumerates metadata only; it never hydrates or hashes the full database.
+/// Enumerates metadata and first prompts without hydrating or hashing the full database.
 /// Call from a blocking worker. Each successful return is one committed snapshot.
 pub(crate) fn discover(
     path: &Path,
     signal: Option<Arc<AtomicBool>>,
 ) -> Result<Vec<SessionMetadata>, StorageError> {
-    discover_with_prompt(path, signal, first_prompt)
+    discover_with_prompt(path, signal, |tx, generation, id, listed| {
+        if listed {
+            first_prompt(tx, generation, id)
+        } else {
+            Ok(None)
+        }
+    })
+}
+
+pub(crate) fn discover_listing(
+    path: &Path,
+    signal: Arc<AtomicBool>,
+    mut on_row: impl FnMut(),
+) -> Result<Vec<SessionMetadata>, StorageError> {
+    discover_with_prompt(path, Some(signal), |_, _, _, _| {
+        on_row();
+        Ok(None)
+    })
+}
+
+/// Reads first prompts for listed sessions in a single read transaction.
+pub(crate) fn discover_first_prompts(
+    path: &Path,
+    signal: Arc<AtomicBool>,
+    requested: impl Fn(&str) -> bool,
+    mut after_prompt: impl FnMut(),
+) -> Result<HashMap<String, Option<String>>, StorageError> {
+    let sessions = discover_with_prompt(path, Some(signal), |tx, generation, id, listed| {
+        if listed && requested(id) {
+            let prompt = match first_prompt(tx, generation, id) {
+                Ok(prompt) => prompt,
+                Err(error) if invalid_prompt_data(&error) => None,
+                Err(error) => return Err(error),
+            };
+            after_prompt();
+            Ok(prompt)
+        } else {
+            Ok(None)
+        }
+    })?;
+    Ok(sessions
+        .into_iter()
+        .filter(|session| requested(&session.id))
+        .map(|session| (session.id, session.first_prompt))
+        .collect())
+}
+
+fn invalid_prompt_data(error: &StorageError) -> bool {
+    match error {
+        StorageError::BudgetExceeded
+        | StorageError::Database(
+            rusqlite::Error::FromSqlConversionFailure(..)
+            | rusqlite::Error::InvalidColumnType(..)
+            | rusqlite::Error::Utf8Error(_),
+        ) => true,
+        // SQLite's JSON functions report malformed input as plain SQLITE_ERROR.
+        StorageError::Database(rusqlite::Error::SqliteFailure(code, Some(message))) => {
+            code.extended_code == rusqlite::ffi::SQLITE_ERROR && message == "malformed JSON"
+        }
+        _ => false,
+    }
 }
 
 const LEGACY_FIRST_PROMPT: &str = "SELECT json_extract(p.data, '$.text') FROM part p WHERE p.message_id = (SELECT id FROM message WHERE session_id = ?1 AND json_extract(data, '$.role') = 'user' ORDER BY time_created, id LIMIT 1) AND json_extract(p.data, '$.type') = 'text' ORDER BY p.id";
@@ -559,7 +689,12 @@ fn first_prompt(
 fn discover_with_prompt(
     path: &Path,
     signal: Option<Arc<AtomicBool>>,
-    first_prompt: impl Fn(&Transaction<'_>, Generation, &str) -> Result<Option<String>, StorageError>,
+    mut first_prompt: impl FnMut(
+        &Transaction<'_>,
+        Generation,
+        &str,
+        bool,
+    ) -> Result<Option<String>, StorageError>,
 ) -> Result<Vec<SessionMetadata>, StorageError> {
     let mut connection = open(path, signal.clone())?;
     let tx = connection.transaction()?;
@@ -579,7 +714,8 @@ fn discover_with_prompt(
             return Err(StorageError::BudgetExceeded);
         }
         let mut session = metadata(row)?;
-        session.first_prompt = first_prompt(&tx, generation(row)?, &session.id)?;
+        let listed = row.get::<_, bool>(10)?;
+        session.first_prompt = first_prompt(&tx, generation(row)?, &session.id, listed)?;
         if !ids.insert(session.id.clone()) {
             return Err(StorageError::InvalidRecords);
         }
@@ -593,7 +729,7 @@ fn discover_with_prompt(
                 MAX_SNAPSHOT_BYTES,
             )?;
         }
-        if row.get::<_, bool>(10)? {
+        if listed {
             sessions.push(session);
         }
     }
@@ -604,7 +740,7 @@ fn discover_with_prompt(
 pub(super) fn discover_with_uncached_prompts(
     path: &Path,
 ) -> Result<Vec<SessionMetadata>, StorageError> {
-    discover_with_prompt(path, None, |tx, generation, id| {
+    discover_with_prompt(path, None, |tx, generation, id, _| {
         let sql = match generation {
             Generation::Legacy => LEGACY_FIRST_PROMPT,
             Generation::Modern => MODERN_FIRST_PROMPT,

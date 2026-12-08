@@ -51,6 +51,7 @@ fn fixture_session_with_locator(
         subagent_type: None,
         locator,
         source_revision: None,
+        opencode_prompt: None,
         modified_nanos: None,
     }
 }

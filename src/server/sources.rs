@@ -358,6 +358,7 @@ fn vscode_copilot_entry(
         subagent_type: None,
         locator,
         source_revision: None,
+        opencode_prompt: None,
     }
 }
 
@@ -479,6 +480,7 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
             .map(|agent_type| agent_type.chars().take(80).collect()),
         locator,
         source_revision: None,
+        opencode_prompt: None,
     }
 }
 
@@ -589,6 +591,7 @@ fn codex_entry(
             .map(|kind| kind.chars().take(80).collect()),
         locator,
         source_revision: None,
+        opencode_prompt: None,
     }
 }
 
@@ -690,6 +693,7 @@ fn copilot_entry(
         subagent_type: None,
         locator,
         source_revision: None,
+        opencode_prompt: None,
     }
 }
 
@@ -728,6 +732,8 @@ struct DatabaseSource {
     last_good_revision: Option<u64>,
     #[cfg(test)]
     discovery_attempts: usize,
+    #[cfg(test)]
+    after_first_row: Option<Box<dyn FnOnce() + Send>>,
 }
 struct PiSource {
     root: PathBuf,
@@ -747,12 +753,14 @@ struct DiscoveryState {
 pub(super) struct MixedScanner {
     state: Mutex<DiscoveryState>,
     signals: Arc<WatchSignals>,
+    read_opencode_prompts: bool,
 }
 
 impl MixedScanner {
     pub fn new(sources: &SourceSet, signals: Arc<WatchSignals>) -> Self {
         Self {
             signals,
+            read_opencode_prompts: false,
             state: Mutex::new(DiscoveryState {
                 pi: sources
                     .pi_roots
@@ -773,6 +781,8 @@ impl MixedScanner {
                         last_good_revision: None,
                         #[cfg(test)]
                         discovery_attempts: 0,
+                        #[cfg(test)]
+                        after_first_row: None,
                     })
                     .collect(),
                 claude_code: sources
@@ -818,6 +828,11 @@ impl MixedScanner {
         }
     }
 
+    pub(super) fn with_opencode_prompts(mut self) -> Self {
+        self.read_opencode_prompts = true;
+        self
+    }
+
     #[cfg(test)]
     pub(super) fn database_discovery_attempts(&self) -> Vec<usize> {
         self.state
@@ -827,6 +842,39 @@ impl MixedScanner {
             .iter()
             .map(|source| source.discovery_attempts)
             .collect()
+    }
+
+    #[cfg(test)]
+    pub(super) fn after_first_database_row(
+        &self,
+        path: &Path,
+        hook: impl FnOnce() + Send + 'static,
+    ) {
+        self.state
+            .lock()
+            .expect("discovery state")
+            .databases
+            .iter_mut()
+            .find(|source| source.path == path)
+            .expect("configured database")
+            .after_first_row = Some(Box::new(hook));
+    }
+
+    /// The callback runs while holding the scanner lock, so no scan can start
+    /// until it returns.
+    pub(super) fn at_database_instance<T>(
+        &self,
+        path: &Path,
+        instance: u64,
+        operation: impl FnOnce() -> T,
+    ) -> Option<T> {
+        let state = self.state.lock().ok()?;
+        let source = state.databases.iter().find(|source| source.path == path)?;
+        source
+            .tracker
+            .as_ref()?
+            .is_instance(path, instance)
+            .then(operation)
     }
 
     /// One scanner runs at a time. Its mutex never crosses an await; source work
@@ -864,7 +912,9 @@ impl MixedScanner {
             match fs::metadata(&source.path) {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     source.last_good.clear();
-                    // Retain the tracker revision across deletion/recreation.
+                    if let Some(tracker) = &mut source.tracker {
+                        tracker.mark_missing();
+                    }
                     continue;
                 }
                 Err(_) => {
@@ -877,11 +927,12 @@ impl MixedScanner {
                 if source.tracker.is_none() {
                     source.tracker = Some(CatalogTracker::new(&source.path)?);
                 }
-                let revision = source
+                let tracker = source
                     .tracker
                     .as_mut()
-                    .ok_or(storage::StorageError::InvalidRecords)?
-                    .observe(&source.path)?;
+                    .ok_or(storage::StorageError::InvalidRecords)?;
+                let revision = tracker.observe(&source.path)?;
+                let instance = tracker.instance();
                 if cancelled.load(Ordering::Acquire) {
                     return Err(storage::StorageError::Cancelled);
                 }
@@ -890,10 +941,20 @@ impl MixedScanner {
                     return Ok(());
                 }
                 #[cfg(test)]
-                {
+                let mut after_first_row = {
                     source.discovery_attempts += 1;
-                }
-                let sessions = storage::discover(&source.path, Some(Arc::clone(&cancelled)))?;
+                    source.after_first_row.take()
+                };
+                let sessions = if self.read_opencode_prompts {
+                    storage::discover(&source.path, Some(Arc::clone(&cancelled)))?
+                } else {
+                    storage::discover_listing(&source.path, Arc::clone(&cancelled), || {
+                        #[cfg(test)]
+                        if let Some(hook) = after_first_row.take() {
+                            hook();
+                        }
+                    })?
+                };
                 let entries = sessions
                     .into_iter()
                     .map(|session| {
@@ -924,6 +985,11 @@ impl MixedScanner {
                             subagent_type: None,
                             locator,
                             source_revision: Some(revision),
+                            opencode_prompt: Some(super::opencode_prompts::PromptState {
+                                instance,
+                                first_listed: revision,
+                                read: false,
+                            }),
                         }
                     })
                     .collect();
@@ -931,6 +997,8 @@ impl MixedScanner {
                     return Err(storage::StorageError::Cancelled);
                 }
                 source.last_good = entries;
+                // A concurrent commit leaves a valid listing. Keeping the revision
+                // observed before the read makes the next scan refresh the entries.
                 source.last_good_revision = Some(revision);
                 Ok(())
             })();
@@ -940,6 +1008,9 @@ impl MixedScanner {
                     if error.kind() == std::io::ErrorKind::NotFound =>
                 {
                     source.last_good.clear();
+                    if let Some(tracker) = &mut source.tracker {
+                        tracker.mark_missing();
+                    }
                 }
                 Err(storage::StorageError::Cancelled) => return Err(ScanError::Cancelled),
                 Err(_) => failed = true,

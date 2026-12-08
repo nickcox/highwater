@@ -33,7 +33,11 @@ async fn sessions(State(state): State<AppState>, headers: HeaderMap) -> Result<R
     }
     let snapshot = state.catalog.snapshot()?;
     let availability = state.live_state.borrow().availability;
-    list_response(&snapshot, availability, &headers)
+    let response = list_response(&snapshot, availability, &headers)?;
+    if response.status() == StatusCode::OK {
+        state.catalog.first_list_served.notify_one();
+    }
+    Ok(response)
 }
 #[cfg(test)]
 mod tests;

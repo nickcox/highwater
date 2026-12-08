@@ -475,6 +475,7 @@ dependencies = [
  "rust-embed",
  "rustc-hash",
  "ruzstd 0.9.1",
+ "same-file",
  "serde",
  "serde_json",
  "tempfile",

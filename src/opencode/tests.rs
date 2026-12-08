@@ -1,6 +1,7 @@
 use super::storage::{
-    discover, discover_with_uncached_prompts, load_session, load_with_budget, session_totals,
-    session_totals_with_unfiltered_selection, SessionMetadata, StorageError,
+    discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts,
+    load_session, load_with_budget, session_totals, session_totals_with_unfiltered_selection,
+    SessionMetadata, StorageError,
 };
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
@@ -87,6 +88,18 @@ fn assert_same_discovery(path: &Path) -> Vec<SessionMetadata> {
         sessions,
         discover_with_uncached_prompts(path).expect("discovery with the original prompt reads")
     );
+    let signal = Arc::new(AtomicBool::new(false));
+    let mut deferred = discover_listing(path, Arc::clone(&signal), || {}).expect("metadata");
+    assert!(deferred
+        .iter()
+        .all(|session| session.first_prompt.is_none()));
+    let mut prompts =
+        discover_first_prompts(path, signal, |_| true, || {}).expect("background prompts");
+    for session in &mut deferred {
+        session.first_prompt = prompts.remove(&session.id).expect("listed session checked");
+    }
+    assert!(prompts.is_empty());
+    assert_eq!(deferred, sessions);
     sessions
 }
 

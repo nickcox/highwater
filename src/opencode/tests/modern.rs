@@ -114,6 +114,22 @@ fn discovery_compacts_long_inline_text_and_keeps_the_first_user_message() {
 }
 
 #[test]
+fn background_discovery_marks_invalid_utf8_prompt_as_missing() {
+    let f = ModernFixture::new();
+    f.writer
+        .execute(
+            "UPDATE session_message SET data = CAST(x'7b2274657874223a22ff227d' AS TEXT) WHERE id = 'msg_user'",
+            [],
+        )
+        .expect("invalid UTF-8 in prompt text");
+    assert!(discover(&f.path, None).is_err());
+    let prompts =
+        discover_first_prompts(&f.path, Arc::new(AtomicBool::new(false)), |_| true, || {})
+            .expect("background discovery");
+    assert_eq!(prompts.get("ses_modern"), Some(&None));
+}
+
+#[test]
 fn modern_usage_only_calls_reasoning_tools_and_checkpoint_recent_are_not_lost() {
     let f = ModernFixture::new();
     let r = f.replay().expect("replay");

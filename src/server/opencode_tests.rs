@@ -286,6 +286,441 @@ fn sqlite_catalog_tracker_detects_wal_commits_without_session_timestamps() {
     assert!(tracker.observe(&fixture.path).expect("WAL version") > before);
     let next = tracker.observe(&fixture.path).expect("stable version");
     assert_eq!(next, tracker.observe(&fixture.path).expect("unchanged"));
+
+    fixture
+        .writer
+        .execute_batch("PRAGMA wal_checkpoint(TRUNCATE)")
+        .expect("truncate WAL");
+    let checkpointed = tracker
+        .observe(&fixture.path)
+        .expect("checkpointed version");
+    assert_eq!(
+        checkpointed,
+        tracker.observe(&fixture.path).expect("empty WAL")
+    );
+    fixture
+        .writer
+        .execute_batch(
+            "UPDATE part SET data = '{\"type\":\"text\",\"text\":\"Changed again\"}' WHERE id = 'user_text';
+             PRAGMA wal_checkpoint(TRUNCATE)",
+        )
+        .expect("truncate WAL after a commit");
+    assert!(
+        tracker
+            .observe(&fixture.path)
+            .expect("commit and checkpoint")
+            > checkpointed
+    );
+}
+
+fn pending_batch(catalog: &SessionCatalog, database: &FsPath) -> opencode_prompts::PromptBatch {
+    let snapshot = catalog.snapshot().expect("catalogue");
+    opencode_prompts::pending_batches(&snapshot.sessions)
+        .remove(database)
+        .expect("pending prompts")
+}
+
+#[tokio::test]
+async fn background_prompts_survive_commits_and_fill_new_sessions() {
+    let fixture = DatabaseFixture::new();
+    fixture.wal();
+    let scanner = Arc::new(scanner(&fixture.sources()));
+    let initial = scan(&scanner);
+    assert!(initial[0].first_prompt.is_none());
+    let catalog = Arc::new(SessionCatalog::new("test".into(), initial, true));
+    let (live, mut updates) = watch::channel(LiveState {
+        generation: "test".into(),
+        revision: 0,
+        availability: LiveAvailability::Active,
+    });
+    let (shutdown, stop) = watch::channel(false);
+    let (controls, _) = mpsc::channel(32);
+    let app = router(AppState {
+        catalog: Arc::clone(&catalog),
+        live_state: live.clone(),
+        shutdown: shutdown.clone(),
+        coordinator: Arc::new(ScanCoordinator { controls }),
+        config: config(),
+        analysis: Arc::new(AnalysisService::new(Arc::new(execute_analysis))),
+    });
+    let worker = tokio::spawn(opencode_prompts::run(
+        Arc::clone(&scanner),
+        Arc::clone(&catalog),
+        live,
+        stop,
+    ));
+    let response = app
+        .oneshot(
+            Request::get("/api/sessions")
+                .body(Body::empty())
+                .expect("request"),
+        )
+        .await
+        .expect("first HTTP response");
+    assert_eq!(response.status(), StatusCode::OK);
+    let body: Value = serde_json::from_slice(
+        &to_bytes(response.into_body(), usize::MAX)
+            .await
+            .expect("body"),
+    )
+    .expect("catalogue JSON");
+    assert!(body["sessions"][0].get("firstPrompt").is_none());
+
+    async fn published(updates: &mut watch::Receiver<LiveState>) -> u64 {
+        tokio::time::timeout(Duration::from_secs(5), updates.changed())
+            .await
+            .expect("prompt publication")
+            .expect("live channel");
+        updates.borrow_and_update().revision
+    }
+
+    assert_eq!(published(&mut updates).await, 1);
+    let filled = catalog.snapshot().expect("filled catalogue");
+    assert_eq!(
+        filled.sessions[0].first_prompt.as_deref(),
+        Some("Synthetic user")
+    );
+    assert!(!catalog
+        .install(scan(&scanner), true)
+        .expect("unchanged scan"));
+
+    fixture.writer.execute_batch(
+        "UPDATE part SET data = '{\"type\":\"text\",\"text\":\"Edited prompt\"}' WHERE id = 'user_text';
+         INSERT INTO session (id,directory,title,version,time_created,time_updated)
+           VALUES ('ses_child','/synthetic','Child','1.4.0',20,200);
+         INSERT INTO message VALUES ('child_user','ses_child',20,20,'{\"role\":\"user\"}');
+         INSERT INTO message VALUES ('child_response','ses_child',21,21,'{\"role\":\"assistant\"}');
+         INSERT INTO part VALUES ('child_text','child_user','ses_child',20,20,'{\"type\":\"text\",\"text\":\"Child prompt\"}');",
+    ).expect("WAL commits");
+    let entries = scan(&scanner);
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().all(|session| session.first_prompt.is_none()));
+    assert!(catalog.install(entries, true).expect("changed scan"));
+    let pending = pending_batch(&catalog, &fixture.path);
+    assert_eq!(pending.sessions.len(), 1);
+    assert!(pending.sessions.contains_key("ses_child"));
+    assert_eq!(published(&mut updates).await, 3);
+    let filled = catalog.snapshot().expect("refilled catalogue");
+    for (id, prompt) in [
+        ("ses_example", "Synthetic user"),
+        ("ses_child", "Child prompt"),
+    ] {
+        let entry = filled
+            .sessions
+            .iter()
+            .find(|entry| entry.id == crate::source::opencode_reference(id))
+            .expect("published session");
+        assert_eq!(entry.first_prompt.as_deref(), Some(prompt));
+    }
+
+    shutdown.send_replace(true);
+    tokio::time::timeout(Duration::from_secs(2), worker)
+        .await
+        .expect("prompt worker stopped")
+        .expect("prompt worker");
+}
+
+#[test]
+fn a_commit_during_open_code_listing_keeps_the_catalogue_complete() {
+    let fixture = DatabaseFixture::new();
+    fixture.wal();
+    let signals = Arc::new(watcher::WatchSignals::default());
+    let scanner = MixedScanner::new(&fixture.sources(), Arc::clone(&signals));
+    let writer = Connection::open(&fixture.path).expect("concurrent WAL writer");
+    scanner.after_first_database_row(&fixture.path, move || {
+        writer
+            .execute_batch(
+                "BEGIN;
+                 UPDATE session SET title = 'Updated title';
+                 UPDATE part SET data = '{\"type\":\"text\",\"text\":\"Updated prompt\"}' WHERE id = 'user_text';
+                 COMMIT;",
+            )
+            .expect("commit while the listing transaction is open");
+    });
+    let initial = scan(&scanner);
+    let complete = !signals.sources_degraded.load(Ordering::Acquire);
+    assert!(
+        complete,
+        "a successful snapshot must not degrade the source"
+    );
+    assert_eq!(initial.len(), 1);
+    assert_eq!(initial[0].display_name, "Synthetic task");
+    assert!(initial[0].first_prompt.is_none());
+    let old_revision = initial[0].source_revision.expect("initial revision");
+    let catalog = SessionCatalog::new("test".into(), initial, complete);
+
+    let refreshed = scan(&scanner);
+    assert_eq!(refreshed.len(), 1);
+    assert_eq!(refreshed[0].display_name, "Updated title");
+    let new_revision = refreshed[0].source_revision.expect("refreshed revision");
+    assert!(new_revision > old_revision);
+    assert!(catalog
+        .install(refreshed, !signals.sources_degraded.load(Ordering::Acquire))
+        .expect("publish refreshed catalogue"));
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &pending_batch(&catalog, &fixture.path),
+            Arc::new(AtomicBool::new(false)),
+            || {},
+        ),
+        Some(2)
+    );
+    let snapshot = catalog.snapshot().expect("catalogue with prompts");
+    assert!(snapshot.complete);
+    assert_eq!(
+        snapshot.sessions[0].first_prompt.as_deref(),
+        Some("Updated prompt")
+    );
+}
+
+#[test]
+fn a_commit_during_a_prompt_read_can_publish_into_the_newer_catalogue() {
+    let fixture = DatabaseFixture::new();
+    fixture.wal();
+    let scanner = scanner(&fixture.sources());
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    let batch = pending_batch(&catalog, &fixture.path);
+    let mut changed = false;
+    let revision = opencode_prompts::read_and_install(
+        &scanner,
+        &catalog,
+        &fixture.path,
+        &batch,
+        Arc::new(AtomicBool::new(false)),
+        || {
+            fixture.writer.execute(
+                "UPDATE part SET data = '{\"type\":\"text\",\"text\":\"Later prompt\"}' WHERE id = 'user_text'",
+                [],
+            ).expect("commit while the prompt transaction is open");
+            let entries = scan(&scanner);
+            assert!(entries[0].source_revision.expect("new revision") > batch.revision);
+            changed = catalog
+                .install(entries, true)
+                .expect("install newer catalogue");
+        },
+    );
+    assert!(changed);
+    assert_eq!(revision, Some(2));
+    let snapshot = catalog.snapshot().expect("published prompt");
+    assert_eq!(
+        snapshot.sessions[0].first_prompt.as_deref(),
+        Some("Synthetic user")
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn a_database_replaced_during_a_prompt_read_rejects_the_batch() {
+    let fixture = DatabaseFixture::new();
+    let replacement = DatabaseFixture::new();
+    replacement.writer.execute(
+        "UPDATE part SET data = '{\"type\":\"text\",\"text\":\"Replacement prompt\"}' WHERE id = 'user_text'",
+        [],
+    ).expect("replacement prompt");
+    let scanner = scanner(&fixture.sources());
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    let batch = pending_batch(&catalog, &fixture.path);
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &batch,
+            Arc::new(AtomicBool::new(false)),
+            || std::fs::rename(&replacement.path, &fixture.path)
+                .expect("replace the database during the read"),
+        ),
+        None
+    );
+    assert_eq!(catalog.snapshot().expect("old catalogue").revision, 0);
+    assert!(catalog
+        .install(scan(&scanner), true)
+        .expect("install replacement catalogue"));
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &pending_batch(&catalog, &fixture.path),
+            Arc::new(AtomicBool::new(false)),
+            || {},
+        ),
+        Some(2)
+    );
+    assert_eq!(
+        catalog.snapshot().expect("replacement catalogue").sessions[0]
+            .first_prompt
+            .as_deref(),
+        Some("Replacement prompt")
+    );
+}
+
+#[tokio::test]
+async fn a_successful_unchanged_scan_retries_prompts_after_a_database_error() {
+    let fixture = DatabaseFixture::new();
+    let signals = Arc::new(watcher::WatchSignals::default());
+    let scanner = MixedScanner::new(&fixture.sources(), Arc::clone(&signals));
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    let batch = pending_batch(&catalog, &fixture.path);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    fixture
+        .writer
+        .execute_batch("BEGIN EXCLUSIVE")
+        .expect("lock database");
+    assert!(!catalog
+        .install(scan(&scanner), false)
+        .expect("retain catalogue"));
+    assert!(signals.sources_degraded.load(Ordering::Acquire));
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        catalog.prompt_sources_changed.notified(),
+    )
+    .await
+    .expect("consume the failed scan notification");
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &batch,
+            Arc::clone(&cancelled),
+            || {},
+        ),
+        None
+    );
+    fixture
+        .writer
+        .execute_batch("ROLLBACK")
+        .expect("release lock without committing");
+    let recovered = scan(&scanner);
+    assert_eq!(recovered[0].source_revision, Some(batch.revision));
+    assert!(!signals.sources_degraded.load(Ordering::Acquire));
+    assert!(!catalog
+        .install(recovered, true)
+        .expect("unchanged recovery"));
+    tokio::time::timeout(
+        Duration::from_secs(2),
+        catalog.prompt_sources_changed.notified(),
+    )
+    .await
+    .expect("wake the worker after recovery");
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &pending_batch(&catalog, &fixture.path),
+            cancelled,
+            || {},
+        ),
+        Some(1)
+    );
+}
+
+#[test]
+fn a_session_without_a_prompt_is_checked_once() {
+    let fixture = DatabaseFixture::new();
+    fixture
+        .writer
+        .execute("DELETE FROM part WHERE id = 'user_text'", [])
+        .expect("remove prompt");
+    let scanner = scanner(&fixture.sources());
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &pending_batch(&catalog, &fixture.path),
+            Arc::new(AtomicBool::new(false)),
+            || {},
+        ),
+        None
+    );
+    let initial = catalog.snapshot().expect("no visible prompt change");
+    assert_eq!(initial.revision, 0);
+    assert!(opencode_prompts::pending_batches(&initial.sessions).is_empty());
+    fixture.edit();
+    assert!(catalog
+        .install(scan(&scanner), true)
+        .expect("install new revision"));
+    let changed = catalog.snapshot().expect("changed catalogue");
+    assert!(changed.sessions[0].first_prompt.is_none());
+    assert!(opencode_prompts::pending_batches(&changed.sessions).is_empty());
+}
+
+#[test]
+fn malformed_prompt_does_not_block_good_prompts_or_leave_work_pending() {
+    let fixture = DatabaseFixture::new();
+    fixture
+        .writer
+        .execute_batch(
+            "INSERT INTO session (id,directory,title,version,time_created,time_updated) VALUES
+               ('ses_malformed','/synthetic','Malformed','1.4.0',10,110),
+               ('ses_other','/synthetic','Other','1.4.0',10,120);
+             INSERT INTO message VALUES
+               ('bad_user','ses_malformed',10,10,'{\"role\":\"user\"}'),
+               ('bad_response','ses_malformed',20,20,'{\"role\":\"assistant\"}'),
+               ('other_user','ses_other',10,10,'{\"role\":\"user\"}'),
+               ('other_response','ses_other',20,20,'{\"role\":\"assistant\"}');
+             INSERT INTO part VALUES
+               ('bad_text','bad_user','ses_malformed',10,10,'{'),
+               ('other_text','other_user','ses_other',10,10,'{\"type\":\"text\",\"text\":\"Other prompt\"}');",
+        )
+        .expect("sessions with good and malformed prompts");
+    let scanner = scanner(&fixture.sources());
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    let mut checked = 0;
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &pending_batch(&catalog, &fixture.path),
+            Arc::new(AtomicBool::new(false)),
+            || checked += 1,
+        ),
+        Some(1)
+    );
+    let snapshot = catalog.snapshot().expect("published catalogue");
+    assert!(snapshot.complete);
+    assert_eq!(checked, 3);
+    let prompts: Vec<_> = snapshot
+        .sessions
+        .iter()
+        .map(|session| session.first_prompt.as_deref())
+        .collect();
+    assert_eq!(
+        prompts,
+        [Some("Other prompt"), None, Some("Synthetic user")]
+    );
+    assert!(opencode_prompts::pending_batches(&snapshot.sessions).is_empty());
+
+    fixture.edit();
+    assert!(catalog
+        .install(scan(&scanner), true)
+        .expect("install the next scan"));
+    let snapshot = catalog.snapshot().expect("refreshed catalogue");
+    assert!(opencode_prompts::pending_batches(&snapshot.sessions).is_empty());
+    let prompts: Vec<_> = snapshot
+        .sessions
+        .iter()
+        .map(|session| session.first_prompt.as_deref())
+        .collect();
+    assert_eq!(
+        prompts,
+        [Some("Other prompt"), None, Some("Synthetic user")]
+    );
+}
+
+#[test]
+fn synchronous_catalogue_includes_opencode_prompts() {
+    let fixture = DatabaseFixture::new();
+    let entries = scan(&scanner(&fixture.sources()).with_opencode_prompts());
+    assert_eq!(entries[0].first_prompt.as_deref(), Some("Synthetic user"));
 }
 
 #[test]
@@ -425,6 +860,18 @@ fn database_catalog_discovers_a_replacement() {
     let fixture = DatabaseFixture::new();
     let scanner = scanner(&fixture.sources());
     let before = scan(&scanner);
+    let catalog = SessionCatalog::new("test".into(), before.clone(), true);
+    assert_eq!(
+        opencode_prompts::read_and_install(
+            &scanner,
+            &catalog,
+            &fixture.path,
+            &pending_batch(&catalog, &fixture.path),
+            Arc::new(AtomicBool::new(false)),
+            || {},
+        ),
+        Some(1),
+    );
     let replacement = DatabaseFixture::new();
     replacement
         .writer
@@ -436,13 +883,18 @@ fn database_catalog_discovers_a_replacement() {
     assert_eq!(after.len(), 1);
     assert_eq!(after[0].display_name, "Replacement task");
     assert!(after[0].source_revision > before[0].source_revision);
+    assert!(catalog.install(after, true).expect("install new database"));
+    assert!(catalog.snapshot().expect("new database").sessions[0]
+        .first_prompt
+        .is_none());
+    assert_eq!(pending_batch(&catalog, &fixture.path).sessions.len(), 1);
     assert_eq!(scanner.database_discovery_attempts(), [2]);
 }
 
 // Windows cannot replace or remove a database while the tracker has it open.
 #[cfg(unix)]
 #[test]
-fn database_catalog_rediscovers_a_restored_database_at_the_same_revision() {
+fn database_catalog_treats_a_restored_database_as_a_new_instance() {
     let fixture = DatabaseFixture::new();
     let scanner = scanner(&fixture.sources());
     let before = scan(&scanner);
@@ -452,7 +904,18 @@ fn database_catalog_rediscovers_a_restored_database_at_the_same_revision() {
     assert_eq!(scanner.database_discovery_attempts(), [1]);
 
     std::fs::rename(&backup, &fixture.path).expect("restore the same database");
-    assert_eq!(scan(&scanner), before);
+    let restored = scan(&scanner);
+    assert_eq!(restored[0].locator, before[0].locator);
+    assert!(
+        restored[0]
+            .opencode_prompt
+            .expect("restored database")
+            .instance
+            > before[0]
+                .opencode_prompt
+                .expect("original database")
+                .instance
+    );
     assert_eq!(scanner.database_discovery_attempts(), [2]);
 
     std::fs::remove_file(&fixture.path).expect("delete database");

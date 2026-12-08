@@ -1,7 +1,9 @@
 use super::{
+    opencode_prompts::{PromptBatch, PromptState},
     totals::{SessionTotals, TotalKey},
     AppError, SessionFile,
 };
+use crate::source::SessionLocator;
 use chrono::{DateTime, Utc};
 use serde_json::Value;
 use std::{
@@ -34,6 +36,8 @@ pub(super) struct CatalogSnapshot {
 pub(super) struct SessionCatalog {
     pub(super) snapshot: RwLock<CatalogSnapshot>,
     pub(super) sessions_changed: tokio::sync::Notify,
+    pub(super) first_list_served: tokio::sync::Notify,
+    pub(super) prompt_sources_changed: tokio::sync::Notify,
 }
 
 impl SessionCatalog {
@@ -48,6 +52,8 @@ impl SessionCatalog {
                 sessions: Arc::from(sessions.into_boxed_slice()),
             }),
             sessions_changed: tokio::sync::Notify::new(),
+            first_list_served: tokio::sync::Notify::new(),
+            prompt_sources_changed: tokio::sync::Notify::new(),
         }
     }
 
@@ -60,10 +66,9 @@ impl SessionCatalog {
 
     pub(super) fn install(
         &self,
-        sessions: Vec<SessionFile>,
+        mut sessions: Vec<SessionFile>,
         complete: bool,
     ) -> Result<bool, AppError> {
-        let sessions: Arc<[SessionFile]> = Arc::from(sessions.into_boxed_slice());
         let mut snapshot = self
             .snapshot
             .write()
@@ -72,7 +77,31 @@ impl SessionCatalog {
             snapshot.complete = complete;
             self.sessions_changed.notify_one();
         }
-        if snapshot.sessions.as_ref() == sessions.as_ref() {
+        // Retry pending reads after a scan, including recovery with the same listing.
+        self.prompt_sources_changed.notify_one();
+        // Keep prompt results for sessions that are still listed in the same database file.
+        let first_prompts: HashMap<_, _> = snapshot
+            .sessions
+            .iter()
+            .filter_map(|session| {
+                let state = session.opencode_prompt?;
+                Some((
+                    (&session.locator, state.instance),
+                    (state, &session.first_prompt),
+                ))
+            })
+            .collect();
+        for session in &mut sessions {
+            if let Some(state) = session.opencode_prompt {
+                if let Some((previous, prompt)) =
+                    first_prompts.get(&(&session.locator, state.instance))
+                {
+                    session.opencode_prompt = Some(*previous);
+                    session.first_prompt = (*prompt).clone();
+                }
+            }
+        }
+        if snapshot.sessions.as_ref() == sessions.as_slice() {
             return Ok(false);
         }
         snapshot.revision = snapshot
@@ -82,9 +111,67 @@ impl SessionCatalog {
         let keys: HashSet<_> = sessions.iter().filter_map(TotalKey::of).collect();
         Arc::make_mut(&mut snapshot.totals).retain(|key, _| keys.contains(key));
         snapshot.total_keys = Arc::new(keys);
-        snapshot.sessions = sessions;
+        snapshot.sessions = Arc::from(sessions.into_boxed_slice());
         self.sessions_changed.notify_one();
         Ok(true)
+    }
+
+    pub(super) fn install_first_prompts(
+        &self,
+        database: &Path,
+        batch: &PromptBatch,
+        mut prompts: HashMap<String, Option<String>>,
+    ) -> Result<Option<u64>, AppError> {
+        let mut snapshot = self
+            .snapshot
+            .write()
+            .map_err(|_| AppError::Message("session catalogue is unavailable".into()))?;
+        let updates: Vec<_> = snapshot
+            .sessions
+            .iter()
+            .enumerate()
+            .filter_map(|(index, session)| match &session.locator {
+                SessionLocator::OpenCode {
+                    database: path,
+                    native_id,
+                } if path == database && session.source_revision? >= batch.revision => {
+                    let Some(PromptState {
+                        instance,
+                        first_listed,
+                        read: false,
+                    }) = session.opencode_prompt
+                    else {
+                        return None;
+                    };
+                    if instance != batch.instance
+                        || batch.sessions.get(native_id) != Some(&first_listed)
+                    {
+                        return None;
+                    }
+                    Some((index, prompts.remove(native_id)?))
+                }
+                _ => None,
+            })
+            .collect();
+        if updates.is_empty() {
+            return Ok(None);
+        }
+        let changed = updates.iter().any(|(_, prompt)| prompt.is_some());
+        if changed {
+            snapshot.revision = snapshot
+                .revision
+                .checked_add(1)
+                .ok_or_else(|| AppError::Message("session catalogue revision exhausted".into()))?;
+        }
+        let sessions = Arc::make_mut(&mut snapshot.sessions);
+        for (index, prompt) in updates {
+            let session = &mut sessions[index];
+            session.first_prompt = prompt;
+            if let Some(state) = &mut session.opencode_prompt {
+                state.read = true;
+            }
+        }
+        Ok(changed.then_some(snapshot.revision))
     }
 
     pub(super) fn install_totals(
@@ -423,6 +510,7 @@ pub(super) fn discover_cached(
                 subagent_type: None,
                 locator,
                 source_revision: None,
+                opencode_prompt: None,
             });
         }
         Ok(())

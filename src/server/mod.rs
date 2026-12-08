@@ -11,6 +11,7 @@ mod error;
 mod events;
 mod item_content;
 mod local_origin;
+mod opencode_prompts;
 #[cfg(test)]
 mod opencode_tests;
 #[cfg(test)]
@@ -226,6 +227,8 @@ pub(crate) struct SessionFile {
     #[serde(skip)]
     source_revision: Option<u64>,
     #[serde(skip)]
+    opencode_prompt: Option<opencode_prompts::PromptState>,
+    #[serde(skip)]
     modified_nanos: Option<u128>,
 }
 
@@ -403,7 +406,7 @@ pub(crate) fn discover_harness_sources(
             sources.copilot_homes.clear();
         }
     }
-    let scanner = sources::MixedScanner::new(&sources, Arc::default());
+    let scanner = sources::MixedScanner::new(&sources, Arc::default()).with_opencode_prompts();
     Ok(scanner.scan(Arc::new(AtomicBool::new(false)))?)
 }
 
@@ -552,6 +555,7 @@ async fn run_with_watcher(
     let worker_diagnostics = Arc::clone(&diagnostics);
     let worker_signals = Arc::clone(&signals);
     let worker_shutdown = shutdown.subscribe();
+    let worker_scanner = Arc::clone(&scanner);
     let worker = tokio::spawn(scan_worker(
         ScanWorkerContext {
             root: worker_root,
@@ -560,7 +564,7 @@ async fn run_with_watcher(
             signals: worker_signals,
             diagnostics: worker_diagnostics,
             shutdown: worker_shutdown,
-            scanner: Arc::new(move |_, cancelled| scanner.scan(cancelled)),
+            scanner: Arc::new(move |_, cancelled| worker_scanner.scan(cancelled)),
         },
         hint_receiver,
         control_receiver,
@@ -586,6 +590,16 @@ async fn run_with_watcher(
         }))
     };
     let perf_diagnostics = args.perf_diagnostics;
+    let address = SocketAddr::from(([127, 0, 0, 1], args.port));
+    let listener = tokio::net::TcpListener::bind(address).await?;
+    let prompts_worker = (!sources.databases.is_empty()).then(|| {
+        tokio::spawn(opencode_prompts::run(
+            scanner,
+            Arc::clone(&catalog),
+            live_state.clone(),
+            shutdown.subscribe(),
+        ))
+    });
     let state = AppState {
         catalog,
         live_state,
@@ -597,8 +611,6 @@ async fn run_with_watcher(
         },
         analysis: Arc::new(AnalysisService::new(Arc::new(execute_analysis))),
     };
-    let address = SocketAddr::from(([127, 0, 0, 1], args.port));
-    let listener = tokio::net::TcpListener::bind(address).await?;
     // Use the bound port so `--port 0` still accepts its own Host header.
     let address = listener.local_addr()?;
     let app = local_origin::protect(router(state), address.port());
@@ -618,6 +630,9 @@ async fn run_with_watcher(
     }
     if let Some(totals_worker) = totals_worker {
         let _ = tokio::time::timeout(SCAN_SHUTDOWN_DRAIN, totals_worker).await;
+    }
+    if let Some(prompts_worker) = prompts_worker {
+        let _ = tokio::time::timeout(SCAN_SHUTDOWN_DRAIN, prompts_worker).await;
     }
     if let Some(poller) = poller {
         poller.abort();
@@ -689,6 +704,17 @@ fn publish_live_state(
             state.availability = availability;
         });
     }
+}
+
+fn publish_revision(live_state: &watch::Sender<LiveState>, revision: u64) {
+    // Leave availability to the scan worker and never move the revision backwards.
+    live_state.send_if_modified(|state| {
+        if state.revision >= revision {
+            return false;
+        }
+        state.revision = revision;
+        true
+    });
 }
 
 fn handle_scan_failure(

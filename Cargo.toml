@@ -43,6 +43,9 @@ ruzstd = "0.9.1"
 # includes o200k as well.
 cortexkit-tokens = { version = "=0.2.0", default-features = false, features = ["gemma"] }
 
+[target.'cfg(windows)'.dependencies]
+same-file = "1"
+
 [dev-dependencies]
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }

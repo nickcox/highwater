@@ -544,14 +544,7 @@ pub(super) async fn run(
             break;
         }
         if let Ok(Some(revision)) = catalog.install_totals(totals) {
-            // Leave availability to the scan worker and never move the revision backwards.
-            live.send_if_modified(|state| {
-                if state.revision >= revision {
-                    return false;
-                }
-                state.revision = revision;
-                true
-            });
+            super::publish_revision(&live, revision);
         }
         if !more {
             tokio::select! {

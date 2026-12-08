@@ -37,6 +37,7 @@ async fn ambiguous_short_references_never_select_an_arbitrary_file() {
         subagent_type: None,
         locator,
         source_revision: None,
+        opencode_prompt: None,
         modified_nanos: None,
     };
     let mut second = first.clone();

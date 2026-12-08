@@ -150,6 +150,8 @@ Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and
 
 The session catalogue includes optional `firstPrompt`, normalised to one line and limited to 300 characters plus an ellipsis when truncated. Catalogue cost totals include `includesChildren: true` when the recorded parent total already includes subagents (Claude Code). The viewer uses this flag when combining costs with child sessions hidden. A missing `total` means the cost has not been checked; `null` means no cost is available after checking.
 
+For OpenCode, an absent `firstPrompt` can mean the server has yet to read it or the read found no first prompt. A prompt that is edited or reverted in OpenCode keeps its previous text in the catalogue until Highwater restarts, while the session remains listed in the same database file.
+
 Catalogue entries have optional `gitBranch`, the last recorded Git branch other than `HEAD`. When a session recorded several distinct branches, `gitBranches` lists them in first-use order. Missing branches are omitted; Highwater never reads the folder's current checkout. These fields are read during discovery and cached by file stamp, independently of costs and calls. They describe Git branches, not the conversation branches used for replay.
 
 Catalogue entries also have optional `calls`: `{count, peakInput, models}`, worked out in the same background pass as costs. As for `total`, a missing field means the session has not been read yet and `null` means no figures are available, for example because the session cannot be loaded.
