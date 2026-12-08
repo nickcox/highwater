@@ -1,6 +1,7 @@
 use rusqlite::Connection;
 use serde_json::Value;
 use std::{
+    fmt::Debug,
     fs::{self, FileTimes, OpenOptions},
     io::{BufRead, BufReader, Read, Write},
     net::TcpStream,
@@ -188,9 +189,13 @@ impl Fixture {
 
     fn seed(&self) -> u64 {
         let server = self.cached_server();
-        wait_for(|| server.session()["calls"].is_object());
+        let count = wait_for_value(
+            "initial computation of the calls count",
+            || server.session()["calls"]["count"].as_u64(),
+            Option::is_some,
+        );
         assert!(server.session()["total"].is_object());
-        server.session()["calls"]["count"].as_u64().unwrap()
+        count.unwrap()
     }
 
     fn mark_cache_hit(&self) {
@@ -207,10 +212,26 @@ impl Fixture {
     }
 }
 
-fn wait_for(mut ready: impl FnMut() -> bool) {
+#[track_caller]
+fn wait_for(ready: impl FnMut() -> bool) {
+    wait_for_value("condition to become true", ready, |ready| *ready);
+}
+
+#[track_caller]
+fn wait_for_value<T: Debug>(
+    condition: &str,
+    mut observe: impl FnMut() -> T,
+    ready: impl Fn(&T) -> bool,
+) -> T {
     let deadline = Instant::now() + Duration::from_secs(12);
-    while !ready() {
-        assert!(Instant::now() < deadline, "condition did not become true");
+    loop {
+        let last = observe();
+        if ready(&last) {
+            return last;
+        }
+        if Instant::now() >= deadline {
+            panic!("timed out waiting for {condition}; last observed {last:?}");
+        }
         thread::sleep(Duration::from_millis(20));
     }
 }
@@ -229,23 +250,33 @@ fn wait_for_calls(server: &Server, count: u64) {
 #[test]
 fn restart_reuses_figures_and_invalidates_on_size_mtime_and_version() {
     let fixture = Fixture::new();
+    let wait_for_count = |stage: &str, expected: u64| {
+        let server = fixture.cached_server();
+        wait_for_value(
+            &format!("{stage} (calls count {expected})"),
+            || server.session()["calls"]["count"].as_u64(),
+            |count| *count == Some(expected),
+        );
+    };
     let computed = fixture.seed();
     fixture.mark_cache_hit();
-    wait_for_calls(&fixture.cached_server(), CACHED_CALLS);
+    wait_for_count("reuse of stored figures", CACHED_CALLS);
 
-    // Keep the old time so this change is detected by size alone.
-    let old_time = fs::metadata(&fixture.log).unwrap().modified().unwrap();
-    let changed = std::str::from_utf8(PI_FIXTURE)
-        .unwrap()
-        .replacen("}\n", " }\n", 1);
-    fs::write(&fixture.log, &changed).unwrap();
+    // Add JSON whitespace before the first record, regardless of line endings.
+    // Restore the old modification time so only the size changes.
+    let old_metadata = fs::metadata(&fixture.log).unwrap();
+    let old_time = old_metadata.modified().unwrap();
+    fs::write(&fixture.log, [b" ".as_slice(), PI_FIXTURE].concat()).unwrap();
     OpenOptions::new()
         .write(true)
         .open(&fixture.log)
         .unwrap()
         .set_times(FileTimes::new().set_modified(old_time))
         .unwrap();
-    wait_for_calls(&fixture.cached_server(), computed);
+    let metadata = fs::metadata(&fixture.log).unwrap();
+    assert_eq!(metadata.len(), old_metadata.len() + 1);
+    assert_eq!(metadata.modified().unwrap(), old_time);
+    wait_for_count("invalidation after size change", computed);
 
     fixture.mark_cache_hit();
     OpenOptions::new()
@@ -254,7 +285,7 @@ fn restart_reuses_figures_and_invalidates_on_size_mtime_and_version() {
         .unwrap()
         .set_times(FileTimes::new().set_modified(SystemTime::now() - Duration::from_secs(60)))
         .unwrap();
-    wait_for_calls(&fixture.cached_server(), computed);
+    wait_for_count("invalidation after mtime change", computed);
 
     fixture.mark_cache_hit();
     let db = Connection::open(&fixture.cache).unwrap();
@@ -264,12 +295,16 @@ fn restart_reuses_figures_and_invalidates_on_size_mtime_and_version() {
     )
     .unwrap();
     drop(db);
-    wait_for_calls(&fixture.cached_server(), computed);
+    wait_for_count("invalidation after figures version change", computed);
 
     fs::remove_file(&fixture.log).unwrap();
     let server = fixture.cached_server();
     assert!(server.sessions().is_empty());
-    wait_for(|| cached_rows(&fixture.cache) == 0);
+    wait_for_value(
+        "pruning the deleted session (zero cache rows)",
+        || cached_rows(&fixture.cache),
+        |rows| *rows == 0,
+    );
 }
 
 #[test]
