@@ -444,6 +444,7 @@ impl ReconstructionState {
     pub(super) fn finish(mut self) -> NormalizedSession {
         self.finish_turn(true);
         NormalizedSession {
+            prompt_records: Vec::new(),
             harness_session_cost: None,
             turns: self.turns,
             id: self.id,

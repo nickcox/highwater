@@ -2,6 +2,7 @@
 
 mod branch;
 pub(crate) mod discovery;
+mod prompt;
 pub(crate) mod reconstruct;
 mod records;
 
@@ -52,12 +53,21 @@ pub(crate) fn load(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
             .limitations
             .insert(Limitation::RepairedCompactionLink);
     }
+    let mut source_order = branch.indexes;
+    let selected_records = source_order.len();
+    source_order.sort_unstable();
+    let mut prompt_reader = prompt::Reader::new(kind == FileKind::Subagent);
+    let prompts = &mut reconstruction.session.prompt_records;
+    for index in source_order {
+        prompt_reader.read(&records[index].value, |prompt| prompts.push(prompt));
+    }
+    prompt_reader.finish(|prompt| prompts.push(prompt));
     reconstruction.session.harness_session_cost = harness_session_cost(&records);
     Ok(Loaded {
         session: reconstruction.session,
         limitations: reconstruction.limitations,
         records: records.len(),
-        selected_records: branch.indexes.len(),
+        selected_records,
     })
 }
 

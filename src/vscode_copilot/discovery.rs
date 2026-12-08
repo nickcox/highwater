@@ -150,18 +150,18 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
             .filter(|text| !text.is_empty())
             .map(str::to_owned)
     };
-    let first_message = requests.first().and_then(|request| {
-        text(
-            request
-                .get("message")
-                .and_then(|message| message.get("text")),
-        )
-    });
+    let mut prompts = crate::domain::prompt::CataloguePrompt::default();
+    let first_message = requests
+        .iter()
+        .filter_map(super::reconstruct::user_prompt)
+        .find_map(|prompt| {
+            let typed = prompt.typed_text().map(str::trim).map(str::to_owned);
+            prompts.observe(prompt);
+            typed
+        });
     Ok(Listing {
         session_id: text(session.get("sessionId")),
-        first_prompt: first_message
-            .as_deref()
-            .and_then(crate::discovery::compact_prompt),
+        first_prompt: prompts.finish(),
         title: text(session.get("customTitle")).or(first_message),
         working_directory: file.workspace.as_deref().and_then(workspace_folder),
         created_at_ms: session.get("creationDate").and_then(Value::as_i64),

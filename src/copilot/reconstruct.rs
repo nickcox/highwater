@@ -3,7 +3,7 @@
 
 use crate::{
     claude_code::reconstruct::assistant_label,
-    domain::*,
+    domain::{prompt::PromptRecord, *},
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
@@ -36,6 +36,7 @@ struct CompactionStart {
 
 #[derive(Default)]
 struct State {
+    prompt_records: Vec<PromptRecord>,
     session_id: Option<String>,
     working_directory: Option<String>,
     model: Option<String>,
@@ -286,6 +287,7 @@ impl State {
     /// context); the label uses the text the user typed.
     fn apply_user(&mut self, line: usize, data: &Value) {
         let typed = text(data, "content").unwrap_or_default();
+        self.prompt_records.push(PromptRecord::message(&typed));
         let sent = text(data, "transformedContent").unwrap_or_else(|| typed.clone());
         let mut content = MessageContent::text(sent);
         for attachment in data
@@ -826,6 +828,7 @@ impl State {
             }
         }
         NormalizedSession {
+            prompt_records: self.prompt_records,
             harness_session_cost: self.harness_session_cost,
             turns: Vec::new(),
             id,

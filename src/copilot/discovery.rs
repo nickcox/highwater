@@ -195,6 +195,7 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
     let mut reader = BufReader::new(fs::File::open(&file.path)?);
     let mut raw = Vec::new();
     let mut in_turn = false;
+    let mut prompts = crate::domain::prompt::CataloguePrompt::default();
     loop {
         raw.clear();
         if reader.read_until(b'\n', &mut raw)? == 0 {
@@ -234,10 +235,10 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
                     listing.git_branch = Some(branch.to_owned());
                 }
             }
-            Some("user.message") if listing.first_prompt.is_none() => {
-                listing.first_prompt = record["data"]["content"]
-                    .as_str()
-                    .and_then(crate::discovery::compact_prompt);
+            Some("user.message") if !prompts.has_own_or_task() => {
+                if let Some(text) = record["data"]["content"].as_str() {
+                    prompts.observe(crate::domain::prompt::PromptRecord::message(text));
+                }
             }
             Some("assistant.turn_start") => in_turn = true,
             Some("assistant.turn_end" | "abort") => in_turn = false,
@@ -247,6 +248,7 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
             _ => {}
         }
     }
+    listing.first_prompt = prompts.finish();
     Ok(listing)
 }
 

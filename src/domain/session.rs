@@ -22,6 +22,8 @@ pub(crate) struct NormalizedSession {
     pub source: SourceDescriptor,
     pub title: Option<String>,
     pub working_directory: Option<String>,
+    /// Prompt records on the loaded branch, in source order, independent of call presence.
+    pub prompt_records: Vec<super::prompt::PromptRecord>,
     pub context_items: Vec<NormalizedContextItem>,
     pub model_calls: Vec<NormalizedModelCall>,
     pub compactions: Vec<NormalizedCompaction>,

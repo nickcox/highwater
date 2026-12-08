@@ -1152,7 +1152,7 @@ fn listing_first_prompt_skips_harness_records() {
     let listing = activity_listing(
         br#"{"type":"user","isMeta":true,"message":{"content":"instructions"}}
 {"type":"user","isCompactSummary":true,"message":{"content":"summary"}}
-{"type":"user","message":{"content":"<command-name>/clear</command-name>"}}
+{"type":"user","message":{"content":"<local-command-stdout>cleared</local-command-stdout>"}}
 {"type":"user","message":{"content":[{"type":"tool_result","content":"output"}]}}
 {"type":"user","message":{"content":"  Review\n the project  "}}
 "#,
@@ -1185,8 +1185,7 @@ fn listing_first_prompt_is_a_skill_command_as_typed() {
         Some("/review the open PR")
     );
 
-    // A built-in command is not followed by a skill's instructions, so it is left out,
-    // even when Claude Code adds other text after it.
+    // A bare built-in command followed by ordinary context is left out.
     let listing = activity_listing(
         br#"{"type":"user","message":{"content":"<command-name>/statusline</command-name>"}}
 {"type":"user","isMeta":true,"message":{"content":"Configure the status line"}}

@@ -1,6 +1,7 @@
 mod harness;
 pub(crate) mod image;
 mod limitation;
+pub(crate) mod prompt;
 pub(crate) mod session;
 pub(crate) mod source;
 

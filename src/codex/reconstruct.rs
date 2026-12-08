@@ -3,7 +3,7 @@
 
 use crate::{
     claude_code::reconstruct::assistant_label,
-    domain::*,
+    domain::{prompt::PromptRecord, *},
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
@@ -37,10 +37,10 @@ struct TurnStart {
 
 #[derive(Default)]
 struct State {
+    prompt_records: Vec<PromptRecord>,
     pending_turn: Option<TurnStart>,
-    guardian: bool,
+    prompt_reader: super::prompt::Reader,
     turns: Vec<RecordedTurn>,
-    thread_id: Option<String>,
     working_directory: Option<String>,
     model: Option<String>,
     version: Option<String>,
@@ -61,10 +61,6 @@ struct State {
     compactions: Vec<NormalizedCompaction>,
     next_compaction: Option<String>,
     limitations: BTreeSet<Limitation>,
-    /// A forked or spawned thread's file starts with a copy of the parent's history,
-    /// including the parent's calls. Its turns started before the thread was created.
-    forked: bool,
-    inherited: bool,
     /// Items from this index on were made in the current turn.
     turn_start: usize,
     turn_has_call: bool,
@@ -100,6 +96,7 @@ pub(crate) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstructio
     state.close_response();
     let working_directory = state.working_directory.clone();
     let thread_id = state
+        .prompt_reader
         .thread_id
         .clone()
         .unwrap_or_else(|| fallback_id.to_owned());
@@ -122,7 +119,7 @@ pub(crate) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstructio
     })
 }
 
-fn text(value: &Value, key: &str) -> Option<String> {
+pub(super) fn text(value: &Value, key: &str) -> Option<String> {
     value
         .get(key)
         .and_then(Value::as_str)
@@ -132,6 +129,8 @@ fn text(value: &Value, key: &str) -> Option<String> {
 
 impl State {
     fn apply(&mut self, line: usize, record: &Value) {
+        self.prompt_records
+            .extend(self.prompt_reader.record(record));
         if let Some(turn) = self.pending_turn.as_mut() {
             turn.latest_at_ms = timestamp_ms(record).or(turn.latest_at_ms);
         }
@@ -157,12 +156,6 @@ impl State {
                         started_at_ms: timestamp_ms(record),
                         latest_at_ms: timestamp_ms(record),
                     });
-                    // Turn and thread IDs are UUIDv7, which sort in the order they were made.
-                    if let (true, Some(turn), Some(thread)) =
-                        (self.forked, text(payload, "turn_id"), &self.thread_id)
-                    {
-                        self.inherited = turn < *thread;
-                    }
                 }
                 "user_message" => {
                     if let Some(turn) = self.pending_turn.as_mut() {
@@ -281,18 +274,9 @@ impl State {
     }
 
     fn apply_meta(&mut self, meta: &Value) {
-        self.guardian = meta
-            .pointer("/source/subagent/other")
-            .and_then(Value::as_str)
-            == Some("guardian");
-        if self.version.is_some() {
+        if !self.prompt_reader.apply_meta(meta) {
             return;
         }
-        self.thread_id = text(meta, "id");
-        self.forked = text(meta, "forked_from_id")
-            .or_else(|| text(meta, "parent_thread_id"))
-            .is_some();
-        self.inherited = self.forked;
         self.version = text(meta, "cli_version");
         self.working_directory = text(meta, "cwd");
         if let Some(instructions) = meta
@@ -361,7 +345,7 @@ impl State {
     }
 
     fn apply_item(&mut self, line: usize, record: &Value, payload: &Value, kind: &str) {
-        if self.inherited {
+        if self.prompt_reader.inherited {
             self.apply_inherited_item(line, payload, kind);
             return;
         }
@@ -548,7 +532,7 @@ impl State {
             return;
         };
         let count = |key: &str| usage.get(key).and_then(Value::as_u64);
-        if self.inherited
+        if self.prompt_reader.inherited
             || count("input_tokens").unwrap_or(0) == 0 && count("output_tokens").unwrap_or(0) == 0
         {
             return;
@@ -758,7 +742,7 @@ impl State {
                     ),
                 };
                 let mut item = item(id, kind, label, payload, bytes);
-                if self.guardian && item.kind == ContextItemKind::UserMessage {
+                if self.prompt_reader.guardian && item.kind == ContextItemKind::UserMessage {
                     item.metadata.insert("sentBy".into(), "harness".into());
                     item.metadata
                         .insert("turnStarter".into(), "guardianReview".into());
@@ -824,7 +808,7 @@ impl State {
     /// repeats exactly are retained; the encrypted `compaction` item is the summary.
     fn apply_compaction(&mut self, line: usize, record: &Value, payload: &Value) {
         self.close_response();
-        let summary_call = if self.inherited {
+        let summary_call = if self.prompt_reader.inherited {
             None
         } else {
             self.compaction_call(line, record, payload)
@@ -908,7 +892,7 @@ impl State {
             .map(|index| self.items[*index].id.clone())
             .collect();
         // A compaction in the parent's history only shapes the context the thread starts with.
-        if self.inherited {
+        if self.prompt_reader.inherited {
             return;
         }
         if merged {
@@ -1010,6 +994,7 @@ impl State {
             mut items,
             calls,
             turns,
+            prompt_records,
             compactions,
             ..
         } = self;
@@ -1019,6 +1004,7 @@ impl State {
             }
         }
         NormalizedSession {
+            prompt_records,
             harness_session_cost: None,
             turns,
             id,
@@ -1197,6 +1183,25 @@ fn image(part: &Value) -> ContentPart {
         return ContentPart::Unsupported;
     };
     ContentPart::Image(ImageDescriptor::from_encoded(Some(media_type), Some(data)))
+}
+
+pub(super) fn prompt_text(payload: &Value) -> String {
+    let content = &payload["content"];
+    content.as_str().map(str::to_owned).unwrap_or_else(|| {
+        content
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|part| {
+                matches!(
+                    part["type"].as_str(),
+                    Some("input_text" | "output_text" | "text")
+                )
+            })
+            .filter_map(|part| part["text"].as_str())
+            .collect::<Vec<_>>()
+            .join("\n")
+    })
 }
 
 fn content_text(content: &MessageContent) -> String {

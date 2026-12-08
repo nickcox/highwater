@@ -228,6 +228,7 @@ pub(crate) fn reconstruct(
     }
     let mut state = State {
         session: NormalizedSession {
+            prompt_records: Vec::new(),
             harness_session_cost: None,
             turns: Vec::new(),
             id: snapshot.metadata.id,

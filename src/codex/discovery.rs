@@ -126,15 +126,16 @@ fn session_file(home: &Path, path: &Path) -> Result<Option<SessionFile>, Discove
     }))
 }
 
-/// Reads `session_meta` from the first line, then reads on only until a call's usage
-/// appears. An unfinished or invalid line is skipped: the full reader decides whether the
-/// session is valid.
+/// Reads `session_meta` from the first line, then scans for call usage and an eligible
+/// local prompt or parent task. A fork without either scans to the end for a possible
+/// local prompt. The full reader decides whether incomplete or invalid lines are errors.
 pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
     let mut reader = super::open_text(&file.path)?;
     let mut listing = Listing::default();
     let mut raw = Vec::new();
     let mut first = true;
-    let mut fallback_prompt = None;
+    let mut prompt_reader = super::prompt::Reader::default();
+    let mut prompts = crate::domain::prompt::CataloguePrompt::default();
     loop {
         raw.clear();
         // Records are separated only by `\n`; text inside them can hold U+2028.
@@ -149,52 +150,32 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
             if let Ok(value) = serde_json::from_str::<Value>(line.trim_end()) {
                 if value.get("type").and_then(Value::as_str) == Some("session_meta") {
                     read_meta(value.get("payload").unwrap_or(&Value::Null), &mut listing);
+                    prompt_reader.apply_meta(&value["payload"]);
                 }
             }
             continue;
         }
-        if fallback_prompt.is_none() && line.contains("response_item") {
+        if !prompts.has_own_or_task()
+            && ["task_started", "user_message", "agent_message", "\"user\""]
+                .iter()
+                .any(|marker| line.contains(marker))
+        {
             if let Ok(value) = serde_json::from_str::<Value>(line) {
-                let payload = &value["payload"];
-                if payload["role"] == "user" {
-                    let text = payload["content"]
-                        .as_array()
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|part| part["text"].as_str())
-                        .collect::<Vec<_>>()
-                        .join(" ");
-                    if super::reconstruct::harness_label("user", text.lines().next()).is_none() {
-                        fallback_prompt = crate::discovery::compact_prompt(&text);
-                    }
-                }
-            }
-        }
-        if listing.first_prompt.is_none() && line.contains("user_message") {
-            if let Ok(value) = serde_json::from_str::<Value>(line) {
-                if value["type"] == "event_msg" && value["payload"]["type"] == "user_message" {
-                    listing.first_prompt = value["payload"]["message"]
-                        .as_str()
-                        .and_then(crate::discovery::compact_prompt);
+                if let Some(prompt) = prompt_reader.record(&value) {
+                    prompts.observe(prompt);
                 }
             }
         }
         if line.contains("\"last_token_usage\"") {
             listing.has_responses = true;
         }
-        if listing.has_responses && (listing.first_prompt.is_some() || fallback_prompt.is_some()) {
+        if listing.has_responses && (prompt_reader.guardian || prompts.has_own_or_task()) {
             break;
         }
     }
-    // Codex writes a guardian review's request itself, so it has no typed prompt.
-    let guardian = listing
-        .child
-        .as_ref()
-        .is_some_and(|child| child.kind.as_deref() == Some("guardian"));
-    listing.first_prompt = listing
-        .first_prompt
-        .or(fallback_prompt)
-        .filter(|_| !guardian);
+    if !prompt_reader.guardian {
+        listing.first_prompt = prompts.finish();
+    }
     Ok(listing)
 }
 

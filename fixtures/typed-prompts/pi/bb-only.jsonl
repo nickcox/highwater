@@ -1,0 +1,4 @@
+{"type":"session","id":"typed-prompts-pi","version":3,"timestamp":"2026-11-01T00:01:00Z"}
+{"type":"message","id":"bb-0","parentId":null,"message":{"role":"user","content":"[bb system]\nSynthetic system text"}}
+{"type":"message","id":"bb-1","parentId":"bb-0","message":{"role":"user","content":"[bb message from thread:thr_demo]\nSynthetic relay"}}
+{"type":"message","id":"response","parentId":"bb-1","message":{"role":"assistant","provider":"test","model":"m","stopReason":"stop","content":[{"type":"text","text":"Done"}],"usage":{"input":150,"output":5}}}

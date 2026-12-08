@@ -232,8 +232,8 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
     let mut line_number = 0;
     let mut first_line = None;
     let mut header = None;
-    let mut first_prompt = None;
-    let mut prompt_seen = false;
+    let mut forked_at = None;
+    let mut prompts = crate::domain::prompt::CataloguePrompt::default();
     let mut has_responses = false;
     let mut name = None;
     loop {
@@ -250,7 +250,8 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
             first_line = Some(line.trim_end_matches(['\n', '\r']).to_owned());
         }
         let needs_header = line_number <= 5 && header.is_none();
-        let needs_messages = bytes <= MAX_LISTING_BYTES && (!prompt_seen || !has_responses);
+        let needs_messages =
+            bytes <= MAX_LISTING_BYTES && (!prompts.has_own_or_task() || !has_responses);
         // Names can occur anywhere. Beyond the bounded message search, only lines
         // containing this record type are parsed, not large assistant/tool records.
         let needs_name = line.contains("\"session_info\"");
@@ -261,7 +262,10 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
             continue;
         };
         match value.get("type").and_then(Value::as_str) {
-            Some("session") if needs_header => header = Some(value),
+            Some("session") if needs_header => {
+                forked_at = crate::pi::prompt::forked_at(&value);
+                header = Some(value);
+            }
             Some("session_info") => {
                 if let Some(text) = value
                     .get("name")
@@ -274,19 +278,9 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
             }
             Some("message") if needs_messages => {
                 has_responses |= value["message"]["role"] == "assistant";
-                if !prompt_seen {
-                    if let Some(content) = crate::pi::reconstruct::typed_user_message(&value) {
-                        prompt_seen = true;
-                        let text = content
-                            .parts
-                            .iter()
-                            .filter_map(|part| match part {
-                                crate::domain::ContentPart::Text(text) => Some(text.as_str()),
-                                _ => None,
-                            })
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        first_prompt = crate::discovery::compact_prompt(&text);
+                if !prompts.has_own_or_task() {
+                    if let Some(prompt) = crate::pi::prompt::record(&value, forked_at) {
+                        prompts.observe(prompt);
                     }
                 }
             }
@@ -346,7 +340,7 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
         _ => stem.chars().take(48).collect(),
     });
     Ok(ListingMetadata {
-        first_prompt,
+        first_prompt: prompts.finish(),
         has_responses,
         reference,
         display_name,

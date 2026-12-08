@@ -190,8 +190,11 @@ mod tests {
 
 /// Keep catalogue prompts small without splitting a Unicode character.
 pub(crate) fn compact_prompt(text: &str) -> Option<String> {
+    compact_prompt_with_limit(text, 300)
+}
+
+pub(crate) fn compact_prompt_with_limit(text: &str, mut remaining: usize) -> Option<String> {
     let mut result = String::new();
-    let mut remaining = 300;
     let mut separator = false;
     for character in text.trim_start().chars() {
         if character.is_whitespace() {

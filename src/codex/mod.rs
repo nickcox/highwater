@@ -1,6 +1,7 @@
 //! Read-only OpenAI Codex session files. See docs/sources/codex.md.
 
 pub(crate) mod discovery;
+mod prompt;
 mod reconstruct;
 
 pub(crate) use reconstruct::Reconstruction as Loaded;

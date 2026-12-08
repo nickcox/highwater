@@ -3,7 +3,7 @@
 
 use super::traces::{TraceCall, Traces};
 use crate::{
-    domain::*,
+    domain::{prompt::PromptRecord, *},
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
@@ -101,10 +101,12 @@ pub(super) fn reconstruct(
             .insert(Limitation::MissingHistoricalToolDefinitions);
     }
     let working_directory = state.working_directory.clone();
+    let prompt_records = requests.iter().filter_map(user_prompt).collect();
     Ok(Reconstruction {
         limitations: std::mem::take(&mut state.limitations),
         session: state.finish(
             id,
+            prompt_records,
             text(session.get("customTitle")),
             working_directory,
             SourceDescriptor {
@@ -114,6 +116,13 @@ pub(super) fn reconstruct(
             },
         ),
     })
+}
+
+pub(super) fn user_prompt(request: &Value) -> Option<PromptRecord> {
+    request
+        .pointer("/message/text")
+        .and_then(Value::as_str)
+        .map(PromptRecord::message)
 }
 
 /// A non-empty, trimmed string.
@@ -829,6 +838,7 @@ impl<'t> State<'t> {
     fn finish(
         self,
         id: String,
+        prompt_records: Vec<PromptRecord>,
         title: Option<String>,
         working_directory: Option<String>,
         source: SourceDescriptor,
@@ -847,6 +857,7 @@ impl<'t> State<'t> {
             }
         }
         NormalizedSession {
+            prompt_records,
             // Copilot's own total for the session: the credits it recorded for each request.
             harness_session_cost: (credits > 0.0).then_some(HarnessSessionCost {
                 total_usd: credits * CREDIT_USD,

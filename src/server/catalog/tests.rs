@@ -285,3 +285,6 @@ fn pi_names_are_latest_nonempty_even_beyond_message_budget() {
     assert!(!late.has_responses);
     assert_eq!(late.display_name, "Late name");
 }
+
+#[path = "prompt_tests.rs"]
+mod prompt_tests;

@@ -1,0 +1,10 @@
+{"type":"session","id":"typed-prompts-pi","version":3,"parentSession":"parent.jsonl","timestamp":"2026-11-01T00:01:00Z"}
+{"type":"message","id":"inherited","parentId":null,"message":{"role":"user","content":"Inherited prompt"},"timestamp":"2026-11-01T00:00:00Z"}
+{"type":"message","id":"bb-0","parentId":"inherited","message":{"role":"user","content":"[bb system]\nSynthetic system text"}}
+{"type":"message","id":"bb-1","parentId":"bb-0","message":{"role":"user","content":"[bb message from thread:thr_demo]\nSynthetic relay"}}
+{"type":"message","id":"bb-2","parentId":"bb-1","message":{"role":"user","content":"[BB workflow Example \u00b7 run wfr_demo]\nSynthetic workflow task"}}
+{"type":"custom_message","id":"custom","parentId":"bb-2","customType":"extension","content":"Injected extension text"}
+{"type":"branch_summary","id":"branch-summary","parentId":"custom","summary":"Abandoned branch summary"}
+{"type":"message","id":"z-skill","parentId":"branch-summary","message":{"role":"user","content":"<skill name=\"review\">Expanded instructions</skill> Review\ntwo files"}}
+{"type":"message","id":"a-user","parentId":"z-skill","message":{"role":"user","content":"Standalone prompt\nSecond line"}}
+{"type":"message","id":"response","parentId":"a-user","message":{"role":"assistant","provider":"test","model":"m","stopReason":"stop","content":[{"type":"text","text":"Done"}],"usage":{"input":150,"output":5}}}

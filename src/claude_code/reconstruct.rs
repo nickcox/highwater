@@ -1069,6 +1069,7 @@ impl State<'_> {
             })
             .collect();
         NormalizedSession {
+            prompt_records: Vec::new(),
             harness_session_cost: None,
             turns,
             id,
@@ -1229,7 +1230,7 @@ fn identifies_harness_messages_but_not_slash_commands() {
     );
 }
 
-fn harness_starter(line: &str) -> Option<&'static str> {
+pub(super) fn harness_starter(line: &str) -> Option<&'static str> {
     for (prefix, starter) in [
         ("<task-notification>", "taskNotification"),
         ("<local-command-stdout>", "commandOutput"),

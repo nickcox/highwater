@@ -1,0 +1,9 @@
+{"type":"session_meta","payload":{"id":"01b10000-0000-7000-8000-000000000012","cli_version":"1","parent_thread_id":"01b10000-0000-7000-8000-000000000001","source":{"subagent":{"thread_spawn":{"parent_thread_id":"01b10000-0000-7000-8000-000000000001","agent_path":"/root/helper"}}}}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"01b10000-0000-7000-8000-000000000002"}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Copied history"}]}}
+{"type":"event_msg","payload":{"type":"task_started","turn_id":"01b10000-0000-7000-8000-000000000013"}}
+{"type":"response_item","payload":{"type":"agent_message","author":"/root","recipient":"/root/helper","content":[{"type":"input_text","text":"Parent task"}]}}
+{"type":"response_item","payload":{"type":"agent_message","author":"/root/peer","recipient":"/root/helper","content":[{"type":"input_text","text":"Peer update"}]}}
+{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Child user prompt"}]}}
+{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Done"}]}}
+{"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"input_tokens":130,"output_tokens":5,"total_tokens":135}}}}
