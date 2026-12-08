@@ -139,7 +139,7 @@ Dollar figures use four decimal places, as other report costs do.
 
 ## Turn figures
 
-**Starters.** Each session's `turnsByStarter` groups turns by starter (`user`, `bbSystem`, `agentMessage`, `taskNotification`, `heartbeat`, `compaction`, `guardianReview`, `injectedContext` and other recorded starters), with `turns`, `calls` and `usd`. The report-level `turnsByStarter` sums these over sessions in scope.
+**Starters.** Each session's `turnsByStarter` groups turns by starter (`user`, `bbSystem`, `agentMessage`, `bbWorkflow`, `taskNotification`, `heartbeat`, `compaction`, `guardianReview`, `injectedContext` and other recorded starters), with `turns`, `calls` and `usd`. The report-level `turnsByStarter` sums these over sessions in scope.
 
 **Expensive turns.** `expensiveTurns` lists up to three turns ranked by their whole-call cost, with ties in turn order: `turn`, `firstCall`, `lastCall`, `usd`, `breakSeconds`, `firstPromptTokens`, `lastPromptTokens`, `starter` and `prompt`. Prompt token counts are the reported totals at the first and last call; `prompt` is the first 80 characters of a user prompt, or null for other starters. Breaks use the same timing and whole seconds as `cacheRewrites`; the first turn has no preceding break. Missing figures are null. Costs sum known call costs before rounding to four decimal places, as in the other per-call figures. Text output briefly lists starter totals and the most expensive turn ranges.
 

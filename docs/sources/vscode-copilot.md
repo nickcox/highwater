@@ -17,9 +17,13 @@ Without explicit source flags, Highwater reads VS Code's and VS Code Insiders' u
 
 [The current Copilot Chat trace store](https://github.com/microsoft/vscode/blob/main/extensions/copilot/src/platform/otel/node/sqlite/otelSqliteStore.ts#L413) removes spans older than seven days when it opens the database and caps retention at 100 sessions. A missing trace does not necessarily mean it expired. Highwater identifies sessions with no matching traces, incomplete trace coverage or an unreadable database, and still shows what the chat session file recorded.
 
-Only sessions with at least one request are listed; most session files are empty. The title is the custom title, otherwise the first message. References are `vscode-copilot-…`, derived from the session ID.
+Only sessions with at least one request are listed; most session files are empty. The title is the custom title, otherwise the first typed prompt. References are `vscode-copilot-…`, derived from the session ID.
 
 VS Code Copilot records no Git branch in its session files, so the session table leaves the branch blank. Highwater does not read the folder's current checkout.
+
+## Typed prompts
+
+Highwater records each request’s full `message.text` in request order and skips bb messages. It keeps `renderedUserMessage` separately for the context view, including attachments and injected context.
 
 ## Session file format
 

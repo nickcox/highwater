@@ -10,6 +10,10 @@ Databases are opened read-only, never migrated or opened with a writable fallbac
 
 OpenCode records no Git branch. Its project table records `worktree` and `vcs`, but not a branch, so the session table leaves the branch blank. Highwater does not read the folder's current checkout.
 
+## Typed prompts
+
+OpenCode discovery reads the first prompt from the session database. The loaded session does not yet expose a list of typed prompts.
+
 ## Format
 
 - **Legacy layout:** `session`, `message` and `part` tables. Message and part `data` columns are JSON; IDs and parent and session relationships are columns. Messages are ordered by creation time and ID, and parts by ID. Part types include `text`, `reasoning`, `tool` (one mutable state object holding both the call and its result), `file`, `compaction`, `step-start`, `step-finish` and `patch`.

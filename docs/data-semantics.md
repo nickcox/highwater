@@ -94,7 +94,7 @@ Each recognised analysis turn has a `summary`. `reportedPromptTokens`, `reported
 
 User labels and turn prompts join a short bracketed tag alone on the first non-empty line to the next non-empty line. The tag contains 1–80 characters without nested brackets; other first lines stay unchanged. This rule does not apply to assistant text, commands or paths.
 
-bb messages whose first non-empty line is exactly `[bb system]` or starts with `[bb message from thread:` and ends with `]` carry `sentBy: harness` and `turnStarter: bbSystem` or `agentMessage`. They do not count as user turns or reset carried-context age.
+In Claude Code, Codex and Pi, bb messages carry `sentBy: harness`. The first non-empty line identifies the `turnStarter` as `bbSystem` for `[bb system]`, `agentMessage` for `[bb message from thread:…]` or `bbWorkflow` for `[BB workflow …]`. These messages do not count as user turns or reset carried-context age.
 
 Recorded turns include `promptItemId`, the ID of the user message item that started the turn, or null when none exists. Older analyses can omit this field. The Turn section uses it to open the starting message.
 
@@ -149,6 +149,8 @@ A cache policy says how a provider's usage counters add up to the prompt, so the
 Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and may not hold for other versions.
 
 The session catalogue includes optional `firstPrompt`, normalised to one line and limited to 300 characters plus an ellipsis when truncated. Catalogue cost totals include `includesChildren: true` when the recorded parent total already includes subagents (Claude Code). The viewer uses this flag when combining costs with child sessions hidden. A missing `total` means the cost has not been checked; `null` means no cost is available after checking.
+
+The catalogue prefers an eligible prompt when choosing `firstPrompt`. For a Claude Code or Codex subagent it shows the parent’s task when its text is visible. A fork in Claude Code, Codex or Pi shows the first inherited prompt, shortened to at most 100 characters including any ellipsis, followed by ` → ` and the fork’s own first prompt. It shows the shortened inherited prompt alone when discovery finds no prompt of the fork’s own. When discovery finds no typed prompt, visible parent task or inherited prompt, it uses the first line of the first bb message.
 
 For OpenCode, an absent `firstPrompt` can mean the server has yet to read it or the read found no first prompt. A prompt that is edited or reverted in OpenCode keeps its previous text in the catalogue until Highwater restarts, while the session remains listed in the same database file.
 

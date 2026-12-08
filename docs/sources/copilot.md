@@ -14,6 +14,10 @@ The app and the CLI keep their data under `$COPILOT_HOME` (default `~/.copilot`)
 
 The session table reads `data.context.branch` from `session.start` and `session.resume` during discovery, cached by file stamp. Resume events can record a newer branch, so discovery scans through the file. It shows the last recorded branch other than `HEAD`, with every distinct branch in first-use order in the tooltip. A resume with no branch does not erase an earlier recorded branch.
 
+## Typed prompts
+
+Highwater records the main agent’s `user.message.data.content` as the typed prompt. It skips bb messages, replay checkpoints and subagent events. The context view still uses the separately recorded `transformedContent` when available.
+
 ## Format
 
 Each line is one JSON event, `{type, data, id, timestamp, parentId}`. An unfinished last line is skipped. Events from a subagent also carry `agentId`, and events that repeat earlier history for a replay checkpoint carry `checkpoint: true`; neither is part of the main agent's conversation.

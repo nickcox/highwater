@@ -17,6 +17,10 @@ The catalogue reads the first line of each file, the `session` header, for the s
 
 Pi records no Git branch in its session files, so the session table leaves the branch blank. Highwater does not read the folder's current checkout.
 
+## Typed prompts
+
+Highwater records ordinary user messages on the selected branch in file order, excluding inherited entries, bb messages, extension messages and summaries. A leading expanded `<skill>` block becomes `/skill:name` followed by any user text. Catalogue discovery applies the same prompt rules to the first MiB of the file in file order, so it can see records from an abandoned branch or miss a later prompt.
+
 ## Format
 
 Each line is one entry with a `type`. Entries other than the header have an `id` and a `parentId`, so the file is a tree: rewinding and retrying in Pi starts a new branch from an earlier entry.
@@ -58,7 +62,7 @@ Pi 1.0.4's documentation describes `replace: true`, but its replay code ignores 
 
 A session's analysis is identified by the file's size and modification time, checked before and after reading. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. The session folder is watched for changes.
 
-The catalogue takes the first ordinary user message, excluding extension messages, commands and branch summaries, using the Pi reader’s content rules. An expanded skill block is shown as `/skill:<name>`, followed by any typed text after the block; its instructions are excluded. The reconstructed prompt has the same 300-character limit as other prompts. Prompt and assistant-message detection is limited to the first 1 MiB. Sessions without an assistant message in that range are not listed; direct references to unlisted sessions are unavailable, as for Claude Code.
+The catalogue prefers the first ordinary user message and skips extension messages, commands and branch summaries. With no typed or inherited prompt, it shows the first line of the first bb message. It shows a leading skill block as `/skill:<name>` followed by the user’s text. For a fork, it shows up to 100 characters of the first inherited prompt, then ` → ` and the fork’s own first prompt. If the fork’s own prompt is missing or falls beyond the first 1 MiB, it shows the shortened inherited prompt alone. Prompt and assistant-message detection both use that 1 MiB limit. Sessions without an assistant message in that range are unavailable in the catalogue or by direct reference.
 
 The header is the first `session` record in the first five lines, allowing a preceding non-header record. The latest non-empty `session_info.name` supplies the display name, falling back to the project and short ID. Names set by `/name`, `--name` or `pi.setSessionName()` are supported; undocumented `title` records are not used as names. The listing scans the whole file for names, but after the bounded message search it parses only lines whose text contains `"session_info"`. Listings are cached by file size and modification time, so unchanged files are not read again.
 

@@ -18,6 +18,10 @@ Transcripts are under `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects
 
 The session table reads `gitBranch` across the transcript during discovery. It shows the last branch other than `HEAD` and lists distinct branches in first-use order in the tooltip. A transcript with only `HEAD` has no branch shown. Records copied from another session (with `forkedFrom`) are left out, because their branch is the original session's. These fields are cached by file stamp.
 
+## Typed prompts
+
+Highwater records user text on the selected branch in file order. A slash command counts only when Claude Code records a skill expansion after it. A `queued_command` attachment contributes its `prompt` when `commandMode` is `prompt` and its origin is human or omitted. Copied history, peer notifications, bb messages, shell transcripts, tool results and injected context are excluded from typed prompts.
+
 ## Format
 
 Each line is one JSON record with a `type`. Records with a `uuid` and `parentUuid` form a graph; the others hold session state.
@@ -97,7 +101,7 @@ Transcripts use the same size and modification-time fingerprint as Pi files, and
 
 A synthetic 16.8 MB transcript (701 calls, 2,798 context items, one compaction) took about 0.5 s for a cold release-build analysis, 4 ms for a cached one and under 1 ms for a `304`, with about 126 MiB peak sampled server memory (`python3 scripts/benchmark-claude-code.py`).
 
-The catalogue takes the first non-meta user text, excluding compaction summaries, tool results and tag-wrapped harness records. A skill run as a command is recorded as a `<command-name>` record followed by a meta record starting "Base directory for this skill:"; its prompt is the command as typed, such as `/review-source-refresh-pr` followed by any `<command-args>`. Built-in commands such as `/clear` are left out.
+The catalogue scans the transcript in file order, so it may see prompts from an abandoned branch. It shows the parent’s task for a subagent. For a fork with `forkedFrom` records, it shows up to 100 characters of the first inherited prompt, followed by ` → ` and the fork’s own first prompt when available. A command can appear as `/name args` when the next user record is marked `isMeta` and begins “Base directory for this skill:”. Built-in commands without a skill expansion are skipped, even when they have arguments. If there is no eligible prompt or parent task, the catalogue uses the first line of the first bb message.
 
 ## Forks
 

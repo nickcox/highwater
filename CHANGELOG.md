@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Session listings prefer typed prompts and show only the first line of the first bb message when there is no typed prompt, visible parent task or inherited prompt. Claude Code slash commands appear when Claude Code records a skill expansion, and their arguments are shown when recorded.
+
+- Fork listings in Claude Code, Codex and Pi show the first inherited prompt alongside the fork’s own first prompt when both are available. Codex spawned-subagent rows show the parent’s task when its text is visible and use the fork’s prompts when the task is encrypted.
+
+- Reports identify bb workflow turns in Claude Code, Codex and Pi as `bbWorkflow` and leave their user prompt blank.
+
 - Highwater saves file-session costs and call figures in a local cache. On restart, unchanged sessions get their figures after the first catalogue scan without rereading their logs. Use `--session-cache <path>` to choose the cache file or `--no-session-cache` to compute the figures on every start.
 
 - Highwater starts faster and uses less memory with large OpenCode databases, including sessions with long first prompts. It also skips rereading the OpenCode session catalogue while the database is unchanged.

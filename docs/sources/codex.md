@@ -15,6 +15,10 @@ Codex keeps its data under `$CODEX_HOME` (default `~/.codex`), which Highwater r
 
 The session table reads the Git branch from `session_meta.payload.git.branch` at discovery, cached by file stamp. Codex records it once at the start; an absent branch stays blank.
 
+## Typed prompts
+
+Highwater records user text from `response_item` messages and `user_message` events in file order. When both records repeat the same text in a turn, it is counted once. Copied history, guardian reviews, injected context and bb messages are left out. A spawned subagent’s initial task can arrive as a user message or an `agent_message` from the parent. Highwater identifies the parent task using `author`, `recipient` and the spawned agent’s `agent_path`, as recorded in local Codex sessions. Messages from other agents are left out.
+
 ## Format
 
 Each line is one JSON record, `{timestamp, type, payload}`. Records are split only at `\n`: text inside them can contain Unicode line separators (U+2028), which some line-splitting functions also treat as line ends. An unfinished last line is skipped.
@@ -60,6 +64,6 @@ With the system prompt recorded, most of each call's input is in the file. Over 
 - **`wait` results.** The exec tool's `wait` results are recorded as the full list of output chunks, but the model is sent less (in the surveyed sessions, about 12,000 tokens of a median 18,000). There are too few to work out the rule, so they are counted at their recorded size.
 - **Linking a spawned subagent to its tool call.** The parent's `spawn_agent` call is not yet linked to the child session it started; child sessions are linked to their parent thread only.
 
-The catalogue scans until it has found usage and a prompt candidate. It prefers the first user-message event it finds. If it finds no such event, it uses the first user-role `response_item` with usable text, excluding items whose first line starts with a tag such as `<environment_context>` or the heading `# AGENTS.md`. Compressed files use the same reader. A guardian review has no first prompt, because Codex writes its review request itself.
+The catalogue scans until it finds usage and the first eligible prompt or parent task. A fork’s first prompt shows up to 100 characters of the first inherited prompt, then ` → ` and the fork’s own first prompt. If the fork has no prompt of its own, the catalogue shows the shortened inherited prompt alone. A spawned subagent shows the parent’s task when its text is visible. When Codex records only a routing header and encrypted task text, the catalogue uses the fork’s prompts. Guardian reviews have no first prompt.
 
 The session table's estimated cost and its **Model**, **Calls** and **Peak input** come from the same full load of each file, in the background.
