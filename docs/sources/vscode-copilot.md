@@ -23,7 +23,7 @@ VS Code Copilot records no Git branch in its session files, so the session table
 
 ## Typed prompts
 
-Highwater records each request’s full `message.text` in request order and skips bb messages. It keeps `renderedUserMessage` separately for the context view, including attachments and injected context.
+Highwater records each request’s full `message.text` in request order and skips bb messages in typed prompts. It also uses `message.text` to mark bb request items as harness messages, so the report does not count them as user turns. It keeps `renderedUserMessage` separately for the context view, including attachments and injected context. A bb request can still have a turn range in the viewer.
 
 ## Session file format
 

@@ -107,7 +107,7 @@ Each recognised analysis turn has a `summary`. `reportedPromptTokens`, `reported
 
 User labels and turn prompts join a short bracketed tag alone on the first non-empty line to the next non-empty line. The tag contains 1–80 characters without nested brackets; other first lines stay unchanged. This rule does not apply to assistant text, commands or paths.
 
-In Claude Code, Codex and Pi, bb messages carry `sentBy: harness`. The first non-empty line identifies the `turnStarter` as `bbSystem` for `[bb system]`, `agentMessage` for `[bb message from thread:…]` or `bbWorkflow` for `[BB workflow …]`. These messages do not count as user turns or reset carried-context age.
+In Claude Code, Codex, Pi and VS Code Copilot, bb messages carry `sentBy: harness`. VS Code Copilot classifies the request item from the typed `message.text`, not the rendered message sent to the model. The first non-empty line identifies the `turnStarter` as `bbSystem` for `[bb system]`, `agentMessage` for `[bb message from thread:…]` or `bbWorkflow` for `[BB workflow …]`. These messages do not count as user turns or reset carried-context age.
 
 Recorded turns include `promptItemId`, the ID of the user message item that started the turn, or null when none exists. Older analyses can omit this field. The Turn section uses it to open the starting message.
 

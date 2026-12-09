@@ -27,6 +27,52 @@ fn only_the_last_pending_request_is_unfinished() {
     assert!(session.turns[1].duration_estimated);
 }
 
+#[test]
+fn bb_request_metadata_uses_typed_text_not_the_message_as_sent() {
+    for (typed, rendered, starter) in [
+        ("\n[bb system]\nNotice", "Rendered notice", Some("bbSystem")),
+        (
+            "[bb message from thread:thr_test]\nNotice",
+            "Rendered notice",
+            Some("agentMessage"),
+        ),
+        (
+            "[BB workflow run]\nNotice",
+            "Rendered notice",
+            Some("bbWorkflow"),
+        ),
+        ("Human prompt", "[bb system]\nInjected notice", None),
+    ] {
+        let request = json!({
+            "requestId":"a", "message":{"text":typed},
+            "response":[{"value":"Done"}],
+            "result":{"metadata":{"renderedUserMessage":[{"type":1,"text":rendered}]}}
+        });
+        let session = super::reconstruct::reconstruct(
+            &json!({"sessionId":"bb-requests","requests":[request]}),
+            None,
+            None,
+            true,
+        )
+        .unwrap()
+        .session;
+        let turn = &session.turns[0];
+        let item = session
+            .context_items
+            .iter()
+            .find(|item| Some(&item.id) == turn.prompt_item_id.as_ref())
+            .unwrap();
+        assert_eq!(
+            item.metadata.get("sentBy").map(String::as_str),
+            starter.map(|_| "harness")
+        );
+        assert_eq!(
+            item.metadata.get("turnStarter").map(String::as_str),
+            starter
+        );
+    }
+}
+
 fn user_dir() -> PathBuf {
     fs::canonicalize("fixtures/vscode-copilot/User").expect("fixture folder")
 }

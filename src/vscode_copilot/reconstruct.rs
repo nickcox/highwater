@@ -341,13 +341,21 @@ impl<'t> State<'t> {
                 || "User message".to_owned(),
                 |line| format!("User · {line}"),
             );
+            let metadata = crate::domain::prompt::bb_message_starter(message)
+                .map(|starter| {
+                    BTreeMap::from([
+                        ("sentBy".into(), "harness".into()),
+                        ("turnStarter".into(), starter.into()),
+                    ])
+                })
+                .unwrap_or_default();
             self.insert(NormalizedContextItem {
                 id: format!("vscode-copilot:user:{request_id}"),
                 kind: ContextItemKind::UserMessage,
                 label,
                 source_record_id: Some(request_id.clone()),
                 source_tool_call_id: None,
-                metadata: BTreeMap::new(),
+                metadata,
                 serialized_size_bytes: content_bytes(&content),
                 payload: TokenizationPayload::UserMessage(content),
                 presence: Vec::new(),
