@@ -178,7 +178,9 @@ impl State {
                         }
                     }
                 }
-                "task_complete" | "turn_aborted" => self.record_turn(payload, kind),
+                "task_complete" | "turn_aborted" => {
+                    self.record_turn(payload, kind, timestamp_ms(record));
+                }
                 "token_count" => self.apply_usage(payload),
                 _ => {}
             },
@@ -188,7 +190,7 @@ impl State {
         }
     }
 
-    fn record_turn(&mut self, payload: &Value, kind: &str) {
+    fn record_turn(&mut self, payload: &Value, kind: &str, ended_at_ms: Option<i64>) {
         if !self.pending_turn.as_ref().is_some_and(|turn| {
             payload.get("turn_id").and_then(Value::as_str) == Some(turn.id.as_str())
         }) {
@@ -204,11 +206,18 @@ impl State {
         } else {
             TurnStatus::Completed
         };
-        let duration_ms = payload
-            .get("duration_ms")
-            .and_then(Value::as_u64)
-            .and_then(turn_duration_ms);
-        self.push_turn(turn, duration_ms, false, status);
+        let (duration_ms, estimated) = match payload.get("duration_ms") {
+            Some(recorded) => (recorded.as_u64().and_then(turn_duration_ms), false),
+            None => {
+                let elapsed = ended_at_ms
+                    .zip(turn.started_at_ms)
+                    .and_then(|(end, start)| end.checked_sub(start))
+                    .and_then(|duration| u64::try_from(duration).ok())
+                    .and_then(turn_duration_ms);
+                (elapsed, elapsed.is_some())
+            }
+        };
+        self.push_turn(turn, duration_ms, estimated, status);
     }
 
     /// Adds a turn that has at least one call. A turn with no calls is left out.

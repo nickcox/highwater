@@ -35,6 +35,8 @@ Each line is one JSON record, `{timestamp, type, payload}`. Records are split on
 
 ## Reading sessions
 
+Highwater matches a `task_started` event to `task_complete` or `turn_aborted` by turn ID. If the end event has no `duration_ms`, Highwater estimates elapsed time from the matched event timestamps when both are valid and in order.
+
 Recorded turns without a prompt identify their starter as `compaction` when the first call is a compaction call, otherwise `heartbeat`. Guardian review requests are harness-written user-message items (`sentBy: harness`, `turnStarter: guardianReview`), not user turns. Other known harness context is already represented as custom messages rather than user messages.
 
 - **Calls.** A call starts at a response's first output item (reasoning, an assistant message or a tool call), with the items in context at that point. Its usage comes from the next `token_count` event, which Codex writes after the response's tool outputs. An output item after a tool output, with no `token_count` between them, starts a new call without usage. A `token_count` with no input or output, such as the one written after each compaction, is not a call.

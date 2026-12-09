@@ -23,6 +23,102 @@ fn file_for(number: &str) -> super::discovery::SessionFile {
 }
 
 #[test]
+fn turn_timing_uses_the_matching_end_event_when_duration_is_absent() {
+    use crate::domain::TurnStatus;
+    use serde_json::{json, Value};
+
+    let source = fs::read_to_string(file_for("001").path).unwrap();
+    let mut records: Vec<Value> = source
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let end = records
+        .iter()
+        .position(|record| record["payload"]["type"] == "task_complete")
+        .unwrap();
+    let mut unrelated = records[end].clone();
+    unrelated["payload"]["turn_id"] = json!("other");
+    unrelated["timestamp"] = json!("2026-10-01T00:00:07Z");
+    records.insert(end, unrelated);
+    for (kind, timestamp, recorded, duration, estimated, status) in [
+        (
+            "task_complete",
+            json!("2026-10-01T00:00:04Z"),
+            None,
+            Some(3000),
+            true,
+            TurnStatus::Completed,
+        ),
+        (
+            "turn_aborted",
+            json!("2026-10-01T00:00:04Z"),
+            None,
+            Some(3000),
+            true,
+            TurnStatus::Interrupted,
+        ),
+        (
+            "task_complete",
+            json!("2026-10-01T00:00:04Z"),
+            Some(json!(42)),
+            Some(42),
+            false,
+            TurnStatus::Completed,
+        ),
+        (
+            "task_complete",
+            json!("2026-10-01T00:00:04Z"),
+            Some(json!(-1)),
+            None,
+            false,
+            TurnStatus::Completed,
+        ),
+        (
+            "task_complete",
+            Value::Null,
+            None,
+            None,
+            false,
+            TurnStatus::Completed,
+        ),
+        (
+            "task_complete",
+            json!("2026-10-01T00:00:00Z"),
+            None,
+            None,
+            false,
+            TurnStatus::Completed,
+        ),
+    ] {
+        let matched = &mut records[end + 1];
+        matched["timestamp"] = timestamp;
+        matched["payload"]["type"] = json!(kind);
+        let payload = matched["payload"].as_object_mut().unwrap();
+        match recorded {
+            Some(value) => {
+                payload.insert("duration_ms".into(), value);
+            }
+            None => {
+                payload.remove("duration_ms");
+            }
+        }
+        let source = records
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        let session = super::reconstruct::reconstruct(&source, "synthetic")
+            .unwrap()
+            .session;
+        assert_eq!(session.turns.len(), 1);
+        let turn = &session.turns[0];
+        assert_eq!(turn.status, Some(status));
+        assert_eq!(turn.duration_ms, duration);
+        assert_eq!(turn.duration_estimated, estimated);
+    }
+}
+
+#[test]
 fn discovery_finds_dated_and_archived_sessions_and_nothing_else() {
     let names: Vec<String> = find_files(&home(), None)
         .expect("discovery")
