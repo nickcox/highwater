@@ -42,6 +42,7 @@ pub(super) struct ReconstructionState {
     pub(super) id: String,
     source: SourceDescriptor,
     pub(super) working_directory: Option<String>,
+    track_context: bool,
     items: Vec<NormalizedContextItem>,
     item_indices: HashMap<String, ItemIndex>,
     calls: Vec<NormalizedModelCall>,
@@ -62,11 +63,13 @@ impl ReconstructionState {
         id: String,
         working_directory: Option<String>,
         source: SourceDescriptor,
+        track_context: bool,
     ) -> Self {
         Self {
             id,
             source,
             working_directory,
+            track_context,
             items: Vec::new(),
             item_indices: HashMap::new(),
             calls: Vec::new(),
@@ -148,6 +151,9 @@ impl ReconstructionState {
     }
 
     pub(super) fn apply_system(&mut self, update: system_context::SystemUpdate, entry: &PiEntry) {
+        if !self.track_context {
+            return;
+        }
         let items = self.system.apply(update, entry, &self.id);
         if self.system.loadout_known {
             self.legacy_tools.clear();
@@ -173,6 +179,9 @@ impl ReconstructionState {
         tokens: u64,
         model: String,
     ) {
+        if !self.track_context {
+            return;
+        }
         let Some(keeps) = crate::analysis::claude_keeps_prior_thinking(&model) else {
             return;
         };
@@ -212,7 +221,7 @@ impl ReconstructionState {
         item: NormalizedContextItem,
         call: Option<Box<AssistantCall>>,
     ) {
-        if call.is_none() && item.kind == ContextItemKind::ToolDefinition {
+        if self.track_context && call.is_none() && item.kind == ContextItemKind::ToolDefinition {
             // Legacy declaration records have no verified delta identity. Keep them
             // out of summary lineage; an authoritative modern loadout supersedes them.
             let index = insert_item(
@@ -226,7 +235,7 @@ impl ReconstructionState {
             }
             return;
         }
-        if call.is_none() && item.kind == ContextItemKind::UserMessage {
+        if self.track_context && call.is_none() && item.kind == ContextItemKind::UserMessage {
             let ending: HashSet<ItemIndex> = self.turn_thinking.drain(..).collect();
             self.active.retain(|index| !ending.contains(index));
         }
@@ -237,17 +246,12 @@ impl ReconstructionState {
                 .iter()
                 .chain(&self.legacy_tools)
                 .chain(&self.active)
-                .map(|index| self.items[index.0].id.clone())
+                .map(|item_index| {
+                    let item = &mut self.items[item_index.0];
+                    item.extend_presence(index);
+                    item.id.clone()
+                })
                 .collect();
-            for item_index in self
-                .global
-                .iter()
-                .chain(&self.legacy_tools)
-                .chain(&self.active)
-            {
-                let item = &mut self.items[item_index.0];
-                item.extend_presence(index);
-            }
             let contextual = assistant_response_is_contextual(call.stop_reason.as_deref());
             self.calls.push(NormalizedModelCall {
                 retried: false,
@@ -269,14 +273,16 @@ impl ReconstructionState {
         } else {
             true
         };
-        let index = insert_item(
-            &mut self.items,
-            &mut self.item_indices,
-            item.id.clone(),
-            item,
-        );
-        if contextual {
-            self.active.push(index);
+        if self.track_context {
+            let index = insert_item(
+                &mut self.items,
+                &mut self.item_indices,
+                item.id.clone(),
+                item,
+            );
+            if contextual {
+                self.active.push(index);
+            }
         }
     }
 
@@ -286,6 +292,9 @@ impl ReconstructionState {
         mut item: NormalizedContextItem,
         stop_reason: Option<&str>,
     ) {
+        if !self.track_context {
+            return;
+        }
         item.metadata.insert("inherited".into(), "true".into());
         let index = insert_item(
             &mut self.items,
@@ -314,6 +323,17 @@ impl ReconstructionState {
             usage,
             recorded_at_ms,
         } = record;
+        let record_id = item
+            .source_record_id
+            .clone()
+            .expect("interpreted compaction has a source record");
+        let usage = usage.filter(|_| own);
+        if !self.track_context {
+            if let Some(usage) = usage {
+                self.push_compaction_call(&[], usage, recorded_at_ms, &record_id);
+            }
+            return;
+        }
         let previous_globals: HashSet<ItemIndex> = self
             .global
             .iter()
@@ -324,10 +344,6 @@ impl ReconstructionState {
             self.apply_system(system_context::SystemUpdate::parse(entry, true), entry);
         }
         let summary_id = item.id.clone();
-        let record_id = item
-            .source_record_id
-            .clone()
-            .expect("interpreted compaction has a source record");
         let summary_index = insert_item(
             &mut self.items,
             &mut self.item_indices,
@@ -359,7 +375,7 @@ impl ReconstructionState {
             .collect();
         // The call that wrote the summary read a shortened form of the removed items (about
         // half their size, measured on local sessions) and Pi's summarising prompt.
-        let summary_call = match usage.filter(|_| own) {
+        let summary_call = match usage {
             Some(usage) => {
                 let input_id = format!("{summary_id}:input");
                 let input = insert_item(

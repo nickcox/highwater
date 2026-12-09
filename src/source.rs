@@ -12,6 +12,8 @@ use crate::{
 };
 use std::{
     collections::BTreeSet,
+    fs::File,
+    io::BufReader,
     path::PathBuf,
     sync::{atomic::AtomicBool, Arc},
 };
@@ -154,6 +156,17 @@ pub(crate) fn load(
                 limitations: Some(reconstructed.limitations),
             })
         }
+    }
+}
+
+/// Load calls and typed prompts for the figures job, without requiring context reconstruction.
+pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedSession, LoadError> {
+    match locator.reader {
+        FileReader::Pi => {
+            let file = File::open(&locator.path).map_err(SourceError::Io)?;
+            Ok(PiSourceAdapter.parse_figures(&mut BufReader::new(file))?)
+        }
+        _ => load_file(locator).map(|loaded| loaded.normalized),
     }
 }
 

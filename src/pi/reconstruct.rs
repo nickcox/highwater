@@ -49,20 +49,28 @@ impl SessionSourceAdapter for PiSourceAdapter {
     }
 
     fn parse(&self, input: &mut dyn BufRead) -> Result<NormalizedSession, SourceError> {
-        self.parse_reader_with_stats(input)
-            .map(|(session, _)| session)
+        self.replay(input, true).map(|(session, _)| session)
     }
 }
 
 impl PiSourceAdapter {
-    pub(crate) fn parse_reader_with_stats(
+    pub(crate) fn parse_figures(
         &self,
         input: &mut dyn BufRead,
+    ) -> Result<NormalizedSession, SourceError> {
+        self.replay(input, false).map(|(session, _)| session)
+    }
+
+    fn replay(
+        &self,
+        input: &mut dyn BufRead,
+        track_context: bool,
     ) -> Result<(NormalizedSession, PiParseStats), SourceError> {
         let entries = parse_reader(input).map_err(source_error_from_parse)?;
         let selected = select_branch(&entries)?;
         let selected_entries = selected.len();
-        let session = reconstruct_selected(&entries, self.source_descriptor(), selected)?;
+        let session =
+            reconstruct_selected(&entries, self.source_descriptor(), selected, track_context)?;
         Ok((
             session,
             PiParseStats {
@@ -78,7 +86,7 @@ impl PiSourceAdapter {
     ) -> Result<(NormalizedSession, PiParseStats), SourceError> {
         let file = std::fs::File::open(path).map_err(SourceError::Io)?;
         let mut reader = std::io::BufReader::new(file);
-        self.parse_reader_with_stats(&mut reader)
+        self.replay(&mut reader, true)
     }
 }
 
@@ -86,6 +94,7 @@ fn reconstruct_selected(
     entries: &[PiEntry],
     source: SourceDescriptor,
     selected: Vec<usize>,
+    track_context: bool,
 ) -> Result<NormalizedSession, SourceError> {
     let header = entries.iter().find(|entry| entry.kind == "session");
     let id = header
@@ -119,7 +128,7 @@ fn reconstruct_selected(
         .collect();
     let tool_invocations = collect_tool_invocations(entries, &selected);
     let forked_at = header.and_then(|header| super::prompt::forked_at(&header.value));
-    let mut state = ReconstructionState::new(id, working_directory, source);
+    let mut state = ReconstructionState::new(id, working_directory, source, track_context);
 
     for entry_index in &selected {
         state.record_timestamp(timestamp(&entries[*entry_index]).map(|at| at.timestamp_millis()));

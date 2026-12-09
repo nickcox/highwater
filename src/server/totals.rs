@@ -124,21 +124,11 @@ impl TotalKey {
         if !matches() {
             return ReadResult::Changed(self.read_snapshot(file));
         }
-        // The calls the session summary counts, so a full load of every file.
-        let loaded = crate::source::load_file(file).ok();
-        let prompts = index_prompts.then(|| {
-            let mut text = String::new();
-            if let Some(loaded) = &loaded {
-                for prompt in typed_prompts(&loaded.normalized) {
-                    append_prompt(&mut text, prompt);
-                }
-            }
-            prompt_index::strip_markers(&mut text);
-            text
-        });
+        let loaded = crate::source::load_file_for_figures(file).ok();
+        let prompts = index_prompts.then(|| file_prompt_text(loaded.as_ref()));
         let figures = cached
             .cloned()
-            .unwrap_or_else(|| file_figures(loaded.as_ref().map(|loaded| &loaded.normalized)));
+            .unwrap_or_else(|| file_figures(loaded.as_ref()));
         drop(loaded);
         after_read();
         if matches() {
@@ -175,12 +165,9 @@ impl TotalKey {
         let end = bytes.iter().rposition(|byte| *byte == b'\n')?;
         bytes.truncate(end + 1);
         let loaded = match file.reader {
-            FileReader::Pi => {
-                PiSourceAdapter
-                    .parse_reader_with_stats(&mut Cursor::new(&bytes))
-                    .ok()?
-                    .0
-            }
+            FileReader::Pi => PiSourceAdapter
+                .parse_figures(&mut Cursor::new(&bytes))
+                .ok()?,
             FileReader::ClaudeCode(kind) => {
                 crate::claude_code::load_reader(bytes.as_slice(), kind)
                     .ok()?
@@ -201,6 +188,17 @@ impl TotalKey {
         };
         Some(file_figures(Some(&loaded)))
     }
+}
+
+fn file_prompt_text(loaded: Option<&NormalizedSession>) -> String {
+    let mut text = String::new();
+    if let Some(loaded) = loaded {
+        for prompt in typed_prompts(loaded) {
+            append_prompt(&mut text, prompt);
+        }
+    }
+    prompt_index::strip_markers(&mut text);
+    text
 }
 
 fn file_figures(loaded: Option<&NormalizedSession>) -> SessionTotals {
@@ -992,6 +990,50 @@ mod tests {
     #[test]
     fn codex_snapshot_rejects_an_invalid_complete_line() {
         assert!(figures_after_append(FileReader::Codex, CODEX_LOG, "{invalid\n").is_none());
+    }
+
+    #[test]
+    fn pi_figures_and_prompt_text_match_full_load_for_every_fixture() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let entries = ["pi", "typed-prompts/pi"]
+            .into_iter()
+            .flat_map(|dir| fs::read_dir(base.join(dir)).unwrap());
+        for entry in entries {
+            let path = entry.unwrap().path();
+            if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
+                continue;
+            }
+            let stamp = FileStamp::of(&fs::metadata(&path).unwrap());
+            let file = FileLocator {
+                path,
+                reader: FileReader::Pi,
+            };
+            let full = crate::source::load_file(&file).ok();
+            let session = full.as_ref().map(|loaded| &loaded.normalized);
+            let key = TotalKey {
+                locator: SessionLocator::File(file.clone()),
+                size: Some(stamp.byte_size),
+                modified: stamp.modified_nanos,
+                database_revision: None,
+                started_ms: None,
+            };
+            let ReadResult::Current(read) = key.read(true, None, || {}) else {
+                panic!("fixture changed: {:?}", file.path);
+            };
+            assert_eq!(read.figures, file_figures(session), "{:?}", file.path);
+            assert_eq!(
+                read.prompts,
+                Some(file_prompt_text(session)),
+                "{:?}",
+                file.path
+            );
+            assert_eq!(
+                key.read_snapshot(&file),
+                session.map(|session| file_figures(Some(session))),
+                "{:?}",
+                file.path
+            );
+        }
     }
 
     #[test]
