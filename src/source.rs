@@ -166,6 +166,9 @@ pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedS
             let file = File::open(&locator.path).map_err(SourceError::Io)?;
             Ok(PiSourceAdapter.parse_figures(&mut BufReader::new(file))?)
         }
+        FileReader::ClaudeCode(kind) => crate::claude_code::load_for_figures(&locator.path, kind)
+            .map(|loaded| loaded.session)
+            .map_err(LoadError::ClaudeCode),
         _ => load_file(locator).map(|loaded| loaded.normalized),
     }
 }

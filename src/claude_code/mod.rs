@@ -30,13 +30,22 @@ pub(crate) struct Loaded {
 
 /// Synchronous; intended for a bounded blocking worker. Never writes.
 pub(crate) fn load(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
+    load_path(path, kind, true)
+}
+
+pub(crate) fn load_for_figures(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
+    load_path(path, kind, false)
+}
+
+fn load_path(path: &Path, kind: FileKind, track_context: bool) -> Result<Loaded, SourceError> {
     let file = File::open(path).map_err(SourceError::Io)?;
-    load_reader(BufReader::new(file), kind)
+    load_reader(BufReader::new(file), kind, track_context)
 }
 
 pub(crate) fn load_reader(
     reader: impl std::io::BufRead,
     kind: FileKind,
+    track_context: bool,
 ) -> Result<Loaded, SourceError> {
     let records = records::parse(reader)?;
     let branch = branch::select(&records)?;
@@ -52,7 +61,8 @@ pub(crate) fn load_reader(
         (FileKind::Subagent, Some(agent_id)) => format!("{session_id}:{agent_id}"),
         _ => session_id.to_owned(),
     };
-    let mut reconstruction = reconstruct::reconstruct(&records, &branch.indexes, id)?;
+    let mut reconstruction =
+        reconstruct::reconstruct(&records, &branch.indexes, id, track_context)?;
     if branch.repaired_compaction_link {
         reconstruction
             .limitations

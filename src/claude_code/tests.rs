@@ -1209,7 +1209,8 @@ fn copied_history_is_context_even_without_the_source_file() {
     let copied = &records[..2];
     let branch = super::branch::select(copied).unwrap();
     let empty =
-        super::reconstruct::reconstruct(copied, &branch.indexes, "unused-copy".into()).unwrap();
+        super::reconstruct::reconstruct(copied, &branch.indexes, "unused-copy".into(), true)
+            .unwrap();
     assert!(empty.session.model_calls.is_empty());
     assert!(empty.session.turns.is_empty());
 }

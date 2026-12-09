@@ -48,6 +48,7 @@ struct PendingCompaction {
 
 struct Response {
     item: Option<usize>,
+    failed: bool,
     call: usize,
     model: Option<String>,
     has_thinking: bool,
@@ -55,6 +56,7 @@ struct Response {
 
 struct State<'a> {
     records: &'a [Record],
+    track_context: bool,
     working_directory: Option<String>,
     items: Vec<NormalizedContextItem>,
     item_indexes: HashMap<String, usize>,
@@ -78,6 +80,7 @@ pub(super) fn reconstruct(
     records: &[Record],
     branch: &[usize],
     session_id: String,
+    track_context: bool,
 ) -> Result<Reconstruction, SourceError> {
     let on_branch = || branch.iter().map(|index| &records[*index]);
     let working_directory = on_branch()
@@ -90,30 +93,33 @@ pub(super) fn reconstruct(
         .to_owned();
     let mut tool_names = HashMap::new();
     let mut failed_tools = HashSet::new();
-    for record in on_branch() {
-        for block in record.blocks() {
-            match block.get("type").and_then(Value::as_str) {
-                Some("tool_use") if record.kind() == "assistant" => {
-                    if let Some(id) = block.get("id").and_then(Value::as_str) {
-                        let name = block.get("name").and_then(Value::as_str).unwrap_or("");
-                        let input = block.get("input").cloned().unwrap_or(Value::Null);
-                        tool_names.insert(id.to_owned(), (name.to_owned(), input));
+    if track_context {
+        for record in on_branch() {
+            for block in record.blocks() {
+                match block.get("type").and_then(Value::as_str) {
+                    Some("tool_use") if record.kind() == "assistant" => {
+                        if let Some(id) = block.get("id").and_then(Value::as_str) {
+                            let name = block.get("name").and_then(Value::as_str).unwrap_or("");
+                            let input = block.get("input").cloned().unwrap_or(Value::Null);
+                            tool_names.insert(id.to_owned(), (name.to_owned(), input));
+                        }
                     }
-                }
-                Some("tool_result")
-                    if record.kind() == "user"
-                        && block.get("is_error").and_then(Value::as_bool) == Some(true) =>
-                {
-                    if let Some(id) = block.get("tool_use_id").and_then(Value::as_str) {
-                        failed_tools.insert(id.to_owned());
+                    Some("tool_result")
+                        if record.kind() == "user"
+                            && block.get("is_error").and_then(Value::as_bool) == Some(true) =>
+                    {
+                        if let Some(id) = block.get("tool_use_id").and_then(Value::as_str) {
+                            failed_tools.insert(id.to_owned());
+                        }
                     }
+                    _ => {}
                 }
-                _ => {}
             }
         }
     }
     let mut state = State {
         records,
+        track_context,
         working_directory,
         items: Vec::new(),
         item_indexes: HashMap::new(),
@@ -140,21 +146,23 @@ pub(super) fn reconstruct(
     // Only the interactive CLI writes duration records. Sessions without any, such as those
     // run through the Agent SDK, have their turns estimated from timestamps instead.
     let mut recorded_durations = false;
-    for (index, record) in records.iter().enumerate() {
-        if record.kind() == "system"
-            && record.subtype() == Some("turn_duration")
-            && !record.flag("isSidechain")
-        {
-            recorded_durations = true;
-            if let (Some(parent), Some(duration)) = (
-                record.parent(),
-                record
-                    .value
-                    .get("durationMs")
-                    .and_then(Value::as_u64)
-                    .and_then(turn_duration_ms),
-            ) {
-                markers.entry(parent).or_default().push((index, duration));
+    if track_context {
+        for (index, record) in records.iter().enumerate() {
+            if record.kind() == "system"
+                && record.subtype() == Some("turn_duration")
+                && !record.flag("isSidechain")
+            {
+                recorded_durations = true;
+                if let (Some(parent), Some(duration)) = (
+                    record.parent(),
+                    record
+                        .value
+                        .get("durationMs")
+                        .and_then(Value::as_u64)
+                        .and_then(turn_duration_ms),
+                ) {
+                    markers.entry(parent).or_default().push((index, duration));
+                }
             }
         }
     }
@@ -360,6 +368,7 @@ impl State<'_> {
     fn apply(&mut self, record: &Record) -> Result<(), SourceError> {
         match record.kind() {
             "assistant" => self.apply_assistant(record),
+            _ if !self.track_context => Ok(()),
             "user" => {
                 self.apply_user(record);
                 Ok(())
@@ -396,7 +405,7 @@ impl State<'_> {
 
     // Copied responses provide context, not calls or tool runs of this session.
     fn apply_inherited_assistant(&mut self, record: &Record) {
-        if record.flag("isApiErrorMessage") {
+        if !self.track_context || record.flag("isApiErrorMessage") {
             return;
         }
         let Some(message_id) = record.message_id() else {
@@ -447,22 +456,25 @@ impl State<'_> {
             .message()
             .ok_or(SourceError::RequiredField { field: "message" })?;
         let usage = message.get("usage");
-        let has_thinking = record
-            .blocks()
-            .iter()
-            .any(|block| block.get("type").and_then(Value::as_str) == Some("thinking"));
+        let has_thinking = self.track_context
+            && record
+                .blocks()
+                .iter()
+                .any(|block| block.get("type").and_then(Value::as_str) == Some("thinking"));
         if let Some(response) = self.responses.get_mut(&message_id) {
             response.has_thinking |= has_thinking;
             let (call, item) = (response.call, response.item);
-            let Some(item) = item else {
+            if response.failed {
                 // Later records of a failed attempt add nothing.
                 return Ok(());
-            };
+            }
             self.calls[call].reported_usage = reported_usage(usage)?;
-            for block in record.blocks() {
-                let converted = self.assistant_block(block);
-                self.push_assistant_block(item, converted, record.source_bytes);
-                self.add_tool_call(call, block);
+            if let Some(item) = item {
+                for block in record.blocks() {
+                    let converted = self.assistant_block(block);
+                    self.push_assistant_block(item, converted, record.source_bytes);
+                    self.add_tool_call(call, block);
+                }
             }
             return Ok(());
         }
@@ -471,11 +483,12 @@ impl State<'_> {
         let context_item_ids = self
             .active
             .iter()
-            .map(|item| self.items[*item].id.clone())
+            .map(|item| {
+                let item = &mut self.items[*item];
+                item.extend_presence(index);
+                item.id.clone()
+            })
             .collect();
-        for item in &self.active {
-            self.items[*item].extend_presence(index);
-        }
         let failed = record.flag("isApiErrorMessage");
         let model = message
             .get("model")
@@ -509,13 +522,14 @@ impl State<'_> {
             compaction_before: self.next_compaction.take(),
         });
         let call = index - 1;
-        if failed {
-            // The error text is shown in the terminal by Claude Code; it is not
-            // model output and is not sent with later requests.
+        // The error text is shown in the terminal by Claude Code; it is not
+        // model output and is not sent with later requests.
+        if failed || !self.track_context {
             self.responses.insert(
                 message_id,
                 Response {
                     item: None,
+                    failed,
                     call,
                     model,
                     has_thinking: false,
@@ -552,6 +566,7 @@ impl State<'_> {
             message_id.clone(),
             Response {
                 item: Some(item),
+                failed: false,
                 call,
                 model: self.calls[call].target.model.clone(),
                 has_thinking,

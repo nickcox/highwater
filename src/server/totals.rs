@@ -169,7 +169,7 @@ impl TotalKey {
                 .parse_figures(&mut Cursor::new(&bytes))
                 .ok()?,
             FileReader::ClaudeCode(kind) => {
-                crate::claude_code::load_reader(bytes.as_slice(), kind)
+                crate::claude_code::load_reader(bytes.as_slice(), kind, false)
                     .ok()?
                     .session
             }
@@ -992,23 +992,58 @@ mod tests {
         assert!(figures_after_append(FileReader::Codex, CODEX_LOG, "{invalid\n").is_none());
     }
 
+    fn fixture_files(dir: &Path, paths: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                fixture_files(&entry.path(), paths);
+            } else {
+                paths.push(entry.path());
+            }
+        }
+    }
+
     #[test]
-    fn pi_figures_and_prompt_text_match_full_load_for_every_fixture() {
+    fn figures_and_prompt_text_match_full_load_for_every_fixture() {
+        use crate::claude_code::FileKind;
+
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
-        let entries = ["pi", "typed-prompts/pi"]
-            .into_iter()
-            .flat_map(|dir| fs::read_dir(base.join(dir)).unwrap());
-        for entry in entries {
-            let path = entry.unwrap().path();
+        let mut paths = Vec::new();
+        fixture_files(&base, &mut paths);
+        paths.sort();
+        for path in paths {
+            let relative = path.strip_prefix(&base).unwrap();
             if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
                 continue;
             }
-            let stamp = FileStamp::of(&fs::metadata(&path).unwrap());
-            let file = FileLocator {
-                path,
-                reader: FileReader::Pi,
+            let reader = if relative.starts_with("pi") || relative.starts_with("typed-prompts/pi") {
+                FileReader::Pi
+            } else if relative.starts_with("claude-code")
+                || relative.starts_with("typed-prompts/claude")
+            {
+                let kind = if path.parent().unwrap().ends_with("subagents") {
+                    FileKind::Subagent
+                } else {
+                    FileKind::Main
+                };
+                FileReader::ClaudeCode(kind)
+            } else {
+                continue;
             };
+            let stamp = FileStamp::of(&fs::metadata(&path).unwrap());
+            let file = FileLocator { path, reader };
             let full = crate::source::load_file(&file).ok();
+            if let Ok(figures_only) = crate::source::load_file_for_figures(&file) {
+                assert!(figures_only.context_items.is_empty(), "{:?}", file.path);
+                assert!(
+                    figures_only
+                        .model_calls
+                        .iter()
+                        .all(|call| call.context_item_ids.is_empty()),
+                    "{:?}",
+                    file.path
+                );
+            }
             let session = full.as_ref().map(|loaded| &loaded.normalized);
             let key = TotalKey {
                 locator: SessionLocator::File(file.clone()),
