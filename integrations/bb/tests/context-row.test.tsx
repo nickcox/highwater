@@ -102,7 +102,7 @@ it('leaves out compactions when there are none', async () => {
     ),
   );
   const slot = await mount('card');
-  await slot.findByText('62.4k / 200k · 31%');
+  await slot.findByText('62.4k / 200k');
   const row = slot.getByRole('button', { name: /Context/ });
   expect(row.getAttribute('title')).toBe('62k of 200k tokens (31%).\n84 calls');
 });
@@ -122,7 +122,7 @@ describe('Context row and segment', () => {
       const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(ok()));
       vi.stubGlobal('fetch', fetcher);
       const slot = await mount(kind);
-      expect(await slot.findByText(kind === 'card' ? '62.4k / 200k · 31%' : '31%')).toBeTruthy();
+      expect(await slot.findByText(kind === 'card' ? '62.4k / 200k' : '31%')).toBeTruthy();
       const bar = slot.container.querySelector('[data-context-composition]')!;
       expect(Array.from(bar.querySelectorAll('span'), (part) => part.style.width)).toEqual([
         '25%',
@@ -131,7 +131,7 @@ describe('Context row and segment', () => {
       ]);
       if (kind === 'card') {
         const row = slot.getByRole('button', { name: /Context/ });
-        expect(row.textContent).toBe('Context62.4k / 200k · 31%');
+        expect(row.textContent).toBe('Context62.4k / 200k');
         expect(row.getAttribute('title')).toBe(
           '62k of 200k tokens (31%).\n84 calls · 1 compaction',
         );
@@ -177,7 +177,7 @@ describe('Context row and segment', () => {
         vi.fn<typeof fetch>().mockImplementation(async () => Response.json(ok(undefined, null))),
       );
       const slot = await mount(kind);
-      expect(await slot.findByText(kind === 'card' ? '62.4k / 200k · 31%' : '31%')).toBeTruthy();
+      expect(await slot.findByText(kind === 'card' ? '62.4k / 200k' : '31%')).toBeTruthy();
       expect(slot.container.querySelector('[data-context-composition]')).toBeNull();
     },
   );
@@ -264,7 +264,7 @@ describe('Context row and segment', () => {
         vi.fn<typeof fetch>().mockImplementation(async () => Response.json(ok(usage))),
       );
       const slot = await mount();
-      expect(await slot.findByText(usage ? '0 / 200k · 0%' : 'Usage unavailable')).toBeTruthy();
+      expect(await slot.findByText(usage ? '0 / 200k' : 'Usage unavailable')).toBeTruthy();
     },
   );
   it.each([

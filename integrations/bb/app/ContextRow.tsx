@@ -33,10 +33,10 @@ function usagePercent(data: ThreadSummaryData): string | null {
     ? `${Math.round((data.usage.usedTokens / data.usage.contextWindowTokens) * 100)}%`
     : null;
 }
+// Leaves out the percentage so the card row fits on one line; the tooltip still shows it.
 function usageText(data: ThreadSummaryData): string {
-  const percent = usagePercent(data);
-  if (!data.usage || percent === null) return 'Usage unavailable';
-  return `${formatTokens(data.usage.usedTokens)} / ${formatTokens(data.usage.contextWindowTokens)} · ${percent}`;
+  if (!data.usage || usagePercent(data) === null) return 'Usage unavailable';
+  return `${formatTokens(data.usage.usedTokens)} / ${formatTokens(data.usage.contextWindowTokens)}`;
 }
 /** Whole thousands above 1,000, so the tooltip's text changes less often. */
 function roundedTokens(value: number): string {

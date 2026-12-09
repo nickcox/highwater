@@ -211,7 +211,7 @@ describe('Context tab', () => {
     slots.push(row);
     const tab = await mount({ threadId });
     await ready(tab);
-    expect(await row.findByText('62.4k / 200k · 31%')).toBeTruthy();
+    expect(await row.findByText('62.4k / 200k')).toBeTruthy();
     expect(target(tab).shadowRoot?.textContent).toMatch(/Model calls3/);
     expect(
       fetcher.mock.calls.filter(([url]) => String(url).includes('/http/analysis')),
