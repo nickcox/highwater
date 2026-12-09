@@ -171,6 +171,6 @@ fn fixture_outputs_match_pinned_digest() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "b278021a68567592412c7b93ddeefd78d773197b25c140fd203de819b065a0cf"
+        "3631fe29c7ab9e073e6fe39f58b6a456b8b0e82d10639aa658a41e47c4068835"
     );
 }

@@ -53,7 +53,7 @@ Start with the committed `prices.json` unchanged. Before writing, `build` compar
 
 `build --check` runs the same comparison and fails if `prices.json` does not match its inputs. It never writes the file.
 
-Last updated on 28 November 2026 from models.dev `fabb3f5de3d6` and model-prices `dd82c7704edb`.
+Last updated on 9 December 2026 from models.dev `07f5eb44f95d` and model-prices `dd82c7704edb`.
 
 ## Amendment format
 
