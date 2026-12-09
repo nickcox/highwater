@@ -22,7 +22,7 @@ OpenCode discovery reads the first prompt from the session database. The loaded 
 
 ## Reading sessions
 
-Modern `synthetic` and `skill` messages remain user-message items with `sentBy: harness` and `turnStarter: injectedContext`. They do not start user turns. In legacy records, text parts marked `synthetic` and the generated compaction request are also harness-written; a message containing user-written text or files still starts a user turn.
+Modern `synthetic` and `skill` messages remain user-message items with `sentBy: harness` and `turnStarter: injectedContext`. Modern sessions do not yet have viewer turns. In legacy records, synthetic-only text and generated compaction requests are marked `sentBy: harness` and do not start turns. User-written text and attachments can start a turn when assistant records link back to them.
 
 - **Layouts.** Highwater reads the legacy `session`, `message` and `part` tables and the modern `session_v2` and `session_message` tables, including databases with only the modern ones. Modern records are read in their own `seq` order. When a database has both layouts, each session is read from one of them, never a mix of the two. The experimental context and input tables are not supported.
 - **Duplicate sessions.** When both layouts hold the same session, a legacy row that is strictly newer wins; otherwise the modern one does. If the modern session has no messages, the legacy one is used only when their timestamps are equal and it has messages. A newer, empty modern session never brings back older legacy content. This is a rule based on recency, not proof of which version OpenCode last wrote.
@@ -30,6 +30,12 @@ Modern `synthetic` and `skill` messages remain user-message items with `sentBy: 
 - **Child sessions.** A child session's `parent_id` identifies its parent. The task tool that started it records the child's ID in `state.metadata.sessionId`, so the tool's result links to the child session (the item's `childSession` metadata).
 - **Modern sessions.** Reasoning and tool calls inside messages, assistant records that carry only usage, recorded system prompt updates and injected context are all read. A completed compaction replaces the history with the recorded summary and the recent exchange OpenCode saved with it (rule `recentExchange`). Its trigger is the compaction's `reason` (`auto` or `manual`), and the call added for its recorded usage is its own call. A failed or still-running compaction leaves the history as it was. A compaction at the very end of a session, or one replaced by a later one, is shown but appears in no call's context.
 - **Rejected sessions.** Sessions with reverts, OpenCode's encrypted checkpoints, unknown record types, or legacy histories with tails, synthetic messages or multiple steps that have not been checked against OpenCode's source are rejected rather than guessed at.
+
+## Viewer turns in legacy sessions
+
+Each assistant record links to its parent user message. Highwater shows a turn when those links establish a single contiguous call range and the final assistant record shows a normal stop without tool calls, an error or an explicit abort. The last turn can also appear as **No end recorded**. Duration is estimated from the original prompt, using the assistant's completion time for a recognised end or the last attributable activity for an unfinished turn. Missing or invalid times do not produce a duration.
+
+An automatic summary can be part of a turn, including at its start. When a synthetic continuation immediately follows the summary, calls linked to that continuation belong to the same request. A prompt copied after an overflow is treated as a separate prompt. The summary itself does not end the turn. Manual compactions, trailing summaries and calls that cannot be assigned unambiguously stay outside viewer turns.
 
 ## Coverage
 
@@ -41,7 +47,7 @@ OpenCode records optional token counters and a total cost for each call, and Hig
 
 Whether a step's output includes its reasoning is decided from the step's stored `total`, which OpenCode takes from the provider and which counts reasoning once. Up to v1.3.x, output included reasoning (total = input + output + cache); from v1.4.0, reasoning is stored separately (total = input + output + reasoning + cache). Modern records have no `total`, so a modern record uses the legacy step-finish copy with the same message ID, when there is one and all its counters match. The database layout and the session's creation version are never used to decide this. When a step's total fits neither rule, or it has none, its output stays unavailable.
 
-The recorded cost is kept as it is; the [cost assessment](../data-semantics.md#cost-assessment) adds estimates and API-equivalent costs separately. OpenCode sessions have no cost components, cache figures or durations, and the recorded cost is not presented as what was billed.
+The recorded cost is kept as it is; the [cost assessment](../data-semantics.md#cost-assessment) adds estimates and API-equivalent costs separately. OpenCode sessions have no cost components, cache figures or per-call durations, and the recorded cost is not presented as what was billed.
 
 ## Freshness and limits
 

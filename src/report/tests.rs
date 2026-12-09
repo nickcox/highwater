@@ -544,6 +544,45 @@ fn messages_inside_a_recorded_turn_do_not_split_it() {
 }
 
 #[test]
+fn legacy_opencode_report_keeps_automatic_compaction_with_its_request() {
+    let directory = tempfile::tempdir().expect("fixture directory");
+    let database = directory.path().join("opencode.db");
+    let writer = rusqlite::Connection::open(&database).expect("fixture database");
+    for sql in [
+        include_str!("../../fixtures/opencode/legacy-schema.sql"),
+        include_str!("../../fixtures/opencode/simple.sql"),
+        include_str!("../../fixtures/opencode/compaction.sql"),
+        include_str!("../../fixtures/opencode/automatic-compaction.sql"),
+    ] {
+        writer.execute_batch(sql).expect("legacy fixture");
+    }
+    let locator = crate::source::SessionLocator::OpenCode {
+        database,
+        native_id: "ses_synthetic".into(),
+    };
+    let (_, mut analysis) = analyse(&locator, CONFIG).expect("legacy analysis");
+    let turns = super::build::report_turns(&analysis);
+    assert_eq!(turns.len(), 1);
+    assert_eq!((turns[0].first_call, turns[0].last_call), (1, 4));
+    assert_eq!(turns[0].starter, "user");
+    assert_eq!(user_turns(&analysis), [1, 1, 1, 1]);
+    analysis.turns.clear();
+    assert!(super::build::report_turns(&analysis).len() > 1);
+
+    writer.execute_batch(r#"
+        INSERT INTO message VALUES ('msg_new', 'ses_synthetic', 37, 37, '{"role":"user","time":{"created":37}}');
+        INSERT INTO part VALUES ('prt_new', 'msg_new', 'ses_synthetic', 37, 37, '{"type":"text","text":"Next request"}');
+    "#).expect("insert a prompt before compaction");
+    let (_, analysis) = analyse(&locator, CONFIG).expect("legacy analysis");
+    let turns = super::build::report_turns(&analysis);
+    assert_eq!(turns.len(), 2);
+    assert_eq!((turns[1].first_call, turns[1].last_call), (3, 4));
+    assert_eq!(turns[1].starter, "user");
+    assert_eq!(turns[1].prompt, Some("Next request"));
+    assert_eq!(user_turns(&analysis), [1, 1, 2, 2]);
+}
+
+#[test]
 fn turns_cover_every_call_and_harness_messages_do_not_count_as_user_turns() {
     for session in fixture_sessions() {
         let (_, mut analysis) = analyse(session.source_locator(), CONFIG).unwrap();

@@ -3,7 +3,7 @@ use crate::{
     analysis::{analyze, AnalysisConfig, TokenizationPolicy},
     domain::{
         ContextItemKind, Harness, Limitation, NormalizedSession, OutputReasoningRelationship,
-        TokenizationPayload,
+        TokenizationPayload, TurnStatus,
     },
     opencode::{
         replay::{reconstruct, ReplayError, ReplayResult},
@@ -91,6 +91,271 @@ fn validate(result: &ReplayResult) {
         assert!(call.timing.duration_ms.is_none(), "not Pi timing");
         assert!(call.economics.pi_prompt_cost.is_none(), "not Pi economics");
     }
+}
+
+#[test]
+fn turns_link_the_parent_prompt_and_summarise_its_calls() {
+    let fixture = Fixture::new(false);
+    for sql in [
+        include_str!("../../../fixtures/opencode/simple.sql"),
+        include_str!("../../../fixtures/opencode/turns.sql"),
+    ] {
+        fixture.writer.execute_batch(sql).expect("turn fixture");
+    }
+    let result = reconstruct(
+        load_session(&fixture.path, "ses_synthetic", None).expect("snapshot"),
+        OutputAccounting::Unknown,
+    )
+    .expect("replay");
+    let analysis = analyze(result.session, config()).expect("analysis");
+    assert_eq!(analysis.turns.len(), 2);
+    for (turn, id, prompt, bounds, duration, first_input, total_input) in [
+        (
+            &analysis.turns[0],
+            "msg_user",
+            "Synthetic question",
+            (1, 2),
+            25,
+            90,
+            210,
+        ),
+        (
+            &analysis.turns[1],
+            "msg_queued",
+            "Synthetic follow-up",
+            (3, 4),
+            28,
+            160,
+            330,
+        ),
+    ] {
+        assert_eq!((turn.first_call, turn.last_call), bounds);
+        assert_eq!(turn.prompt.as_deref(), Some(prompt));
+        assert_eq!(turn.status, Some(TurnStatus::Completed));
+        assert_eq!(turn.duration_ms, Some(duration));
+        assert!(turn.duration_estimated);
+        assert_eq!(turn.summary.first_call_input_tokens, Some(first_input));
+        assert_eq!(turn.summary.reported_prompt_tokens, Some(total_input));
+        let item = analysis
+            .context_items
+            .iter()
+            .find(|item| Some(&item.id) == turn.prompt_item_id.as_ref())
+            .expect("prompt link");
+        assert_eq!(item.metadata["sourceMessageId"], id);
+    }
+}
+
+#[test]
+fn disjoint_parent_ranges_and_unassigned_calls_are_left_out() {
+    let fixture = Fixture::new(false);
+    fixture.user("first", 10, json!({"type":"text","text":"First"}));
+    fixture.assistant("a", "first", 20, false);
+    fixture.user("second", 30, json!({"type":"text","text":"Second"}));
+    fixture.assistant("b", "second", 40, false);
+    fixture.user(
+        "injection",
+        50,
+        json!({"type":"text","text":"Injected","synthetic":true}),
+    );
+    fixture.assistant("c", "injection", 60, false);
+    fixture.assistant("d", "first", 70, false);
+    let result = fixture.replay().expect("replay");
+    validate(&result);
+    assert_eq!(result.session.model_calls.len(), 4);
+    assert_eq!(result.session.turns.len(), 1);
+    let turn = &result.session.turns[0];
+    assert_eq!((turn.first_call, turn.last_call), (2, 2));
+    assert_eq!(turn.prompt.as_deref(), Some("Second"));
+
+    fixture
+        .writer
+        .execute(
+            "UPDATE message SET data = json_set(data, '$.parentID', 'unknown') WHERE id = 'd'",
+            [],
+        )
+        .expect("change parent");
+    assert!(matches!(fixture.replay(), Err(ReplayError::InvalidRecords)));
+}
+
+#[test]
+fn only_the_last_open_turn_is_kept_and_tool_work_is_not_a_normal_end() {
+    let fixture = Fixture::new(false);
+    for (prompt, call, at) in [("first", "a", 10), ("second", "b", 100)] {
+        fixture.user(prompt, at, json!({"type":"text","text":prompt}));
+        fixture.assistant(call, prompt, at + 10, false);
+        fixture.part("ses_example", call, &format!("{call}_tool"), at+11, json!({"type":"tool","tool":"read","callID":call,"state":{"status":"completed","input":{},"output":"Result","time":{"start":at+11,"end":at+50}}}));
+    }
+    let result = fixture.replay().expect("replay");
+    let turns = &result.session.turns;
+    assert_eq!(turns.len(), 1);
+    assert_eq!((turns[0].first_call, turns[0].last_call), (2, 2));
+    assert_eq!(turns[0].status, Some(TurnStatus::Unfinished));
+    assert_eq!(turns[0].duration_ms, Some(50));
+
+    fixture.user(
+        "unanswered",
+        200,
+        json!({"type":"text","text":"No calls yet"}),
+    );
+    assert!(fixture.replay().expect("replay").session.turns.is_empty());
+}
+
+#[test]
+fn terminal_errors_and_aborts_keep_their_status_without_valid_times() {
+    let fixture = Fixture::new(false);
+    for (index, (error, change, status, duration)) in [
+        ("APIError", "$.unused", TurnStatus::Failed, Some(15)),
+        (
+            "MessageAbortedError",
+            "$.time.completed",
+            TurnStatus::Interrupted,
+            None,
+        ),
+        ("APIError", "$.unused", TurnStatus::Failed, None),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let at = 100 * (index as i64 + 1);
+        let user = format!("user_{index}");
+        let call = format!("call_{index}");
+        fixture.user(&user, at, json!({"type":"text","text":"A prompt"}));
+        fixture.assistant(&call, &user, at + 10, false);
+        fixture.writer.execute("UPDATE message SET data = json_remove(json_set(data, '$.error.name', ?1), ?2) WHERE id = ?3", (error, change, &call)).expect("record error");
+        if index == 2 {
+            fixture.writer.execute("UPDATE message SET data = json_set(data, '$.time.completed', ?1) WHERE id = ?2", (at + 5, &call)).expect("reverse timestamps");
+        }
+        let result = fixture.replay().expect("replay");
+        assert_eq!(result.session.turns.len(), index + 1);
+        let turn = &result.session.turns[index];
+        assert_eq!(turn.status, Some(status));
+        assert_eq!(turn.duration_ms, duration);
+    }
+    fixture.user(
+        "missing_start",
+        400,
+        json!({"type":"text","text":"A prompt"}),
+    );
+    fixture.assistant("normal", "missing_start", 410, false);
+    fixture.writer.execute("UPDATE message SET data = json_remove(data, '$.time.created') WHERE id = 'missing_start'", []).expect("remove prompt time");
+    let result = fixture.replay().expect("replay");
+    let turn = result.session.turns.last().expect("normal turn");
+    assert_eq!(turn.status, Some(TurnStatus::Completed));
+    assert_eq!(turn.duration_ms, None);
+}
+
+#[test]
+fn automatic_compaction_joins_synthetic_continuations_but_not_copied_prompts() {
+    for (overflow, replayed) in [(false, false), (true, true), (true, false)] {
+        let fixture = Fixture::new(false);
+        fixture.user(
+            "earlier",
+            10,
+            json!({"type":"text","text":"Earlier prompt"}),
+        );
+        fixture.assistant("a", "earlier", 20, false);
+        let prompt = json!({"type":"text","text":"Original prompt"});
+        fixture.user("original", 30, prompt.clone());
+        fixture.assistant("b", "original", 40, false);
+        fixture
+            .writer
+            .execute(
+                "UPDATE message SET data = json_remove(data, '$.finish') WHERE id = 'b'",
+                [],
+            )
+            .expect("no turn end before compaction");
+        fixture.user(
+            "marker",
+            50,
+            json!({"type":"compaction","auto":true,"overflow":overflow}),
+        );
+        fixture.assistant("summary", "marker", 60, true);
+        fixture.text("summary", "Compacted history");
+        let pending = fixture.replay().expect("trailing compaction");
+        let turn = &pending.session.turns[1];
+        assert_eq!((turn.first_call, turn.last_call), (2, 2));
+        assert_eq!(turn.status, Some(TurnStatus::Unfinished));
+        fixture.user(
+            "resume",
+            70,
+            if replayed {
+                prompt
+            } else {
+                json!({"type":"text","text":"Continue","synthetic":true})
+            },
+        );
+        fixture.assistant("c", "resume", 80, false);
+        let result = fixture.replay().expect("replay");
+        validate(&result);
+        assert_eq!(result.session.turns.len(), 2);
+        let turn = &result.session.turns[1];
+        let (bounds, duration) = if replayed { ((4, 4), 15) } else { ((2, 4), 55) };
+        assert_eq!((turn.first_call, turn.last_call), bounds);
+        assert_eq!(turn.prompt.as_deref(), Some("Original prompt"));
+        assert_eq!(turn.status, Some(TurnStatus::Completed));
+        assert_eq!(turn.duration_ms, Some(duration));
+    }
+}
+
+#[test]
+fn a_leading_summary_joins_the_turn_only_when_a_reply_follows() {
+    let fixture = Fixture::new(false);
+    fixture.user("original", 10, json!({"type":"text","text":"Original"}));
+    fixture.user("marker", 20, json!({"type":"compaction","auto":true}));
+    fixture.assistant("summary", "marker", 30, true);
+    fixture.text("summary", "Compacted history");
+    assert!(fixture.replay().expect("replay").session.turns.is_empty());
+
+    fixture.user(
+        "resume",
+        40,
+        json!({"type":"text","text":"Continue","synthetic":true}),
+    );
+    fixture.assistant("reply", "resume", 50, false);
+    let result = fixture.replay().expect("replay");
+    validate(&result);
+    assert_eq!(result.session.turns.len(), 1);
+    let turn = &result.session.turns[0];
+    assert_eq!((turn.first_call, turn.last_call), (1, 2));
+    assert_eq!(turn.prompt.as_deref(), Some("Original"));
+    assert!(turn.prompt_item_id.is_some());
+    assert_eq!(turn.duration_ms, Some(45));
+}
+
+#[test]
+fn an_unfinished_turn_without_timestamps_has_no_duration() {
+    let fixture = Fixture::new(false);
+    fixture.user("original", 10, json!({"type":"text","text":"Original"}));
+    fixture.assistant("reply", "original", 20, false);
+    fixture
+        .writer
+        .execute(
+            "UPDATE message SET data = json_remove(data, '$.time', '$.finish')",
+            [],
+        )
+        .expect("no times or finish");
+    let result = fixture.replay().expect("replay");
+    assert_eq!(result.session.turns.len(), 1);
+    let turn = &result.session.turns[0];
+    assert_eq!(turn.status, Some(TurnStatus::Unfinished));
+    assert_eq!(turn.duration_ms, None);
+}
+
+#[test]
+fn manual_compaction_does_not_belong_to_a_user_turn() {
+    let fixture = Fixture::new(false);
+    fixture.user("original", 10, json!({"type":"text","text":"Original"}));
+    fixture.assistant("a", "original", 20, false);
+    fixture.user("marker", 30, json!({"type":"compaction","auto":false}));
+    fixture.assistant("summary", "marker", 40, true);
+    fixture.text("summary", "Compacted history");
+    fixture.user("next", 50, json!({"type":"text","text":"Next"}));
+    fixture.assistant("b", "next", 60, false);
+    let result = fixture.replay().expect("replay");
+    validate(&result);
+    assert_eq!(result.session.turns.len(), 2);
+    assert_eq!(result.session.turns[0].last_call, 1);
+    assert_eq!(result.session.turns[1].first_call, 3);
 }
 
 #[test]

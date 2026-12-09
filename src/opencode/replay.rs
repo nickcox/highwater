@@ -289,6 +289,9 @@ pub(crate) fn reconstruct(
             .limitations
             .insert(Limitation::UnknownOutputAccounting);
     }
+    if snapshot.generation == Generation::Legacy {
+        state.session.turns = legacy_turns(&snapshot.messages, &state.session);
+    }
     // The current normalized contract describes input-context items, not all
     // output transcript records. Like Pi, discard output/revisions never reused
     // by a call, except explicitly structural compaction summaries (terminal
@@ -333,6 +336,211 @@ pub(crate) fn reconstruct(
         session: state.session,
         limitations: state.limitations,
     })
+}
+
+#[derive(Default)]
+struct LegacyTurnRange {
+    first_call: usize,
+    last_call: usize,
+    last_owned_call: usize,
+    disjoint: bool,
+    status: Option<TurnStatus>,
+    end_at: Option<i64>,
+    latest_at: Option<i64>,
+}
+
+impl LegacyTurnRange {
+    fn observe(&mut self, call: usize, message: &MessageRecord, summary: bool) {
+        if self.last_owned_call != 0 && self.last_owned_call + 1 != call {
+            self.disjoint = true;
+        }
+        self.last_owned_call = call;
+        self.latest_at = self.latest_at.max(legacy_activity_at(message));
+        if self.first_call == 0 {
+            self.first_call = call;
+        }
+        if summary {
+            // A summary can bridge calls in the same request but is not its final reply.
+            self.status = None;
+        } else {
+            self.last_call = call;
+            self.status = legacy_turn_status(message);
+            self.end_at = message_time(message, "completed")
+                .filter(|end| message_time(message, "created").is_none_or(|start| *end >= start));
+        }
+    }
+}
+
+fn message_time(message: &MessageRecord, key: &str) -> Option<i64> {
+    instant(message.data.get("time").and_then(|time| time.get(key)))
+}
+
+fn legacy_activity_at(message: &MessageRecord) -> Option<i64> {
+    [
+        message_time(message, "created"),
+        message_time(message, "completed"),
+    ]
+    .into_iter()
+    .flatten()
+    .chain(
+        message
+            .parts
+            .iter()
+            .filter(|part| part.data["type"] == "tool")
+            .flat_map(|part| {
+                let time = &part.data["state"]["time"];
+                [instant(time.get("start")), instant(time.get("end"))]
+                    .into_iter()
+                    .flatten()
+            }),
+    )
+    .max()
+}
+
+fn legacy_turn_status(message: &MessageRecord) -> Option<TurnStatus> {
+    let finish = message.data["finish"].as_str();
+    match message.data["error"].get("name").and_then(Value::as_str) {
+        Some("MessageAbortedError") => Some(TurnStatus::Interrupted),
+        Some(name) if !name.is_empty() => Some(TurnStatus::Failed),
+        _ if finish == Some("error") => Some(TurnStatus::Failed),
+        _ if finish == Some("stop")
+            && message.data["error"].is_null()
+            && !message.parts.iter().any(|part| part.data["type"] == "tool") =>
+        {
+            Some(TurnStatus::Completed)
+        }
+        _ => None,
+    }
+}
+
+fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<RecordedTurn> {
+    let user_items: HashMap<_, _> = session
+        .context_items
+        .iter()
+        .filter(|item| {
+            item.kind == ContextItemKind::UserMessage && !item.metadata.contains_key("sentBy")
+        })
+        .map(|item| (item.metadata["sourceMessageId"].as_str(), item))
+        .collect();
+    let mut owners = HashMap::new();
+    let mut ranges = BTreeMap::<usize, LegacyTurnRange>::new();
+    let mut latest_prompt = None;
+    let mut latest_user = None;
+    let mut continuation = None;
+    let mut call = 0;
+    for (index, message) in messages.iter().enumerate() {
+        let resumed = continuation.take();
+        if message.data["role"] == "user" {
+            if compaction_marker(message).is_some() {
+                continue;
+            }
+            let owner = if let Some(owner) = resumed.filter(|_| {
+                matches!(message.parts.as_slice(), [part]
+                    if part.data["type"] == "text" && part.data["synthetic"] == true)
+            }) {
+                if let Some(range) = ranges.get_mut(&owner) {
+                    range.latest_at = range.latest_at.max(message_time(message, "created"));
+                }
+                Some(owner)
+            } else if user_items.contains_key(message.id.as_str()) {
+                latest_prompt = Some(index);
+                Some(index)
+            } else {
+                None
+            };
+            if let Some(owner) = owner {
+                owners.insert(message.id.as_str(), owner);
+            }
+            latest_user = Some(message.id.as_str());
+            continue;
+        }
+        call += 1;
+        let parent = message.data["parentID"].as_str().unwrap_or_default();
+        let summary = message.data["summary"] == true;
+        if summary {
+            // The writer inserts an automatic marker and its summary before any
+            // generated continuation. Do not cross intervening records to join them.
+            let automatic = index
+                .checked_sub(1)
+                .and_then(|i| messages.get(i))
+                .filter(|marker| marker.id == parent)
+                .and_then(compaction_marker)
+                .is_some_and(|marker| marker["auto"] == true);
+            if !automatic {
+                continue;
+            }
+            let Some(&owner) = latest_user.and_then(|user| owners.get(user)) else {
+                continue;
+            };
+            ranges
+                .entry(owner)
+                .or_default()
+                .observe(call, message, true);
+            if legacy_turn_status(message) == Some(TurnStatus::Completed) {
+                continuation = Some(owner);
+            }
+        } else if let Some(&owner) = owners.get(parent) {
+            ranges
+                .entry(owner)
+                .or_default()
+                .observe(call, message, false);
+        }
+    }
+    let mut turns: Vec<_> = ranges
+        .into_iter()
+        .filter_map(|(owner, range)| {
+            if range.last_call == 0 || range.disjoint {
+                return None;
+            }
+            let prompt = &messages[owner];
+            let (status, end_at) = match range.status {
+                Some(status) => (status, range.end_at),
+                None if Some(owner) == latest_prompt && range.last_owned_call == call => {
+                    (TurnStatus::Unfinished, range.latest_at)
+                }
+                None => return None,
+            };
+            let preview = prompt
+                .parts
+                .iter()
+                .filter(|part| {
+                    part.data["type"] == "text"
+                        && part.data["synthetic"] != true
+                        && part.data["ignored"] != true
+                })
+                .filter_map(|part| part.data["text"].as_str())
+                .find_map(crate::pi::reconstruct::user_message_line);
+            Some(RecordedTurn {
+                starter: None,
+                first_call: range.first_call,
+                last_call: range.last_call,
+                prompt: preview,
+                prompt_item_id: user_items
+                    .get(prompt.id.as_str())
+                    .filter(|item| !item.presence.is_empty())
+                    .map(|item| item.id.clone()),
+                duration_ms: end_at
+                    .zip(message_time(prompt, "created"))
+                    .and_then(|(end, start)| end.checked_sub(start))
+                    .and_then(|elapsed| u64::try_from(elapsed).ok())
+                    .and_then(turn_duration_ms),
+                duration_estimated: true,
+                status: Some(status),
+                combined_calls: false,
+            })
+        })
+        .collect();
+    turns.sort_unstable_by_key(|turn| turn.first_call);
+    turns
+}
+
+fn compaction_marker(message: &MessageRecord) -> Option<&Value> {
+    (message.data["role"] == "user").then_some(())?;
+    message
+        .parts
+        .iter()
+        .find(|part| part.data["type"] == "compaction")
+        .map(|part| &part.data)
 }
 
 fn user(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
