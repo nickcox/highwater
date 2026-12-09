@@ -32,6 +32,8 @@ So each call is classified by its billing mode first (`billing-modes.toml`), the
 - **[models.dev](https://github.com/sst/models.dev)** (MIT, copyright 2025 models.dev) is the base price list. `build` replays the git history of every `providers/*/models/*.toml` file on its main branch. Each price starts at the time its commit reached main, which usually lags the provider's real change by days.
 - **[wakamex/model-prices](https://github.com/wakamex/model-prices)** (MIT, copyright 2026 wakamex) records cited corrections where models.dev was late or wrong, and prices read from providers' pricing pages. `import-amendments` converts its `data/corrections.toml`, `data/research_corrections.toml` and `data/observed.json`; its compiled snapshot is not used.
 
+The importer reads both models.dev TOML formats at each commit. Schema 1 uses flat `cost` fields. Schema 2 uses standard per-token prices from `cost.text.input` and `cost.text.output`, including input cache reads and one cache-write rate. When write rates are listed by cache lifetime (TTL), it uses the first listed TTL, as models.dev's v1 conversion does. It combines the input and output overrides that apply above a prompt token threshold. It does not import non-text or non-token prices, separate cache TTLs, other override conditions, or multipliers for batch, region or service tier. An unreadable or unusable price records a gap rather than carrying the previous price forward.
+
 ## Updating
 
 1. Clone or update both repositories next to this one, for example in `../models.dev` and `../model-prices`. The script reads them offline; it does not fetch.
@@ -47,7 +49,9 @@ So each call is classified by its billing mode first (`billing-modes.toml`), the
 4. Increase the analysis output version, because cached analyses contain costs from the old table.
 5. Commit, naming both source commits. `prices.json` records the models.dev commit in `modelsDev.commit` and the model-prices commit in `amendmentsImportedFrom.commit`.
 
-`build --check` fails if `prices.json` does not match its inputs.
+Start with the committed `prices.json` unchanged. Before writing, `build` compares the new table with the existing file and reports IDs that lose a price for any period, grouped by provider and source commit where available. This includes temporary gaps and IDs missing from the new table. If more than 25 provider/model IDs lose a price, `build` fails without writing. Review the reported losses and use `--allow-price-loss` only if they are expected.
+
+`build --check` runs the same comparison and fails if `prices.json` does not match its inputs. It never writes the file.
 
 Last updated on 28 November 2026 from models.dev `fabb3f5de3d6` and model-prices `dd82c7704edb`.
 
@@ -101,7 +105,7 @@ When several amendments cover the same time, `manual.toml` wins, then model-pric
 ```
 
 - Each price applies from its `start` until the next one. The first has no start and also applies to earlier calls, because models.dev often adds a model after its launch.
-- `rates: null` means models.dev stopped listing a price for the model from that time.
+- `rates: null` means there is no usable price for the model from that time.
 - A price with `commit` comes from that models.dev commit. A price from an amendment has `basis` and `source` instead.
 - `labEquivalent` is the lab's own API entry for the model, from models.dev's `base_model`. It is used only for API-equivalent costs of subscription calls.
 - Rates are US dollars per million tokens. A tier applies when the whole prompt (uncached input, cache reads and cache writes) exceeds `above` tokens.

@@ -5,7 +5,9 @@
 
 from __future__ import annotations
 
+from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
+from io import StringIO
 import json
 import os
 from pathlib import Path
@@ -61,6 +63,30 @@ def cost(input_rate: float, output_rate: float, extra: str = "") -> str:
     return f"[cost]\ninput = {input_rate}\noutput = {output_rate}\n{extra}"
 
 
+V2_COST = """\
+schema = 2
+[cost.text.input]
+unit = "token"
+price = 5
+cache = { read = 0.5, explicit = { write = { "5m" = 6, "1h" = 10 } } }
+[[cost.text.input.overrides]]
+when = { context = { gt = 272_000 } }
+price = 10
+cache = { read = 1 }
+[[cost.text.input.overrides]]
+when = { context = { gt = 272_000 }, batch = true }
+price = 0.05
+[cost.text.output]
+price = 30
+[[cost.text.output.overrides]]
+when = { context = { gte = 272_001 } }
+price = 45
+[[cost.multipliers]]
+when = { service_tier = "flex" }
+factor = 0.5
+"""
+
+
 class BuildTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -90,6 +116,80 @@ class BuildTest(unittest.TestCase):
         self.assertEqual(timeline[1]["rates"], {"input": 1.0, "output": 2.0, "cacheRead": 0.1})
         self.assertNotIn("basis", timeline[1])
         self.assertEqual(len(timeline[1]["commit"]), 12)
+
+    def test_schema_2_text_prices_and_context_boundary(self):
+        self.models_dev.commit("2026-01-01T00:00:00Z", {"providers/lab/models/m.toml": V2_COST})
+        rates = self.model("lab", "m")["prices"][0]["rates"]
+        self.assertEqual(rates, {
+            "input": 5.0, "output": 30.0, "cacheRead": 0.5, "cacheWrite": 6.0,
+            "tiers": [{"above": 272_000, "input": 10.0, "output": 45.0, "cacheRead": 1.0}],
+        })
+        tiers = rates.pop("tiers")
+        for prompt, expected in ((272_000, (5, 30, 0.5, 6)), (272_001, (10, 45, 1, 6))):
+            tier = max((t for t in tiers if prompt > t["above"]),
+                       key=lambda t: t["above"], default={})
+            effective = rates | tier
+            self.assertEqual(tuple(effective[k] for k in ("input", "output", "cacheRead", "cacheWrite")),
+                             expected)
+
+    def test_schema_2_combines_overrides_at_different_boundaries(self):
+        path = "providers/lab/models/m.toml"
+        self.models_dev.commit("2026-01-01T00:00:00Z", {
+            path: V2_COST.replace("gte = 272_001", "gt = 300_000"),
+        })
+        self.assertEqual(self.model("lab", "m")["prices"][0]["rates"]["tiers"], [
+            {"above": 272_000, "input": 10.0, "cacheRead": 1.0},
+            {"above": 300_000, "input": 10.0, "cacheRead": 1.0, "output": 45.0},
+        ])
+
+    def test_schema_migration_with_equal_rates_does_not_start_a_new_period(self):
+        path = "providers/lab/models/m.toml"
+        self.models_dev.commit("2026-01-01T00:00:00Z", {path: cost(5, 30, textwrap.dedent("""\
+            cache_read = 0.5
+            cache_write = 6
+            [[cost.tiers]]
+            tier = { type = "context", size = 272_000 }
+            input = 10
+            output = 45
+            cache_read = 1
+            """))})
+        before = self.model("lab", "m")
+        self.models_dev.commit("2026-02-01T00:00:00Z", {path: V2_COST})
+        self.assertEqual(self.model("lab", "m"), before)
+
+    def test_schema_2_without_usable_text_prices_records_null(self):
+        for replacement in ('schema = 2\n[cost.image.output]\nprice = 30\n',
+                            V2_COST.replace('unit = "token"', 'unit = "character"'),
+                            'schema = 2\n[cost.text.input\n'):
+            with self.subTest(replacement=replacement):
+                path = "providers/lab/models/m.toml"
+                self.models_dev.commit("2026-01-01T00:00:00Z", {path: cost(5, 30)})
+                self.models_dev.commit("2026-02-01T00:00:00Z", {path: replacement})
+                self.assertIsNone(self.model("lab", "m")["prices"][-1]["rates"])
+
+    def test_build_reports_and_guards_price_losses_even_if_prices_return(self):
+        paths = [f"providers/{provider}/models/m{index}.toml"
+                 for provider in ("a", "b") for index in range(13)]
+        self.models_dev.commit("2026-01-01T00:00:00Z", {path: cost(0, 0) for path in paths})
+        args = ["build", "--models-dev", str(self.models_dev.root), "--data", str(self.data)]
+        with redirect_stdout(StringIO()):
+            self.assertEqual(prices.main(args), 0)
+        output = self.data / "prices.json"
+        before = output.read_bytes()
+        self.models_dev.commit("2026-02-01T00:00:00Z", {path: 'schema = 2\n' for path in paths})
+        commit = self.models_dev.git("rev-parse", "--short=12", "HEAD").strip()
+        self.models_dev.commit("2026-03-01T00:00:00Z", {path: V2_COST for path in paths})
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            self.assertEqual(prices.main(args), 2)
+        self.assertEqual(output.read_bytes(), before)
+        self.assertIn("26 previously priced provider/model IDs lost rates", stdout.getvalue())
+        self.assertIn(f"a / {commit}: 13", stdout.getvalue())
+        self.assertIn(f"b / {commit}: 13", stdout.getvalue())
+        self.assertIn("--allow-price-loss", stderr.getvalue())
+        with redirect_stdout(StringIO()) as stdout:
+            self.assertEqual(prices.main(args + ["--allow-price-loss"]), 0)
+            self.assertEqual(prices.main(args + ["--check"]), 0)
+        self.assertIn("0 previously priced provider/model IDs lost rates", stdout.getvalue())
 
     def test_tiers_and_free_listings_are_kept(self):
         self.models_dev.commit("2026-01-01T00:00:00Z", {

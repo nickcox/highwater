@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 from bisect import bisect_right
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 import json
@@ -36,6 +37,7 @@ DATA = REPOSITORY / "data" / "prices"
 MODELS_DEV_URL = "https://github.com/sst/models.dev"
 MODEL_PRICES_URL = "https://github.com/wakamex/model-prices"
 SCHEMA = 1
+MAX_PRICE_LOSSES = 25
 
 RATE_FIELDS = ("input", "output", "cache_read", "cache_write")
 BASES = ("documented", "firstObserved")
@@ -111,6 +113,70 @@ def rates_from_cost(cost: Any) -> dict[str, Any] | None:
     if tiers:
         rates["tiers"] = sorted(tiers, key=lambda tier: tier["above"])
     return rates
+
+
+def rates_from_v2_cost(cost: Any) -> dict[str, Any] | None:
+    """Project standard per-million text token prices into the embedded format."""
+    text = cost.get("text") if isinstance(cost, dict) else None
+    if not isinstance(text, dict):
+        return None
+
+    def fields(name: str, side: dict[str, Any]) -> dict[str, float]:
+        values = {name: side.get("price")}
+        cache = side.get("cache")
+        if name == "input" and isinstance(cache, dict):
+            values["cache_read"] = cache.get("read")
+            explicit = cache.get("explicit")
+            # Like models.dev's v1 output, use the first TTL and fall back to explicit writes.
+            writes = (cache.get("write"), explicit.get("write") if isinstance(explicit, dict) else None)
+            for write in writes:
+                if isinstance(write, dict):
+                    write = next(iter(write.values()), None)
+                if _number(write) is not None:
+                    values["cache_write"] = write
+                    break
+        return _values(values)
+
+    base: dict[str, Any] = {}
+    changes: list[tuple[int, dict[str, float]]] = []
+    for name in ("input", "output"):
+        side = text.get(name)
+        if (not isinstance(side, dict) or side.get("unit", "token") != "token"
+                or _number(side.get("price")) is None):
+            return None
+        base.update(fields(name, side))
+        overrides = side.get("overrides")
+        if not isinstance(overrides, list):
+            continue
+        for override in overrides:
+            when = override.get("when") if isinstance(override, dict) else None
+            if not isinstance(when, dict) or set(when) != {"context"}:
+                continue
+            context = when["context"]
+            if not isinstance(context, dict) or len(context) != 1:
+                continue
+            op, count = next(iter(context.items()))
+            if op in {"gt", "gte"} and type(count) is int and count >= 0:
+                values = fields(name, override)
+                if values:
+                    changes.append((count + (op == "gt"), values))
+
+    # At each boundary, apply all matching overrides in their original order.
+    # The runtime selects only the greatest matching tier, so each tier must
+    # include any fields still overridden by earlier boundaries.
+    tiers = []
+    previous = {}
+    for start in sorted({0, *(start for start, _ in changes)}):
+        active = {name: value for boundary, values in changes if boundary <= start
+                  for name, value in values.items()}
+        if start == 0:
+            base.update(active)
+        elif active != previous:
+            tiers.append({"above": start - 1, **active})
+        previous = active
+    if tiers:
+        base["tiers"] = tiers
+    return base
 
 
 def rates_from_amendment(item: dict[str, Any], where: str) -> dict[str, Any]:
@@ -297,6 +363,8 @@ def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
                 continue
             blob = next(blobs)
             if blob is None:
+                listing.link = None
+                listing.add(committed_at, commit[:12], None)
                 continue
             target = _link_target(blob)
             if target is not None:
@@ -307,11 +375,12 @@ def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
                 listing.link = (_key(linked) if len(parts) >= 4 and parts[0] == "providers"
                                 and parts[2] == "models" else None)
                 continue
+            listing.link = None
             try:
                 document = tomllib.loads(blob.decode())
             except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+                listing.add(committed_at, commit[:12], None)
                 continue
-            listing.link = None
             if isinstance(document.get("extends"), dict):
                 extends[key] = document
                 listing.canonical = document["extends"].get("from")
@@ -326,9 +395,9 @@ def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
         for key in sorted(touched | dependants):
             if key in documents or key in extends:
                 document = resolved(key)
-                start = committed_at
-                listings[key].add(start, commit[:12],
-                                  rates_from_cost(document.get("cost")) if document else None)
+                cost = document.get("cost") if document else None
+                parser = rates_from_v2_cost if document and document.get("schema") == 2 else rates_from_cost
+                listings[key].add(committed_at, commit[:12], parser(cost))
     return listings
 
 
@@ -671,6 +740,38 @@ def serialize(table: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def report_price_losses(before: dict[str, Any], after: dict[str, Any]) -> int:
+    """Count IDs that lose a price at any time, even if a later period restores it."""
+    groups: Counter[tuple[str, str]] = Counter()
+    total = 0
+    for provider, models in before["providers"].items():
+        candidates = after["providers"].get(provider, {})
+        for model, listing in models.items():
+            old = listing["prices"]
+            new = candidates.get(model, {}).get("prices", [{"start": None, "rates": None}])
+            periods = sorted(
+                (parse_time(period["start"]) if period["start"] else EARLIEST, side, index)
+                for side, timeline in enumerate((old, new)) for index, period in enumerate(timeline)
+            )
+            indices = [0, 0]
+            commits = set()
+            # Apply coincident boundaries before comparing the periods they start.
+            for position, (at, side, index) in enumerate(periods):
+                indices[side] = index
+                if position + 1 < len(periods) and periods[position + 1][0] == at:
+                    continue
+                candidate = new[indices[1]]
+                if old[indices[0]]["rates"] is not None and candidate["rates"] is None:
+                    commits.add(candidate.get("commit", "no source commit"))
+            if commits:
+                total += 1
+                groups.update((provider, commit) for commit in commits)
+    print(f"Price refresh: {total:,} previously priced provider/model IDs lost rates")
+    for (provider, commit), count in sorted(groups.items()):
+        print(f"  {provider} / {commit}: {count:,}")
+    return total
+
+
 IMPORT_HEADER = """Generated by scripts/update-prices.py import-amendments. Do not edit: add corrections
 to manual.toml, which takes precedence.
 
@@ -690,6 +791,8 @@ def main(argv: list[str] | None = None) -> int:
     builder.add_argument("--data", type=Path, default=DATA)
     builder.add_argument("--check", action="store_true",
                          help="fail instead of writing when prices.json would change")
+    builder.add_argument("--allow-price-loss", action="store_true",
+                         help=f"accept losses affecting more than {MAX_PRICE_LOSSES} previously priced IDs")
     args = parser.parse_args(argv)
 
     try:
@@ -703,10 +806,17 @@ def main(argv: list[str] | None = None) -> int:
             load_amendments(output)
             print(f"wrote {len(amendments)} amendments to {output}")
             return 0
-        text = serialize(build(args.models_dev, args.data))
+        table = build(args.models_dev, args.data)
+        text = serialize(table)
         output = args.data / "prices.json"
+        previous = output.read_text() if output.exists() else None
+        if previous is not None:
+            losses = report_price_losses(json.loads(previous), table)
+            if losses > MAX_PRICE_LOSSES and not args.allow_price_loss:
+                raise PriceDataError(f"more than {MAX_PRICE_LOSSES} IDs lost rates; review the losses "
+                                     "and rerun with --allow-price-loss if expected")
         if args.check:
-            if not output.exists() or output.read_text() != text:
+            if previous != text:
                 print(f"{output} does not match its inputs; run build", file=sys.stderr)
                 return 1
             print(f"{output} matches its inputs")

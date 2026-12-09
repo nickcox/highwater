@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Costs for current Claude and OpenAI models that went missing in late October are shown again.
+
 - The session table shows figures from the latest complete read and keeps them while the session file grows. Highwater updates the figures once the file stops changing.
 
 - Added a local full-text index of typed session prompts and the `/api/sessions/search` endpoint. The session cache now stores copies of indexed prompts. Use `--no-prompt-search` to disable indexing and the endpoint, or `--no-session-cache` to build the index in memory.
