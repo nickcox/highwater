@@ -8,18 +8,22 @@ use super::{
     prompt_index::{self, Backend, Index},
     session_cache::{self, Cache, Identity, Location, Row},
     sources::MixedScanner,
+    watcher::{WatchHint, WatchSignals},
     LiveState, SessionCatalog, SessionFile,
 };
 use crate::{
     discovery::FileStamp,
     domain::prompt::{append_prompt, typed_prompts},
-    session_totals::{claude_code_total, codex_total, copilot_total, pi_total, SessionCalls},
-    source::SessionLocator,
+    domain::NormalizedSession,
+    pi::reconstruct::PiSourceAdapter,
+    session_totals::{self, claude_code_total, codex_total, copilot_total, pi_total, SessionCalls},
+    source::{FileLocator, FileReader, SessionLocator},
 };
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
-    fs,
+    fs::{self, File},
+    io::{Cursor, Read as _},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -27,7 +31,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-use tokio::sync::watch;
+use tokio::sync::{mpsc, watch};
 
 const BATCH: Duration = Duration::from_millis(250);
 const QUIET: Duration = Duration::from_secs(2);
@@ -95,16 +99,32 @@ impl TotalKey {
         })
     }
 
-    /// Absent when the file no longer matches the catalogue stamp.
-    fn read(&self, index_prompts: bool, cached: Option<&SessionTotals>) -> Option<Read> {
-        use SessionLocator::*;
-        let path = match &self.locator {
-            OpenCode {
+    pub(super) fn locator(&self) -> &SessionLocator {
+        &self.locator
+    }
+
+    pub(super) fn grew_since(&self, prior: &Self) -> bool {
+        self.locator == prior.locator
+            && self.started_ms == prior.started_ms
+            && self
+                .size
+                .zip(prior.size)
+                .is_some_and(|(size, old)| size > old)
+    }
+
+    fn read(
+        &self,
+        index_prompts: bool,
+        cached: Option<&SessionTotals>,
+        after_read: impl FnOnce(),
+    ) -> ReadResult {
+        let file = match &self.locator {
+            SessionLocator::OpenCode {
                 database,
                 native_id,
             } => {
                 let read = crate::opencode::storage::session_totals(database, native_id).ok();
-                return Some(Read {
+                return ReadResult::Current(Read {
                     prompts: None,
                     figures: SessionTotals {
                         cost: read
@@ -115,19 +135,19 @@ impl TotalKey {
                     },
                 });
             }
-            File(file) => &file.path,
+            SessionLocator::File(file) => file,
         };
         let matches = || {
-            fs::metadata(path).is_ok_and(|metadata| {
+            fs::metadata(&file.path).is_ok_and(|metadata| {
                 let stamp = FileStamp::of(&metadata);
                 Some(stamp.byte_size) == self.size && stamp.modified_nanos == self.modified
             })
         };
         if !matches() {
-            return None;
+            return ReadResult::Changed(self.read_snapshot(file));
         }
         // The calls the session summary counts, so a full load of every file.
-        let loaded = crate::source::load(&self.locator, None).ok();
+        let loaded = crate::source::load_file(file).ok();
         let prompts = index_prompts.then(|| {
             let mut text = String::new();
             if let Some(loaded) = &loaded {
@@ -138,35 +158,98 @@ impl TotalKey {
             prompt_index::strip_markers(&mut text);
             text
         });
-        if let Some(figures) = cached {
-            return matches().then(|| Read {
-                figures: figures.clone(),
-                prompts,
-            });
+        let figures = cached.cloned().unwrap_or_else(|| {
+            self.file_figures(file, loaded.as_ref().map(|loaded| &loaded.normalized), None)
+        });
+        drop(loaded);
+        after_read();
+        if matches() {
+            ReadResult::Current(Read { figures, prompts })
+        } else {
+            drop(prompts);
+            ReadResult::Changed(self.read_snapshot(file))
         }
-        let calls = loaded
-            .as_ref()
-            .map(|loaded| SessionCalls::of(&loaded.normalized.model_calls));
-        let cost = match &self.locator {
-            OpenCode { .. } => unreachable!(),
+    }
+
+    // A racy path read may mix versions, since some costs use a second reader. Only
+    // publish a fallback from a single, stable copy of the complete JSONL records.
+    fn read_snapshot(&self, file: &FileLocator) -> Option<SessionTotals> {
+        if file.reader == FileReader::Codex && crate::codex::is_compressed(&file.path) {
+            // Compressed Codex files are finished sessions, not appendable JSONL.
+            return None;
+        }
+        let metadata = fs::symlink_metadata(&file.path).ok()?;
+        if !metadata.is_file() || metadata.len() < self.size? {
+            return None;
+        }
+        let mut input = File::open(&file.path).ok()?;
+        let stamp = FileStamp::of(&metadata);
+        let mut bytes = Vec::new();
+        (&mut input)
+            .take(stamp.byte_size)
+            .read_to_end(&mut bytes)
+            .ok()?;
+        if bytes.len() as u64 != stamp.byte_size
+            || FileStamp::of(&input.metadata().ok()?) != stamp
+            || FileStamp::of(&fs::symlink_metadata(&file.path).ok()?) != stamp
+        {
+            return None;
+        }
+        let end = bytes.iter().rposition(|byte| *byte == b'\n')?;
+        bytes.truncate(end + 1);
+        let loaded = match file.reader {
+            FileReader::Pi => {
+                PiSourceAdapter
+                    .parse_reader_with_stats(&mut Cursor::new(&bytes))
+                    .ok()?
+                    .0
+            }
+            FileReader::ClaudeCode(kind) => {
+                crate::claude_code::load_reader(bytes.as_slice(), kind)
+                    .ok()?
+                    .session
+            }
+            FileReader::VsCodeCopilot => {
+                crate::vscode_copilot::load_reader(&file.path, bytes.as_slice())
+                    .ok()?
+                    .session
+            }
+            FileReader::Codex | FileReader::Copilot => {
+                let text = std::str::from_utf8(&bytes).ok()?;
+                match file.reader {
+                    FileReader::Codex => crate::codex::load_text(&file.path, text).ok()?.session,
+                    _ => crate::copilot::load_text(&file.path, text).ok()?.session,
+                }
+            }
+        };
+        Some(self.file_figures(file, Some(&loaded), Some(&bytes)))
+    }
+
+    fn file_figures(
+        &self,
+        file: &FileLocator,
+        loaded: Option<&NormalizedSession>,
+        bytes: Option<&[u8]>,
+    ) -> SessionTotals {
+        let path = &file.path;
+        let calls = loaded.map(|loaded| SessionCalls::of(&loaded.model_calls));
+        let cost = match file.reader {
             // Pi's cost includes calls on branches the loaded session leaves out.
-            File(crate::source::FileLocator {
-                reader: crate::source::FileReader::Pi,
-                ..
-            }) => pi_total(path).ok().flatten().map(SessionTotal::sum),
-            File(crate::source::FileLocator {
-                reader: crate::source::FileReader::VsCodeCopilot,
-                ..
-            }) => crate::vscode_copilot::session_total(path)
+            FileReader::Pi => bytes
+                .map_or_else(|| pi_total(path), session_totals::pi_total_reader)
                 .ok()
                 .flatten()
                 .map(SessionTotal::sum),
-            File(crate::source::FileLocator {
-                reader: crate::source::FileReader::Codex,
-                ..
-            }) => loaded
-                .as_ref()
-                .and_then(|loaded| codex_total(&loaded.normalized))
+            FileReader::VsCodeCopilot => bytes
+                .map_or_else(
+                    || crate::vscode_copilot::session_total(path),
+                    crate::vscode_copilot::session_total_reader,
+                )
+                .ok()
+                .flatten()
+                .map(SessionTotal::sum),
+            FileReader::Codex => loaded
+                .and_then(codex_total)
                 .map(|(usd, partial)| SessionTotal {
                     includes_children: false,
                     usd,
@@ -176,39 +259,31 @@ impl TotalKey {
                     newer_usage: false,
                     through_ms: None,
                 }),
-            File(crate::source::FileLocator {
-                reader: crate::source::FileReader::ClaudeCode(_),
-                ..
-            })
-            | File(crate::source::FileLocator {
-                reader: crate::source::FileReader::Copilot,
-                ..
-            }) => {
-                let cost = if matches!(
-                    self.locator,
-                    File(crate::source::FileLocator {
-                        reader: crate::source::FileReader::ClaudeCode(_),
-                        ..
-                    })
-                ) {
-                    claude_code_total(path)
+            FileReader::ClaudeCode(_) | FileReader::Copilot => {
+                let includes_children = matches!(file.reader, FileReader::ClaudeCode(_));
+                let cost = if includes_children {
+                    bytes
+                        .map_or_else(
+                            || claude_code_total(path),
+                            |bytes| {
+                                session_totals::claude_code_total_reader(
+                                    Cursor::new(bytes),
+                                    bytes.len() as u64,
+                                )
+                            },
+                        )
                         .ok()
                         .flatten()
                         .map(|total| (total.cost, total.newer_usage, total.through_ms))
                 } else {
-                    copilot_total(path)
+                    bytes
+                        .map_or_else(|| copilot_total(path), session_totals::copilot_total_bytes)
                         .ok()
                         .flatten()
                         .map(|cost| (cost, false, None))
                 };
                 cost.map(|(cost, newer_usage, through_ms)| SessionTotal {
-                    includes_children: matches!(
-                        self.locator,
-                        File(crate::source::FileLocator {
-                            reader: crate::source::FileReader::ClaudeCode(_),
-                            ..
-                        })
-                    ),
+                    includes_children,
                     usd: cost.total_usd,
                     kind: TotalKind::Recorded,
                     partial: newer_usage
@@ -222,10 +297,7 @@ impl TotalKey {
                 })
             }
         };
-        matches().then_some(Read {
-            figures: SessionTotals { cost, calls },
-            prompts,
-        })
+        SessionTotals { cost, calls }
     }
 }
 
@@ -274,6 +346,11 @@ struct Read {
     prompts: Option<String>,
 }
 
+enum ReadResult {
+    Current(Read),
+    Changed(Option<SessionTotals>),
+}
+
 struct Job {
     reference: String,
     key: TotalKey,
@@ -310,7 +387,8 @@ struct Worker {
     indexed_databases: HashMap<PathBuf, IndexedDatabase>,
 }
 
-type Batch = Vec<(TotalKey, SessionTotals)>;
+/// The flag is true only for results for the exact catalogue stamp.
+pub(super) type Batch = Vec<(TotalKey, SessionTotals, bool)>;
 
 impl Worker {
     fn use_memory_index(&mut self) {
@@ -363,10 +441,10 @@ impl Worker {
         if changed {
             self.all_checked = false;
             self.sessions = Some(snapshot.sessions.clone());
-            let locators: HashSet<_> = snapshot.total_keys.iter().map(|key| &key.locator).collect();
-            self.checked.retain(|locator, _| locators.contains(locator));
+            self.checked
+                .retain(|locator, _| snapshot.total_keys.contains_key(locator));
             self.identities
-                .retain(|key, _| snapshot.total_keys.contains(key));
+                .retain(|key, _| snapshot.total_keys.get(key.locator()) == Some(key));
             if self.cache.as_ref().is_some_and(Cache::is_disk) {
                 for session in snapshot.sessions.iter() {
                     if let Some(key) = TotalKey::of(session) {
@@ -461,7 +539,7 @@ impl Worker {
                             identity: Some(identity),
                         },
                     );
-                    hits.push((key, figures));
+                    hits.push((key, figures, true));
                 }
                 (None, Some(old)) if took_over && old.identity == Some(identity) => {
                     if let Some(figures) = snapshot.totals.get(&key) {
@@ -592,6 +670,7 @@ impl Worker {
         &mut self,
         snapshot: &CatalogSnapshot,
         stop: &watch::Receiver<bool>,
+        mut request_scan: impl FnMut(),
     ) -> (Batch, bool, Option<Duration>) {
         let hits = self.refresh(snapshot);
         if !hits.is_empty() {
@@ -620,10 +699,15 @@ impl Worker {
             let mut cached = None;
             if let Some(old) = self.checked.get(&key.locator) {
                 if old.key == key {
-                    if prompt_identity.is_none() {
+                    // Only an exact result can be reused to fill in a missing prompt entry.
+                    let Some(figures) = snapshot
+                        .totals
+                        .get(&key)
+                        .filter(|_| prompt_identity.is_some())
+                    else {
                         continue;
-                    }
-                    cached = snapshot.totals.get(&key).cloned();
+                    };
+                    cached = Some(figures.clone());
                 } else if let Some(wait) = session.modified_at.and_then(|modified| {
                     let age = (chrono::Utc::now() - modified).to_std().unwrap_or_default();
                     QUIET.checked_sub(age).filter(|wait| !wait.is_zero())
@@ -653,15 +737,39 @@ impl Worker {
         }
         // The table lists the most recently changed sessions first, so they are read first.
         jobs.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
+        let (totals, raced) = self.finish_batch(read_batch(&jobs, stop));
+        if raced {
+            request_scan();
+        }
+        (totals, true, None)
+    }
+
+    fn finish_batch<'a>(
+        &mut self,
+        reads: impl IntoIterator<Item = (&'a Job, ReadResult)>,
+    ) -> (Batch, bool) {
         let mut totals = Vec::new();
         let mut rows = Vec::new();
-        for (job, read) in read_batch(&jobs, stop) {
+        let mut raced = false;
+        for (job, read) in reads {
+            let ReadResult::Current(Read { figures, prompts }) = read else {
+                if let ReadResult::Changed(Some(figures)) = read {
+                    totals.push((job.key.clone(), figures, false));
+                }
+                self.checked.insert(
+                    job.key.locator.clone(),
+                    Checked {
+                        key: job.key.clone(),
+                        identity: None,
+                    },
+                );
+                raced = true;
+                continue;
+            };
             // Publish figures even if an auxiliary input changed during the read.
             // Those figures cannot be stored under the original identity.
             let identity = job.identity.filter(|identity| {
-                read.as_ref()
-                    .is_some_and(|read| read.figures.is_cacheable())
-                    && job.key.cache_identity() == Some(*identity)
+                figures.is_cacheable() && job.key.cache_identity() == Some(*identity)
             });
             self.checked.insert(
                 job.key.locator.clone(),
@@ -670,22 +778,17 @@ impl Worker {
                     identity,
                 },
             );
-            let (figures, text) = if let Some(Read { figures, prompts }) = read {
-                let stored = identity.map(|identity| (identity, figures.clone()));
-                totals.push((job.key.clone(), figures));
-                (stored, prompts)
-            } else {
-                (None, None)
-            };
+            let stored = identity.map(|identity| (identity, figures.clone()));
+            totals.push((job.key.clone(), figures, true));
             let prompts = job
                 .prompt_identity
-                .map(|identity| (identity, text.unwrap_or_default()));
-            if (figures.is_some() || prompts.is_some())
+                .map(|identity| (identity, prompts.unwrap_or_default()));
+            if (stored.is_some() || prompts.is_some())
                 && self.cache.as_ref().is_some_and(Cache::is_writer)
             {
                 rows.push(Row {
                     reference: job.reference.clone(),
-                    figures,
+                    figures: stored,
                     prompts,
                 });
             }
@@ -697,7 +800,7 @@ impl Worker {
                 }
             }
         }
-        (totals, true, None)
+        (totals, raced)
     }
 }
 
@@ -708,7 +811,7 @@ fn earliest(previous: Option<Duration>, next: Duration) -> Option<Duration> {
 fn read_batch<'a>(
     jobs: &'a [(Option<chrono::DateTime<chrono::Utc>>, Job)],
     stop: &watch::Receiver<bool>,
-) -> Vec<(&'a Job, Option<Read>)> {
+) -> Vec<(&'a Job, ReadResult)> {
     let started = Instant::now();
     let next = AtomicUsize::new(0);
     let batch = Mutex::new(Vec::new());
@@ -728,7 +831,7 @@ fn read_batch<'a>(
                 };
                 let total = job
                     .key
-                    .read(job.prompt_identity.is_some(), job.cached.as_ref());
+                    .read(job.prompt_identity.is_some(), job.cached.as_ref(), || {});
                 if let Ok(mut batch) = batch.lock() {
                     batch.push((job, total));
                 }
@@ -744,6 +847,7 @@ pub(super) struct Storage {
     pub index: Option<Index>,
     pub perf_diagnostics: bool,
     pub scanner: Option<Arc<MixedScanner>>,
+    pub refresh: Option<(mpsc::Sender<WatchHint>, Arc<WatchSignals>)>,
 }
 
 pub(super) async fn run(
@@ -757,6 +861,7 @@ pub(super) async fn run(
         index,
         perf_diagnostics,
         scanner,
+        refresh,
     } = storage;
     let mut worker = Worker {
         index,
@@ -774,6 +879,7 @@ pub(super) async fn run(
         let open = open.take();
         let stop = shutdown.clone();
         let scanner = scanner.clone();
+        let refresh = refresh.clone();
         let signal = Arc::clone(&cancelled);
         let mut task = tokio::task::spawn_blocking(move || {
             if let Some(location) = open {
@@ -783,7 +889,14 @@ pub(super) async fn run(
                     worker.use_memory_index();
                 }
             }
-            let (totals, more, mut retry) = worker.next(&snapshot, &stop);
+            let (totals, more, mut retry) = worker.next(&snapshot, &stop, || {
+                if let Some((sender, signals)) = &refresh {
+                    if sender.try_send(WatchHint::Filesystem).is_err() {
+                        signals.overflow.store(true, Ordering::Release);
+                        signals.wake.notify_one();
+                    }
+                }
+            });
             // Publish warm figure hits before starting an OpenCode read.
             if totals.is_empty() && !*stop.borrow() {
                 if let Some(scanner) = scanner {
@@ -826,8 +939,211 @@ pub(super) async fn run(
 }
 
 #[cfg(test)]
-mod browser_tests {
+mod tests {
     use super::*;
+    use std::io::Write;
+
+    const PI_LOG: &str = include_str!("../../fixtures/pi/copilot-economics.jsonl");
+
+    #[test]
+    fn a_raced_read_publishes_only_complete_records_and_is_not_cached() {
+        let temporary = tempfile::tempdir().unwrap();
+        let source = temporary.path().join("source");
+        fs::create_dir(&source).unwrap();
+        let root = fs::canonicalize(source).unwrap();
+        let path = root.join("session.jsonl");
+        fs::write(&path, PI_LOG).unwrap();
+        let discover = || super::super::catalog::discover(&root, None).unwrap();
+        let sessions = discover();
+        let key = TotalKey::of(&sessions[0]).unwrap();
+        let job = Job {
+            reference: sessions[0].id.clone(),
+            identity: Some(key.cache_identity().unwrap()),
+            prompt_identity: key.prompt_identity(),
+            key: key.clone(),
+            cached: None,
+        };
+        let catalog = SessionCatalog::new("test".into(), sessions, true);
+        let sources = super::super::sources::SourceSet {
+            pi_roots: vec![root.clone()],
+            databases: vec![],
+            claude_roots: vec![],
+            vscode_user_dirs: vec![],
+            codex_homes: vec![],
+            copilot_homes: vec![],
+        };
+        let location = Location::new(&sources, Some(temporary.path().join("figures.db"))).unwrap();
+        let mut cache = Cache::open(location, None).unwrap();
+        assert!(cache.try_writer().unwrap().is_some());
+        let mut worker = Worker {
+            cache: Some(cache),
+            ..Worker::default()
+        };
+
+        let mut record: serde_json::Value =
+            serde_json::from_str(PI_LOG.lines().last().unwrap()).unwrap();
+        record["parentId"] = record["id"].clone();
+        record["id"] = "active-call".into();
+        let mut output = fs::OpenOptions::new().append(true).open(&path).unwrap();
+        let read = key.read(true, None, || write!(output, "{record}").unwrap());
+        let growing = discover();
+        let growing_key = TotalKey::of(&growing[0]).unwrap();
+        catalog.install(growing, true).unwrap();
+        let (batch, raced) = worker.finish_batch([(&job, read)]);
+        assert!(raced);
+        assert!(catalog.install_totals(batch).unwrap().is_some());
+        let snapshot = catalog.snapshot().unwrap();
+        assert!(snapshot.totals.is_empty());
+        let previous = snapshot.figures(&growing_key).unwrap().clone();
+        assert_eq!(previous.calls.as_ref().unwrap().count, 7);
+        assert!(worker
+            .cache
+            .as_ref()
+            .unwrap()
+            .read_all()
+            .unwrap()
+            .is_empty());
+
+        writeln!(output).unwrap();
+        drop(output);
+        let mut quiet = discover();
+        // Model a file that has been quiet for long enough without sleeping or changing its stamp.
+        quiet[0].modified_at = Some(chrono::Utc::now() - chrono::TimeDelta::seconds(60));
+        let quiet_key = TotalKey::of(&quiet[0]).unwrap();
+        catalog.install(quiet, true).unwrap();
+        let snapshot = catalog.snapshot().unwrap();
+        assert_eq!(snapshot.figures(&quiet_key), Some(&previous));
+        let (_, stop) = watch::channel(false);
+        let (batch, _, _) =
+            worker.next(&snapshot, &stop, || panic!("stable file requested a scan"));
+        assert!(catalog.install_totals(batch).unwrap().is_some());
+        let snapshot = catalog.snapshot().unwrap();
+        let current = &snapshot.totals[&quiet_key];
+        assert_eq!(current.calls.as_ref().unwrap().count, 8);
+        assert!(snapshot.previous_totals.is_empty());
+        let cached = worker.cache.as_ref().unwrap().read_all().unwrap();
+        assert_eq!(
+            cached[&job.reference],
+            (quiet_key.cache_identity().unwrap(), current.clone())
+        );
+    }
+
+    #[test]
+    fn a_raced_read_does_not_publish_an_invalid_complete_line() {
+        let temporary = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(temporary.path()).unwrap();
+        let path = root.join("session.jsonl");
+        fs::write(&path, PI_LOG).unwrap();
+        let sessions = super::super::catalog::discover(&root, None).unwrap();
+        let key = TotalKey::of(&sessions[0]).unwrap();
+        let mut output = fs::OpenOptions::new().append(true).open(path).unwrap();
+        let read = key.read(false, None, || writeln!(output, "{{invalid JSON").unwrap());
+        assert!(matches!(read, ReadResult::Changed(None)));
+    }
+
+    const CODEX_LOG: &str = include_str!(concat!(
+        "../../fixtures/codex/home/sessions/2026/10/01/",
+        "rollout-2026-10-01T10-00-00-01a10000-0000-7000-8000-000000000001.jsonl"
+    ));
+
+    fn figures_after_append(
+        reader: FileReader,
+        log: &str,
+        appended: &str,
+    ) -> Option<SessionTotals> {
+        let temporary = tempfile::tempdir().unwrap();
+        let path = temporary.path().join("session.jsonl");
+        fs::write(&path, format!("{}\n", log.trim_end_matches(['\r', '\n']))).unwrap();
+        let stamp = FileStamp::of(&fs::metadata(&path).unwrap());
+        let key = TotalKey {
+            locator: SessionLocator::File(FileLocator {
+                path: path.clone(),
+                reader,
+            }),
+            size: Some(stamp.byte_size),
+            modified: stamp.modified_nanos,
+            database_revision: None,
+            started_ms: None,
+        };
+        let mut appended_in_hook = false;
+        let read = key.read(false, None, || {
+            let mut output = fs::OpenOptions::new().append(true).open(&path).unwrap();
+            output.write_all(appended.as_bytes()).unwrap();
+            appended_in_hook = true;
+        });
+        assert!(appended_in_hook);
+        let ReadResult::Changed(figures) = read else {
+            panic!("the file changed during the read");
+        };
+        figures
+    }
+
+    #[test]
+    fn claude_code_snapshot_reads_calls_and_latest_complete_cost() {
+        let figures = figures_after_append(
+            FileReader::ClaudeCode(crate::claude_code::FileKind::Main),
+            include_str!("../../fixtures/claude-code/projects/-synthetic-project/cost-state.jsonl"),
+            concat!(
+                "{\"type\":\"cost-state\",\"totalCostUSD\":0.75}\n",
+                "{\"type\":\"cost-state\",\"totalCostUSD\":0.99}"
+            ),
+        )
+        .unwrap();
+        assert!(figures.calls.unwrap().count > 0);
+        let cost = figures.cost.unwrap();
+        assert_eq!(cost.usd, 0.75);
+        assert!(cost.includes_children);
+    }
+
+    #[test]
+    fn codex_snapshot_reads_calls_and_estimated_cost() {
+        let figures = figures_after_append(FileReader::Codex, CODEX_LOG, "{unfinished").unwrap();
+        assert!(figures.calls.unwrap().count > 0);
+        let cost = figures.cost.unwrap();
+        assert!(cost.usd > 0.0);
+        assert_eq!(cost.kind, TotalKind::Estimated);
+    }
+
+    #[test]
+    fn codex_snapshot_rejects_an_invalid_complete_line() {
+        assert!(figures_after_append(FileReader::Codex, CODEX_LOG, "{invalid\n").is_none());
+    }
+
+    #[test]
+    fn copilot_snapshot_reads_calls_and_latest_complete_cost() {
+        let figures = figures_after_append(
+            FileReader::Copilot,
+            include_str!(concat!(
+                "../../fixtures/copilot/home/session-state/",
+                "1c000000-0000-4000-8000-000000000001/events.jsonl"
+            )),
+            concat!(
+                "{\"type\":\"session.usage_checkpoint\",\"data\":{\"totalNanoAiu\":125000000000}}\n",
+                "{\"type\":\"session.usage_checkpoint\",\"data\":{\"totalNanoAiu\":150000000000}}"
+            ),
+        ).unwrap();
+        assert_eq!(figures.calls.unwrap().count, 5);
+        assert_eq!(figures.cost.unwrap().usd, 1.25);
+    }
+
+    #[test]
+    fn vscode_copilot_snapshot_reads_calls_and_credits_from_complete_changes() {
+        let figures = figures_after_append(
+            FileReader::VsCodeCopilot,
+            include_str!(concat!(
+                "../../fixtures/vscode-copilot/User/workspaceStorage/0a1b2c3d/",
+                "chatSessions/11111111-agent.jsonl"
+            )),
+            concat!(
+                "{\"kind\":1,\"k\":[\"requests\",0,\"copilotCredits\"],\"v\":100}\n",
+                "{\"kind\":1,\"k\":[\"requests\",0,\"copilotCredits\"],\"v\":200}"
+            ),
+        )
+        .unwrap();
+        assert_eq!(figures.calls.unwrap().count, 3);
+        assert!((figures.cost.unwrap().usd - 1.0025).abs() < 1e-12);
+    }
+
     #[test]
     fn child_inclusion_is_omitted_when_false() {
         let mut total = SessionTotal::sum(1.0);

@@ -25,7 +25,7 @@ fn last_record<T>(
 }
 
 fn last_record_before<T>(
-    mut file: File,
+    mut file: impl Read + Seek,
     mut end: u64,
     limit: usize,
     mut item: impl FnMut(&serde_json::Value) -> Option<T>,
@@ -76,6 +76,15 @@ pub(crate) fn copilot_total(path: &Path) -> io::Result<Option<HarnessSessionCost
     last_record(path, TAIL_LIMIT, copilot::usage_checkpoint_cost)
 }
 
+pub(crate) fn copilot_total_bytes(bytes: &[u8]) -> io::Result<Option<HarnessSessionCost>> {
+    last_record_before(
+        io::Cursor::new(bytes),
+        bytes.len() as u64,
+        TAIL_LIMIT,
+        copilot::usage_checkpoint_cost,
+    )
+}
+
 fn claude_cost_record(record: &serde_json::Value) -> Option<Option<HarnessSessionCost>> {
     // Match the latest cost-state even if its value is invalid, as in full analysis.
     (record.get("type").and_then(serde_json::Value::as_str) == Some("cost-state"))
@@ -121,9 +130,18 @@ fn claude_usage_time(record: &serde_json::Value, since_ms: Option<i64>) -> Optio
 }
 
 pub(crate) fn claude_code_total(path: &Path) -> io::Result<Option<ClaudeCodeTotal>> {
+    let file = File::open(path)?;
+    let end = file.metadata()?.len();
+    claude_code_total_reader(file, end)
+}
+
+pub(crate) fn claude_code_total_reader(
+    mut file: impl Read + Seek,
+    end: u64,
+) -> io::Result<Option<ClaudeCodeTotal>> {
     let mut newer_usage = false;
     let mut found: Option<ClaudeCodeTotal> = None;
-    let result = last_record(path, TAIL_LIMIT, |record| {
+    let result = last_record_before(&mut file, end, TAIL_LIMIT, |record| {
         if let Some(total) = &mut found {
             total.through_ms = claude_usage_time(record, total.cost.since_ms);
             return total.through_ms.map(|_| Some(*total));
@@ -149,11 +167,11 @@ pub(crate) fn claude_code_total(path: &Path) -> io::Result<Option<ClaudeCodeTota
     if found.is_some() {
         return Ok(found);
     }
-    let file = File::open(path)?;
-    let tail_start = file.metadata()?.len().saturating_sub(TAIL_LIMIT as u64);
+    let tail_start = end.saturating_sub(TAIL_LIMIT as u64);
     if tail_start == 0 {
         return Ok(None);
     }
+    file.seek(SeekFrom::Start(0))?;
     // The tail search only accepts whole lines. Read from the start through the
     // end of the line crossing the boundary, without parsing unrelated records.
     let mut reader = BufReader::new(file);
@@ -210,7 +228,10 @@ pub(crate) fn claude_code_total(path: &Path) -> io::Result<Option<ClaudeCodeTota
 }
 
 pub(crate) fn pi_total(path: &Path) -> io::Result<Option<f64>> {
-    let mut reader = BufReader::new(File::open(path)?);
+    pi_total_reader(BufReader::new(File::open(path)?))
+}
+
+pub(crate) fn pi_total_reader(mut reader: impl BufRead) -> io::Result<Option<f64>> {
     let mut raw = Vec::new();
     let mut totals = CostSum::default();
     loop {

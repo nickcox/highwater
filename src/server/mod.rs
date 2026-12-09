@@ -554,6 +554,7 @@ async fn run_with_watcher(
                 index: prompt_index.clone(),
                 perf_diagnostics: args.perf_diagnostics,
                 scanner: (!sources.databases.is_empty()).then(|| Arc::clone(&scanner)),
+                refresh: Some((hint_sender.clone(), Arc::clone(&signals))),
             },
         ))
     });

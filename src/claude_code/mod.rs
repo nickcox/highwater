@@ -33,7 +33,14 @@ pub(crate) struct Loaded {
 /// Synchronous; intended for a bounded blocking worker. Never writes.
 pub(crate) fn load(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
     let file = File::open(path).map_err(SourceError::Io)?;
-    let records = records::parse(BufReader::new(file))?;
+    load_reader(BufReader::new(file), kind)
+}
+
+pub(crate) fn load_reader(
+    reader: impl std::io::BufRead,
+    kind: FileKind,
+) -> Result<Loaded, SourceError> {
+    let records = records::parse(reader)?;
     let branch = branch::select(&records)?;
     let text = |key: &str| {
         records

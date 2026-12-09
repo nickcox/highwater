@@ -43,6 +43,10 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     open_text(path)
         .and_then(|mut reader| reader.read_to_string(&mut text))
         .map_err(SourceError::Io)?;
+    load_text(path, &text)
+}
+
+pub(crate) fn load_text(path: &Path, text: &str) -> Result<Loaded, SourceError> {
     // `rollout-<start time>-<thread ID>.jsonl`, for a session whose first line is unfinished.
     let name = path
         .file_name()
@@ -50,7 +54,7 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
         .unwrap_or_default();
     let stem = name.trim_end_matches(".zst").trim_end_matches(".jsonl");
     let fallback = stem.get(stem.len().saturating_sub(36)..).unwrap_or(stem);
-    reconstruct::reconstruct(&text, fallback)
+    reconstruct::reconstruct(text, fallback)
 }
 
 /// The decoded text of every zstd frame in turn. Skippable frames are passed over.

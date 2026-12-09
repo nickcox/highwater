@@ -55,7 +55,7 @@ impl SessionSourceAdapter for PiSourceAdapter {
 }
 
 impl PiSourceAdapter {
-    fn parse_reader_with_stats(
+    pub(crate) fn parse_reader_with_stats(
         &self,
         input: &mut dyn BufRead,
     ) -> Result<(NormalizedSession, PiParseStats), SourceError> {

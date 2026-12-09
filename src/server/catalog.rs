@@ -27,9 +27,27 @@ pub(super) struct CatalogSnapshot {
     pub(super) revision: u64,
     pub(super) sessions: Arc<[SessionFile]>,
     pub(super) complete: bool,
-    pub(super) total_keys: Arc<HashSet<TotalKey>>,
+    pub(super) total_keys: Arc<HashMap<SessionLocator, TotalKey>>,
     /// An entry means the worker checked this stamp; its missing figures were not found.
     pub(super) totals: Arc<HashMap<TotalKey, SessionTotals>>,
+    /// Figures for a growing file, separate from results for the exact stamp.
+    pub(super) previous_totals: Arc<HashMap<SessionLocator, SessionTotals>>,
+}
+
+impl CatalogSnapshot {
+    pub(super) fn figures(&self, key: &TotalKey) -> Option<&SessionTotals> {
+        self.totals
+            .get(key)
+            .or_else(|| self.previous_totals.get(key.locator()))
+    }
+}
+
+fn total_keys(sessions: &[SessionFile]) -> HashMap<SessionLocator, TotalKey> {
+    sessions
+        .iter()
+        .filter_map(TotalKey::of)
+        .map(|key| (key.locator().clone(), key))
+        .collect()
 }
 
 #[derive(Debug)]
@@ -47,8 +65,9 @@ impl SessionCatalog {
                 generation,
                 revision: 0,
                 complete,
-                total_keys: Arc::new(sessions.iter().filter_map(TotalKey::of).collect()),
+                total_keys: Arc::new(total_keys(&sessions)),
                 totals: Arc::default(),
+                previous_totals: Arc::default(),
                 sessions: Arc::from(sessions.into_boxed_slice()),
             }),
             sessions_changed: tokio::sync::Notify::new(),
@@ -108,8 +127,26 @@ impl SessionCatalog {
             .revision
             .checked_add(1)
             .ok_or_else(|| AppError::Message("session catalogue revision exhausted".into()))?;
-        let keys: HashSet<_> = sessions.iter().filter_map(TotalKey::of).collect();
-        Arc::make_mut(&mut snapshot.totals).retain(|key, _| keys.contains(key));
+        let keys = total_keys(&sessions);
+        let old_keys = Arc::clone(&snapshot.total_keys);
+        let previous = Arc::make_mut(&mut snapshot.previous_totals);
+        previous.retain(|locator, _| {
+            keys.get(locator)
+                .zip(old_keys.get(locator))
+                .is_some_and(|(key, old)| key == old || key.grew_since(old))
+        });
+        let mut carried = Vec::new();
+        Arc::make_mut(&mut snapshot.totals).retain(|key, figures| {
+            let current = keys.get(key.locator());
+            if current == Some(key) {
+                return true;
+            }
+            if figures.calls.is_some() && current.is_some_and(|current| current.grew_since(key)) {
+                carried.push((key.locator().clone(), figures.clone()));
+            }
+            false
+        });
+        Arc::make_mut(&mut snapshot.previous_totals).extend(carried);
         snapshot.total_keys = Arc::new(keys);
         snapshot.sessions = Arc::from(sessions.into_boxed_slice());
         self.sessions_changed.notify_one();
@@ -176,7 +213,7 @@ impl SessionCatalog {
 
     pub(super) fn install_totals(
         &self,
-        mut totals: Vec<(TotalKey, SessionTotals)>,
+        totals: super::totals::Batch,
     ) -> Result<Option<u64>, AppError> {
         if totals.is_empty() {
             return Ok(None);
@@ -185,17 +222,37 @@ impl SessionCatalog {
             .snapshot
             .write()
             .map_err(|_| AppError::Message("session catalogue is unavailable".into()))?;
-        totals.retain(|(key, total)| {
-            snapshot.total_keys.contains(key) && snapshot.totals.get(key) != Some(total)
-        });
-        if totals.is_empty() {
+        let mut current = Vec::new();
+        let mut previous = Vec::new();
+        for (key, figures, exact) in totals {
+            let Some(listed) = snapshot.total_keys.get(key.locator()) else {
+                continue;
+            };
+            if exact && listed == &key {
+                if snapshot.totals.get(&key) != Some(&figures) {
+                    current.push((key, figures));
+                }
+            } else if figures.calls.is_some()
+                && (listed == &key || listed.grew_since(&key))
+                && !snapshot.totals.contains_key(listed)
+                && snapshot.previous_totals.get(key.locator()) != Some(&figures)
+            {
+                previous.push((key.locator().clone(), figures));
+            }
+        }
+        if current.is_empty() && previous.is_empty() {
             return Ok(None);
         }
         snapshot.revision = snapshot
             .revision
             .checked_add(1)
             .ok_or_else(|| AppError::Message("session catalogue revision exhausted".into()))?;
-        Arc::make_mut(&mut snapshot.totals).extend(totals);
+        let previous_totals = Arc::make_mut(&mut snapshot.previous_totals);
+        previous_totals.extend(previous);
+        for (key, _) in &current {
+            previous_totals.remove(key.locator());
+        }
+        Arc::make_mut(&mut snapshot.totals).extend(current);
         Ok(Some(snapshot.revision))
     }
 }

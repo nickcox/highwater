@@ -259,9 +259,10 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
     )
     .unwrap();
     assert!(catalog.install(scan(&files), true).unwrap());
-    assert!(decode(list().await.unwrap()).await["sessions"][0]
-        .get("total")
-        .is_none());
+    let cost = decode(list().await.unwrap()).await["sessions"][0]["total"]["usd"]
+        .as_f64()
+        .expect("previous or updated cost after the append");
+    assert!(cost == 1.25 || cost == 1.5);
     tokio::time::timeout(Duration::from_secs(5), revisions.changed())
         .await
         .unwrap()

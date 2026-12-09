@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The session table shows figures from the latest complete read and keeps them while the session file grows. Highwater updates the figures once the file stops changing.
+
 - Added a local full-text index of typed session prompts and the `/api/sessions/search` endpoint. The session cache now stores copies of indexed prompts. Use `--no-prompt-search` to disable indexing and the endpoint, or `--no-session-cache` to build the index in memory.
 
 - Session listings prefer typed prompts and show only the first line of the first bb message when there is no typed prompt, visible parent task or inherited prompt. Claude Code slash commands appear when Claude Code records a skill expansion, and their arguments are shown when recorded.

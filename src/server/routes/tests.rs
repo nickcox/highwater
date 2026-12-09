@@ -102,6 +102,7 @@ async fn catalogue_etags_track_generation_and_revision_while_availability_header
         complete: true,
         total_keys: Arc::default(),
         totals: Arc::default(),
+        previous_totals: Arc::default(),
     };
     let original_etag = list_etag(&snapshot);
     let headers = conditional(&format!("\"other\", {original_etag}"));

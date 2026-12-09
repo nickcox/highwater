@@ -23,7 +23,13 @@ pub(crate) struct Loaded {
 
 pub(crate) fn session_total(path: &Path) -> Result<Option<f64>, SourceError> {
     let file = File::open(path).map_err(SourceError::Io)?;
-    let replayed = change_log::replay(BufReader::new(file))?;
+    session_total_reader(BufReader::new(file))
+}
+
+pub(crate) fn session_total_reader(
+    reader: impl std::io::BufRead,
+) -> Result<Option<f64>, SourceError> {
+    let replayed = change_log::replay(reader)?;
     let mut credits = crate::session_totals::CostSum::default();
     for request in replayed
         .session
@@ -40,7 +46,14 @@ pub(crate) fn session_total(path: &Path) -> Result<Option<f64>, SourceError> {
 /// Synchronous; intended for a bounded blocking worker. Never writes.
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     let file = File::open(path).map_err(SourceError::Io)?;
-    let replayed = change_log::replay(BufReader::new(file))?;
+    load_reader(path, BufReader::new(file))
+}
+
+pub(crate) fn load_reader(
+    path: &Path,
+    reader: impl std::io::BufRead,
+) -> Result<Loaded, SourceError> {
+    let replayed = change_log::replay(reader)?;
     // `<workspace>/chatSessions/<id>.jsonl`; empty-window sessions have no folder.
     let working_directory = path
         .parent()

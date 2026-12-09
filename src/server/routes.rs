@@ -130,7 +130,7 @@ fn list_response(
             .iter()
             .map(|session| {
                 let totals =
-                    super::totals::TotalKey::of(session).and_then(|key| snapshot.totals.get(&key));
+                    super::totals::TotalKey::of(session).and_then(|key| snapshot.figures(&key));
                 ListedSession {
                     session,
                     total: totals.map(|totals| &totals.cost),
