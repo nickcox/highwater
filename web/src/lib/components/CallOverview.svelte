@@ -88,7 +88,7 @@
       <span class="model"
         >{call.provider ?? 'Unknown provider'} / {call.model ?? 'Unknown model'}</span
       >
-      <button type="button" onclick={onViewDetails}>View details</button>
+      <button type="button" onclick={onViewDetails}>Details</button>
     {/if}
   </div>
 

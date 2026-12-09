@@ -47,7 +47,7 @@ describe('CallOverview', () => {
     expect(onSelectItem).toHaveBeenCalledTimes(1);
     await fireEvent.click(screen.getByRole('button', { name: 'Show all in Composition' }));
     expect(onShowComposition).toHaveBeenCalledTimes(1);
-    await fireEvent.click(screen.getByRole('button', { name: 'View details' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(onViewDetails).toHaveBeenCalledTimes(1);
   });
 
@@ -71,7 +71,7 @@ describe('CallOverview', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     render(CallOverview, { props: { indexed, call: null } });
     expect(screen.getByText('Select a call in the chart to see it here.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'View details' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull();
   });
 });
 
