@@ -10,7 +10,7 @@
 
 - The session table shows figures from the latest complete read and keeps them while the session file grows. Highwater updates the figures once the file stops changing.
 
-- The session table's figures for long Pi sessions load faster and use much less memory.
+- The session table loads figures for long sessions from Claude Code, Codex, Pi, Copilot and VS Code Copilot faster and uses much less memory.
 
 - Added a local full-text index of typed session prompts and the `/api/sessions/search` endpoint. The session cache now stores copies of indexed prompts. Use `--no-prompt-search` to disable indexing and the endpoint, or `--no-session-cache` to build the index in memory.
 
