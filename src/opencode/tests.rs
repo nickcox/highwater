@@ -1,7 +1,7 @@
 use super::storage::{
     discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts,
-    load_session, load_with_budget, session_totals, session_totals_with_unfiltered_selection,
-    SessionMetadata, StorageError,
+    load_session, load_with_budget, load_with_unfiltered_selection, session_totals,
+    session_totals_with_unfiltered_selection, SessionMetadata, SessionSnapshot, StorageError,
 };
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
@@ -104,7 +104,7 @@ fn assert_same_discovery(path: &Path) -> Vec<SessionMetadata> {
 }
 
 #[test]
-fn legacy_fixture_discovery_and_figures_match_the_previous_queries() {
+fn legacy_fixture_discovery_figures_and_snapshot_match_the_previous_queries() {
     let fixture = Fixture::new(false);
     fixture
         .writer
@@ -118,6 +118,16 @@ fn legacy_fixture_discovery_and_figures_match_the_previous_queries() {
         .expect("compaction records");
     assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
     assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic").1, 4);
+    assert_same_snapshot(&fixture.path, "ses_synthetic");
+}
+
+fn assert_same_snapshot(path: &Path, id: &str) -> SessionSnapshot {
+    let snapshot = load_session(path, id, None).expect("session snapshot");
+    assert_eq!(
+        snapshot,
+        load_with_unfiltered_selection(path, id).expect("original snapshot")
+    );
+    snapshot
 }
 
 fn assert_same_figures(path: &Path, id: &str) -> (Option<f64>, u64) {

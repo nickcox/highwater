@@ -98,6 +98,7 @@ pub(crate) struct SessionMetadata {
 }
 
 #[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct MessageRecord {
     pub id: String,
     /// Modern row type and sequence are storage authority, not JSON fields.
@@ -119,6 +120,7 @@ pub(crate) struct MessageRecord {
 }
 
 #[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct PartRecord {
     pub id: String,
     // Retain storage timestamps for audits; they are not model timing evidence.
@@ -130,6 +132,7 @@ pub(crate) struct PartRecord {
 }
 
 #[derive(Debug)]
+#[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct SessionSnapshot {
     pub metadata: SessionMetadata,
     pub generation: Generation,
@@ -932,6 +935,39 @@ fn load_with_limits(
     max_rows: usize,
     max_bytes: usize,
 ) -> Result<SessionSnapshot, StorageError> {
+    load_with_selection(
+        path,
+        native_id,
+        signal,
+        max_rows,
+        max_bytes,
+        SessionSelection::ById,
+    )
+}
+
+#[cfg(test)]
+pub(super) fn load_with_unfiltered_selection(
+    path: &Path,
+    native_id: &str,
+) -> Result<SessionSnapshot, StorageError> {
+    load_with_selection(
+        path,
+        native_id,
+        None,
+        MAX_ROWS,
+        MAX_SNAPSHOT_BYTES,
+        SessionSelection::All,
+    )
+}
+
+fn load_with_selection(
+    path: &Path,
+    native_id: &str,
+    signal: Option<Arc<AtomicBool>>,
+    max_rows: usize,
+    max_bytes: usize,
+    selection: SessionSelection,
+) -> Result<SessionSnapshot, StorageError> {
     let mut connection = open(path, signal.clone())?;
     let tx = connection.transaction()?;
     let layout = validate_layout(&tx)?;
@@ -950,7 +986,7 @@ fn load_with_limits(
     let (session, generation) = {
         let mut statement = tx.prepare(&format!(
             "SELECT * FROM ({}) WHERE id = ?1",
-            sessions_query(layout, SessionSelection::All)
+            sessions_query(layout, selection)
         ))?;
         let mut rows = statement.query([native_id])?;
         let row = rows.next()?.ok_or(StorageError::NotFound)?;

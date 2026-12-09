@@ -82,7 +82,7 @@ fn native_sequence_and_inline_payloads_are_preserved_without_private_tables() {
     assert_eq!(sessions.len(), 1);
     assert!(sessions[0].first_prompt.is_some());
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
-    let snapshot = load_session(&f.path, "ses_modern", None).expect("snapshot");
+    let snapshot = assert_same_snapshot(&f.path, "ses_modern");
     assert_eq!(snapshot.generation, Generation::Modern);
     assert_eq!(snapshot.messages[1].id, "msg_user");
     assert_eq!(snapshot.messages[1].created_at_ms, 90);
@@ -506,15 +506,13 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     assert_eq!(assert_same_discovery(&f.path).len(), 1);
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
     assert_eq!(
-        load_session(&f.path, "ses_modern", None)
-            .expect("tie")
-            .generation,
+        assert_same_snapshot(&f.path, "ses_modern").generation,
         Generation::Modern
     );
     f.writer
         .execute("UPDATE session SET time_updated=101", [])
         .expect("legacy newer");
-    let snapshot = load_session(&f.path, "ses_modern", None).expect("legacy chosen");
+    let snapshot = assert_same_snapshot(&f.path, "ses_modern");
     assert_eq!(snapshot.generation, Generation::Legacy);
     assert_eq!(snapshot.messages.len(), 1);
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.125), 1));
@@ -525,15 +523,13 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
         .expect("missing projection");
     assert_eq!(assert_same_discovery(&f.path)[0].title, "Legacy copy");
     assert_eq!(
-        load_session(&f.path, "ses_modern", None)
-            .expect("tie fallback")
-            .generation,
+        assert_same_snapshot(&f.path, "ses_modern").generation,
         Generation::Legacy
     );
     f.writer
         .execute("UPDATE session_v2 SET time_updated=102", [])
         .expect("newer v2 empty");
-    let snapshot = load_session(&f.path, "ses_modern", None).expect("no resurrection");
+    let snapshot = assert_same_snapshot(&f.path, "ses_modern");
     assert_eq!(snapshot.generation, Generation::Modern);
     assert!(snapshot.messages.is_empty());
     assert!(assert_same_discovery(&f.path).is_empty());
@@ -542,22 +538,21 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
         .execute_batch("UPDATE session_v2 SET time_updated=100; DELETE FROM message;")
         .expect("tie with both projections empty");
     assert_eq!(
-        load_session(&f.path, "ses_modern", None)
-            .expect("tie with no messages")
-            .generation,
+        assert_same_snapshot(&f.path, "ses_modern").generation,
         Generation::Modern
     );
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), (None, 0));
 }
 
 #[test]
-fn scoped_figures_preserve_mixed_selection_with_an_unrelated_null_id() {
+fn scoped_reads_preserve_mixed_selection_with_an_unrelated_null_id() {
     let f = ModernFixture::new();
     f.writer.execute_batch(SCHEMA).expect("legacy schema");
     f.writer
         .execute_batch(include_str!("../../../fixtures/opencode/simple.sql"))
         .expect("legacy records");
     assert_eq!(assert_same_figures(&f.path, "ses_synthetic").1, 2);
+    assert_same_snapshot(&f.path, "ses_synthetic");
     f.writer
         .execute_batch(
             "INSERT INTO session_v2 VALUES (NULL, NULL, '/synthetic', NULL, '2.0.20', 1, 100, NULL, NULL)",
@@ -569,7 +564,14 @@ fn scoped_figures_preserve_mixed_selection_with_an_unrelated_null_id() {
     ] {
         assert!(matches!(result, Err(StorageError::NotFound)));
     }
+    for result in [
+        load_with_unfiltered_selection(&f.path, "ses_synthetic"),
+        load_session(&f.path, "ses_synthetic", None),
+    ] {
+        assert!(matches!(result, Err(StorageError::NotFound)));
+    }
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
+    assert_same_snapshot(&f.path, "ses_modern");
 }
 
 #[test]
