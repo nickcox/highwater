@@ -13,6 +13,7 @@ fn only_the_last_pending_request_is_unfinished() {
         &json!({"sessionId":"pending","requests":[request("a"),request("b")]}),
         None,
         None,
+        true,
     )
     .unwrap()
     .session;
@@ -470,7 +471,7 @@ fn recognises_vscode_copilot_tool_actions() {
 #[test]
 fn standalone_user_tag_label() {
     let session = super::reconstruct::reconstruct(
-        &json!({"sessionId":"synthetic","requests":[{"requestId":"a","timestamp":1000,"message":{"text":"[tag]\n\nSynthetic prompt"},"modelState":{"value":0},"response":[{"value":"Working"}]}]}), None, None,
+        &json!({"sessionId":"synthetic","requests":[{"requestId":"a","timestamp":1000,"message":{"text":"[tag]\n\nSynthetic prompt"},"modelState":{"value":0},"response":[{"value":"Working"}]}]}), None, None, true,
     ).unwrap().session;
     assert!(session
         .context_items

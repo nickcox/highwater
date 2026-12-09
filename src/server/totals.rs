@@ -174,7 +174,7 @@ impl TotalKey {
                     .session
             }
             FileReader::VsCodeCopilot => {
-                crate::vscode_copilot::load_reader(&file.path, bytes.as_slice())
+                crate::vscode_copilot::load_reader(&file.path, bytes.as_slice(), false)
                     .ok()?
                     .session
             }
@@ -1013,12 +1013,22 @@ mod tests {
 
     #[test]
     fn figures_and_prompt_text_match_full_load_for_every_fixture() {
-        use crate::claude_code::FileKind;
+        use crate::{claude_code::FileKind, domain::Harness};
 
         let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let traced = tempfile::tempdir().unwrap();
+        let database = traced
+            .path()
+            .join("vscode-copilot/User/globalStorage/github.copilot-chat/agent-traces.db");
+        fs::create_dir_all(database.parent().unwrap()).unwrap();
+        rusqlite::Connection::open(database)
+            .unwrap()
+            .execute_batch(include_str!("../../fixtures/vscode-copilot/traces.sql"))
+            .unwrap();
         let mut paths = Vec::new();
         fixture_files(&base, &mut paths);
         paths.sort();
+        let mut compared = HashSet::new();
         for path in paths {
             let relative = path.strip_prefix(&base).unwrap();
             let compressed = crate::codex::is_compressed(&path);
@@ -1044,50 +1054,80 @@ mod tests {
                 || relative.starts_with("typed-prompts/copilot")
             {
                 FileReader::Copilot
+            } else if relative.starts_with("vscode-copilot")
+                || relative.starts_with("typed-prompts/vscode")
+            {
+                FileReader::VsCodeCopilot
             } else {
                 continue;
             };
-            let stamp = FileStamp::of(&fs::metadata(&path).unwrap());
-            let file = FileLocator { path, reader };
-            let full = crate::source::load_file(&file).ok();
-            if let Ok(figures_only) = crate::source::load_file_for_figures(&file) {
-                assert!(figures_only.context_items.is_empty(), "{:?}", file.path);
-                assert!(
-                    figures_only
-                        .model_calls
-                        .iter()
-                        .all(|call| call.context_item_ids.is_empty()),
-                    "{:?}",
-                    file.path
-                );
+            if relative.starts_with("vscode-copilot") {
+                let copy = traced.path().join(relative);
+                fs::create_dir_all(copy.parent().unwrap()).unwrap();
+                fs::copy(&path, &copy).unwrap();
+                compared.extend(assert_file_figures(FileLocator { path: copy, reader }));
             }
-            let session = full.as_ref().map(|loaded| &loaded.normalized);
-            let key = TotalKey {
-                locator: SessionLocator::File(file.clone()),
-                size: Some(stamp.byte_size),
-                modified: stamp.modified_nanos,
-                database_revision: None,
-                started_ms: None,
-            };
-            let ReadResult::Current(read) = key.read(true, None, || {}) else {
-                panic!("fixture changed: {:?}", file.path);
-            };
-            assert_eq!(read.figures, file_figures(session), "{:?}", file.path);
-            assert_eq!(
-                read.prompts,
-                Some(file_prompt_text(session)),
-                "{:?}",
-                file.path
+            compared.extend(assert_file_figures(FileLocator { path, reader }));
+        }
+        for harness in [
+            Harness::Pi,
+            Harness::ClaudeCode,
+            Harness::Codex,
+            Harness::Copilot,
+            Harness::VsCodeCopilot,
+        ] {
+            assert!(
+                compared.contains(&harness),
+                "no fixture with calls compared for {harness:?}"
             );
-            assert_eq!(
-                key.read_snapshot(&file),
-                session
-                    .filter(|_| !compressed)
-                    .map(|session| file_figures(Some(session))),
+        }
+    }
+
+    fn assert_file_figures(file: FileLocator) -> Option<crate::domain::Harness> {
+        let compressed =
+            file.reader == FileReader::Codex && crate::codex::is_compressed(&file.path);
+        let stamp = FileStamp::of(&fs::metadata(&file.path).unwrap());
+        let full = crate::source::load_file(&file).ok();
+        if let Ok(figures_only) = crate::source::load_file_for_figures(&file) {
+            assert!(figures_only.context_items.is_empty(), "{:?}", file.path);
+            assert!(
+                figures_only
+                    .model_calls
+                    .iter()
+                    .all(|call| call.context_item_ids.is_empty()),
                 "{:?}",
                 file.path
             );
         }
+        let session = full.as_ref().map(|loaded| &loaded.normalized);
+        let key = TotalKey {
+            locator: SessionLocator::File(file.clone()),
+            size: Some(stamp.byte_size),
+            modified: stamp.modified_nanos,
+            database_revision: None,
+            started_ms: None,
+        };
+        let ReadResult::Current(read) = key.read(true, None, || {}) else {
+            panic!("fixture changed: {:?}", file.path);
+        };
+        assert_eq!(read.figures, file_figures(session), "{:?}", file.path);
+        assert_eq!(
+            read.prompts,
+            Some(file_prompt_text(session)),
+            "{:?}",
+            file.path
+        );
+        assert_eq!(
+            key.read_snapshot(&file),
+            session
+                .filter(|_| !compressed)
+                .map(|session| file_figures(Some(session))),
+            "{:?}",
+            file.path
+        );
+        session
+            .filter(|session| !session.model_calls.is_empty())
+            .map(|session| session.source.kind)
     }
 
     #[test]

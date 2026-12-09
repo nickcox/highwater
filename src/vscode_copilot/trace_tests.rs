@@ -7,6 +7,39 @@ use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
 
+#[test]
+fn figures_traces_omit_context_but_keep_output_tool_calls() {
+    let folder = tempfile::tempdir().unwrap();
+    let database = folder.path().join("agent-traces.db");
+    Connection::open(&database)
+        .unwrap()
+        .execute_batch(include_str!("../../fixtures/vscode-copilot/traces.sql"))
+        .unwrap();
+
+    let full = super::traces::load(&database, "11111111-agent", true)
+        .unwrap()
+        .unwrap();
+    let figures = super::traces::load(&database, "11111111-agent", false)
+        .unwrap()
+        .unwrap();
+    assert_eq!(full.calls.len(), 2);
+    assert_eq!(figures.calls.len(), full.calls.len());
+    assert_eq!(figures.calls[0].tool_calls, full.calls[0].tool_calls);
+    assert!(!figures.calls[0].tool_calls.is_empty());
+    assert!(full.calls[0].system.is_some());
+    assert!(!full.calls[1].input_tool_call_ids.is_empty());
+    assert!(!full.tool_results.is_empty());
+    assert!(!full.sent_tool_results.is_empty());
+    assert!(figures.calls.iter().all(|call| {
+        call.system.is_none()
+            && call.tools.is_none()
+            && call.input_tool_call_ids.is_empty()
+            && call.summary.is_none()
+    }));
+    assert!(figures.tool_results.is_empty());
+    assert!(figures.sent_tool_results.is_empty());
+}
+
 /// A chat or tool span, with the attributes the reader uses.
 struct Span {
     id: &'static str,

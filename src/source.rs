@@ -175,7 +175,9 @@ pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedS
         FileReader::Copilot => crate::copilot::load_for_figures(&locator.path)
             .map(|loaded| loaded.session)
             .map_err(LoadError::Copilot),
-        _ => load_file(locator).map(|loaded| loaded.normalized),
+        FileReader::VsCodeCopilot => crate::vscode_copilot::load_for_figures(&locator.path)
+            .map(|loaded| loaded.session)
+            .map_err(LoadError::VsCodeCopilot),
     }
 }
 

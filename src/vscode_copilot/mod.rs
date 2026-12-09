@@ -23,13 +23,22 @@ pub(crate) struct Loaded {
 
 /// Synchronous; intended for a bounded blocking worker. Never writes.
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
+    load_path(path, true)
+}
+
+pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
+    load_path(path, false)
+}
+
+fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
     let file = File::open(path).map_err(SourceError::Io)?;
-    load_reader(path, BufReader::new(file))
+    load_reader(path, BufReader::new(file), track_context)
 }
 
 pub(crate) fn load_reader(
     path: &Path,
     reader: impl std::io::BufRead,
+    track_context: bool,
 ) -> Result<Loaded, SourceError> {
     let replayed = change_log::replay(reader)?;
     // `<workspace>/chatSessions/<id>.jsonl`; empty-window sessions have no folder.
@@ -49,14 +58,18 @@ pub(crate) fn load_reader(
         .unwrap_or_default()
         .to_owned();
     let (traces, unreadable) = match traces::database_for(path) {
-        Some(database) => match traces::load(&database, &session_id) {
+        Some(database) => match traces::load(&database, &session_id, track_context) {
             Ok(traces) => (traces, false),
             Err(_) => (None, true),
         },
         None => (None, false),
     };
-    let mut reconstruction =
-        reconstruct::reconstruct(&replayed.session, working_directory, traces.as_ref())?;
+    let mut reconstruction = reconstruct::reconstruct(
+        &replayed.session,
+        working_directory,
+        traces.as_ref(),
+        track_context,
+    )?;
     // Only matched traces supply the start timestamp; the session file supplies no start.
     let calls = &reconstruction.session.model_calls;
     let traced = calls

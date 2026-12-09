@@ -2,7 +2,7 @@
 //! docs/sources/vscode-copilot.md, "Trace database".
 
 use crate::domain::MAX_SAFE_JSON_INTEGER;
-use rusqlite::{limits::Limit, Connection, OpenFlags};
+use rusqlite::{limits::Limit, params_from_iter, Connection, OpenFlags};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
@@ -14,16 +14,18 @@ const BUSY_TIMEOUT: Duration = Duration::from_millis(250);
 const MAX_SQLITE_VALUE_BYTES: i32 = 32 * 1024 * 1024;
 /// Model calls of a chat request in agent mode, including retried ones.
 const AGENTS: [&str; 2] = ["panel/editAgent", "retry-error-panel/editAgent"];
-const ATTRIBUTES: [&str; 10] = [
+const FIGURES_ATTRIBUTES: [&str; 6] = [
     "copilot_chat.copilot_usage_nano_aiu",
-    "gen_ai.input.messages",
     "gen_ai.response.id",
     "gen_ai.usage.cache_creation.input_tokens",
     "copilot_chat.request.shape",
-    "gen_ai.system_instructions",
-    "gen_ai.tool.definitions",
     "gen_ai.output.messages",
     "gen_ai.response.finish_reasons",
+];
+const CONTEXT_ATTRIBUTES: [&str; 4] = [
+    "gen_ai.input.messages",
+    "gen_ai.system_instructions",
+    "gen_ai.tool.definitions",
     "gen_ai.tool.call.result",
 ];
 
@@ -121,7 +123,11 @@ pub(crate) enum TraceError {
 
 /// `Ok(None)` when the database does not exist. Never writes, and never opens with
 /// `immutable=1`, which would ignore recent records in the write-ahead log.
-pub(crate) fn load(database: &Path, session_id: &str) -> Result<Option<Traces>, TraceError> {
+pub(crate) fn load(
+    database: &Path,
+    session_id: &str,
+    track_context: bool,
+) -> Result<Option<Traces>, TraceError> {
     if !database.is_file() {
         return Ok(None);
     }
@@ -161,7 +167,7 @@ pub(crate) fn load(database: &Path, session_id: &str) -> Result<Option<Traces>, 
     }
     // One read transaction, so the spans and their attributes come from one state.
     connection.execute_batch("BEGIN")?;
-    let result = read(&connection, session_id);
+    let result = read(&connection, session_id, track_context);
     // A read transaction has nothing to commit; ending it only releases the snapshot.
     let _ = connection.execute_batch("COMMIT");
     result.map(Some)
@@ -182,19 +188,23 @@ fn counter(value: Option<i64>) -> Option<u64> {
         .filter(|value| *value <= MAX_SAFE_JSON_INTEGER)
 }
 
-fn read(connection: &Connection, session_id: &str) -> Result<Traces, TraceError> {
+fn read(
+    connection: &Connection,
+    session_id: &str,
+    track_context: bool,
+) -> Result<Traces, TraceError> {
     let mut statement = connection.prepare(
         "SELECT span_id, start_time_ms, end_time_ms, operation_name, agent_name, response_model,
                 input_tokens, output_tokens, cached_tokens, reasoning_tokens, tool_call_id
          FROM spans
          WHERE chat_session_id = ?1
-           AND (operation_name = 'execute_tool'
+           AND ((?4 AND operation_name = 'execute_tool')
                 OR (operation_name = 'chat' AND agent_name IN (?2, ?3)))
          ORDER BY start_time_ms, span_id",
     )?;
     let mut calls = Vec::new();
     let mut tool_spans = Vec::new();
-    let mut rows = statement.query((session_id, AGENTS[0], AGENTS[1]))?;
+    let mut rows = statement.query((session_id, AGENTS[0], AGENTS[1], track_context))?;
     while let Some(row) = rows.next()? {
         let span_id: String = row.get(0)?;
         if row.get::<_, Option<String>>(3)?.as_deref() == Some("execute_tool") {
@@ -222,6 +232,7 @@ fn read(connection: &Connection, session_id: &str) -> Result<Traces, TraceError>
             .iter()
             .map(|call| call.span_id.as_str())
             .chain(tool_spans.iter().map(|(span, _)| span.as_str())),
+        track_context,
     )?;
     for call in &mut calls {
         let Some(values) = attributes.get(&call.span_id) else {
@@ -252,25 +263,21 @@ fn read(connection: &Connection, session_id: &str) -> Result<Traces, TraceError>
 fn attributes<'a>(
     connection: &Connection,
     spans: impl Iterator<Item = &'a str>,
+    track_context: bool,
 ) -> Result<HashMap<String, HashMap<String, String>>, TraceError> {
-    let mut statement = connection.prepare(
-        "SELECT key, value FROM span_attributes WHERE span_id = ?1 AND key IN (?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)",
-    )?;
+    let mut keys = FIGURES_ATTRIBUTES.to_vec();
+    if track_context {
+        keys.extend(CONTEXT_ATTRIBUTES);
+    }
+    let placeholders = vec!["?"; keys.len()].join(", ");
+    let mut statement = connection.prepare(&format!(
+        "SELECT key, value FROM span_attributes WHERE span_id = ? AND key IN ({placeholders})",
+    ))?;
     let mut output = HashMap::new();
     for span in spans {
         let mut values = HashMap::new();
-        let mut rows = statement.query((
-            span,
-            ATTRIBUTES[0],
-            ATTRIBUTES[1],
-            ATTRIBUTES[2],
-            ATTRIBUTES[3],
-            ATTRIBUTES[4],
-            ATTRIBUTES[5],
-            ATTRIBUTES[6],
-            ATTRIBUTES[7],
-            ATTRIBUTES[8],
-            ATTRIBUTES[9],
+        let mut rows = statement.query(params_from_iter(
+            std::iter::once(span).chain(keys.iter().copied()),
         ))?;
         while let Some(row) = rows.next()? {
             if let Some(value) = row.get::<_, Option<String>>(1)? {

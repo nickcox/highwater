@@ -15,6 +15,7 @@ pub(super) struct Reconstruction {
 }
 
 struct State<'t> {
+    track_context: bool,
     working_directory: Option<String>,
     items: Vec<NormalizedContextItem>,
     item_indexes: HashMap<String, usize>,
@@ -38,6 +39,7 @@ pub(super) fn reconstruct(
     session: &Value,
     working_directory: Option<String>,
     traces: Option<&Traces>,
+    track_context: bool,
 ) -> Result<Reconstruction, SourceError> {
     let id =
         text(session.get("sessionId")).ok_or(SourceError::RequiredField { field: "sessionId" })?;
@@ -47,6 +49,7 @@ pub(super) fn reconstruct(
         .find_map(|request| text(request.pointer("/agent/extensionVersion")))
         .unwrap_or_else(|| "unknown".into());
     let mut state = State {
+        track_context,
         working_directory,
         items: Vec::new(),
         item_indexes: HashMap::new(),
@@ -297,57 +300,59 @@ impl<'t> State<'t> {
             }
         }
         let metadata = request.pointer("/result/metadata");
-        if let Some(context) = metadata
-            .map(|metadata| rendered(metadata.get("renderedGlobalContext")))
-            .filter(|content| !content.parts.is_empty())
-        {
-            self.insert(NormalizedContextItem {
-                id: format!("vscode-copilot:context:{request_id}"),
-                kind: ContextItemKind::CustomMessage,
-                label: "Workspace context".into(),
-                source_record_id: Some(request_id.clone()),
-                source_tool_call_id: None,
-                metadata: BTreeMap::new(),
-                serialized_size_bytes: content_bytes(&context),
-                payload: TokenizationPayload::CustomMessage(context),
-                presence: Vec::new(),
-            });
-        }
         let message = request
             .pointer("/message/text")
             .and_then(Value::as_str)
             .unwrap_or("");
-        // The message as sent includes attachments and Copilot's reminders. Without it,
-        // only the typed text is known.
-        let sent = metadata.map(|metadata| rendered(metadata.get("renderedUserMessage")));
-        let content = match sent.filter(|content| !content.parts.is_empty()) {
-            Some(content) => content,
-            None => {
-                if request
-                    .pointer("/variableData/variables")
-                    .and_then(Value::as_array)
-                    .is_some_and(|variables| !variables.is_empty())
-                {
-                    self.limitations.insert(Limitation::UnrenderedAttachments);
-                }
-                MessageContent::text(message)
+        if self.track_context {
+            if let Some(context) = metadata
+                .map(|metadata| rendered(metadata.get("renderedGlobalContext")))
+                .filter(|content| !content.parts.is_empty())
+            {
+                self.insert(NormalizedContextItem {
+                    id: format!("vscode-copilot:context:{request_id}"),
+                    kind: ContextItemKind::CustomMessage,
+                    label: "Workspace context".into(),
+                    source_record_id: Some(request_id.clone()),
+                    source_tool_call_id: None,
+                    metadata: BTreeMap::new(),
+                    serialized_size_bytes: content_bytes(&context),
+                    payload: TokenizationPayload::CustomMessage(context),
+                    presence: Vec::new(),
+                });
             }
-        };
-        let label = crate::pi::reconstruct::user_message_line(message).map_or_else(
-            || "User message".to_owned(),
-            |line| format!("User · {line}"),
-        );
-        self.insert(NormalizedContextItem {
-            id: format!("vscode-copilot:user:{request_id}"),
-            kind: ContextItemKind::UserMessage,
-            label,
-            source_record_id: Some(request_id.clone()),
-            source_tool_call_id: None,
-            metadata: BTreeMap::new(),
-            serialized_size_bytes: content_bytes(&content),
-            payload: TokenizationPayload::UserMessage(content),
-            presence: Vec::new(),
-        });
+            // The message as sent includes attachments and Copilot's reminders. Without it,
+            // only the typed text is known.
+            let sent = metadata.map(|metadata| rendered(metadata.get("renderedUserMessage")));
+            let content = match sent.filter(|content| !content.parts.is_empty()) {
+                Some(content) => content,
+                None => {
+                    if request
+                        .pointer("/variableData/variables")
+                        .and_then(Value::as_array)
+                        .is_some_and(|variables| !variables.is_empty())
+                    {
+                        self.limitations.insert(Limitation::UnrenderedAttachments);
+                    }
+                    MessageContent::text(message)
+                }
+            };
+            let label = crate::pi::reconstruct::user_message_line(message).map_or_else(
+                || "User message".to_owned(),
+                |line| format!("User · {line}"),
+            );
+            self.insert(NormalizedContextItem {
+                id: format!("vscode-copilot:user:{request_id}"),
+                kind: ContextItemKind::UserMessage,
+                label,
+                source_record_id: Some(request_id.clone()),
+                source_tool_call_id: None,
+                metadata: BTreeMap::new(),
+                serialized_size_bytes: content_bytes(&content),
+                payload: TokenizationPayload::UserMessage(content),
+                presence: Vec::new(),
+            });
+        }
         let prompt_tokens = counter(
             request
                 .get("promptTokens")
@@ -410,6 +415,9 @@ impl<'t> State<'t> {
                 ..ReportedUsage::default()
             };
             self.apply_round(&request_id, round, usage, results);
+        }
+        if !self.track_context {
+            return Ok(());
         }
         let error = request
             .pointer("/result/errorDetails")
@@ -558,43 +566,51 @@ impl<'t> State<'t> {
         results: Option<&Value>,
     ) {
         let index = self.calls.len() + 1;
-        let compaction_before = round.trace.and_then(|call| {
-            let summary = call.summary.as_ref()?;
-            (self.summary.as_ref() != Some(summary)).then(|| self.compact(summary, call, index))
-        });
-        let (loadout, loadout_known) = match round.trace {
-            Some(call) => self.loadout(call),
-            None => (Vec::new(), false),
+        let (compaction_before, loadout_known, context_item_ids) = if self.track_context {
+            let compaction_before = round.trace.and_then(|call| {
+                let summary = call.summary.as_ref()?;
+                (self.summary.as_ref() != Some(summary)).then(|| self.compact(summary, call, index))
+            });
+            let (loadout, loadout_known) = match round.trace {
+                Some(call) => self.loadout(call),
+                None => (Vec::new(), false),
+            };
+            let ids = loadout
+                .iter()
+                .chain(&self.active)
+                .map(|item| {
+                    let item = &mut self.items[*item];
+                    item.extend_presence(index);
+                    item.id.clone()
+                })
+                .collect();
+            (compaction_before, loadout_known, ids)
+        } else {
+            (None, false, Vec::new())
         };
-        let in_context: Vec<usize> = loadout.iter().chain(&self.active).copied().collect();
-        let context_item_ids = in_context
-            .iter()
-            .map(|item| self.items[*item].id.clone())
-            .collect();
-        for item in in_context {
-            self.items[item].extend_presence(index);
-        }
         let mut blocks = Vec::new();
-        if !round.response.is_empty() {
-            blocks.push(AssistantContentBlock::Text(round.response.clone()));
-        }
         let mut tool_calls_after = Vec::new();
         let mut tools = Vec::new();
-        for (id, name, arguments) in round.tool_calls {
-            blocks.push(AssistantContentBlock::ToolCall {
-                id: id.clone(),
-                name: name.clone(),
-                arguments: arguments.clone(),
-            });
-            tool_calls_after.push(NormalizedToolCall {
-                id: id.clone(),
-                name: name.clone(),
-                failed: false,
-                action: serde_json::from_str(&arguments)
-                    .ok()
-                    .and_then(|input| tool_action(&name, &input)),
-            });
-            tools.push((id, name, arguments));
+        if self.track_context {
+            if !round.response.is_empty() {
+                blocks.push(AssistantContentBlock::Text(round.response.clone()));
+            }
+            for (id, name, arguments) in round.tool_calls {
+                blocks.push(AssistantContentBlock::ToolCall {
+                    id: id.clone(),
+                    name: name.clone(),
+                    arguments: arguments.clone(),
+                });
+                tool_calls_after.push(NormalizedToolCall {
+                    id: id.clone(),
+                    name: name.clone(),
+                    failed: false,
+                    action: serde_json::from_str(&arguments)
+                        .ok()
+                        .and_then(|input| tool_action(&name, &input)),
+                });
+                tools.push((id, name, arguments));
+            }
         }
         self.calls.push(NormalizedModelCall {
             tool_loadout_known: loadout_known,
@@ -625,6 +641,9 @@ impl<'t> State<'t> {
             tool_calls_after,
             compaction_before,
         });
+        if !self.track_context {
+            return;
+        }
         // The response's thinking is sent back with later requests: encrypted for OpenAI
         // models, so it is sized by the reasoning tokens Copilot recorded for it.
         if let (Some(tokens), Some(model)) = (
