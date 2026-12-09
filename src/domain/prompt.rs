@@ -110,7 +110,6 @@ impl CataloguePrompt {
 
 /// Full text in source-record order. Parent tasks remain available on the session
 /// with their provenance, but are excluded here.
-#[allow(dead_code)] // The session search index will consume this in a later change.
 pub(crate) fn typed_prompts(session: &NormalizedSession) -> impl Iterator<Item = &str> {
     session
         .prompt_records
@@ -135,4 +134,12 @@ fn bb_starter(line: &str) -> Option<&'static str> {
         line if line.starts_with("[BB workflow ") && line.ends_with(']') => Some("bbWorkflow"),
         _ => None,
     }
+}
+
+// Keep a word boundary between adjacent prompts or text parts.
+pub(crate) fn append_prompt(text: &mut String, prompt: &str) {
+    if !text.is_empty() {
+        text.push('\n');
+    }
+    text.push_str(prompt);
 }

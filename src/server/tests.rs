@@ -97,6 +97,7 @@ fn test_state_with_executor(
     let (shutdown, _shutdown_receiver) = watch::channel(false);
     let (controls, _control_receiver) = mpsc::channel(1);
     AppState {
+        prompt_index: None,
         catalog,
         live_state,
         shutdown,

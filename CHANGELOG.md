@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added a local full-text index of typed session prompts and the `/api/sessions/search` endpoint. The session cache now stores copies of indexed prompts. Use `--no-prompt-search` to disable indexing and the endpoint, or `--no-session-cache` to build the index in memory.
+
 - Session listings prefer typed prompts and show only the first line of the first bb message when there is no typed prompt, visible parent task or inherited prompt. Claude Code slash commands appear when Claude Code records a skill expansion, and their arguments are shown when recorded.
 
 - Fork listings in Claude Code, Codex and Pi show the first inherited prompt alongside the fork’s own first prompt when both are available. Codex spawned-subagent rows show the parent’s task when its text is visible and use the fork’s prompts when the task is encrypted.

@@ -143,6 +143,7 @@ fn app(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> axum::Router
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     router(AppState {
+        prompt_index: None,
         catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),
         live_state,
         shutdown,
@@ -336,6 +337,7 @@ async fn background_prompts_survive_commits_and_fill_new_sessions() {
     let (shutdown, stop) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     let app = router(AppState {
+        prompt_index: None,
         catalog: Arc::clone(&catalog),
         live_state: live.clone(),
         shutdown: shutdown.clone(),

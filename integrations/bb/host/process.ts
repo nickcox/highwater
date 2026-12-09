@@ -262,7 +262,12 @@ export class HighwaterProcess {
   ): Promise<HighwaterServer> {
     return new Promise((resolve, reject) => {
       const child = spawn(binary, ['serve', '--port', '0', ...args], {
-        env: { ...this.env, HIGHWATER_NO_SESSION_FIGURES: '1', HIGHWATER_NO_SESSION_CACHE: '1' },
+        env: {
+          ...this.env,
+          HIGHWATER_NO_SESSION_FIGURES: '1',
+          HIGHWATER_NO_SESSION_CACHE: '1',
+          HIGHWATER_NO_PROMPT_SEARCH: '1',
+        },
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
       });

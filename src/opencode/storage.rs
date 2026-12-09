@@ -630,6 +630,79 @@ pub(crate) fn discover_first_prompts(
         .collect())
 }
 
+/// Reads full typed text from one committed snapshot. Unreadable sessions contribute no text.
+pub(crate) fn discover_typed_prompts(
+    path: &Path,
+    signal: Arc<AtomicBool>,
+    requested: impl Fn(&str) -> bool,
+) -> Result<HashMap<String, String>, StorageError> {
+    let sessions = discover_with_prompt(path, Some(signal), |tx, generation, id, listed| {
+        if !listed || !requested(id) {
+            return Ok(None);
+        }
+        match typed_prompt_text(tx, generation, id) {
+            Ok(text) => Ok(Some(text)),
+            Err(error) if invalid_prompt_data(&error) => Ok(Some(String::new())),
+            Err(error) => Err(error),
+        }
+    })?;
+    Ok(sessions
+        .into_iter()
+        .filter(|session| session.parent_id.is_none())
+        .filter_map(|session| Some((session.id, session.first_prompt?)))
+        .collect())
+}
+
+fn typed_prompt_text(
+    tx: &Transaction<'_>,
+    generation: Generation,
+    id: &str,
+) -> Result<String, StorageError> {
+    use crate::domain::prompt::{append_prompt, bb_message_starter};
+
+    let sql = match generation {
+        Generation::Legacy => {
+            "SELECT m.id, json_extract(p.data, '$.text')
+             FROM message m JOIN part p ON p.message_id = m.id
+             WHERE m.session_id = ?1 AND json_extract(m.data, '$.role') = 'user'
+               AND json_extract(p.data, '$.type') = 'text'
+               AND json_type(p.data, '$.synthetic') IS NOT 'true'
+               AND json_type(p.data, '$.ignored') IS NOT 'true'
+             ORDER BY m.time_created, m.id, p.id"
+        }
+        Generation::Modern => {
+            "SELECT id, json_extract(data, '$.text') FROM session_message
+             WHERE session_id = ?1 AND type = 'user' ORDER BY seq, id"
+        }
+    };
+    let mut query = tx.prepare_cached(sql)?;
+    let mut rows = query.query([id])?;
+    let mut message_id = String::new();
+    let mut message = String::new();
+    let mut text = String::new();
+    let mut bytes = 0;
+    let mut finish_message = |message: &str| {
+        if !message.trim().is_empty() && bb_message_starter(message).is_none() {
+            append_prompt(&mut text, message);
+        }
+    };
+    while let Some(row) = rows.next()? {
+        let next_id: String = row.get(0)?;
+        if message_id != next_id {
+            finish_message(&message);
+            message.clear();
+            message_id = next_id;
+        }
+        let part: Option<String> = row.get(1)?;
+        if let Some(part) = part {
+            charge(&mut bytes, part.len().saturating_add(1), MAX_SNAPSHOT_BYTES)?;
+            append_prompt(&mut message, &part);
+        }
+    }
+    finish_message(&message);
+    Ok(text)
+}
+
 fn invalid_prompt_data(error: &StorageError) -> bool {
     match error {
         StorageError::BudgetExceeded

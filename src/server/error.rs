@@ -185,6 +185,12 @@ pub(crate) enum AppError {
     InvalidItemContentRequest,
     #[error("the context item changed")]
     ItemContentChanged,
+    #[error("prompt search is disabled")]
+    PromptSearchDisabled,
+    #[error("the prompt search query is invalid")]
+    InvalidPromptSearch,
+    #[error("cannot search session prompts")]
+    PromptSearchFailed,
     #[error("ambiguous session reference")]
     AmbiguousSession,
     #[error("request host or origin is not this local server")]
@@ -195,6 +201,21 @@ impl IntoResponse for AppError {
     fn into_response(self) -> Response {
         let (status, code, message) = match &self {
             Self::NotFound => NOT_FOUND,
+            Self::PromptSearchDisabled => (
+                StatusCode::NOT_FOUND,
+                "PROMPT_SEARCH_DISABLED",
+                "prompt search is disabled",
+            ),
+            Self::InvalidPromptSearch => (
+                StatusCode::BAD_REQUEST,
+                "INVALID_PROMPT_SEARCH",
+                "enter a search query of up to 64 words and 1000 characters",
+            ),
+            Self::PromptSearchFailed => (
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "PROMPT_SEARCH_FAILED",
+                "cannot search session prompts",
+            ),
             Self::ItemContentUnavailable => (
                 StatusCode::NOT_FOUND,
                 "ITEM_CONTENT_UNAVAILABLE",

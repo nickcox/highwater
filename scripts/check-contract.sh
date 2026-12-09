@@ -14,4 +14,5 @@ CONTRACT_DIR="$ABSOLUTE_CONTRACT_DIR"
 cd "$ROOT"
 export HIGHWATER_CONTRACT_DIR="$CONTRACT_DIR"
 cargo test --locked analysis::contract::export_live_contract -- --exact
+cargo test --locked --test session_figures prompt_search_contract -- --exact
 npm --prefix "$ROOT/web" run test:contract

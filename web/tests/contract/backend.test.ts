@@ -33,6 +33,23 @@ function output(name: string): SessionAnalysis {
   return analysis;
 }
 
+it('exports the prompt search response expected by the picker', () => {
+  const response = JSON.parse(
+    readFileSync(join(directory!, 'prompt-search.json'), 'utf8'),
+  ) as unknown;
+  expect(response).toEqual({
+    indexed: 1,
+    total: 1,
+    results: [
+      {
+        id: expect.stringMatching(/^pi-/),
+        score: expect.any(Number),
+        snippet: expect.stringContaining('\uE000question\uE001'),
+      },
+    ],
+  });
+});
+
 describe('live production Rust -> indexAnalysis contract', () => {
   it.each([
     ['inclusive', 'includesReasoning', 30, 30],

@@ -1,4 +1,4 @@
-use super::{events::LiveState, sources::MixedScanner, SessionCatalog, SessionFile};
+use super::{events::LiveState, prompt_index, sources::MixedScanner, SessionCatalog, SessionFile};
 use crate::{opencode::storage, source::SessionLocator};
 use std::{
     collections::HashMap,
@@ -83,6 +83,35 @@ pub(super) fn read_and_install(
             .ok()
             .flatten()
     })?
+}
+
+pub(super) struct SearchBatch {
+    pub prompts: Vec<(String, String)>,
+    pub retry: bool,
+}
+
+pub(super) fn read_search_batch(
+    scanner: &MixedScanner,
+    database: &Path,
+    instance: u64,
+    sessions: &HashMap<&str, &str>,
+    cancelled: Arc<AtomicBool>,
+) -> Option<SearchBatch> {
+    scanner.at_database_instance(database, instance, || ())?;
+    let read = storage::discover_typed_prompts(database, cancelled, |id| sessions.contains_key(id));
+    scanner.at_database_instance(database, instance, || {
+        let retry = read.is_err();
+        let mut text_by_id = read.unwrap_or_default();
+        let prompts = sessions
+            .iter()
+            .map(|(&id, &reference)| {
+                let mut text = text_by_id.remove(id).unwrap_or_default();
+                prompt_index::strip_markers(&mut text);
+                (reference.to_owned(), text)
+            })
+            .collect();
+        SearchBatch { prompts, retry }
+    })
 }
 
 pub(super) async fn run(

@@ -2,13 +2,17 @@
 //! in catalogue batches.
 
 use super::{
-    analysis::file_identity,
+    analysis::{file_identity, hash_bytes},
     catalog::CatalogSnapshot,
+    opencode_prompts,
+    prompt_index::{self, Backend, Index},
     session_cache::{self, Cache, Identity, Location, Row},
+    sources::MixedScanner,
     LiveState, SessionCatalog, SessionFile,
 };
 use crate::{
     discovery::FileStamp,
+    domain::prompt::{append_prompt, typed_prompts},
     session_totals::{claude_code_total, codex_total, copilot_total, pi_total, SessionCalls},
     source::SessionLocator,
 };
@@ -16,8 +20,9 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs,
+    path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicUsize, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
         Arc, Mutex,
     },
     time::{Duration, Instant},
@@ -26,6 +31,8 @@ use tokio::sync::watch;
 
 const BATCH: Duration = Duration::from_millis(250);
 const QUIET: Duration = Duration::from_secs(2);
+const SLOW_OPENCODE_READ: Duration = Duration::from_millis(500);
+const OPENCODE_REREAD_INTERVAL: Duration = Duration::from_secs(10);
 /// Sessions read at once. Each holds one loaded session in memory while it is read.
 const MAX_READERS: usize = 4;
 
@@ -89,7 +96,7 @@ impl TotalKey {
     }
 
     /// Absent when the file no longer matches the catalogue stamp.
-    fn read(&self) -> Option<SessionTotals> {
+    fn read(&self, index_prompts: bool, cached: Option<&SessionTotals>) -> Option<Read> {
         use SessionLocator::*;
         let path = match &self.locator {
             OpenCode {
@@ -97,12 +104,15 @@ impl TotalKey {
                 native_id,
             } => {
                 let read = crate::opencode::storage::session_totals(database, native_id).ok();
-                return Some(SessionTotals {
-                    cost: read
-                        .as_ref()
-                        .and_then(|(usd, _)| *usd)
-                        .map(SessionTotal::sum),
-                    calls: read.map(|(_, calls)| calls),
+                return Some(Read {
+                    prompts: None,
+                    figures: SessionTotals {
+                        cost: read
+                            .as_ref()
+                            .and_then(|(usd, _)| *usd)
+                            .map(SessionTotal::sum),
+                        calls: read.map(|(_, calls)| calls),
+                    },
                 });
             }
             File(file) => &file.path,
@@ -118,6 +128,22 @@ impl TotalKey {
         }
         // The calls the session summary counts, so a full load of every file.
         let loaded = crate::source::load(&self.locator, None).ok();
+        let prompts = index_prompts.then(|| {
+            let mut text = String::new();
+            if let Some(loaded) = &loaded {
+                for prompt in typed_prompts(&loaded.normalized) {
+                    append_prompt(&mut text, prompt);
+                }
+            }
+            prompt_index::strip_markers(&mut text);
+            text
+        });
+        if let Some(figures) = cached {
+            return matches().then(|| Read {
+                figures: figures.clone(),
+                prompts,
+            });
+        }
         let calls = loaded
             .as_ref()
             .map(|loaded| SessionCalls::of(&loaded.normalized.model_calls));
@@ -196,7 +222,10 @@ impl TotalKey {
                 })
             }
         };
-        matches().then_some(SessionTotals { cost, calls })
+        matches().then_some(Read {
+            figures: SessionTotals { cost, calls },
+            prompts,
+        })
     }
 }
 
@@ -223,12 +252,34 @@ impl TotalKey {
         (Some(identity.byte_size) == self.size && Some(identity.modified_nanos) == self.modified)
             .then(|| *identity.digest().as_bytes())
     }
+
+    fn prompt_identity(&self) -> Option<Identity> {
+        let SessionLocator::File(file) = &self.locator else {
+            return None;
+        };
+        let mut hasher = blake3::Hasher::new();
+        hash_bytes(&mut hasher, file.path.as_os_str().as_encoded_bytes());
+        hasher.update(&[
+            u8::from(self.size.is_some()),
+            u8::from(self.modified.is_some()),
+        ]);
+        hasher.update(&self.size.unwrap_or_default().to_le_bytes());
+        hasher.update(&self.modified.unwrap_or_default().to_le_bytes());
+        Some(*hasher.finalize().as_bytes())
+    }
+}
+
+struct Read {
+    figures: SessionTotals,
+    prompts: Option<String>,
 }
 
 struct Job {
     reference: String,
     key: TotalKey,
     identity: Option<Identity>,
+    prompt_identity: Option<Identity>,
+    cached: Option<SessionTotals>,
 }
 
 struct Checked {
@@ -237,22 +288,44 @@ struct Checked {
     identity: Option<Identity>,
 }
 
+struct IndexedDatabase {
+    instance: u64,
+    revision: Option<u64>,
+    next_read: Instant,
+}
+
 #[derive(Default)]
 struct Worker {
     cache: Option<Cache>,
     sessions: Option<Arc<[SessionFile]>>,
     complete: bool,
     all_checked: bool,
-    pruned_references: Option<HashSet<String>>,
     refresh_at: Option<Instant>,
     identities: HashMap<TotalKey, Option<Identity>>,
+    index: Option<Index>,
+    rebuilding_prompts: bool,
     // Include missing figures so a log with no checkpoint is read only once per stamp.
     checked: HashMap<SessionLocator, Checked>,
+    indexed_files: HashMap<String, Identity>,
+    indexed_databases: HashMap<PathBuf, IndexedDatabase>,
 }
 
 type Batch = Vec<(TotalKey, SessionTotals)>;
 
 impl Worker {
+    fn use_memory_index(&mut self) {
+        let Some(index) = &self.index else {
+            return;
+        };
+        match Cache::in_memory(index) {
+            Ok(cache) => self.cache = Some(cache),
+            Err(_) => {
+                session_cache::unavailable("cannot create an in-memory prompt index");
+                *index.write().expect("prompt index backend") = Backend::Unavailable;
+            }
+        }
+    }
+
     fn cache_operation<T>(
         &mut self,
         operation: impl FnOnce(&mut Cache) -> Result<T, Box<dyn std::error::Error>>,
@@ -261,9 +334,18 @@ impl Worker {
             Ok(result) => Some(result),
             Err(_) => {
                 session_cache::unavailable("cannot read or update the cache");
-                self.cache = None;
+                let was_disk = self.cache.take().is_some_and(|cache| cache.is_disk());
                 self.refresh_at = None;
                 self.identities.clear();
+                self.indexed_files.clear();
+                self.indexed_databases.clear();
+                if was_disk {
+                    self.use_memory_index();
+                    self.rebuilding_prompts = self.cache.is_some();
+                    self.all_checked = false;
+                } else if let Some(index) = &self.index {
+                    *index.write().expect("prompt index backend") = Backend::Unavailable;
+                }
                 None
             }
         }
@@ -285,7 +367,7 @@ impl Worker {
             self.checked.retain(|locator, _| locators.contains(locator));
             self.identities
                 .retain(|key, _| snapshot.total_keys.contains(key));
-            if self.cache.is_some() {
+            if self.cache.as_ref().is_some_and(Cache::is_disk) {
                 for session in snapshot.sessions.iter() {
                     if let Some(key) = TotalKey::of(session) {
                         if let std::collections::hash_map::Entry::Vacant(entry) =
@@ -318,6 +400,12 @@ impl Worker {
             None
         };
         let took_over = elected.is_some();
+        if took_over {
+            self.all_checked = false;
+            self.indexed_files = self
+                .cache_operation(|cache| cache.file_prompts())
+                .unwrap_or_default();
+        }
         if snapshot.complete
             && self.cache.as_ref().is_some_and(Cache::is_writer)
             && (changed || completeness_changed || took_over)
@@ -327,14 +415,14 @@ impl Worker {
                 .iter()
                 .map(|session| session.id.as_str())
                 .collect();
-            if self.pruned_references.as_ref().is_none_or(|previous| {
-                previous
-                    .iter()
-                    .any(|reference| !references.contains(reference.as_str()))
-            }) {
-                self.cache_operation(|cache| cache.prune(&references));
-            }
-            self.pruned_references = Some(references.into_iter().map(str::to_owned).collect());
+            let prompts = if self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
+                prompt_index::current_sessions(&snapshot.sessions)
+            } else {
+                Default::default()
+            };
+            self.cache_operation(|cache| cache.prune(&references, &prompts));
+            self.indexed_files
+                .retain(|reference, _| references.contains(reference.as_str()));
         }
         let rows = if let Some(rows) = elected {
             Some(rows)
@@ -379,8 +467,8 @@ impl Worker {
                     if let Some(figures) = snapshot.totals.get(&key) {
                         backfill.push(Row {
                             reference: session.id.clone(),
-                            identity,
-                            figures: figures.clone(),
+                            figures: Some((identity, figures.clone())),
+                            prompts: None,
                         });
                     }
                 }
@@ -389,6 +477,115 @@ impl Worker {
         }
         self.cache_operation(|cache| cache.store(&backfill));
         hits
+    }
+
+    fn index_opencode(
+        &mut self,
+        snapshot: &CatalogSnapshot,
+        scanner: &MixedScanner,
+        cancelled: Arc<AtomicBool>,
+        diagnostics: bool,
+    ) -> Option<Duration> {
+        if !self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
+            return None;
+        }
+        let mut databases: HashMap<&Path, _> = HashMap::new();
+        for session in &*snapshot.sessions {
+            let (
+                SessionLocator::OpenCode {
+                    database,
+                    native_id,
+                },
+                Some(state),
+                Some(revision),
+            ) = (
+                &session.locator,
+                session.opencode_prompt,
+                session.source_revision,
+            )
+            else {
+                continue;
+            };
+            let key = (state.instance, revision);
+            let (_, sessions) = databases
+                .entry(database)
+                .or_insert_with(|| (key, HashMap::new()));
+            if prompt_index::eligible(session) {
+                sessions.insert(native_id.as_str(), session.id.as_str());
+            }
+        }
+        if snapshot.complete {
+            self.indexed_databases
+                .retain(|path, _| databases.contains_key(path.as_path()));
+        }
+        let mut retry = None;
+        for (database, ((instance, revision), sessions)) in databases {
+            if cancelled.load(Ordering::Acquire) {
+                break;
+            }
+            let started = Instant::now();
+            if let Some(previous) = self
+                .indexed_databases
+                .get(database)
+                .filter(|previous| previous.instance == instance)
+            {
+                if previous.revision == Some(revision) {
+                    continue;
+                }
+                if previous.next_read > started {
+                    retry = earliest(retry, previous.next_read - started);
+                    continue;
+                }
+            }
+
+            let Some(batch) = opencode_prompts::read_search_batch(
+                scanner,
+                database,
+                instance,
+                &sessions,
+                Arc::clone(&cancelled),
+            ) else {
+                retry = earliest(retry, session_cache::RETRY_INTERVAL);
+                continue;
+            };
+            let elapsed = started.elapsed();
+            if cancelled.load(Ordering::Acquire) {
+                break;
+            }
+            let stored =
+                self.cache_operation(|cache| cache.replace_database(database, &batch.prompts));
+            if stored.is_none() {
+                break;
+            }
+            if diagnostics {
+                eprintln!(
+                    "opencode_prompt_index read_ms={:.3} sessions={} retry={}",
+                    elapsed.as_secs_f64() * 1000.0,
+                    batch.prompts.len(),
+                    batch.retry
+                );
+            }
+            let interval = if elapsed > SLOW_OPENCODE_READ {
+                OPENCODE_REREAD_INTERVAL
+            } else if batch.retry {
+                session_cache::RETRY_INTERVAL
+            } else {
+                Duration::ZERO
+            };
+            let next_read = started + interval;
+            if batch.retry {
+                retry = earliest(retry, next_read.saturating_duration_since(Instant::now()));
+            }
+            self.indexed_databases.insert(
+                database.to_owned(),
+                IndexedDatabase {
+                    instance,
+                    revision: (!batch.retry).then_some(revision),
+                    next_read,
+                },
+            );
+        }
+        retry
     }
 
     fn next(
@@ -414,11 +611,20 @@ impl Worker {
                 continue;
             };
             let identity = self.identities.get(&key).copied().flatten();
+            let prompt_identity = if self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
+                key.prompt_identity()
+                    .filter(|identity| self.indexed_files.get(&session.id) != Some(identity))
+            } else {
+                None
+            };
+            let mut cached = None;
             if let Some(old) = self.checked.get(&key.locator) {
                 if old.key == key {
-                    continue;
-                }
-                if let Some(wait) = session.modified_at.and_then(|modified| {
+                    if prompt_identity.is_none() {
+                        continue;
+                    }
+                    cached = snapshot.totals.get(&key).cloned();
+                } else if let Some(wait) = session.modified_at.and_then(|modified| {
                     let age = (chrono::Utc::now() - modified).to_std().unwrap_or_default();
                     QUIET.checked_sub(age).filter(|wait| !wait.is_zero())
                 }) {
@@ -432,6 +638,8 @@ impl Worker {
                     reference: session.id.clone(),
                     key,
                     identity,
+                    prompt_identity,
+                    cached,
                 },
             ));
         }
@@ -451,7 +659,8 @@ impl Worker {
             // Publish figures even if an auxiliary input changed during the read.
             // Those figures cannot be stored under the original identity.
             let identity = job.identity.filter(|identity| {
-                read.as_ref().is_some_and(SessionTotals::is_cacheable)
+                read.as_ref()
+                    .is_some_and(|read| read.figures.is_cacheable())
                     && job.key.cache_identity() == Some(*identity)
             });
             self.checked.insert(
@@ -461,28 +670,45 @@ impl Worker {
                     identity,
                 },
             );
-            if let Some(figures) = read {
-                if let Some(identity) = identity {
-                    if self.cache.as_ref().is_some_and(Cache::is_writer) {
-                        rows.push(Row {
-                            reference: job.reference.clone(),
-                            identity,
-                            figures: figures.clone(),
-                        });
-                    }
-                }
+            let (figures, text) = if let Some(Read { figures, prompts }) = read {
+                let stored = identity.map(|identity| (identity, figures.clone()));
                 totals.push((job.key.clone(), figures));
+                (stored, prompts)
+            } else {
+                (None, None)
+            };
+            let prompts = job
+                .prompt_identity
+                .map(|identity| (identity, text.unwrap_or_default()));
+            if (figures.is_some() || prompts.is_some())
+                && self.cache.as_ref().is_some_and(Cache::is_writer)
+            {
+                rows.push(Row {
+                    reference: job.reference.clone(),
+                    figures,
+                    prompts,
+                });
             }
         }
-        self.cache_operation(|cache| cache.store(&rows));
+        if self.cache_operation(|cache| cache.store(&rows)).is_some() {
+            for row in rows {
+                if let Some((identity, _)) = row.prompts {
+                    self.indexed_files.insert(row.reference, identity);
+                }
+            }
+        }
         (totals, true, None)
     }
+}
+
+fn earliest(previous: Option<Duration>, next: Duration) -> Option<Duration> {
+    Some(previous.map_or(next, |previous| previous.min(next)))
 }
 
 fn read_batch<'a>(
     jobs: &'a [(Option<chrono::DateTime<chrono::Utc>>, Job)],
     stop: &watch::Receiver<bool>,
-) -> Vec<(&'a Job, Option<SessionTotals>)> {
+) -> Vec<(&'a Job, Option<Read>)> {
     let started = Instant::now();
     let next = AtomicUsize::new(0);
     let batch = Mutex::new(Vec::new());
@@ -500,7 +726,9 @@ fn read_batch<'a>(
                 let Some((_, job)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else {
                     break;
                 };
-                let total = job.key.read();
+                let total = job
+                    .key
+                    .read(job.prompt_identity.is_some(), job.cached.as_ref());
                 if let Ok(mut batch) = batch.lock() {
                     batch.push((job, total));
                 }
@@ -510,14 +738,32 @@ fn read_batch<'a>(
     batch.into_inner().unwrap_or_default()
 }
 
+#[derive(Default)]
+pub(super) struct Storage {
+    pub location: Option<Location>,
+    pub index: Option<Index>,
+    pub perf_diagnostics: bool,
+    pub scanner: Option<Arc<MixedScanner>>,
+}
+
 pub(super) async fn run(
     catalog: Arc<SessionCatalog>,
     live: watch::Sender<LiveState>,
     mut shutdown: watch::Receiver<bool>,
-    location: Option<Location>,
+    storage: Storage,
 ) {
-    let mut worker = Worker::default();
-    let mut location = location;
+    let Storage {
+        location,
+        index,
+        perf_diagnostics,
+        scanner,
+    } = storage;
+    let mut worker = Worker {
+        index,
+        ..Worker::default()
+    };
+    let mut open = Some(location);
+    let cancelled = Arc::new(AtomicBool::new(false));
     loop {
         if *shutdown.borrow() {
             break;
@@ -525,18 +771,39 @@ pub(super) async fn run(
         let Ok(snapshot) = catalog.snapshot() else {
             break;
         };
-        let open = location.take();
+        let open = open.take();
         let stop = shutdown.clone();
-        let Ok((next_worker, (totals, more, retry_after))) =
-            tokio::task::spawn_blocking(move || {
-                if let Some(location) = open {
-                    worker.cache = Cache::open(location);
+        let scanner = scanner.clone();
+        let signal = Arc::clone(&cancelled);
+        let mut task = tokio::task::spawn_blocking(move || {
+            if let Some(location) = open {
+                worker.cache =
+                    location.and_then(|location| Cache::open(location, worker.index.as_ref()));
+                if worker.cache.is_none() {
+                    worker.use_memory_index();
                 }
-                let batch = worker.next(&snapshot, &stop);
-                (worker, batch)
-            })
-            .await
-        else {
+            }
+            let (totals, more, mut retry) = worker.next(&snapshot, &stop);
+            // Publish warm figure hits before starting an OpenCode read.
+            if totals.is_empty() && !*stop.borrow() {
+                if let Some(scanner) = scanner {
+                    let prompt_retry =
+                        worker.index_opencode(&snapshot, &scanner, signal, perf_diagnostics);
+                    retry = retry.into_iter().chain(prompt_retry).min();
+                }
+            }
+            let more = more || std::mem::take(&mut worker.rebuilding_prompts);
+            (worker, (totals, more, retry))
+        });
+        let result = tokio::select! {
+            result = &mut task => result,
+            _ = shutdown.changed() => {
+                cancelled.store(true, Ordering::Release);
+                let _ = task.await;
+                break;
+            }
+        };
+        let Ok((next_worker, (totals, more, retry_after))) = result else {
             break;
         };
         worker = next_worker;

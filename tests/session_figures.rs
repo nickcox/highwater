@@ -12,6 +12,7 @@ use std::{
 };
 
 const NO_SESSION_FIGURES: &str = "HIGHWATER_NO_SESSION_FIGURES";
+const NO_PROMPT_SEARCH: &str = "HIGHWATER_NO_PROMPT_SEARCH";
 const NO_SESSION_CACHE: &str = "HIGHWATER_NO_SESSION_CACHE";
 const SESSION_CACHE: &str = "HIGHWATER_SESSION_CACHE";
 const PI_FIXTURE: &[u8] = include_bytes!("../fixtures/pi/copilot-economics.jsonl");
@@ -34,6 +35,7 @@ impl Server {
             .env("LOCALAPPDATA", home.join("local"))
             .env_remove(NO_SESSION_FIGURES)
             .env_remove(NO_SESSION_CACHE)
+            .env_remove(NO_PROMPT_SEARCH)
             .env_remove(SESSION_CACHE)
             .envs(settings.iter().copied())
             .stdout(Stdio::piped());
@@ -54,24 +56,32 @@ impl Server {
         server
     }
 
-    fn sessions(&self) -> Vec<Value> {
+    fn get(&self, path: &str, origin: Option<&str>) -> (u16, String) {
         let mut stream = TcpStream::connect(&self.address).expect("connect to Highwater");
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))
             .expect("read timeout");
         write!(
             stream,
-            "GET /api/sessions HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n\r\n",
+            "GET {path} HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n",
             self.address
         )
-        .expect("catalogue request");
+        .expect("request");
+        if let Some(origin) = origin {
+            write!(stream, "Origin: {origin}\r\n").expect("origin header");
+        }
+        write!(stream, "\r\n").expect("end of request");
         let mut response = String::new();
-        stream
-            .read_to_string(&mut response)
-            .expect("catalogue response");
+        stream.read_to_string(&mut response).expect("response");
         let (headers, body) = response.split_once("\r\n\r\n").expect("HTTP response");
-        assert!(headers.starts_with("HTTP/1.1 200 "), "{headers}");
-        let catalogue: Value = serde_json::from_str(body).expect("catalogue JSON");
+        let (_, status) = headers.split_once(' ').expect("HTTP status");
+        (status[..3].parse().unwrap(), body.to_owned())
+    }
+
+    fn sessions(&self) -> Vec<Value> {
+        let (status, body) = self.get("/api/sessions", None);
+        assert_eq!(status, 200, "{body}");
+        let catalogue: Value = serde_json::from_str(&body).expect("catalogue JSON");
         catalogue["sessions"].as_array().expect("sessions").clone()
     }
 
@@ -365,7 +375,7 @@ fn recreates_damaged_and_incompatible_files_and_tolerates_an_unusable_path() {
     let version: u32 = db
         .pragma_query_value(None, "user_version", |row| row.get(0))
         .unwrap();
-    assert_eq!(version, 1);
+    assert_eq!(version, 2);
     drop(db);
 
     let unusable = fixture.cache.join("cannot-create.db");
@@ -585,6 +595,7 @@ fn trace_database_change_invalidates_figures_on_restart_only() {
     let entry = server.session();
     let computed = entry["calls"]["count"].as_u64().unwrap();
     let reference = &entry["id"];
+    wait_for_index(&server, 1);
     drop(server);
     fixture.mark_cache_hit();
     let warm = start();
@@ -593,6 +604,10 @@ fn trace_database_change_invalidates_figures_on_restart_only() {
     db.execute_batch("CREATE TABLE extra_trace_data (value TEXT)")
         .unwrap();
     drop(db);
+    let reader = start();
+    wait_for_index(&reader, 1);
+    assert_eq!(search(&reader, "fix")["results"][0]["id"], *reference);
+    drop(reader);
     // Trigger a catalogue change unrelated to the VS Code session, then wait
     // beyond the reader lock retry interval as well.
     fs::write(&fixture.log, PI_FIXTURE).unwrap();
@@ -653,4 +668,630 @@ fn unreadable_figures_row_does_not_invalidate_other_rows() {
             .any(|row| row["calls"]["count"] == CACHED_CALLS)
             && sessions.iter().any(|row| row["calls"]["count"] == computed)
     });
+}
+
+fn prompt_fixture() -> Fixture {
+    let fixture = Fixture::new();
+    let text = include_str!("../fixtures/pi/simple.jsonl")
+        .replace("hello", "Synthetic")
+        .replace("next", "question");
+    fs::write(&fixture.log, text).unwrap();
+    fixture
+}
+
+fn search(server: &Server, query: &str) -> Value {
+    let (status, body) = server.get(&format!("/api/sessions/search?q={query}"), None);
+    assert_eq!(status, 200, "{body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+fn wait_for_index(server: &Server, expected: usize) {
+    wait_for_value(
+        "indexed sessions",
+        || search(server, "nomatch")["indexed"].as_u64(),
+        |count| *count == Some(expected as u64),
+    );
+}
+
+#[test]
+fn file_prompts_backfill_missing_rows_and_changed_rules_on_a_figures_hit() {
+    let fixture = prompt_fixture();
+    let initial = fixture.cached_server();
+    wait_for_index(&initial, 1);
+    assert_eq!(
+        search(&initial, "synthetic")["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    drop(initial);
+    fixture.mark_cache_hit();
+
+    for mutation in [
+        "DELETE FROM prompts; DELETE FROM prompt_entries",
+        "UPDATE prompt_entries SET prompts_version = 0; UPDATE prompts SET text = 'obsolete'",
+    ] {
+        let db = Connection::open(&fixture.cache).unwrap();
+        db.execute_batch(mutation).unwrap();
+        drop(db);
+        let restarted = fixture.cached_server();
+        wait_for_index(&restarted, 1);
+        wait_for_calls(&restarted, CACHED_CALLS);
+        assert_eq!(
+            search(&restarted, "synthetic")["results"]
+                .as_array()
+                .unwrap()
+                .len(),
+            1
+        );
+        assert_eq!(
+            search(&restarted, "obsolete")["results"],
+            serde_json::json!([])
+        );
+    }
+}
+
+#[test]
+fn prompt_search_contract() {
+    let fixture = prompt_fixture();
+    let server = fixture.start(&["--no-session-cache"], &[]);
+    wait_for_index(&server, 1);
+    assert!(!fixture.default_cache_dir().exists());
+
+    let response = search(&server, "synthetic+ques");
+    assert_eq!(response["total"], 1);
+    assert_eq!(response["results"].as_array().unwrap().len(), 1);
+    let result = &response["results"][0];
+    assert_eq!(result["id"], server.session()["id"]);
+    assert!(result["score"].as_f64().unwrap() < 0.0);
+    assert!(result["snippet"]
+        .as_str()
+        .unwrap()
+        .contains("\u{e000}question\u{e001}"));
+    for input in ["synthetic+question", "question+synt", "Synthetic+QUESTION"] {
+        assert_eq!(
+            search(&server, input)["results"][0]["id"],
+            server.session()["id"],
+            "{input}"
+        );
+    }
+    for input in [
+        "synt+question",
+        "ques+synthetic",
+        "synthetic+absent",
+        "absent+question",
+        "synthetic+question+absent",
+    ] {
+        assert_eq!(
+            search(&server, input)["results"],
+            serde_json::json!([]),
+            "{input}"
+        );
+    }
+
+    for input in [
+        "-",
+        "OR",
+        "NEAR",
+        "*",
+        "%22",
+        "%22%22",
+        "hello%00there",
+        "%00",
+        "%C3%A9t%C3%A9",
+        "question+OR+%22",
+    ] {
+        assert_eq!(search(&server, input)["total"], 1);
+    }
+    for input in [
+        "".to_owned(),
+        "+%09+%0A".into(),
+        "x+".repeat(65),
+        "x".repeat(1001),
+    ] {
+        assert_eq!(
+            server
+                .get(&format!("/api/sessions/search?q={input}"), None)
+                .0,
+            400
+        );
+    }
+    assert_eq!(server.get("/api/sessions/search", None).0, 400);
+    assert_eq!(search(&server, &"x+".repeat(64))["total"], 1);
+    assert_eq!(search(&server, &"x".repeat(1000))["total"], 1);
+    assert_eq!(
+        server
+            .get(
+                "/api/sessions/search?q=synthetic",
+                Some("https://example.invalid")
+            )
+            .0,
+        403
+    );
+    if let Some(directory) = std::env::var_os("HIGHWATER_CONTRACT_DIR") {
+        let file = std::path::PathBuf::from(directory).join("prompt-search.json");
+        fs::write(file, serde_json::to_vec(&response).unwrap()).unwrap();
+    }
+}
+
+#[test]
+fn reader_searches_writer_index_and_filters_stale_references_before_pruning() {
+    let fixture = prompt_fixture();
+    let second = fs::read_to_string(&fixture.log)
+        .unwrap()
+        .replace("fixture-simple", "fixture-second");
+    fs::write(fixture.root.join("second.jsonl"), second).unwrap();
+    let writer = fixture.cached_server();
+    wait_for_index(&writer, 2);
+    let reader = fixture.cached_server();
+    wait_for_index(&reader, 2);
+    assert_eq!(
+        search(&reader, "synthetic")["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    drop(reader);
+    drop(writer);
+
+    // Hold the writer lock so the next server cannot prune this old row.
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.cache.with_extension("db.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    fs::remove_file(&fixture.log).unwrap();
+    let reader = fixture.cached_server();
+    wait_for_index(&reader, 1);
+    let response = search(&reader, "synthetic");
+    assert_eq!(response["total"], 1);
+    assert_eq!(response["results"].as_array().unwrap().len(), 1);
+    assert_eq!(response["results"][0]["id"], reader.session()["id"]);
+    assert_eq!(cached_rows(&fixture.cache), 2);
+    drop(lock);
+    wait_for(|| cached_rows(&fixture.cache) == 1);
+    let db = Connection::open(&fixture.cache).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM prompts", [], |row| row
+            .get::<_, u32>(0))
+            .unwrap(),
+        1
+    );
+}
+
+#[test]
+fn prompt_search_flags_disable_endpoint_and_do_not_create_fts() {
+    for (flags, settings) in [
+        (vec!["--no-prompt-search"], vec![(NO_PROMPT_SEARCH, "OFF")]),
+        (vec![], vec![(NO_PROMPT_SEARCH, "true")]),
+        (vec!["--no-session-figures"], vec![]),
+    ] {
+        let fixture = prompt_fixture();
+        let path = fixture.cache.to_str().unwrap();
+        let mut settings = settings;
+        settings.push((SESSION_CACHE, path));
+        let server = fixture.start(&flags, &settings);
+        assert_eq!(server.get("/api/sessions/search?q=synthetic", None).0, 404);
+        assert_eq!(server.get("/api/sessions/search", None).0, 404);
+        if flags.contains(&"--no-session-figures") {
+            assert!(!fixture.cache.exists());
+        } else {
+            wait_for(|| server.session()["calls"].is_object());
+            let db = Connection::open(&fixture.cache).unwrap();
+            assert_eq!(db.query_row("SELECT count(*) FROM sqlite_schema WHERE name IN ('prompts', 'prompt_entries')", [], |row| row.get::<_, u32>(0)).unwrap(), 0);
+        }
+    }
+    let fixture = prompt_fixture();
+    let enabled = fixture.start(&["--no-session-cache"], &[(NO_PROMPT_SEARCH, "false")]);
+    wait_for_index(&enabled, 1);
+}
+
+#[test]
+fn opencode_search_replaces_committed_prompts_and_refreshes_on_restart() {
+    let fixture = Fixture::new();
+    fs::remove_file(&fixture.log).unwrap();
+    let legacy_path = fixture.directory.path().join("legacy.db");
+    let legacy = Connection::open(&legacy_path).unwrap();
+    legacy.execute_batch("PRAGMA journal_mode=WAL").unwrap();
+    legacy
+        .execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
+        .unwrap();
+    legacy
+        .execute_batch(include_str!("../fixtures/opencode/simple.sql"))
+        .unwrap();
+    legacy.execute_batch(
+        r#"INSERT INTO session VALUES
+          ('ses_bad', NULL, '/synthetic', 'Unreadable', '1.4.0', 10, 100, NULL, NULL),
+          ('ses_child', 'ses_synthetic', '/synthetic', 'Child', '1.4.0', 10, 100, NULL, NULL),
+          ('ses_empty', NULL, '/synthetic', 'No typed text', '1.4.0', 10, 100, NULL, NULL);
+        INSERT INTO message VALUES
+          ('msg_bad', 'ses_bad', 10, 10, '{"role":"user"}'),
+          ('msg_bad_assistant', 'ses_bad', 20, 25, '{"role":"assistant"}'),
+          ('msg_child', 'ses_child', 10, 10, '{"role":"user"}'),
+          ('msg_child_assistant', 'ses_child', 20, 25, '{"role":"assistant"}'),
+          ('msg_empty_assistant', 'ses_empty', 20, 25, '{"role":"assistant"}'),
+          ('msg_bb', 'ses_synthetic', 35, 35, '{"role":"user"}'),
+          ('msg_more', 'ses_synthetic', 40, 40, '{"role":"user"}');
+        INSERT INTO part VALUES
+          ('part_bad', 'msg_bad', 'ses_bad', 10, 10, '{invalid'),
+          ('part_child', 'msg_child', 'ses_child', 10, 10, '{"type":"text","text":"childexcluded"}'),
+          ('part_synthetic', 'msg_user', 'ses_synthetic', 10, 10, '{"type":"text","text":"syntheticexcluded","synthetic":true}'),
+          ('part_ignored', 'msg_user', 'ses_synthetic', 10, 10, '{"type":"text","text":"ignoredexcluded","ignored":true}'),
+          ('part_bb', 'msg_bb', 'ses_synthetic', 35, 35, '{"type":"text","text":"[bb system]\nlegacybbexcluded"}'),
+          ('part_later', 'msg_more', 'ses_synthetic', 40, 40, '{"type":"text","text":"legacylater"}');"#,
+    ).unwrap();
+
+    let modern_path = fixture.directory.path().join("modern.db");
+    let modern = Connection::open(&modern_path).unwrap();
+    modern
+        .execute_batch(include_str!("../fixtures/opencode/modern-schema.sql"))
+        .unwrap();
+    modern
+        .execute_batch(include_str!("../fixtures/opencode/modern.sql"))
+        .unwrap();
+    modern.execute_batch(
+        r#"UPDATE session_message SET data = json_set(data, '$.skills', json('[{"text":"inlineskillexcluded"}]')) WHERE id = 'msg_user';
+        INSERT INTO session_message VALUES
+          ('record_skill', 'ses_modern', 'skill', 7, 60, 60, '{"text":"skillexcluded"}'),
+          ('record_cwd', 'ses_modern', 'location-switched', 8, 60, 60, '{"location":{"directory":"directoryexcluded"}}'),
+          ('record_shell', 'ses_modern', 'shell', 9, 60, 60, '{"command":"shellexcluded","output":{"output":"shellexcluded"}}'),
+          ('record_bb', 'ses_modern', 'user', 10, 60, 60, '{"text":"[bb system]\nmodernbbexcluded"}'),
+          ('record_user', 'ses_modern', 'user', 11, 60, 60, '{"text":"modernlater"}');"#,
+    ).unwrap();
+    let start = || {
+        fixture.start(
+            &[
+                "--opencode-db",
+                legacy_path.to_str().unwrap(),
+                "--opencode-db",
+                modern_path.to_str().unwrap(),
+            ],
+            &[(SESSION_CACHE, fixture.cache.to_str().unwrap())],
+        )
+    };
+    let server = start();
+    wait_for_index(&server, 4);
+    assert_eq!(server.sessions().len(), 5);
+    assert_eq!(search(&server, "question")["total"], 4);
+    for query in ["legacylater", "modernlater"] {
+        assert_eq!(
+            search(&server, query)["results"].as_array().unwrap().len(),
+            1
+        );
+    }
+    for query in [
+        "childexcluded",
+        "syntheticexcluded",
+        "ignoredexcluded",
+        "legacybbexcluded",
+        "answer",
+        "inlineskillexcluded",
+        "skillexcluded",
+        "directoryexcluded",
+        "shellexcluded",
+        "modernbbexcluded",
+    ] {
+        assert_eq!(
+            search(&server, query)["results"],
+            serde_json::json!([]),
+            "{query}"
+        );
+    }
+
+    let cache = Connection::open(&fixture.cache).unwrap();
+    cache
+        .execute_batch(
+            "CREATE TABLE prompt_writes (kind TEXT);
+         CREATE TRIGGER prompt_insert AFTER INSERT ON prompt_entries
+           BEGIN INSERT INTO prompt_writes VALUES ('insert'); END;
+         CREATE TRIGGER prompt_update AFTER UPDATE ON prompt_entries
+           BEGIN INSERT INTO prompt_writes VALUES ('update'); END;
+         CREATE TRIGGER prompt_delete AFTER DELETE ON prompt_entries
+           BEGIN INSERT INTO prompt_writes VALUES ('delete'); END;",
+        )
+        .unwrap();
+
+    legacy
+        .execute(
+            "UPDATE part SET data = json_set(data, '$.text', 'aftercommit') WHERE id = 'prt_user'",
+            [],
+        )
+        .unwrap();
+    wait_for(|| {
+        search(&server, "aftercommit")["results"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 1
+    });
+    assert_eq!(
+        search(&server, "synthetic+question")["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    let writes = || {
+        cache
+            .prepare("SELECT kind FROM prompt_writes ORDER BY rowid")
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    };
+    assert_eq!(writes(), ["update"]);
+    cache.execute("DELETE FROM prompt_writes", []).unwrap();
+    drop(server);
+
+    legacy
+        .execute(
+            "UPDATE part SET data = json_set(data, '$.text', 'afterrestart') WHERE id = 'prt_user'",
+            [],
+        )
+        .unwrap();
+    let restarted = start();
+    wait_for(|| {
+        search(&restarted, "afterrestart")["results"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 1
+    });
+    assert_eq!(
+        search(&restarted, "aftercommit")["results"],
+        serde_json::json!([])
+    );
+    assert_eq!(writes(), ["update"]);
+}
+
+#[test]
+fn unreadable_file_counts_as_indexed_with_empty_text() {
+    let fixture = prompt_fixture();
+    let valid = fs::read_to_string(&fixture.log).unwrap();
+    fs::write(&fixture.log, format!("{valid}\n{{broken}}\n")).unwrap();
+    let server = fixture.cached_server();
+    assert!(server.session()["id"].is_string());
+    wait_for_index(&server, 1);
+    assert_eq!(
+        search(&server, "synthetic"),
+        serde_json::json!({"indexed": 1, "total": 1, "results": []})
+    );
+    let db = Connection::open(&fixture.cache).unwrap();
+    let text: String = db
+        .query_row("SELECT text FROM prompts", [], |row| row.get(0))
+        .unwrap();
+    assert!(text.is_empty());
+}
+
+#[test]
+fn file_without_a_figures_identity_still_has_searchable_prompts() {
+    let fixture = prompt_fixture();
+    // The figures identity requires a timestamp on or after the Unix epoch.
+    let before_epoch = SystemTime::UNIX_EPOCH - Duration::from_secs(60);
+    OpenOptions::new()
+        .write(true)
+        .open(&fixture.log)
+        .unwrap()
+        .set_times(FileTimes::new().set_modified(before_epoch))
+        .unwrap();
+    let server = fixture.cached_server();
+    wait_for_index(&server, 1);
+    assert_eq!(
+        search(&server, "question")["results"][0]["id"],
+        server.session()["id"]
+    );
+    assert_eq!(cached_rows(&fixture.cache), 0);
+}
+
+#[test]
+fn prompt_search_falls_back_to_memory_when_cache_is_unusable() {
+    let fixture = prompt_fixture();
+    let server = fixture.start(&["--session-cache", fixture.log.to_str().unwrap()], &[]);
+    wait_for_index(&server, 1);
+    assert_eq!(
+        search(&server, "question")["results"][0]["id"],
+        server.session()["id"]
+    );
+    drop(server);
+
+    // Poll discovery as well as watching the Pi folder so an early notification
+    // cannot make the cache failure depend on the platform watcher.
+    let poll_source = fixture.directory.path().join("empty-opencode.db");
+    Connection::open(&poll_source)
+        .unwrap()
+        .execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
+        .unwrap();
+    let server = fixture.start(
+        &[
+            "--opencode-db",
+            poll_source.to_str().unwrap(),
+            "--session-cache",
+            fixture.cache.to_str().unwrap(),
+        ],
+        &[],
+    );
+    wait_for_index(&server, 1);
+    let db = Connection::open(&fixture.cache).unwrap();
+    db.execute_batch(
+        "CREATE TRIGGER stop_prompt_update BEFORE UPDATE ON prompt_entries
+         BEGIN SELECT RAISE(ABORT, 'synthetic cache write failure'); END;",
+    )
+    .unwrap();
+    let original = fs::read_to_string(&fixture.log).unwrap();
+    let changed = original.replace("question", "recovered");
+    fs::write(&fixture.log, &changed).unwrap();
+    wait_for_value(
+        "catalogue sees changed session size",
+        || server.session()["byteSize"].as_u64(),
+        |size| *size == Some(changed.len() as u64),
+    );
+    wait_for_value(
+        "search recovers from a disk write failure",
+        || search(&server, "recovered"),
+        |response| response["results"].as_array().unwrap().len() == 1,
+    );
+
+    let disk_text: String = db
+        .query_row("SELECT text FROM prompts", [], |row| row.get(0))
+        .unwrap();
+    assert!(disk_text.contains("question"));
+    assert_eq!(
+        search(&server, "question")["results"],
+        serde_json::json!([])
+    );
+    assert_eq!(search(&server, "recovered")["indexed"], 1);
+}
+
+#[test]
+fn writer_with_search_disabled_removes_an_existing_index() {
+    let fixture = prompt_fixture();
+    let writer = fixture.cached_server();
+    wait_for_index(&writer, 1);
+    drop(writer);
+    let disabled = fixture.start(
+        &[
+            "--no-prompt-search",
+            "--session-cache",
+            fixture.cache.to_str().unwrap(),
+        ],
+        &[],
+    );
+    wait_for(|| disabled.session()["calls"].is_object());
+    assert_eq!(disabled.get("/api/sessions/search?q=question", None).0, 404);
+    let db = Connection::open(&fixture.cache).unwrap();
+    assert_eq!(
+        db.query_row("SELECT count(*) FROM sqlite_schema WHERE name LIKE 'prompts%' OR name = 'prompt_entries'", [], |row| row.get::<_, u32>(0)).unwrap(),
+        0
+    );
+    let reader = fixture.cached_server();
+    wait_for(|| reader.session()["calls"].is_object());
+    assert_eq!(
+        search(&reader, "question"),
+        serde_json::json!({"indexed": 0, "total": 1, "results": []})
+    );
+    drop(disabled);
+    wait_for_index(&reader, 1);
+}
+
+#[test]
+fn prompt_search_uses_only_its_own_highlight_markers() {
+    let fixture = prompt_fixture();
+    let text = fs::read_to_string(&fixture.log)
+        .unwrap()
+        .replace("Synthetic", "Synthetic \u{e000}marker\u{e001}");
+    fs::write(&fixture.log, text).unwrap();
+    let server = fixture.cached_server();
+    wait_for_index(&server, 1);
+    let result = search(&server, "synthetic");
+    assert_eq!(
+        result["results"][0]["snippet"],
+        "\u{e000}Synthetic\u{e001} marker\nquestion"
+    );
+    let db = Connection::open(&fixture.cache).unwrap();
+    let text: String = db
+        .query_row("SELECT text FROM prompts", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(text, "Synthetic marker\nquestion");
+}
+
+#[cfg(unix)] // Windows SQLite holds the catalogue database open without delete sharing.
+#[test]
+fn opencode_search_refreshes_for_database_replacement_and_deletion() {
+    let fixture = prompt_fixture();
+    let source = fixture.directory.path().join("opencode.db");
+    let replacement = fixture.directory.path().join("new.db");
+    for path in [&source, &replacement] {
+        let db = Connection::open(path).unwrap();
+        db.execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
+            .unwrap();
+        db.execute_batch(include_str!("../fixtures/opencode/simple.sql"))
+            .unwrap();
+        if path == &replacement {
+            db.execute(
+                "UPDATE part SET data = json_set(data, '$.text', 'replacementprompt') WHERE id = 'prt_user'",
+                [],
+            ).unwrap();
+        }
+    }
+    let server = fixture.start(
+        &[
+            "--opencode-db",
+            source.to_str().unwrap(),
+            "--session-cache",
+            fixture.cache.to_str().unwrap(),
+        ],
+        &[],
+    );
+    wait_for_index(&server, 2);
+    assert_eq!(
+        search(&server, "synthetic+question")["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    fs::rename(&replacement, &source).unwrap();
+    wait_for(|| {
+        search(&server, "replacementprompt")["results"]
+            .as_array()
+            .unwrap()
+            .len()
+            == 1
+    });
+    assert_eq!(
+        search(&server, "synthetic+question")["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
+    fs::remove_file(&source).unwrap();
+    wait_for(|| search(&server, "replacementprompt")["total"] == 1);
+    assert_eq!(
+        search(&server, "replacementprompt")["results"],
+        serde_json::json!([])
+    );
+    let db = Connection::open(&fixture.cache).unwrap();
+    wait_for(|| {
+        db.query_row(
+            "SELECT count(*) FROM prompt_entries WHERE source <> ''",
+            [],
+            |row| row.get::<_, u32>(0),
+        )
+        .unwrap()
+            == 0
+    });
+}
+
+#[test]
+fn memory_search_serves_requests_while_indexing() {
+    let fixture = prompt_fixture();
+    let sample = fs::read_to_string(&fixture.log).unwrap().replace(
+        "Synthetic",
+        &format!("Synthetic {}", "repeated ".repeat(1024)),
+    );
+    let count = 600;
+    for index in 1..count {
+        fs::write(
+            fixture.root.join(format!("session-{index}.jsonl")),
+            sample.replace("fixture-simple", &format!("fixture-{index}")),
+        )
+        .unwrap();
+    }
+    let server = fixture.start(&["--no-session-cache"], &[]);
+    let first = search(&server, "synthetic");
+    assert_eq!(first["total"], count);
+    assert!(first["indexed"].as_u64().unwrap() < count);
+    wait_for_index(&server, count as usize);
+    assert_eq!(
+        search(&server, "synthetic")["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        200
+    );
 }

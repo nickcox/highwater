@@ -110,6 +110,7 @@ describe('process states', () => {
           PATH: process.env.PATH,
           HIGHWATER_NO_SESSION_FIGURES: '0',
           HIGHWATER_NO_SESSION_CACHE: '0',
+          HIGHWATER_NO_PROMPT_SEARCH: '0',
         },
       });
       const path = await executable(
@@ -117,6 +118,7 @@ describe('process states', () => {
         `if (process.argv.includes('--version')) console.log('highwater 0.7.0');
 else if (process.env.HIGHWATER_NO_SESSION_FIGURES === '1' &&
          process.env.HIGHWATER_NO_SESSION_CACHE === '1' &&
+         process.env.HIGHWATER_NO_PROMPT_SEARCH === '1' &&
          !process.argv.includes('--no-session-cache') &&
          !process.argv.includes('--no-session-figures')) {
   require('node:http').createServer().listen(0, '127.0.0.1', function () {

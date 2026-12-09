@@ -4,12 +4,12 @@ use super::{
     catalog::CatalogSnapshot,
     error::AppError,
     events::{self, LiveAvailability},
-    AppState, SessionFile, DEGRADED_SCAN_DEADLINE,
+    prompt_index, AppState, SessionFile, DEGRADED_SCAN_DEADLINE,
 };
 use axum::{
     extract::{Path, Query, State},
     http::{header, HeaderMap, StatusCode},
-    response::Response,
+    response::{IntoResponse, Response},
     routing::get,
     Router,
 };
@@ -18,12 +18,43 @@ use serde::{Deserialize, Serialize};
 pub(super) fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/sessions", get(sessions))
+        .route("/api/sessions/search", get(search_sessions))
         .route("/api/events", get(events::handler))
         .route("/api/sessions/{id}/analysis", get(session_analysis))
         .route("/api/sessions/{id}/item-content", get(item_content))
         .fallback(assets::static_file)
         .with_state(state)
 }
+#[derive(Deserialize)]
+struct SearchQuery {
+    q: Option<String>,
+}
+
+async fn search_sessions(
+    State(state): State<AppState>,
+    query: Result<Query<SearchQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Response, AppError> {
+    let index = state.prompt_index.ok_or(AppError::PromptSearchDisabled)?;
+    let query = query
+        .ok()
+        .and_then(|Query(query)| query.q)
+        .ok_or(AppError::InvalidPromptSearch)?;
+    let expression = prompt_index::expression(&query).ok_or(AppError::InvalidPromptSearch)?;
+    let snapshot = state.catalog.snapshot()?;
+    let response = tokio::task::spawn_blocking(move || {
+        prompt_index::search(&index, &snapshot.sessions, &expression)
+    })
+    .await
+    .map_err(|_| AppError::PromptSearchFailed)?
+    .map_err(|_| AppError::PromptSearchFailed)?
+    .ok_or(AppError::PromptSearchDisabled)?;
+    Ok((
+        [(header::CACHE_CONTROL, "private, no-store")],
+        axum::Json(response),
+    )
+        .into_response())
+}
+
 async fn sessions(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, AppError> {
     if state.live_state.borrow().availability == LiveAvailability::Degraded {
         tokio::time::timeout(DEGRADED_SCAN_DEADLINE, state.coordinator.ensure_fresh())
@@ -157,7 +188,6 @@ async fn item_content(
     Path(id): Path<String>,
     Query(query): Query<ItemContentQuery>,
 ) -> Result<Response, AppError> {
-    use axum::response::IntoResponse;
     if query.item_id.is_empty() || query.item_id.len() > 4096 {
         return Err(AppError::InvalidItemContentRequest);
     }

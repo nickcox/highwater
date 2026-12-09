@@ -146,6 +146,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     let app = router(AppState {
+        prompt_index: None,
         catalog: Arc::clone(&catalog),
         live_state: live_state.clone(),
         shutdown: shutdown.clone(),
@@ -175,7 +176,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
         Arc::clone(&catalog),
         live_state,
         shutdown.subscribe(),
-        None,
+        totals::Storage::default(),
     ));
     tokio::time::timeout(Duration::from_secs(5), revisions.changed())
         .await

@@ -16,6 +16,7 @@ mod opencode_prompts;
 mod opencode_tests;
 #[cfg(test)]
 mod pi_source_tests;
+mod prompt_index;
 mod routes;
 mod scan;
 mod session_cache;
@@ -134,6 +135,9 @@ pub(crate) struct ServeArgs {
     /// Compute session figures without using a cache file.
     #[arg(long, env = "HIGHWATER_NO_SESSION_CACHE", value_parser = clap::builder::FalseyValueParser::new())]
     pub no_session_cache: bool,
+    /// Disable typed prompt indexing and search.
+    #[arg(long, env = "HIGHWATER_NO_PROMPT_SEARCH", value_parser = clap::builder::FalseyValueParser::new())]
+    pub no_prompt_search: bool,
 }
 
 type ScanOperation =
@@ -142,6 +146,7 @@ type ScanOperation =
 #[derive(Clone)]
 pub(crate) struct AppState {
     catalog: Arc<SessionCatalog>,
+    prompt_index: Option<prompt_index::Index>,
     live_state: watch::Sender<LiveState>,
     shutdown: watch::Sender<bool>,
     coordinator: Arc<ScanCoordinator>,
@@ -528,6 +533,8 @@ async fn run_with_watcher(
         },
     });
     let (shutdown, _shutdown_receiver) = watch::channel(false);
+    let prompt_index =
+        (!args.no_session_figures && !args.no_prompt_search).then(prompt_index::Index::default);
     let totals_worker = (!args.no_session_figures).then(|| {
         let location = if args.no_session_cache {
             None
@@ -542,7 +549,12 @@ async fn run_with_watcher(
             Arc::clone(&catalog),
             live_state.clone(),
             shutdown.subscribe(),
-            location,
+            totals::Storage {
+                location,
+                index: prompt_index.clone(),
+                perf_diagnostics: args.perf_diagnostics,
+                scanner: (!sources.databases.is_empty()).then(|| Arc::clone(&scanner)),
+            },
         ))
     });
     let (control_sender, control_receiver) = mpsc::channel(32);
@@ -602,6 +614,7 @@ async fn run_with_watcher(
     });
     let state = AppState {
         catalog,
+        prompt_index,
         live_state,
         shutdown: shutdown.clone(),
         coordinator: Arc::clone(&coordinator),

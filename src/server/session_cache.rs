@@ -1,6 +1,11 @@
 //! Disposable, local SQLite storage shared by servers with the same sources.
 
-use super::{analysis::hash_bytes, sources::SourceSet, totals::SessionTotals};
+use super::{
+    analysis::hash_bytes,
+    prompt_index::{self, Backend, Index},
+    sources::SourceSet,
+    totals::SessionTotals,
+};
 use rusqlite::{params, Connection, OpenFlags};
 use std::{
     collections::{HashMap, HashSet},
@@ -8,10 +13,11 @@ use std::{
     fs::{self, File, OpenOptions, TryLockError},
     io::{self, Read},
     path::{Path, PathBuf},
+    sync::Arc,
     time::Duration,
 };
 
-const SCHEMA_VERSION: u32 = 1;
+const SCHEMA_VERSION: u32 = 2;
 const APPLICATION_ID: u32 = u32::from_be_bytes(*b"HWTR");
 const BUSY_TIMEOUT: Duration = Duration::from_secs(3);
 const WRITE_BATCH: usize = 128;
@@ -134,7 +140,7 @@ impl Location {
     }
 }
 
-struct CachePaths {
+pub(super) struct CachePaths {
     database: PathBuf,
     writer: PathBuf,
     explicit: bool,
@@ -142,6 +148,16 @@ struct CachePaths {
 }
 
 impl CachePaths {
+    pub(super) fn read_only<T>(&self, query: impl FnOnce(&mut Connection) -> T) -> Option<T> {
+        // SQLite closes before the shared lock is released, including on Windows.
+        let guard = File::open(&self.readers).ok()?;
+        guard.try_lock_shared().ok()?;
+        self.check_ownership().ok()?;
+        let mut db = connect(&self.database, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
+        check_schema(&db).ok()?;
+        Some(query(&mut db))
+    }
+
     fn sqlite_companions(&self) -> [PathBuf; 3] {
         ["-wal", "-shm", "-journal"].map(|name| suffix(&self.database, name))
     }
@@ -239,15 +255,16 @@ pub(super) type Identity = [u8; 32];
 
 pub(super) struct Row {
     pub reference: String,
-    pub identity: Identity,
-    pub figures: SessionTotals,
+    pub figures: Option<(Identity, SessionTotals)>,
+    pub prompts: Option<(Identity, String)>,
 }
 
 pub(super) struct Cache {
     // Close SQLite before releasing the writer lock.
-    writer: Option<Connection>,
+    writer: Option<Arc<tokio::sync::Mutex<Connection>>>,
     writer_lock: Option<File>,
-    paths: CachePaths,
+    paths: Option<Arc<CachePaths>>,
+    index: Option<Index>,
     version: String,
 }
 
@@ -255,19 +272,45 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 pub(super) type Rows = HashMap<String, (Identity, SessionTotals)>;
 
 impl Cache {
-    pub(super) fn open(location: Location) -> Option<Self> {
+    pub(super) fn open(location: Location, index: Option<&Index>) -> Option<Self> {
         match location.prepare() {
             Ok(paths) => Some(Self {
                 writer: None,
                 writer_lock: None,
-                paths,
+                paths: Some(Arc::new(paths)),
                 version: figures_version(),
+                index: index.cloned(),
             }),
             Err(_) => {
                 unavailable("cannot prepare the cache location");
                 None
             }
         }
+    }
+
+    pub(super) fn in_memory(index: &Index) -> Result<Self> {
+        let db = Connection::open_in_memory()?;
+        db.execute_batch(SCHEMA)?;
+        db.execute_batch(prompt_index::SCHEMA)?;
+        db.pragma_update(None, "application_id", APPLICATION_ID)?;
+        db.pragma_update(None, "user_version", SCHEMA_VERSION)?;
+        let writer = Arc::new(tokio::sync::Mutex::new(db));
+        *index.write().expect("prompt index backend") = Backend::Memory(Arc::clone(&writer));
+        Ok(Self {
+            writer: Some(writer),
+            writer_lock: None,
+            paths: None,
+            version: figures_version(),
+            index: Some(Arc::clone(index)),
+        })
+    }
+
+    pub(super) fn is_disk(&self) -> bool {
+        self.paths.is_some()
+    }
+
+    pub(super) fn indexes_prompts(&self) -> bool {
+        self.index.is_some() && self.is_writer()
     }
 
     pub(super) fn is_writer(&self) -> bool {
@@ -277,16 +320,20 @@ impl Cache {
     /// Return the rows on acquiring the writer lock. A lock retry alone does
     /// not open SQLite while another server is the writer.
     pub(super) fn try_writer(&mut self) -> Result<Option<Rows>> {
-        let lock = lock_file(&self.paths.writer)?;
+        let paths = self.paths.as_ref().expect("disk cache");
+        let lock = lock_file(&paths.writer)?;
         match lock.try_lock() {
             Ok(()) => {}
-            Err(TryLockError::WouldBlock) => return Ok(None),
+            Err(TryLockError::WouldBlock) => {
+                self.publish_disk(paths);
+                return Ok(None);
+            }
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
-        self.paths.check_ownership()?;
-        lock_file(&self.paths.readers)?;
+        paths.check_ownership()?;
+        lock_file(&paths.readers)?;
         let opened = (|| {
-            let db = connect(&self.paths.database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+            let db = connect(&paths.database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
             let rows = self.read_rows(&db)?;
             configure_writer(&db)?;
             Ok::<_, Box<dyn std::error::Error>>((db, rows))
@@ -295,15 +342,32 @@ impl Cache {
             Ok(result) => result,
             Err(error) if sqlite_busy(error.as_ref()) => return Ok(None),
             Err(_) => {
-                let Some(db) = self.recreate()? else {
+                let Some(db) = self.recreate(paths)? else {
                     return Ok(None);
                 };
                 (db, Rows::new())
             }
         };
-        self.writer = Some(db);
+        if self.index.is_some() {
+            db.execute_batch(prompt_index::SCHEMA)?;
+            self.publish_disk(paths);
+        } else {
+            db.execute_batch(
+                "BEGIN;
+                 DROP TABLE IF EXISTS prompts;
+                 DROP TABLE IF EXISTS prompt_entries;
+                 COMMIT;",
+            )?;
+        }
+        self.writer = Some(Arc::new(tokio::sync::Mutex::new(db)));
         self.writer_lock = Some(lock);
         Ok(Some(rows))
+    }
+
+    fn publish_disk(&self, paths: &Arc<CachePaths>) {
+        if let Some(index) = &self.index {
+            *index.write().expect("prompt index backend") = Backend::Disk(Arc::clone(paths));
+        }
     }
 
     pub(super) fn read_all(&self) -> Result<Rows> {
@@ -332,19 +396,14 @@ impl Cache {
 
     fn read(&self, query: impl FnOnce(&Connection) -> Result<Rows>) -> Result<Rows> {
         if let Some(writer) = &self.writer {
-            return query(writer);
+            return query(&writer.blocking_lock());
         }
-        let read_only = || {
-            // SQLite closes before the shared lock is released, including on Windows.
-            let guard = File::open(&self.paths.readers)?;
-            guard.try_lock_shared().map_err(io::Error::from)?;
-            self.paths.check_ownership()?;
-            let db = connect(&self.paths.database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-            check_schema(&db)?;
-            query(&db)
-        };
         // The writer may still be opening or rebuilding the database.
-        Ok(read_only().unwrap_or_default())
+        self.paths
+            .as_ref()
+            .expect("disk cache")
+            .read_only(|db| query(db))
+            .unwrap_or_else(|| Ok(Rows::new()))
     }
 
     fn read_rows(&self, db: &Connection) -> Result<Rows> {
@@ -360,8 +419,8 @@ impl Cache {
         Ok(result)
     }
 
-    fn recreate(&self) -> Result<Option<Connection>> {
-        let guard = lock_file(&self.paths.readers)?;
+    fn recreate(&self, paths: &CachePaths) -> Result<Option<Connection>> {
+        let guard = lock_file(&paths.readers)?;
         let deadline = std::time::Instant::now() + BUSY_TIMEOUT;
         loop {
             match guard.try_lock() {
@@ -373,10 +432,8 @@ impl Cache {
                 Err(error) => return Err(io::Error::from(error).into()),
             }
         }
-        self.paths.check_ownership()?;
-        for path in
-            std::iter::once(self.paths.database.clone()).chain(self.paths.sqlite_companions())
-        {
+        paths.check_ownership()?;
+        for path in std::iter::once(paths.database.clone()).chain(paths.sqlite_companions()) {
             match fs::remove_file(path) {
                 Ok(()) => {}
                 Err(error) if error.kind() == io::ErrorKind::NotFound => {}
@@ -384,7 +441,7 @@ impl Cache {
             }
         }
         let mut db = connect(
-            &self.paths.database,
+            &paths.database,
             OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE,
         )?;
         // Commit the application ID to the database header before enabling WAL.
@@ -398,11 +455,12 @@ impl Cache {
     }
 
     pub(super) fn store(&mut self, rows: &[Row]) -> Result<()> {
-        let Some(db) = &mut self.writer else {
+        let Some(db) = &self.writer else {
             return Ok(());
         };
         for rows in rows.chunks(WRITE_BATCH) {
-            let tx = db.transaction()?;
+            let mut connection = db.blocking_lock();
+            let tx = connection.transaction()?;
             {
                 let mut upsert = tx.prepare_cached(
                     "INSERT INTO sessions (reference, identity, figures, figures_version)
@@ -411,15 +469,17 @@ impl Cache {
                        figures = excluded.figures, figures_version = excluded.figures_version",
                 )?;
                 for row in rows {
-                    if !row.figures.is_cacheable() {
-                        continue;
+                    if let Some((identity, figures)) = &row.figures {
+                        upsert.execute(params![
+                            row.reference,
+                            identity,
+                            serde_json::to_string(figures)?,
+                            self.version,
+                        ])?;
                     }
-                    upsert.execute(params![
-                        row.reference,
-                        row.identity,
-                        serde_json::to_string(&row.figures)?,
-                        self.version,
-                    ])?;
+                    if let Some((identity, text)) = &row.prompts {
+                        prompt_index::store(&tx, &row.reference, "", identity, text)?;
+                    }
                 }
             }
             tx.commit()?;
@@ -427,29 +487,117 @@ impl Cache {
         Ok(())
     }
 
-    pub(super) fn prune(&mut self, references: &HashSet<&str>) -> Result<()> {
-        let Some(db) = &mut self.writer else {
+    pub(super) fn replace_database(
+        &self,
+        database: &Path,
+        prompts: &[(String, String)],
+    ) -> Result<()> {
+        let source = prompt_index::database_key(database);
+        let prompts: Vec<_> = prompts
+            .iter()
+            .map(|(reference, text)| {
+                let hash = blake3::hash(text.as_bytes());
+                (reference, text, hash)
+            })
+            .collect();
+        let mut db = self.writer.as_ref().expect("writer").blocking_lock();
+        let tx = db.transaction()?;
+        let mut previous = tx
+            .prepare_cached(
+                "SELECT reference, rowid, identity, prompts_version FROM prompt_entries WHERE source = ?1",
+            )?
+            .query_map([&source], |row| {
+                Ok((row.get::<_, String>(0)?, (
+                    row.get::<_, i64>(1)?,
+                    row.get::<_, Option<Vec<u8>>>(2)?,
+                    row.get::<_, u32>(3)?,
+                )))
+            })?
+            .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+        for (reference, text, hash) in prompts {
+            let matches = previous
+                .remove(reference)
+                .is_some_and(|(_, identity, version)| {
+                    version == prompt_index::RULES_VERSION
+                        && identity.as_deref() == Some(hash.as_bytes())
+                });
+            if !matches {
+                prompt_index::store(&tx, reference, &source, hash.as_bytes(), text)?;
+            }
+        }
+        for (rowid, _, _) in previous.into_values() {
+            prompt_index::remove(&tx, rowid)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    pub(super) fn file_prompts(&self) -> Result<HashMap<String, Identity>> {
+        let mut indexed = HashMap::new();
+        if self.indexes_prompts() {
+            let db = self.writer.as_ref().expect("writer").blocking_lock();
+            let mut query = db.prepare(
+                "SELECT reference, identity FROM prompt_entries
+                 WHERE source = '' AND prompts_version = ?1",
+            )?;
+            let mut rows = query.query([prompt_index::RULES_VERSION])?;
+            while let Some(row) = rows.next()? {
+                if let Ok(identity) = row.get_ref(1)?.as_blob()?.try_into() {
+                    indexed.insert(row.get(0)?, identity);
+                }
+            }
+        }
+        Ok(indexed)
+    }
+
+    pub(super) fn prune(
+        &mut self,
+        references: &HashSet<&str>,
+        prompts: &prompt_index::CurrentSessions<'_>,
+    ) -> Result<()> {
+        let Some(db) = &self.writer else {
             return Ok(());
         };
-        let deleted = {
-            let mut statement = db.prepare("SELECT reference FROM sessions")?;
-            let mut rows = statement.query([])?;
-            let mut deleted = Vec::new();
-            while let Some(row) = rows.next()? {
-                if let Ok(reference) = row.get_ref(0)?.as_str() {
-                    if !references.contains(reference) {
-                        deleted.push(reference.to_owned());
+        let deleted: Vec<_> = {
+            let connection = db.blocking_lock();
+            let mut deleted = HashMap::new();
+            let mut statement = connection.prepare("SELECT reference FROM sessions")?;
+            for reference in statement.query_map([], |row| row.get::<_, String>(0))? {
+                let reference = reference?;
+                if !references.contains(reference.as_str()) {
+                    deleted.insert(reference, Vec::new());
+                }
+            }
+            if self.index.is_some() {
+                let mut statement =
+                    connection.prepare("SELECT rowid, reference, source FROM prompt_entries")?;
+                let mut rows = statement.query([])?;
+                while let Some(row) = rows.next()? {
+                    let reference = row.get_ref(1)?.as_str()?;
+                    let source = row.get_ref(2)?.as_str()?;
+                    if !prompts
+                        .get(source)
+                        .is_some_and(|entries| entries.contains(reference))
+                    {
+                        deleted
+                            .entry(reference.to_owned())
+                            .or_default()
+                            .push(row.get::<_, i64>(0)?);
                     }
                 }
             }
-            deleted
+            deleted.into_iter().collect()
         };
-        for references in deleted.chunks(WRITE_BATCH) {
-            let tx = db.transaction()?;
-            {
-                let mut delete = tx.prepare_cached("DELETE FROM sessions WHERE reference = ?1")?;
-                for reference in references {
-                    delete.execute([reference])?;
+        for deleted in deleted.chunks(WRITE_BATCH) {
+            let mut connection = db.blocking_lock();
+            let tx = connection.transaction()?;
+            for (reference, rowids) in deleted {
+                if !references.contains(reference.as_str()) {
+                    tx.prepare_cached("DELETE FROM sessions WHERE reference = ?1")?
+                        .execute([reference])?;
+                }
+                for rowid in rowids {
+                    prompt_index::remove(&tx, *rowid)?;
                 }
             }
             tx.commit()?;
