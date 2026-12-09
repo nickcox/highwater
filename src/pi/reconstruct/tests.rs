@@ -144,9 +144,13 @@ fn parse_records(records: &[Value]) -> NormalizedSession {
 }
 
 #[test]
-fn unfinished_turn_includes_tool_result_time_but_not_error_or_aborted_calls() {
+fn only_unfinished_turn_duration_includes_tool_result_time() {
     use serde_json::json;
-    for stop in ["toolUse", "error", "aborted"] {
+    for (stop, status, duration) in [
+        ("toolUse", TurnStatus::Unfinished, 5000),
+        ("error", TurnStatus::Failed, 2000),
+        ("aborted", TurnStatus::Interrupted, 2000),
+    ] {
         let mut prompt = message_record("u", None, json!({"role":"user","content":"Try it"}));
         prompt["timestamp"] = json!("2026-10-01T00:00:00Z");
         let mut reply = message_record(
@@ -162,15 +166,9 @@ fn unfinished_turn_includes_tool_result_time_but_not_error_or_aborted_calls() {
         );
         result["timestamp"] = json!("2026-10-01T00:00:05Z");
         let session = parse_records(&[prompt, reply, result]);
-        if stop == "toolUse" {
-            assert_eq!(session.turns[0].duration_ms, Some(5000));
-            assert_eq!(
-                session.turns[0].status,
-                Some(crate::domain::TurnStatus::Unfinished)
-            );
-        } else {
-            assert!(session.turns.is_empty());
-        }
+        assert_eq!(session.turns.len(), 1);
+        assert_eq!(session.turns[0].duration_ms, Some(duration));
+        assert_eq!(session.turns[0].status, Some(status));
     }
 }
 
@@ -298,7 +296,7 @@ fn normalized_fixture_parity() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "07f1faa034586fea4ad7c2d15c1ca25cf353ef8fc213fe6be3d9a9d246de43b5"
+        "b88abbba6df3ab36788e76e0eabc12ad6c5b3145a8c03245207b5024b48d02be"
     );
 }
 
@@ -682,8 +680,16 @@ fn historical_context_membership_and_branch_selection_are_exact() {
 
 #[test]
 fn errored_and_aborted_assistants_are_not_reused_as_context() {
-    for fixture_name in ["errored-assistant", "aborted-assistant"] {
+    for (fixture_name, status) in [
+        ("errored-assistant", TurnStatus::Failed),
+        ("aborted-assistant", TurnStatus::Interrupted),
+    ] {
         let session = fixture(fixture_name);
+        assert_eq!(session.turns.len(), 2);
+        let turn = &session.turns[0];
+        assert_eq!((turn.first_call, turn.last_call), (1, 1));
+        assert_eq!(turn.status, Some(status));
+        assert_eq!(turn.duration_ms, None);
         assert_eq!(session.model_calls.len(), 2);
         assert!(session.model_calls[0]
             .context_item_ids

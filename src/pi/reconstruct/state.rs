@@ -118,13 +118,14 @@ impl ReconstructionState {
         else {
             return;
         };
-        let unfinished = last.stop_reason.as_deref() != Some("stop");
-        if unfinished
-            && (!last_turn || matches!(last.stop_reason.as_deref(), Some("error" | "aborted")))
-        {
-            return;
-        }
-        let duration_ms = (if unfinished {
+        let status = match last.stop_reason.as_deref() {
+            Some("stop") => TurnStatus::Completed,
+            Some("error") => TurnStatus::Failed,
+            Some("aborted") => TurnStatus::Interrupted,
+            _ if last_turn => TurnStatus::Unfinished,
+            _ => return,
+        };
+        let duration_ms = (if status == TurnStatus::Unfinished {
             turn.latest_at_ms
         } else {
             last.timestamps.recorded_at_ms
@@ -141,11 +142,7 @@ impl ReconstructionState {
             prompt: turn.prompt,
             duration_ms,
             duration_estimated: true,
-            status: Some(if unfinished {
-                TurnStatus::Unfinished
-            } else {
-                TurnStatus::Completed
-            }),
+            status: Some(status),
             combined_calls: false,
         });
     }
