@@ -143,25 +143,29 @@ pub(super) fn reconstruct(
     // Duration records can be siblings of the next user message, not on the selected
     // branch themselves. Consider them only when their parent is on that branch.
     let mut markers: HashMap<&str, Vec<(usize, u64)>> = HashMap::new();
-    // Only the interactive CLI writes duration records. Sessions without any, such as those
-    // run through the Agent SDK, have their turns estimated from timestamps instead.
+    // Branches without duration records have their turns estimated from timestamps instead.
     let mut recorded_durations = false;
     if track_context {
+        let parents: HashSet<_> = on_branch()
+            .filter(|record| record.value.get("forkedFrom").is_none())
+            .filter_map(Record::uuid)
+            .collect();
         for (index, record) in records.iter().enumerate() {
             if record.kind() == "system"
                 && record.subtype() == Some("turn_duration")
                 && !record.flag("isSidechain")
+                && record.value.get("forkedFrom").is_none()
             {
-                recorded_durations = true;
-                if let (Some(parent), Some(duration)) = (
-                    record.parent(),
-                    record
+                if let Some(parent) = record.parent().filter(|parent| parents.contains(parent)) {
+                    recorded_durations = true;
+                    if let Some(duration) = record
                         .value
                         .get("durationMs")
                         .and_then(Value::as_u64)
-                        .and_then(turn_duration_ms),
-                ) {
-                    markers.entry(parent).or_default().push((index, duration));
+                        .and_then(turn_duration_ms)
+                    {
+                        markers.entry(parent).or_default().push((index, duration));
+                    }
                 }
             }
         }
@@ -266,14 +270,7 @@ impl PendingTurn {
                 calls == end && index > self.last_assistant && index < next_prompt
             })
         } else {
-            let last = &records[self.last_assistant];
-            last.flag("isApiErrorMessage")
-                || matches!(
-                    last.message()
-                        .and_then(|message| message.get("stop_reason"))
-                        .and_then(Value::as_str),
-                    Some("end_turn" | "stop_sequence")
-                )
+            final_reply_status(&records[self.last_assistant]).is_some()
         };
         if ended || end <= self.first_call {
             return self.finish(end, next_prompt, recorded_durations, records);
@@ -306,8 +303,8 @@ impl PendingTurn {
         if end <= self.first_call {
             return None;
         }
+        let last = &records[self.last_assistant];
         if !recorded_durations {
-            let last = &records[self.last_assistant];
             return self.estimate(end, last);
         }
         let mut durations = self
@@ -329,7 +326,7 @@ impl PendingTurn {
             duration_ms: Some(duration_ms),
             starter: None,
             duration_estimated: false,
-            status: None,
+            status: final_reply_status(last),
             combined_calls: false,
         })
     }
@@ -337,14 +334,7 @@ impl PendingTurn {
     /// A turn whose final reply ended normally or with an API error, timed from the prompt
     /// to that reply. A turn that was interrupted or is still running is left out.
     fn estimate(self, end: usize, last: &Record) -> Option<RecordedTurn> {
-        let status = if last.flag("isApiErrorMessage") {
-            TurnStatus::Failed
-        } else {
-            match last.message()?.get("stop_reason").and_then(Value::as_str) {
-                Some("end_turn" | "stop_sequence") => TurnStatus::Completed,
-                _ => return None,
-            }
-        };
+        let status = final_reply_status(last)?;
         let duration_ms = timestamp_ms(last)
             .zip(self.prompt_at_ms)
             .and_then(|(end, start)| end.checked_sub(start))
@@ -361,6 +351,19 @@ impl PendingTurn {
             status: Some(status),
             combined_calls: false,
         })
+    }
+}
+
+fn final_reply_status(last: &Record) -> Option<TurnStatus> {
+    if last.kind() != "assistant" {
+        return None;
+    }
+    if last.flag("isApiErrorMessage") {
+        return Some(TurnStatus::Failed);
+    }
+    match last.message()?.get("stop_reason").and_then(Value::as_str) {
+        Some("end_turn" | "stop_sequence") => Some(TurnStatus::Completed),
+        _ => None,
     }
 }
 

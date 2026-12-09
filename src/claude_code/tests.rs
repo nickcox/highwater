@@ -592,6 +592,49 @@ fn turn_test_load(records: &[serde_json::Value]) -> crate::domain::NormalizedSes
 }
 
 #[test]
+fn a_duration_marker_on_another_branch_does_not_prevent_estimation() {
+    let session = turn_test_load(&[
+        turn_test_prompt("u1", None, 0),
+        turn_test_reply("unused", "u1", 2, "end_turn"),
+        turn_test_marker("unused-end", "unused"),
+        turn_test_reply("a1", "u1", 4, "end_turn"),
+        turn_test_prompt("u2", Some("a1"), 10),
+        turn_test_reply("a2", "u2", 16, "stop_sequence"),
+    ]);
+    assert_eq!(session.turns.len(), 2);
+    for (turn, duration) in session.turns.iter().zip([4000, 6000]) {
+        assert_eq!(turn.status, Some(crate::domain::TurnStatus::Completed));
+        assert_eq!(turn.duration_ms, Some(duration));
+        assert!(turn.duration_estimated);
+    }
+}
+
+#[test]
+fn marker_backed_turns_take_their_status_from_the_final_reply() {
+    use crate::domain::TurnStatus;
+    let mut failure = turn_test_reply("a2", "u2", 13, "end_turn");
+    failure["isApiErrorMessage"] = serde_json::json!(true);
+    let session = turn_test_load(&[
+        turn_test_prompt("u1", None, 0),
+        turn_test_reply("a1", "u1", 3, "end_turn"),
+        turn_test_marker("end1", "a1"),
+        turn_test_prompt("u2", Some("a1"), 10),
+        failure,
+        turn_test_marker("end2", "a2"),
+    ]);
+    assert_eq!(session.turns.len(), 2);
+    for (turn, status) in session
+        .turns
+        .iter()
+        .zip([TurnStatus::Completed, TurnStatus::Failed])
+    {
+        assert_eq!(turn.status, Some(status));
+        assert_eq!(turn.duration_ms, Some(3000));
+        assert!(!turn.duration_estimated);
+    }
+}
+
+#[test]
 fn last_prompt_without_a_reply_has_no_turn() {
     for cli in [false, true] {
         let mut records = vec![
