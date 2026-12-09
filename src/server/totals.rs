@@ -186,7 +186,11 @@ impl TotalKey {
                             .ok()?
                             .session
                     }
-                    _ => crate::copilot::load_text(&file.path, text).ok()?.session,
+                    _ => {
+                        crate::copilot::load_text(&file.path, text, false)
+                            .ok()?
+                            .session
+                    }
                 }
             }
         };
@@ -1036,6 +1040,10 @@ mod tests {
                 && !relative.ends_with("session_index.jsonl")
             {
                 FileReader::Codex
+            } else if relative.starts_with("copilot")
+                || relative.starts_with("typed-prompts/copilot")
+            {
+                FileReader::Copilot
             } else {
                 continue;
             };

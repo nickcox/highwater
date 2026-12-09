@@ -20,8 +20,8 @@ struct OpenCall {
     call: usize,
     /// The usage record's `apiCallId`, which its `assistant.message` repeats.
     api_call_id: Option<String>,
-    /// The response's item, once its `assistant.message` has been read.
-    item: Option<usize>,
+    /// Whether the `assistant.message` has been read, even without a response item.
+    has_message: bool,
 }
 
 /// A compaction that has started and not yet been applied.
@@ -36,6 +36,7 @@ struct CompactionStart {
 
 #[derive(Default)]
 struct State {
+    track_context: bool,
     prompt_records: Vec<PromptRecord>,
     session_id: Option<String>,
     working_directory: Option<String>,
@@ -63,10 +64,20 @@ struct State {
     limitations: BTreeSet<Limitation>,
 }
 
+#[cfg(test)]
+pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstruction, SourceError> {
+    replay(text, fallback_id, true)
+}
+
 /// `text` is the session's `events.jsonl`. An unfinished last line (no `\n` after it) is
 /// skipped. `fallback_id` is used when `session.start` has no session ID.
-pub(crate) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstruction, SourceError> {
+pub(super) fn replay(
+    text: &str,
+    fallback_id: &str,
+    track_context: bool,
+) -> Result<Reconstruction, SourceError> {
     let mut state = State {
+        track_context,
         // Copilot records how many tokens its tool definitions took, but not the definitions.
         limitations: [Limitation::MissingHistoricalToolDefinitions].into(),
         ..State::default()
@@ -156,15 +167,17 @@ impl State {
             "session.model_change" => {
                 self.model = text(data, "newModel").or(self.model.take());
             }
-            "system.message" => self.apply_system(line, data),
+            "system.message" if self.track_context => self.apply_system(line, data),
             "user.message" => self.apply_user(line, data),
-            "skill.invoked" => {
+            "skill.invoked" if self.track_context => {
                 if let (Some(name), Some(content)) = (text(data, "name"), text(data, "content")) {
                     self.skills.insert(name, content);
                 }
             }
-            "skill.context_delivered_ref" => self.apply_skill_context(line, data),
-            "system.notification" => {
+            "skill.context_delivered_ref" if self.track_context => {
+                self.apply_skill_context(line, data)
+            }
+            "system.notification" if self.track_context => {
                 if let Some(content) = text(data, "content") {
                     let label = crate::pi::reconstruct::user_message_line(&content).map_or_else(
                         || "Notification".into(),
@@ -190,14 +203,14 @@ impl State {
             }
             "session.usage_record" => self.apply_usage(line, data, at),
             "assistant.message" => self.apply_message(line, data, at),
-            "tool.execution_start" => {
+            "tool.execution_start" if self.track_context => {
                 if let Some(id) = text(data, "toolCallId") {
                     let name = text(data, "toolName").unwrap_or_default();
                     let arguments = data.get("arguments").cloned().unwrap_or(Value::Null);
                     self.tool_calls.insert(id, (name, arguments));
                 }
             }
-            "tool.execution_complete" => self.apply_tool_result(line, data),
+            "tool.execution_complete" if self.track_context => self.apply_tool_result(line, data),
             "session.compaction_start" => {
                 self.compaction_start = Some(CompactionStart {
                     attempt: text(data, "compactionAttemptId"),
@@ -282,6 +295,9 @@ impl State {
     fn apply_user(&mut self, line: usize, data: &Value) {
         let typed = text(data, "content").unwrap_or_default();
         self.prompt_records.push(PromptRecord::message(&typed));
+        if !self.track_context {
+            return;
+        }
         let sent = text(data, "transformedContent").unwrap_or_else(|| typed.clone());
         let mut content = MessageContent::text(sent);
         for attachment in data
@@ -368,7 +384,7 @@ impl State {
         if let Some(open) = &self.open {
             let same = match (open.api_call_id.as_deref(), api_call_id) {
                 (Some(left), Some(right)) => left == right,
-                _ => open.item.is_none(),
+                _ => !open.has_message,
             };
             if same {
                 if open.api_call_id.is_none() {
@@ -383,11 +399,12 @@ impl State {
         let context_item_ids = self
             .active
             .iter()
-            .map(|item| self.items[*item].id.clone())
+            .map(|item| {
+                let item = &mut self.items[*item];
+                item.extend_presence(index);
+                item.id.clone()
+            })
             .collect();
-        for item in &self.active {
-            self.items[*item].extend_presence(index);
-        }
         self.calls.push(NormalizedModelCall {
             retried: false,
             tool_loadout_known: false,
@@ -411,7 +428,7 @@ impl State {
         self.open = Some(OpenCall {
             call: index - 1,
             api_call_id: api_call_id.map(str::to_owned),
-            item: None,
+            has_message: false,
         });
         index - 1
     }
@@ -448,6 +465,12 @@ impl State {
         let call = self.call_for(line, text(data, "apiCallId").as_deref(), at);
         if self.calls[call].target.model.is_none() {
             self.calls[call].target.model = text(data, "model");
+        }
+        if let Some(open) = &mut self.open {
+            open.has_message = true;
+        }
+        if !self.track_context {
+            return;
         }
         let target = self.calls[call].target.clone();
         let mut blocks = Vec::new();
@@ -510,9 +533,6 @@ impl State {
             },
             bytes,
         ));
-        if let Some(open) = &mut self.open {
-            open.item = Some(response);
-        }
         // Encrypted reasoning is sent back with later calls. Its size is the reported
         // reasoning tokens, and it comes before the response's text and tool calls.
         if let (true, Some(tokens)) = (thinking_reported, reasoning) {
@@ -620,6 +640,9 @@ impl State {
         let summary_call = self.compaction_call(line, data, at, &summarised);
         if summary_call.is_none() {
             self.limitations.insert(Limitation::MissingCompactionUsage);
+        }
+        if !self.track_context {
+            return;
         }
         let systems = self.system_count();
         // Where the compaction started: just after the last item that was in context then.
