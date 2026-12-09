@@ -181,7 +181,11 @@ impl TotalKey {
             FileReader::Codex | FileReader::Copilot => {
                 let text = std::str::from_utf8(&bytes).ok()?;
                 match file.reader {
-                    FileReader::Codex => crate::codex::load_text(&file.path, text).ok()?.session,
+                    FileReader::Codex => {
+                        crate::codex::load_text(&file.path, text, false)
+                            .ok()?
+                            .session
+                    }
                     _ => crate::copilot::load_text(&file.path, text).ok()?.session,
                 }
             }
@@ -1013,7 +1017,8 @@ mod tests {
         paths.sort();
         for path in paths {
             let relative = path.strip_prefix(&base).unwrap();
-            if path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
+            let compressed = crate::codex::is_compressed(&path);
+            if !compressed && path.extension().and_then(|ext| ext.to_str()) != Some("jsonl") {
                 continue;
             }
             let reader = if relative.starts_with("pi") || relative.starts_with("typed-prompts/pi") {
@@ -1027,6 +1032,10 @@ mod tests {
                     FileKind::Main
                 };
                 FileReader::ClaudeCode(kind)
+            } else if (relative.starts_with("codex") || relative.starts_with("typed-prompts/codex"))
+                && !relative.ends_with("session_index.jsonl")
+            {
+                FileReader::Codex
             } else {
                 continue;
             };
@@ -1064,7 +1073,9 @@ mod tests {
             );
             assert_eq!(
                 key.read_snapshot(&file),
-                session.map(|session| file_figures(Some(session))),
+                session
+                    .filter(|_| !compressed)
+                    .map(|session| file_figures(Some(session))),
                 "{:?}",
                 file.path
             );

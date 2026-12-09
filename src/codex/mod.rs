@@ -39,14 +39,26 @@ pub(crate) fn open_text(path: &Path) -> io::Result<Box<dyn BufRead>> {
 
 /// Synchronous; intended for a bounded blocking worker. Never writes.
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
+    load_path(path, true)
+}
+
+pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
+    load_path(path, false)
+}
+
+fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
     let mut text = String::new();
     open_text(path)
         .and_then(|mut reader| reader.read_to_string(&mut text))
         .map_err(SourceError::Io)?;
-    load_text(path, &text)
+    load_text(path, &text, track_context)
 }
 
-pub(crate) fn load_text(path: &Path, text: &str) -> Result<Loaded, SourceError> {
+pub(crate) fn load_text(
+    path: &Path,
+    text: &str,
+    track_context: bool,
+) -> Result<Loaded, SourceError> {
     // `rollout-<start time>-<thread ID>.jsonl`, for a session whose first line is unfinished.
     let name = path
         .file_name()
@@ -54,7 +66,7 @@ pub(crate) fn load_text(path: &Path, text: &str) -> Result<Loaded, SourceError> 
         .unwrap_or_default();
     let stem = name.trim_end_matches(".zst").trim_end_matches(".jsonl");
     let fallback = stem.get(stem.len().saturating_sub(36)..).unwrap_or(stem);
-    reconstruct::reconstruct(text, fallback)
+    reconstruct::replay(text, fallback, track_context)
 }
 
 /// The decoded text of every zstd frame in turn. Skippable frames are passed over.

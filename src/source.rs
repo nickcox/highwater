@@ -169,6 +169,9 @@ pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedS
         FileReader::ClaudeCode(kind) => crate::claude_code::load_for_figures(&locator.path, kind)
             .map(|loaded| loaded.session)
             .map_err(LoadError::ClaudeCode),
+        FileReader::Codex => crate::codex::load_for_figures(&locator.path)
+            .map(|loaded| loaded.session)
+            .map_err(LoadError::Codex),
         _ => load_file(locator).map(|loaded| loaded.normalized),
     }
 }

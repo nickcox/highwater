@@ -18,7 +18,7 @@ pub(crate) struct Reconstruction {
 /// The response whose usage has not arrived yet.
 struct OpenResponse {
     call: usize,
-    item: usize,
+    item: Option<usize>,
     has_reasoning: bool,
     /// An input item (such as a tool output) was recorded after the response's own items.
     /// Another output item then starts a new call.
@@ -37,6 +37,7 @@ struct TurnStart {
 
 #[derive(Default)]
 struct State {
+    track_context: bool,
     prompt_records: Vec<PromptRecord>,
     pending_turn: Option<TurnStart>,
     prompt_reader: super::prompt::Reader,
@@ -66,11 +67,21 @@ struct State {
     turn_has_call: bool,
 }
 
+#[cfg(test)]
+pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstruction, SourceError> {
+    replay(text, fallback_id, true)
+}
+
 /// `text` is the session file's text. Records are separated only by `\n`, because text
 /// inside them can hold U+2028. An unfinished last line (no `\n` after it) is skipped.
 /// `fallback_id` is used when `session_meta` has no thread ID.
-pub(crate) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstruction, SourceError> {
+pub(super) fn replay(
+    text: &str,
+    fallback_id: &str,
+    track_context: bool,
+) -> Result<Reconstruction, SourceError> {
     let mut state = State {
+        track_context,
         limitations: [Limitation::MissingHistoricalToolDefinitions].into(),
         ..State::default()
     };
@@ -209,7 +220,7 @@ impl State {
         status: TurnStatus,
     ) {
         let first_call = turn.first_call;
-        if first_call == self.calls.len() {
+        if !self.track_context || first_call == self.calls.len() {
             return;
         }
         let prompt = turn.prompt.clone().or_else(|| {
@@ -279,6 +290,9 @@ impl State {
         }
         self.version = text(meta, "cli_version");
         self.working_directory = text(meta, "cwd");
+        if !self.track_context {
+            return;
+        }
         if let Some(instructions) = meta
             .get("base_instructions")
             .and_then(|instructions| text(instructions, "text"))
@@ -346,7 +360,9 @@ impl State {
 
     fn apply_item(&mut self, line: usize, record: &Value, payload: &Value, kind: &str) {
         if self.prompt_reader.inherited {
-            self.apply_inherited_item(line, payload, kind);
+            if self.track_context {
+                self.apply_inherited_item(line, payload, kind);
+            }
             return;
         }
         match kind {
@@ -354,14 +370,14 @@ impl State {
                 self.response(line, record).has_reasoning = true;
             }
             "message" if payload.get("role").and_then(Value::as_str) == Some("assistant") => {
-                let text = output_text(payload);
-                let item = self.response(line, record).item;
-                if !text.is_empty() {
-                    self.push_block(item, AssistantContentBlock::Text(text));
+                if let Some(item) = self.response(line, record).item {
+                    let text = output_text(payload);
+                    if !text.is_empty() {
+                        self.push_block(item, AssistantContentBlock::Text(text));
+                    }
                 }
             }
             "function_call" | "custom_tool_call" | "web_search_call" | "tool_search_call" => {
-                let (id, name, arguments) = tool_call(payload, kind);
                 let open = self.response(line, record);
                 let (call, item) = (open.call, open.item);
                 // OpenAI runs a web search inside the response, with further model steps, and
@@ -369,6 +385,8 @@ impl State {
                 if kind == "web_search_call" {
                     self.calls[call].stop_reason = Some("web-search-aggregate".into());
                 }
+                let Some(item) = item else { return };
+                let (id, name, arguments) = tool_call(payload, kind);
                 self.calls[call].tool_calls_after.push(NormalizedToolCall {
                     id: id.clone(),
                     name: name.clone(),
@@ -394,9 +412,12 @@ impl State {
                 if let Some(open) = &mut self.open {
                     open.after_input = true;
                 }
-                if let Some(item) = self.input_item(format!("codex:item:{line}"), payload, kind) {
-                    let index = self.insert(item);
-                    self.recorded.insert(payload.to_string(), index);
+                if self.track_context {
+                    if let Some(item) = self.input_item(format!("codex:item:{line}"), payload, kind)
+                    {
+                        let index = self.insert(item);
+                        self.recorded.insert(payload.to_string(), index);
+                    }
                 }
             }
             _ => {
@@ -462,14 +483,7 @@ impl State {
         }
         if self.open.is_none() {
             let index = self.calls.len() + 1;
-            let context_item_ids = self
-                .active
-                .iter()
-                .map(|item| self.items[*item].id.clone())
-                .collect();
-            for item in &self.active {
-                self.items[*item].extend_presence(index);
-            }
+            let context_item_ids = self.context_item_ids(index);
             self.calls.push(NormalizedModelCall {
                 retried: false,
                 tool_loadout_known: false,
@@ -490,19 +504,21 @@ impl State {
                 tool_calls_after: Vec::new(),
                 compaction_before: self.next_compaction.take(),
             });
-            let item = self.insert(item(
-                format!("codex:response:{line}"),
-                ContextItemKind::AssistantMessage,
-                String::new(),
-                TokenizationPayload::AssistantMessage {
-                    blocks: Vec::new(),
-                    source_provider: Some("openai".into()),
-                    source_model: self.model.clone(),
-                    source_api: Some("openai-responses".into()),
-                    thinking_reported: false,
-                },
-                0,
-            ));
+            let item = self.track_context.then(|| {
+                self.insert(item(
+                    format!("codex:response:{line}"),
+                    ContextItemKind::AssistantMessage,
+                    String::new(),
+                    TokenizationPayload::AssistantMessage {
+                        blocks: Vec::new(),
+                        source_provider: Some("openai".into()),
+                        source_model: self.model.clone(),
+                        source_api: Some("openai-responses".into()),
+                        thinking_reported: false,
+                    },
+                    0,
+                ))
+            });
             self.open = Some(OpenResponse {
                 call: index - 1,
                 item,
@@ -668,12 +684,12 @@ impl State {
             .reported_usage
             .reasoning
             .filter(|tokens| *tokens > 0);
-        let (true, Some(tokens)) = (open.has_reasoning, tokens) else {
+        let (Some(item), true, Some(tokens)) = (open.item, open.has_reasoning, tokens) else {
             return;
         };
         if let TokenizationPayload::AssistantMessage {
             thinking_reported, ..
-        } = &mut self.items[open.item].payload
+        } = &mut self.items[item].payload
         {
             *thinking_reported = true;
         }
@@ -693,7 +709,7 @@ impl State {
         self.item_indexes.insert(thinking.id.clone(), index);
         self.items.push(thinking);
         // Reasoning comes before the response's text and tool calls.
-        if let Some(position) = self.active.iter().position(|active| *active == open.item) {
+        if let Some(position) = self.active.iter().position(|active| *active == item) {
             self.active.insert(position, index);
             if !keeps {
                 self.turn_thinking.push(index);
@@ -816,6 +832,9 @@ impl State {
         if summary_call.is_none() {
             self.limitations.insert(Limitation::MissingCompactionUsage);
         }
+        if !self.track_context {
+            return;
+        }
         let replacement = payload
             .get("replacement_history")
             .and_then(Value::as_array)
@@ -933,14 +952,7 @@ impl State {
         }
         let usage = usage_record.get("usage")?;
         let index = self.calls.len() + 1;
-        let context_item_ids = self
-            .active
-            .iter()
-            .map(|item| self.items[*item].id.clone())
-            .collect();
-        for item in &self.active {
-            self.items[*item].extend_presence(index);
-        }
+        let context_item_ids = self.context_item_ids(index);
         self.calls.push(NormalizedModelCall {
             retried: false,
             tool_loadout_known: false,
@@ -962,6 +974,17 @@ impl State {
             compaction_before: self.next_compaction.take(),
         });
         Some(index)
+    }
+
+    fn context_item_ids(&mut self, index: usize) -> Vec<String> {
+        self.active
+            .iter()
+            .map(|item| {
+                let item = &mut self.items[*item];
+                item.extend_presence(index);
+                item.id.clone()
+            })
+            .collect()
     }
 
     /// The summary is encrypted, so it has no countable text.
