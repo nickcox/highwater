@@ -1,6 +1,8 @@
 use super::discovery::{find_files, parse_workspace, read_listing, ListingCache};
 use super::reconstruct::tool_action;
-use crate::domain::{ContextItemKind, Harness, Limitation, NormalizedSession, ToolAction};
+use crate::domain::{
+    ContextItemKind, Harness, Limitation, NormalizedSession, ToolAction, TurnStatus,
+};
 use serde_json::json;
 use std::{fs, path::PathBuf};
 
@@ -36,6 +38,367 @@ fn labels(session: &NormalizedSession, call: usize) -> Vec<String> {
                 .unwrap_or_else(|| panic!("{id} is not an item"))
         })
         .collect()
+}
+
+fn turn_log(events: &[(&str, serde_json::Value)]) -> NormalizedSession {
+    let log = events.iter().enumerate().map(|(index, (kind, data))| {
+        let mut event = json!({"type": kind, "data": data, "timestamp": format!("2026-11-01T00:00:{index:02}.000Z")});
+        for key in ["checkpoint", "agentId"] {
+            if let Some(value) = data.get(key) {
+                event[key] = value.clone();
+            }
+        }
+        event.to_string()
+    }).collect::<Vec<_>>().join("\n");
+    super::reconstruct::reconstruct(&log, "synthetic")
+        .expect("turn log")
+        .session
+}
+
+fn turn_usage() -> serde_json::Value {
+    json!({"usage":{"finishReason":"stop","inputTokens":10,"outputTokens":5}})
+}
+
+#[test]
+fn app_turns_skip_background_compaction_and_link_the_prompt_in_analysis() {
+    use crate::analysis::{analyze, AnalysisConfig, TokenizationPolicy};
+
+    let analysis = analyze(
+        load("001").session,
+        AnalysisConfig {
+            tokenization: TokenizationPolicy::Off,
+            perf_diagnostics: false,
+        },
+    )
+    .expect("analysis");
+    assert_eq!(analysis.turns.len(), 2);
+    let first = &analysis.turns[0];
+    let second = &analysis.turns[1];
+    assert_eq!((first.first_call, first.last_call), (1, 3));
+    assert_eq!((second.first_call, second.last_call), (5, 5));
+    assert_eq!(first.status, Some(TurnStatus::Completed));
+    assert_eq!(first.duration_ms, Some(8001));
+    assert!(first.duration_estimated);
+    assert_eq!(second.status, Some(TurnStatus::Completed));
+    assert_eq!(second.duration_ms, Some(2001));
+    assert_eq!(first.prompt.as_deref(), Some("List the files"));
+    assert!(analysis
+        .context_items
+        .iter()
+        .any(|item| Some(&item.id) == first.prompt_item_id.as_ref() && item.kind == "userMessage"));
+    let summary = serde_json::to_value(first).expect("turn JSON");
+    assert_eq!(summary["summary"]["reportedCompletionTokens"], 110);
+}
+
+#[test]
+fn queued_and_steering_messages_do_not_replace_the_active_interaction() {
+    let events = [
+        (
+            "user.message",
+            json!({"content":"First", "interactionId":"a"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        (
+            "assistant.message",
+            json!({"content":"Checking", "toolRequests":[{"toolCallId":"tool"}]}),
+        ),
+        (
+            "user.message",
+            json!({"content":"Queued", "delivery":"queued", "interactionId":"b"}),
+        ),
+        (
+            "user.message",
+            json!({"content":"Steering", "delivery":"steering", "interactionId":"c"}),
+        ),
+        (
+            "tool.execution_complete",
+            json!({"toolCallId":"tool", "success":true}),
+        ),
+        ("assistant.turn_end", json!({})),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.message", json!({"content":"First reply"})),
+        ("assistant.turn_end", json!({})),
+        ("assistant.turn_start", json!({"interactionId":"b"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.message", json!({"content":"Second reply"})),
+    ];
+    let turns = turn_log(&events).turns;
+    assert_eq!(turns.len(), 2);
+    assert_eq!((turns[0].first_call, turns[0].last_call), (1, 2));
+    assert_eq!(turns[0].prompt.as_deref(), Some("First"));
+    assert_eq!(turns[0].status, Some(TurnStatus::Completed));
+    assert_eq!((turns[1].first_call, turns[1].last_call), (3, 3));
+    assert_eq!(turns[1].prompt.as_deref(), Some("Queued"));
+    assert_eq!(turns[1].duration_ms, Some(2000));
+}
+
+#[test]
+fn repeated_interaction_ids_use_the_newest_message_and_unknown_or_absent_ids_are_unowned() {
+    let session = turn_log(&[
+        (
+            "user.message",
+            json!({"content":"First", "interactionId":"repeat"}),
+        ),
+        (
+            "assistant.turn_start",
+            json!({"interactionId":"repeat", "turnId":"0"}),
+        ),
+        ("session.usage_record", turn_usage()),
+        ("assistant.message", json!({"content":"Reply"})),
+        ("assistant.turn_end", json!({})),
+        (
+            "user.message",
+            json!({"content":"Second", "interactionId":"repeat"}),
+        ),
+        (
+            "assistant.turn_start",
+            json!({"interactionId":"other", "turnId":"0"}),
+        ),
+        ("session.usage_record", turn_usage()),
+        ("assistant.turn_end", json!({})),
+        ("assistant.turn_start", json!({"turnId":"0"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.turn_end", json!({})),
+        (
+            "assistant.turn_start",
+            json!({"interactionId":"repeat", "turnId":"0"}),
+        ),
+        ("session.usage_record", turn_usage()),
+    ]);
+    assert_eq!(session.model_calls.len(), 4);
+    assert_eq!(session.turns.len(), 2);
+    assert_eq!(session.turns[0].last_call, 1);
+    assert_eq!(session.turns[1].first_call, 4);
+    assert_eq!(session.turns[1].prompt.as_deref(), Some("Second"));
+    assert_eq!(session.turns[1].status, Some(TurnStatus::Unfinished));
+}
+
+#[test]
+fn resume_and_filtered_events_do_not_reattribute_calls_or_abort() {
+    let session = turn_log(&[
+        (
+            "user.message",
+            json!({"content":"Before resume", "interactionId":"a"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.turn_end", json!({})),
+        ("session.resume", json!({})),
+        (
+            "user.message",
+            json!({"content":"Checkpoint", "interactionId":"a", "checkpoint":true}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.turn_end", json!({})),
+        (
+            "user.message",
+            json!({"content":"After resume", "interactionId":"b"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"b"})),
+        ("session.usage_record", turn_usage()),
+        (
+            "user.message",
+            json!({"content":"Subagent", "agentId":"child"}),
+        ),
+        ("abort", json!({"agentId":"child"})),
+        ("abort", json!({"checkpoint":true})),
+        ("abort", json!({"reason":"user"})),
+    ]);
+    assert_eq!(session.turns.len(), 2);
+    assert_eq!(session.turns[0].last_call, 2);
+    assert_eq!(session.turns[0].prompt.as_deref(), Some("Before resume"));
+    assert_eq!(session.turns[0].status, None);
+    assert_eq!(session.turns[0].duration_ms, None);
+    assert_eq!(session.turns[1].first_call, 3);
+    assert_eq!(session.turns[1].status, Some(TurnStatus::Interrupted));
+    assert_eq!(session.turns[1].duration_ms, Some(6000));
+}
+
+#[test]
+fn stop_with_tool_work_is_not_completion_and_retry_can_complete() {
+    let events = [
+        (
+            "user.message",
+            json!({"content":"Start", "interactionId":"a"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        (
+            "assistant.message",
+            json!({"content":"Using a tool", "toolRequests":[{"toolCallId":"tool"}]}),
+        ),
+        ("assistant.turn_end", json!({})),
+        (
+            "tool.execution_complete",
+            json!({"toolCallId":"tool", "success":true}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("model.call_failure", json!({})),
+        ("assistant.turn_end", json!({})),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.message", json!({"content":"Done"})),
+        ("assistant.turn_end", json!({})),
+    ];
+    let open = turn_log(&events[..6]);
+    assert_eq!(open.turns[0].status, Some(TurnStatus::Unfinished));
+    assert_eq!(open.turns[0].duration_ms, Some(5000));
+    let retried = turn_log(&events);
+    assert_eq!(retried.turns.len(), 1);
+    assert_eq!(
+        (retried.turns[0].first_call, retried.turns[0].last_call),
+        (1, 2)
+    );
+    assert_eq!(retried.turns[0].status, Some(TurnStatus::Completed));
+    assert_eq!(retried.turns[0].duration_ms, Some(11000));
+    let missing_tool_end = events
+        .iter()
+        .enumerate()
+        .filter(|(i, _)| *i != 5)
+        .map(|(_, event)| event.clone())
+        .collect::<Vec<_>>();
+    assert_eq!(
+        turn_log(&missing_tool_end).turns[0].status,
+        Some(TurnStatus::Unfinished)
+    );
+}
+
+#[test]
+fn harness_metadata_uses_the_original_message_and_injections_do_not_start_turns() {
+    let session = turn_log(&[
+        (
+            "user.message",
+            json!({"content":"[bb system]\nWork", "transformedContent":"Wrapped by Copilot", "interactionId":"a"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.message", json!({"content":"Answer"})),
+        ("assistant.turn_end", json!({})),
+        (
+            "user.message",
+            json!({"content":"Continue", "isAutopilotContinuation":true}),
+        ),
+        (
+            "user.message",
+            json!({"content":"Instruction", "source":"skill-synthetic", "delivery":"idle", "interactionId":"injected"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"injected"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.message", json!({"content":"Answer"})),
+        ("assistant.turn_end", json!({})),
+        (
+            "user.message",
+            json!({"content":"Typed", "transformedContent":"[bb system]\nNot the original", "interactionId":"b"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"b"})),
+        ("session.usage_record", turn_usage()),
+    ]);
+    assert_eq!(session.turns.len(), 2);
+    assert_eq!(session.turns[0].starter.as_deref(), Some("bbSystem"));
+    assert_eq!(session.turns[0].last_call, 1);
+    assert_eq!(session.turns[1].first_call, 3);
+    let users: Vec<_> = session
+        .context_items
+        .iter()
+        .filter(|item| item.kind == ContextItemKind::UserMessage)
+        .collect();
+    for (item, starter) in users
+        .iter()
+        .zip(["bbSystem", "injectedContext", "injectedContext"])
+    {
+        assert_eq!(item.metadata["sentBy"], "harness");
+        assert_eq!(item.metadata["turnStarter"], starter);
+    }
+    assert!(!users[3].metadata.contains_key("sentBy"));
+}
+
+#[test]
+fn compactions_between_calls_do_not_break_a_turn() {
+    for (execution, request_count) in [("background", 1), ("foreground", 2)] {
+        let session = turn_log(&[
+            (
+                "user.message",
+                json!({"content":"Start", "interactionId":"a"}),
+            ),
+            ("assistant.turn_start", json!({"interactionId":"a"})),
+            ("session.usage_record", turn_usage()),
+            ("assistant.turn_end", json!({})),
+            (
+                "session.compaction_start",
+                json!({"compactionAttemptId":"c", "execution":execution}),
+            ),
+            (
+                "session.compaction_complete",
+                json!({"success":true, "compactionAttemptId":"c", "execution":execution, "summaryContent":"Summary", "compactionTokensUsed":{"inputTokens":10,"outputTokens":5,"requestCount":request_count}}),
+            ),
+            ("assistant.turn_start", json!({"interactionId":"a"})),
+            ("session.usage_record", turn_usage()),
+            ("assistant.message", json!({"content":"Done"})),
+        ]);
+        assert_eq!(session.model_calls.len(), 3);
+        assert_eq!(session.turns.len(), 1);
+        let turn = &session.turns[0];
+        assert_eq!((turn.first_call, turn.last_call), (1, 3));
+        assert_eq!(turn.combined_calls, request_count > 1);
+        assert_eq!(turn.status, Some(TurnStatus::Completed));
+    }
+}
+
+#[test]
+fn an_abort_does_not_end_the_previous_request_when_a_new_message_is_waiting() {
+    let session = turn_log(&[
+        (
+            "user.message",
+            json!({"content":"First", "interactionId":"a"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("user.message", json!({"content":"Next"})),
+        ("abort", json!({})),
+    ]);
+    assert_eq!(session.turns.len(), 1);
+    assert_eq!(session.turns[0].status, None);
+}
+
+#[test]
+fn context_clear_forgets_interaction_ids_from_the_removed_conversation() {
+    let session = turn_log(&[
+        (
+            "user.message",
+            json!({"content":"First", "interactionId":"a"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.turn_end", json!({})),
+        ("session.context_cleared", json!({})),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+    ]);
+    assert_eq!(session.model_calls.len(), 2);
+    assert_eq!(session.turns.len(), 1);
+    assert_eq!(session.turns[0].last_call, 1);
+}
+
+#[test]
+fn only_attributable_work_extends_unfinished_elapsed_time() {
+    let session = turn_log(&[
+        (
+            "user.message",
+            json!({"content":"Start", "interactionId":"a"}),
+        ),
+        ("assistant.turn_start", json!({"interactionId":"a"})),
+        ("session.usage_record", turn_usage()),
+        ("assistant.turn_end", json!({})),
+        ("tool.execution_complete", json!({"toolCallId":"unrelated"})),
+        ("hook.end", json!({})),
+        ("session.usage_checkpoint", json!({})),
+        ("session.shutdown", json!({})),
+    ]);
+    assert_eq!(session.turns[0].status, Some(TurnStatus::Unfinished));
+    assert_eq!(session.turns[0].duration_ms, Some(2000));
 }
 
 #[test]

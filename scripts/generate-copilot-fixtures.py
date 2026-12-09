@@ -82,19 +82,20 @@ skill = "# Synthetic skill\n\nFollow these synthetic steps."
 # started from, and it keeps the last two of the eight messages it started from (the skill's
 # message, and call 3's response with its reasoning) and the request added while it ran.
 # The second request repeats the system message, which is not a new item, and changes to a
-# Claude model for call 5.
+# Claude model for call 5. The interaction ID stays the same across the first request's
+# calls, while turn IDs change and then restart for the second request.
 app = [
     event("2026-11-01T00:00:00.000Z", "session.start", {"sessionId": ids["app"], "version": 1, "producer": "copilot-agent",
           "copilotVersion": "1.0.106", "startTime": "2026-11-01T00:00:00.000Z", "selectedModel": "gpt-6.2-astra",
           "context": {"cwd": "/synthetic/project"}}),
-    event("2026-11-01T00:00:10.000Z", "user.message", {"content": "List the files", "transformedContent": "<current_datetime>2026-11-01</current_datetime>\n\nList the files", "turnId": "0"}),
+    event("2026-11-01T00:00:10.000Z", "user.message", {"content": "List the files", "transformedContent": "<current_datetime>2026-11-01</current_datetime>\n\nList the files", "turnId": "0", "interactionId": "app-first"}),
     event("2026-11-01T00:00:10.001Z", "system.message", {"role": "system", "content": system}),
-    event("2026-11-01T00:00:10.002Z", "assistant.turn_start", {"turnId": "0"}),
+    event("2026-11-01T00:00:10.002Z", "assistant.turn_start", {"turnId": "0", "interactionId": "app-first"}),
     usage("2026-11-01T00:00:12.000Z", "api-1", 1200, 0, 1000, 20),
     message("2026-11-01T00:00:12.001Z", "api-1", tools=[("call-1", "bash", {"command": "ls src\nwc -l src/*"})]),
     *tool("2026-11-01T00:00:12.100Z", "call-1", "bash", {"command": "ls src\nwc -l src/*"}, "main.rs\nlib.rs"),
     event("2026-11-01T00:00:12.200Z", "assistant.turn_end", {"turnId": "0"}),
-    event("2026-11-01T00:00:12.201Z", "assistant.turn_start", {"turnId": "1"}),
+    event("2026-11-01T00:00:12.201Z", "assistant.turn_start", {"turnId": "1", "interactionId": "app-first"}),
     usage("2026-11-01T00:00:14.000Z", "api-2", 1300, 1000, 280, 30),
     message("2026-11-01T00:00:14.001Z", "api-2", "I'll load the skill.", [("call-2", "skill", {"skill": "synthetic"}), ("call-3", "view", {"path": "/synthetic/project/missing.rs"})], turn="1"),
     *tool("2026-11-01T00:00:14.100Z", "call-2", "skill", {"skill": "synthetic"}, "Skill \"synthetic\" loaded successfully."),
@@ -102,7 +103,7 @@ app = [
     *tool("2026-11-01T00:00:14.102Z", "call-3", "view", {"path": "/synthetic/project/missing.rs"}, "Path does not exist", success=False),
     event("2026-11-01T00:00:14.103Z", "skill.context_delivered_ref", {"source": "skill-synthetic", "contentId": "sha256:0", "prefix": "<skill-context name=\"synthetic\">\n", "suffix": "\n</skill-context>"}),
     event("2026-11-01T00:00:14.200Z", "assistant.turn_end", {"turnId": "1"}),
-    event("2026-11-01T00:00:14.201Z", "assistant.turn_start", {"turnId": "2"}),
+    event("2026-11-01T00:00:14.201Z", "assistant.turn_start", {"turnId": "2", "interactionId": "app-first"}),
     # A subagent's call, recorded in the same file.
     usage("2026-11-01T00:00:15.000Z", "api-sub", 500, 0, 0, 10, agentId="agent-1"),
     message("2026-11-01T00:00:15.001Z", "api-sub", "Subagent answer", agent_id="agent-1"),
@@ -111,7 +112,7 @@ app = [
     event("2026-11-01T00:00:18.100Z", "assistant.turn_end", {"turnId": "2"}),
     event("2026-11-01T00:00:30.000Z", "session.compaction_start", {"compactionAttemptId": "attempt-1", "execution": "background"}),
     event("2026-11-01T00:01:00.000Z", "session.model_change", {"previousModel": "gpt-6.2-astra", "newModel": "claude-sonnet-5.5"}),
-    event("2026-11-01T00:01:10.000Z", "user.message", {"content": "Summarise", "transformedContent": "Summarise", "turnId": "0"}),
+    event("2026-11-01T00:01:10.000Z", "user.message", {"content": "Summarise", "transformedContent": "Summarise", "turnId": "0", "interactionId": "app-second"}),
     event("2026-11-01T00:01:10.001Z", "system.message", {"role": "system", "content": system}),
     event("2026-11-01T00:01:10.002Z", "session.compaction_complete", {"success": True, "compactionAttemptId": "attempt-1",
           "trigger": "threshold", "execution": "background",
@@ -122,7 +123,7 @@ app = [
                                    "cacheReadTokens": 1450, "cacheWriteTokens": 0, "duration": 5000,
                                    "copilotUsage": copilot_usage(1600, 1450, 0, 90, 30000000000)},
           "summaryContent": "The user asked for the files; there are two."}),
-    event("2026-11-01T00:01:10.003Z", "assistant.turn_start", {"turnId": "0"}),
+    event("2026-11-01T00:01:10.003Z", "assistant.turn_start", {"turnId": "0", "interactionId": "app-second"}),
     usage("2026-11-01T00:01:12.000Z", "api-4", 1400, 0, 1400, 15, model="claude-sonnet-5.5", endpoint="/v1/messages"),
     message("2026-11-01T00:01:12.001Z", "api-4", "Two files.", model="claude-sonnet-5.5"),
     event("2026-11-01T00:01:12.100Z", "assistant.turn_end", {"turnId": "0"}),
@@ -132,9 +133,9 @@ write("app", app, workspace=f"id: {ids['app']}\ncwd: /synthetic/project\nclient_
 # A CLI session whose last line is still being written.
 cli = [
     event("2026-11-02T00:00:00.000Z", "session.start", {"sessionId": ids["cli"], "copilotVersion": "1.0.91", "selectedModel": "gpt-6.2-astra", "context": {"cwd": "/synthetic/other"}}),
-    event("2026-11-02T00:00:01.000Z", "user.message", {"content": "Hello"}),
+    event("2026-11-02T00:00:01.000Z", "user.message", {"content": "Hello", "interactionId": "cli-first"}),
     event("2026-11-02T00:00:01.001Z", "system.message", {"role": "system", "content": system}),
-    event("2026-11-02T00:00:01.002Z", "assistant.turn_start", {"turnId": "0"}),
+    event("2026-11-02T00:00:01.002Z", "assistant.turn_start", {"turnId": "0", "interactionId": "cli-first"}),
     usage("2026-11-02T00:00:02.000Z", "api-1", 1100, 0, 0, 5),
     message("2026-11-02T00:00:02.001Z", "api-1", "Hello"),
 ]

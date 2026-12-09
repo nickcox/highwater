@@ -50,10 +50,19 @@ pub(super) struct ReportTurn<'a> {
 
 /// Combine recorded requests and new messages without splitting a recorded request.
 pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
+    let copilot = analysis.session.source == crate::domain::Harness::Copilot;
     let messages: Vec<_> = analysis
         .context_items
         .iter()
-        .filter(|item| item.kind == "userMessage" && !inherited(item))
+        .filter(|item| {
+            item.kind == "userMessage"
+                && !inherited(item)
+                && !(copilot
+                    && item
+                        .metadata
+                        .get("delivery")
+                        .is_some_and(|delivery| delivery == "steering"))
+        })
         .filter_map(|item| Some((item.presence.first()?.start_call, item)))
         .collect();
     let mut starts = std::collections::BTreeSet::new();
@@ -91,9 +100,18 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
                 .collect();
             let compaction = analysis.model_calls[first_call - 1].stop_reason.as_deref()
                 == Some("compaction-call");
-            let user = at_start.iter().rev().find(|item| {
+            let is_user = |item: &ContextItem| {
                 !compaction && item.metadata.get("sentBy").map(String::as_str) != Some("harness")
-            });
+            };
+            let linked = recorded.and_then(|turn| turn.prompt_item_id.as_deref());
+            let user = if let Some(id) = linked.filter(|_| copilot) {
+                messages
+                    .iter()
+                    .map(|(_, item)| *item)
+                    .find(|item| item.id == id && is_user(item))
+            } else {
+                at_start.iter().rev().copied().find(|item| is_user(item))
+            };
             let starter = if compaction {
                 "compaction"
             } else if user.is_some() {

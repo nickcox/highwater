@@ -27,8 +27,8 @@ Each line is one JSON event, `{type, data, id, timestamp, parentId}`. An unfinis
 | `session.start`, `session.resume` | The session ID, `copilotVersion`, `selectedModel` and the working directory. | Yes |
 | `session.model_change` | `newModel`, the model for later calls. | Yes |
 | `system.message` | The full system prompt, written before the first call. | Yes |
-| `user.message` | `content`, the text the user typed, and `transformedContent`, the text sent to the model (with the date and attached context). | Yes |
-| `assistant.turn_start`, `assistant.turn_end` | One model call each. `turnId` counts calls within a request. | Yes |
+| `user.message` | `content`, `transformedContent` and `attachments` for the message and its context; `interactionId` for turns; `delivery` for queued or steered input; `source` and `isAutopilotContinuation` for recognised injected input. | Yes |
+| `assistant.turn_start`, `assistant.turn_end` | The start and end of model-call activity. The start's `interactionId` links it to the user message. | Yes |
 | `session.usage_record` | The call's usage, in `data.usage` (the `AssistantUsageData` definition): tokens, the charge, the API endpoint, `duration` and `finishReason`. | Yes |
 | `assistant.message` | The response: `content`, `toolRequests`, and encrypted reasoning (`reasoningOpaque`, `encryptedContent`). | Yes |
 | `tool.execution_start`, `tool.execution_complete` | A tool call's name and arguments, then its result or error. | Yes |
@@ -36,6 +36,7 @@ Each line is one JSON event, `{type, data, id, timestamp, parentId}`. An unfinis
 | `system.notification` | A message Copilot adds to the conversation. | Yes |
 | `session.compaction_start`, `session.compaction_complete` | A compaction starting, and its summary, counts, details and own call's usage when it is applied. | Yes |
 | `session.truncation`, `session.context_cleared` | Other changes to the conversation. | Yes (untested) |
+| `abort`, `model.call_failure` | A cancellation or failed model attempt. | For turn status only |
 | `session.usage_checkpoint` | Copilot's running usage total. | No |
 | `hook.start`, `hook.end`, `session.shutdown` and the rest | Hooks and the app's display. | No |
 
@@ -57,6 +58,14 @@ Each line is one JSON event, `{type, data, id, timestamp, parentId}`. An unfinis
 - **Subagents.** A subagent's events are written to the main session's file with its `agentId`. They are left out (`subagentCallsNotShown`).
 
 **Session cost.** The session cost uses recorded per-call charges and estimates at API rates, including compaction calls when their usage is recorded. It does not use the `session.usage_checkpoint` total.
+
+## User turns
+
+A model-call start belongs to the most recent eligible main-agent user message with the same `interactionId`. Highwater does not use `turnId`, `parentId` or message order as a fallback when the ID does not match. Steering messages and recognised injected inputs (autopilot continuations and `skill-` and `agent-` sources) do not start turns. bb messages can start a viewer turn, but are marked as harness input and not counted as user turns in reports. The viewer links to the original user item and previews its `content`, not `transformedContent`.
+
+A reply with text, a normal stop reason and no requested or outstanding tools can end a turn. An attributable `abort` marks the request interrupted; a failed model attempt alone does not end it. Elapsed time starts at the message, or at the first call start for a queued message. For the last request with no known end, elapsed time stops at the latest attributable call start, usage record, assistant message, failed model attempt or tool result. Earlier unknown ends have no status or elapsed time.
+
+The interaction ID mapping survives resume but is cleared when Copilot clears the conversation. A request is omitted if it has no matching calls or if a non-compaction call from outside the request falls between its matching calls. Foreground and background compaction calls are included only when they fall between matching calls of the same request.
 
 ## Accuracy
 

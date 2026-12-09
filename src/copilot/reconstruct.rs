@@ -3,7 +3,10 @@
 
 use crate::{
     claude_code::reconstruct::assistant_label,
-    domain::{prompt::PromptRecord, *},
+    domain::{
+        prompt::{bb_message_starter, PromptRecord},
+        *,
+    },
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
@@ -34,6 +37,139 @@ struct CompactionStart {
     background: bool,
 }
 
+struct UserTurn {
+    item_id: String,
+    prompt: Option<String>,
+    starter: Option<&'static str>,
+    line: usize,
+    start_at_call: bool,
+    started_at: Option<i64>,
+    latest_at: Option<i64>,
+    range: Option<(usize, usize)>,
+    disjoint: bool,
+    combined_calls: bool,
+    tools: HashSet<String>,
+    outcome: Option<TurnStatus>,
+    ended_at: Option<i64>,
+}
+
+#[derive(Default)]
+struct UserTurns {
+    requests: Vec<UserTurn>,
+    by_interaction: HashMap<String, usize>,
+    waiting: Option<usize>,
+    window: Option<usize>,
+    window_at: Option<i64>,
+    last_owner: Option<usize>,
+}
+
+impl UserTurns {
+    fn start_call(&mut self, data: &Value, at: Option<i64>) {
+        self.window = data
+            .get("interactionId")
+            .and_then(Value::as_str)
+            .and_then(|id| self.by_interaction.get(id))
+            .copied();
+        self.window_at = at;
+        if let Some(index) = self.window {
+            let request = &mut self.requests[index];
+            request.outcome = None;
+            request.ended_at = None;
+            request.record_time(at);
+        }
+    }
+
+    fn add_call(&mut self, calls: &[NormalizedModelCall]) {
+        self.last_owner = self.window;
+        let Some(index) = self.window else {
+            return;
+        };
+        let request = &mut self.requests[index];
+        let call = calls.len() + 1;
+        let first = if let Some((first, last)) = request.range {
+            for between in &calls[last..] {
+                match between.stop_reason.as_deref() {
+                    Some("compaction-call") => {}
+                    Some("compaction-aggregate") => request.combined_calls = true,
+                    _ => request.disjoint = true,
+                }
+            }
+            first
+        } else {
+            if request.start_at_call {
+                request.started_at = self.window_at;
+            }
+            call
+        };
+        request.range = Some((first, call));
+        request.outcome = None;
+        request.ended_at = None;
+        if self.waiting.is_some_and(|line| line <= request.line) {
+            self.waiting = None;
+        }
+    }
+
+    fn latest_request(&self) -> Option<usize> {
+        self.last_owner.filter(|&index| {
+            self.waiting
+                .is_none_or(|line| line <= self.requests[index].line)
+        })
+    }
+
+    fn abort(&mut self, at: Option<i64>) {
+        if let Some(index) = self.latest_request() {
+            let request = &mut self.requests[index];
+            if self.window == Some(index) || request.outcome.is_none() {
+                request.outcome = Some(TurnStatus::Interrupted);
+                request.ended_at = at;
+            }
+        }
+    }
+
+    fn finish(self) -> Vec<RecordedTurn> {
+        let last_open = self.latest_request();
+        let mut turns: Vec<_> = self
+            .requests
+            .into_iter()
+            .enumerate()
+            .filter_map(|(index, request)| {
+                let (first_call, last_call) = request.range.filter(|_| !request.disjoint)?;
+                let (status, end) = if let Some(status) = request.outcome {
+                    (Some(status), request.ended_at)
+                } else if Some(index) == last_open {
+                    (Some(TurnStatus::Unfinished), request.latest_at)
+                } else {
+                    (None, None)
+                };
+                let duration_ms = end
+                    .zip(request.started_at)
+                    .and_then(|(end, start)| end.checked_sub(start))
+                    .and_then(|duration| u64::try_from(duration).ok())
+                    .and_then(turn_duration_ms);
+                Some(RecordedTurn {
+                    starter: request.starter.map(str::to_owned),
+                    first_call,
+                    last_call,
+                    prompt_item_id: Some(request.item_id),
+                    prompt: request.prompt,
+                    duration_ms,
+                    duration_estimated: true,
+                    status,
+                    combined_calls: request.combined_calls,
+                })
+            })
+            .collect();
+        turns.sort_unstable_by_key(|turn| turn.first_call);
+        turns
+    }
+}
+
+impl UserTurn {
+    fn record_time(&mut self, at: Option<i64>) {
+        self.latest_at = at.or(self.latest_at);
+    }
+}
+
 #[derive(Default)]
 struct State {
     track_context: bool,
@@ -50,6 +186,8 @@ struct State {
     /// Whether an assistant turn is in progress.
     in_turn: bool,
     open: Option<OpenCall>,
+    user_turns: UserTurns,
+    reply: Option<(usize, Option<i64>)>,
     /// Tool name and arguments by tool-call ID, for labelling results.
     tool_calls: HashMap<String, (String, Value)>,
     /// The model call that requested each tool call.
@@ -152,7 +290,8 @@ impl State {
             }
         }
         let at = timestamp_ms(record);
-        match record.get("type").and_then(Value::as_str).unwrap_or("") {
+        let kind = record.get("type").and_then(Value::as_str).unwrap_or("");
+        match kind {
             "session.start" => {
                 self.session_id = text(data, "sessionId").or(self.session_id.take());
                 self.version = text(data, "copilotVersion").or(self.version.take());
@@ -162,13 +301,16 @@ impl State {
                 }
             }
             "session.resume" => {
+                self.user_turns.window = None;
+                self.user_turns.last_owner = None;
+                self.reply = None;
                 self.model = text(data, "selectedModel").or(self.model.take());
             }
             "session.model_change" => {
                 self.model = text(data, "newModel").or(self.model.take());
             }
             "system.message" if self.track_context => self.apply_system(line, data),
-            "user.message" => self.apply_user(line, data),
+            "user.message" => self.apply_user(line, data, at),
             "skill.invoked" if self.track_context => {
                 if let (Some(name), Some(content)) = (text(data, "name"), text(data, "content")) {
                     self.skills.insert(name, content);
@@ -196,10 +338,24 @@ impl State {
             "assistant.turn_start" => {
                 self.open = None;
                 self.in_turn = true;
+                self.reply = None;
+                self.user_turns.start_call(data, at);
             }
             "assistant.turn_end" | "abort" => {
+                if kind == "abort" {
+                    self.user_turns.abort(at);
+                }
+                self.user_turns.window = None;
                 self.open = None;
                 self.in_turn = false;
+            }
+            "model.call_failure" => {
+                if let Some(index) = self.user_turns.window {
+                    self.reply = None;
+                    let request = &mut self.user_turns.requests[index];
+                    request.outcome = None;
+                    request.record_time(at);
+                }
             }
             "session.usage_record" => self.apply_usage(line, data, at),
             "assistant.message" => self.apply_message(line, data, at),
@@ -210,7 +366,18 @@ impl State {
                     self.tool_calls.insert(id, (name, arguments));
                 }
             }
-            "tool.execution_complete" if self.track_context => self.apply_tool_result(line, data),
+            "tool.execution_complete" if self.track_context => {
+                if let (Some(index), Some(id)) = (
+                    self.user_turns.last_owner,
+                    data.get("toolCallId").and_then(Value::as_str),
+                ) {
+                    let request = &mut self.user_turns.requests[index];
+                    if request.tools.remove(id) {
+                        request.record_time(at);
+                    }
+                }
+                self.apply_tool_result(line, data);
+            }
             "session.compaction_start" => {
                 self.compaction_start = Some(CompactionStart {
                     attempt: text(data, "compactionAttemptId"),
@@ -229,6 +396,11 @@ impl State {
             }
             "session.context_cleared" => {
                 self.remove_oldest(None);
+                self.user_turns.by_interaction.clear();
+                self.user_turns.waiting = None;
+                self.user_turns.window = None;
+                self.user_turns.last_owner = None;
+                self.reply = None;
             }
             _ => {}
         }
@@ -292,7 +464,7 @@ impl State {
 
     /// The model is sent `transformedContent` (the message with the date and any attached
     /// context); the label uses the text the user typed.
-    fn apply_user(&mut self, line: usize, data: &Value) {
+    fn apply_user(&mut self, line: usize, data: &Value, at: Option<i64>) {
         let typed = text(data, "content").unwrap_or_default();
         self.prompt_records.push(PromptRecord::message(&typed));
         if !self.track_context {
@@ -330,13 +502,57 @@ impl State {
         let label = crate::pi::reconstruct::user_message_line(&typed)
             .map_or_else(|| "User message".into(), |line| format!("User · {line}"));
         let bytes = data.to_string().len() as u64;
-        self.insert(item(
+        let source = data
+            .get("source")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let injected = data.get("isAutopilotContinuation").and_then(Value::as_bool) == Some(true)
+            || source.starts_with("skill-")
+            || source.starts_with("agent-");
+        let starter = injected
+            .then_some("injectedContext")
+            .or_else(|| bb_message_starter(&typed));
+        let mut user = item(
             format!("copilot:user:{line}"),
             ContextItemKind::UserMessage,
             label,
             TokenizationPayload::UserMessage(content),
             bytes,
-        ));
+        );
+        if let Some(starter) = starter {
+            user.metadata.insert("sentBy".into(), "harness".into());
+            user.metadata.insert("turnStarter".into(), starter.into());
+        }
+        let delivery = data.get("delivery").and_then(Value::as_str);
+        if delivery == Some("steering") {
+            user.metadata.insert("delivery".into(), "steering".into());
+        } else if !injected {
+            let queued = delivery == Some("queued");
+            if !queued {
+                self.user_turns.waiting = Some(line);
+            }
+            if let Some(interaction) = text(data, "interactionId") {
+                self.user_turns
+                    .by_interaction
+                    .insert(interaction, self.user_turns.requests.len());
+                self.user_turns.requests.push(UserTurn {
+                    item_id: user.id.clone(),
+                    prompt: crate::pi::reconstruct::user_message_line(&typed),
+                    starter,
+                    line,
+                    start_at_call: queued,
+                    started_at: at,
+                    latest_at: None,
+                    range: None,
+                    disjoint: false,
+                    combined_calls: false,
+                    tools: HashSet::new(),
+                    outcome: None,
+                    ended_at: None,
+                });
+            }
+        }
+        self.insert(user);
     }
 
     /// A skill's instructions are sent as their own message, wrapped in a `<skill-context>`
@@ -396,6 +612,7 @@ impl State {
             }
         }
         let index = self.calls.len() + 1;
+        self.user_turns.add_call(&self.calls);
         let context_item_ids = self
             .active
             .iter()
@@ -425,6 +642,7 @@ impl State {
             tool_calls_after: Vec::new(),
             compaction_before: self.next_compaction.take(),
         });
+        self.reply = None;
         self.open = Some(OpenCall {
             call: index - 1,
             api_call_id: api_call_id.map(str::to_owned),
@@ -459,6 +677,29 @@ impl State {
             }
         }
         self.calls[call].timestamps.recorded_at_ms = at;
+        if let Some(owner) = self.user_turns.window {
+            self.user_turns.requests[owner].record_time(at);
+        }
+        self.check_reply(call);
+    }
+
+    fn check_reply(&mut self, call: usize) {
+        let Some(owner) = self.user_turns.window else {
+            return;
+        };
+        if let Some((_, at)) = self.reply.filter(|(index, _)| *index == call) {
+            let terminal = matches!(
+                self.calls[call].stop_reason.as_deref(),
+                Some("stop" | "end_turn" | "stop_sequence")
+            );
+            let request = &mut self.user_turns.requests[owner];
+            if terminal && request.tools.is_empty() {
+                request.outcome = Some(TurnStatus::Completed);
+                request.ended_at = at;
+            } else {
+                request.outcome = None;
+            }
+        }
     }
 
     fn apply_message(&mut self, line: usize, data: &Value, at: Option<i64>) {
@@ -468,6 +709,33 @@ impl State {
         }
         if let Some(open) = &mut self.open {
             open.has_message = true;
+        }
+        if let Some(owner) = self.user_turns.window {
+            let request = &mut self.user_turns.requests[owner];
+            request.record_time(at);
+            if let Some(tools) = data
+                .get("toolRequests")
+                .and_then(Value::as_array)
+                .filter(|tools| !tools.is_empty())
+            {
+                request
+                    .tools
+                    .extend(tools.iter().filter_map(|tool| text(tool, "toolCallId")));
+            }
+            let no_tools = data
+                .get("toolRequests")
+                .is_none_or(|requests| requests.as_array().is_some_and(Vec::is_empty));
+            self.reply = (no_tools
+                && data
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .is_some_and(|text| !text.trim().is_empty()))
+            .then_some((call, at));
+            if self.reply.is_some() {
+                self.check_reply(call);
+            } else {
+                request.outcome = None;
+            }
         }
         if !self.track_context {
             return;
@@ -846,7 +1114,7 @@ impl State {
         }
         NormalizedSession {
             prompt_records: self.prompt_records,
-            turns: Vec::new(),
+            turns: self.user_turns.finish(),
             id,
             source,
             title: None,

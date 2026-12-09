@@ -583,6 +583,43 @@ fn legacy_opencode_report_keeps_automatic_compaction_with_its_request() {
 }
 
 #[test]
+fn copilot_counts_linked_queued_prompts_at_their_own_turn() {
+    let empty = tempfile::tempdir().unwrap();
+    let session = discover_sessions(SourceArgs {
+        session_root: vec![empty.path().to_path_buf()],
+        copilot_home: vec![PathBuf::from("fixtures/copilot/home")],
+        ..args(None).sources
+    })
+    .unwrap()
+    .into_iter()
+    .find(|session| {
+        analyse(session.source_locator(), CONFIG).is_ok_and(|(_, a)| a.turns.len() == 2)
+    })
+    .unwrap();
+    let (_, mut analysis) = analyse(session.source_locator(), CONFIG).unwrap();
+    let queued_id = analysis.turns[1].prompt_item_id.as_ref().unwrap();
+    let queued = analysis
+        .context_items
+        .iter_mut()
+        .find(|item| &item.id == queued_id)
+        .unwrap();
+    queued.presence[0].start_call = 2;
+    let mut steering = queued.clone();
+    steering.id = "steering".into();
+    steering.presence[0].start_call = 4;
+    steering
+        .metadata
+        .insert("delivery".into(), "steering".into());
+    analysis.context_items.push(steering);
+    let turns = super::build::report_turns(&analysis);
+    assert_eq!(turns.len(), 2);
+    assert_eq!(turns[1].first_call, 5);
+    assert_eq!(turns[1].starter, "user");
+    assert_eq!(turns[1].prompt, analysis.turns[1].prompt.as_deref());
+    assert_eq!(user_turns(&analysis), [1, 1, 1, 1, 2]);
+}
+
+#[test]
 fn turns_cover_every_call_and_harness_messages_do_not_count_as_user_turns() {
     for session in fixture_sessions() {
         let (_, mut analysis) = analyse(session.source_locator(), CONFIG).unwrap();
