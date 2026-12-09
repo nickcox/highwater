@@ -36,7 +36,7 @@ Each line is one JSON event, `{type, data, id, timestamp, parentId}`. An unfinis
 | `system.notification` | A message Copilot adds to the conversation. | Yes |
 | `session.compaction_start`, `session.compaction_complete` | A compaction starting, and its summary, counts, details and own call's usage when it is applied. | Yes |
 | `session.truncation`, `session.context_cleared` | Other changes to the conversation. | Yes (untested) |
-| `session.usage_checkpoint` | Copilot's running usage total. | Yes |
+| `session.usage_checkpoint` | Copilot's running usage total. | No |
 | `hook.start`, `hook.end`, `session.shutdown` and the rest | Hooks and the app's display. | No |
 
 ## Reading sessions
@@ -56,7 +56,7 @@ Each line is one JSON event, `{type, data, id, timestamp, parentId}`. An unfinis
 - **Truncation and clearing (untested).** `session.truncation` removes the oldest `messagesRemovedDuringTruncation` messages, and `session.context_cleared` removes them all, without a summary.
 - **Subagents.** A subagent's events are written to the main session's file with its `agentId`. They are left out (`subagentCallsNotShown`).
 
-**Session cost.** Session details shows Copilot's own total from the last valid `session.usage_checkpoint`, at $0.01 per credit. It is separate from the sum of recorded call costs, which already includes compaction calls when their usage is recorded. A live session can have calls newer than its last checkpoint.
+**Session cost.** The session cost uses recorded per-call charges and estimates at API rates, including compaction calls when their usage is recorded. It does not use the `session.usage_checkpoint` total.
 
 ## Accuracy
 

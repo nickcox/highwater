@@ -6,7 +6,6 @@
     browserEntries,
     callsTooltip,
     clearFilters,
-    costNote,
     models,
     projects,
     projectOf,
@@ -17,7 +16,7 @@
     type SessionBrowserState,
   } from '../session-browser';
   import { formatSessionTime, harnessName } from '../session-label';
-  import { formatInteger, formatMetric, formatSessionCost } from '../context-river/format';
+  import { formatInteger, formatMetric } from '../context-river/format';
   let {
     sessions,
     browserState = $bindable(),
@@ -270,7 +269,7 @@
         ></thead
       >
       <tbody
-        >{#each entries as { session, depth, total, note, calls, callsNote, promptSnippet }, i (session.id)}
+        >{#each entries as { session, depth, costValue, costTitle, note, calls, callsNote, promptSnippet }, i (session.id)}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
           <tr
             id={`${id}-row-${i}`}
@@ -283,7 +282,7 @@
               projectOf(session),
               calls?.models[0]?.model,
               formatSessionTime(session.modifiedAt),
-              total ? formatSessionCost(total.usd) : total === null ? 'Cost unknown' : '',
+              costValue === 'Unknown' ? 'Cost unknown' : costValue,
             ]
               .filter(Boolean)
               .join(', ')}
@@ -336,16 +335,8 @@
                     .join('; ')
                 : undefined}>{calls?.peakInput != null ? formatMetric(calls.peakInput) : ''}</td
             >
-            <td
-              class="number"
-              title={[total ? costNote(session, total) : 'No cost total available', note]
-                .filter(Boolean)
-                .join('; ')}
-              >{#if total}{total.kind === 'estimated' ? '~' : ''}{formatSessionCost(
-                  total.usd,
-                )}{total.partial ? ' (partial)' : ''}{:else if total === null}Cost unknown{/if}{#if note}<small
-                  >{note}</small
-                >{/if}</td
+            <td class="number" title={costTitle}
+              >{costValue}{#if note}<small>{note}</small>{/if}</td
             >
           </tr>
         {/each}</tbody

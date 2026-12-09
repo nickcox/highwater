@@ -8,7 +8,6 @@
     "-synthetic-project/compaction-legacy.jsonl",
     "-synthetic-project/compaction.jsonl",
     "-synthetic-project/content-kinds.jsonl",
-    "-synthetic-project/cost-state-restarted.jsonl",
     "-synthetic-project/cost-state.jsonl",
     "-synthetic-project/parallel-last.jsonl",
     "-synthetic-project/parallel-tools.jsonl",

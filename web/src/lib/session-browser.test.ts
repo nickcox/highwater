@@ -30,7 +30,15 @@ const calls = (count: number, peakInput: number | null, ...models: [string, numb
   peakInput,
   models: models.map(([model, calls]) => ({ model, calls })),
 });
-const total = (usd: number) => ({ usd, kind: 'sum' as const, partial: false, sinceMs: null });
+const total = (usd: number, high = usd, unknownCalls = 0) => ({
+  kind: 'estimate' as const,
+  summary: {
+    billed: { low: null, high: null, calls: 0 },
+    apiEquivalent: { low: usd, high, calls: 1 },
+    unknownCalls,
+    failedAttemptCalls: 0,
+  },
+});
 describe('session browser', () => {
   it('shows recorded branches without changing project grouping', () => {
     const s = session('a', { gitBranch: 'topic', gitBranches: ['main', 'topic'] });
@@ -84,18 +92,29 @@ describe('session browser', () => {
     expect(projects([session('a'), session('b')])[0].count).toBe(2);
     expect(projectOf(session('a', { workingDirectory: null }))).toBeNull();
   });
-  it('combines descendants and tracks incomplete costs', () => {
-    const a = session('a', { total: total(3) }),
-      b = session('b', { parentReference: 'a', total: { ...total(1), kind: 'estimated' } }),
-      c = session('c', { parentReference: 'b' });
-    expect(rowCost(a, [a, b, c], false).total).toMatchObject({
-      usd: 4,
-      kind: 'estimated',
-      partial: true,
+  it('adds a parent and every descendant, preserving ranges and marking missing costs', () => {
+    const a = session('a', { harness: 'claude-code', total: total(3, 4) });
+    const b = session('b', { harness: 'claude-code', parentReference: 'a', total: total(1) });
+    const c = session('c', {
+      harness: 'claude-code',
+      parentReference: 'b',
+      total: total(0.5, 0.5, 1),
     });
-    expect(rowCost(a, [a, b, c], true).total).toEqual(a.total);
-    a.total = { ...total(3), includesChildren: true };
-    expect(rowCost(a, [a, b, c], false).total?.usd).toBe(3);
+    const d = session('d', { harness: 'claude-code', parentReference: 'c' });
+    expect(rowCost(a, [a, b, c], false)).toMatchObject({
+      amount: 4.5,
+      costValue: '≈ $4.50–$5.50 (partial)',
+      note: 'Includes 2 child sessions',
+    });
+    expect(rowCost(a, [a, b, c, d], false).costTitle).toContain('1 session without cost figures');
+    expect(rowCost(a, [a, b, c], true).costValue).toBe('≈ $3.00–$4.00');
+    expect(rowCost(session('z', { total: total(0) }), [], true).costValue).toBe('≈ $0.00');
+    expect(
+      rowCost(session('opencode-z', { total: { kind: 'recorded', usd: 0 } }), [], true),
+    ).toMatchObject({
+      costValue: '$0.00',
+      costTitle: 'Recorded charges only, as reported by OpenCode.',
+    });
   });
   it('distinguishes unknown from pending', () => {
     const a = session('a', { total: null }),
@@ -103,8 +122,8 @@ describe('session browser', () => {
     expect(
       browserEntries([a, b], { ...defaults(), cost: 'unknown' }).map((e) => e.session.id),
     ).toEqual(['a']);
-    expect(rowCost(a, [a], false).total).toBeNull();
-    expect(rowCost(b, [b], false).total).toBeUndefined();
+    expect(rowCost(a, [a], false).costValue).toBe('Unknown');
+    expect(rowCost(b, [b], false).costValue).toBe('');
   });
   it('sorts missing values last in both directions', () => {
     const a = session('a', { total: total(2) }),
@@ -190,13 +209,13 @@ describe('session browser', () => {
   });
 });
 
-it('omits an empty subagent note and uses singular for one descendant', () => {
-  const parent = session('a', { total: { ...total(3), includesChildren: true } });
+it('omits an empty child session note and uses singular for one descendant', () => {
+  const parent = session('a', { total: total(3) });
   expect(rowCost(parent, [parent], false).note).toBe('');
   const child = session('b', { parentReference: 'a' });
-  expect(rowCost(parent, [parent, child], false).note).toBe('Includes 1 subagent');
+  expect(rowCost(parent, [parent, child], false).note).toBe('Includes 1 child session');
   expect(rowCost(parent, [parent, child, session('c', { parentReference: 'b' })], false).note).toBe(
-    'Includes 2 subagents',
+    'Includes 2 child sessions',
   );
 });
 

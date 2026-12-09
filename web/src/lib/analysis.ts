@@ -9,11 +9,7 @@ import type {
 import { AnalysisValidationError } from './analysis-validation';
 import { assertEconomicsSummary } from './economics-validation';
 import { assertCallTiming } from './timing-validation';
-import {
-  assertCostAssessment,
-  assertCostSummary,
-  assertHarnessSessionCost,
-} from './cost-validation';
+import { assertCostAssessment, assertCostSummary } from './cost-validation';
 import { assertReconstruction } from './reconstruction';
 import { validateAndIndexAnalysis } from './analysis-structure';
 export { AnalysisValidationError } from './analysis-validation';
@@ -145,7 +141,6 @@ function validateEnvelope(input: SessionAnalysis): void {
   input.modelCalls.forEach((call) => assertCallTiming(call, input.session.source));
   input.modelCalls.forEach(assertCostAssessment);
   assertCostSummary(input.session.costSummary);
-  assertHarnessSessionCost(input.session.harnessSessionCost);
   if (
     input.session.reportedCostTotal !== null &&
     (!Number.isFinite(input.session.reportedCostTotal) || input.session.reportedCostTotal < 0)

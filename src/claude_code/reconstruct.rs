@@ -1070,7 +1070,6 @@ impl State<'_> {
             .collect();
         NormalizedSession {
             prompt_records: Vec::new(),
-            harness_session_cost: None,
             turns,
             id,
             source,

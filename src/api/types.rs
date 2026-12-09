@@ -38,7 +38,8 @@ impl From<crate::domain::RecordedTurn> for AnalysisTurn {
                 reported_completion_tokens: None,
                 reported_reasoning_tokens: None,
                 reported_usage_coverage: RecordedCallCoverage::default(),
-                cost_summary: crate::pricing::summarize(&[], crate::pricing::embedded()),
+                cost_summary: crate::pricing::summarize([])
+                    .with_price_data(crate::pricing::embedded()),
                 first_call_input_tokens: None,
                 last_call_input_tokens: None,
             },
@@ -98,17 +99,6 @@ pub(crate) struct SessionSummary {
     pub negative_residual_calls: usize,
     pub missing_provider_usage_calls: usize,
     pub cost_summary: CostSummary,
-    /// The harness's own running session total (Claude Code), or null. It can
-    /// include calls that are not in the transcript and is never added to costs.
-    pub harness_session_cost: Option<HarnessSessionCost>,
-}
-
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct HarnessSessionCost {
-    pub total_usd: f64,
-    /// UTC epoch milliseconds when the running total started, or null.
-    pub since_ms: Option<i64>,
 }
 
 /// Billed and API-equivalent costs are kept apart: an API-equivalent cost is what a
@@ -116,17 +106,24 @@ pub(crate) struct HarnessSessionCost {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CostSummary {
+    #[serde(flatten)]
+    pub totals: CostTotals,
+    pub price_data: PriceDataSummary,
+}
+
+#[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CostTotals {
     /// Recorded, estimated and free calls.
     pub billed: CostSubtotal,
     pub api_equivalent: CostSubtotal,
     pub unknown_calls: usize,
     pub failed_attempt_calls: usize,
-    pub price_data: PriceDataSummary,
 }
 
 /// `low` and `high` differ when some calls' estimates are ranges. Both are null when
 /// no call contributed.
-#[derive(Debug, Clone, Copy, Default, Serialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, serde::Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CostSubtotal {
     pub low: Option<f64>,

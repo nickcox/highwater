@@ -31,7 +31,7 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await page.goto('/');
   const sessions = await listed(page);
   const claudeCode = sessions.filter((session) => session.harness === 'claude-code');
-  expect(claudeCode).toHaveLength(18);
+  expect(claudeCode).toHaveLength(17);
   expect(sessions.some((session) => session.harness === 'pi')).toBe(true);
   for (const session of claudeCode) expect(session.id).toMatch(/^claude-code-[0-9a-f]{12}$/);
   const compaction = claudeCode.find((session) => session.displayName === 'project · 00000006')!;
@@ -83,13 +83,20 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   });
   expect(unchanged.status()).toBe(304);
 
-  const withTotal = claudeCode.find((session) => session.displayName === 'project · 00000014')!;
-  await chooseSession(page, withTotal.id);
+  const withCheckpoint = claudeCode.find(
+    (session) => session.displayName === 'project · 00000014',
+  )!;
+  await chooseSession(page, withCheckpoint.id);
   await page.locator('#session-details-summary').click();
-  await expect(page.locator('#session-details')).toContainText("Claude Code's own total (USD)");
-  await expect(page.locator('#session-details')).toContainText(
-    "includes subagents and Claude Code's own calls, which are not in this transcript",
-  );
+  await expect(page.locator('#session-details')).not.toContainText("Claude Code's own total");
+  await expect(page.locator('#session-details')).toContainText('API-equivalent cost (USD)');
+  const headerCost = page.locator('.cost-metric b');
+  await expect(headerCost).toHaveText(/^≈/);
+  await picker.click();
+  const costCell = page.locator(`tbody tr[data-session-id="${withCheckpoint.id}"] td:last-child`);
+  await expect(costCell).toHaveText(await headerCost.innerText());
+  await expect(costCell).toHaveAttribute('title', /recorded per-call charges or estimates/);
+  await picker.click();
   await expect(page.locator('#session-details')).toContainText('Not recorded');
   await expect(page.locator('#recorded-cost-note')).toContainText(
     'Claude Code records token usage but no cost for each call',

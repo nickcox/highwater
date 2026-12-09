@@ -52,7 +52,7 @@ describe('SessionSummary', () => {
       props: { indexed: indexTestAnalysis(testAnalysis()) },
     });
     const cost = container.querySelectorAll('.primary-metrics > div')[3];
-    expect(cost.querySelector('b')).toHaveTextContent(/^≈ \D*0\.06$/);
+    expect(cost.querySelector('b')).toHaveTextContent(/^≈ \D*0\.06 \(partial\)$/);
     expect(cost.querySelector('.metric-note')).toHaveTextContent(/^3 calls/);
     expect(cost).toHaveTextContent('1 call without a price');
     expect(cost).not.toHaveTextContent('API-equivalent');
@@ -84,7 +84,8 @@ describe('SessionSummary', () => {
       'Prices from models.dev',
     );
     const details = container.querySelector('details.session-details')!;
-    expect(details).not.toHaveTextContent('API-equivalent cost of subscription calls');
+    expect(details).toHaveTextContent('API-equivalent cost (USD)');
+    expect(details).toHaveTextContent('Adds the costs of calls shown in the session.');
     expect(details).not.toHaveTextContent('Price data');
   });
 
@@ -97,73 +98,10 @@ describe('SessionSummary', () => {
     });
     const cost = container.querySelectorAll('.primary-metrics > div')[3];
     expect(cost).toHaveTextContent(/Cost\s*Unknown\s*4 calls without a price/);
-  });
-
-  it("shows Claude Code's own total only in Session details, with what it covers", () => {
-    const analysis = testAnalysis();
-    analysis.session.source = 'claude-code';
-    analysis.reconstruction = {
-      status: 'partial',
-      explanationCodes: ['missingHistoricalSystemPrompt', 'unrecordedHarnessCalls'],
-    };
-    analysis.session.harnessSessionCost = { totalUsd: 2.28, sinceMs: Date.UTC(2026, 9, 10, 6, 3) };
-    // Claude Code records no cost for any call.
-    analysis.session.reportedCostTotal = null;
-    const { container } = render(SessionSummary, {
-      props: { indexed: indexTestAnalysis(analysis) },
+    const compact = render(SessionSummary, {
+      props: { indexed: indexTestAnalysis(analysis), compact: true },
     });
-    expect(container.querySelector('.primary-metrics')).not.toHaveTextContent('own total');
-    const row = [...container.querySelectorAll('.session-details dl > div')].find((element) =>
-      element.textContent?.includes("Claude Code's own total"),
-    );
-    expect(row).toHaveTextContent(/2\.28/);
-    expect(row).toHaveTextContent(
-      /Since .* · includes subagents and Claude Code's own calls, which are not in this transcript/,
-    );
-    const recorded = [...container.querySelectorAll('.session-details dl > div')].find((element) =>
-      element.textContent?.includes('Recorded by Claude Code'),
-    );
-    expect(recorded).toHaveTextContent('Not recorded');
-    expect(recorded).toHaveTextContent('Claude Code records token usage but no cost for each call');
-    expect(container.querySelector('.session-details')).not.toHaveTextContent('Billed cost');
-  });
-
-  it("labels Copilot's own total as the last usage checkpoint", () => {
-    const analysis = testAnalysis();
-    analysis.session.source = 'copilot';
-    analysis.reconstruction = {
-      status: 'partial',
-      explanationCodes: ['missingHistoricalToolDefinitions'],
-    };
-    analysis.session.harnessSessionCost = { totalUsd: 1.23, sinceMs: null };
-    const { container } = render(SessionSummary, {
-      props: { indexed: indexTestAnalysis(analysis) },
-    });
-    const row = [...container.querySelectorAll('.session-details dl > div')].find((element) =>
-      element.textContent?.includes("Copilot's own total"),
-    );
-    expect(row).toHaveTextContent(/1\.23.*last usage checkpoint/);
-  });
-
-  it("shows VS Code Copilot's own total only when it differs from the recorded total", () => {
-    const analysis = testAnalysis();
-    analysis.session.source = 'vscode-copilot';
-    analysis.reconstruction = { status: 'partial', explanationCodes: ['unrecordedHarnessCalls'] };
-    analysis.session.harnessSessionCost = { totalUsd: 0.06, sinceMs: null };
-    analysis.session.reportedCostTotal = 0.06;
-    const ownTotal = (container: HTMLElement) =>
-      [...container.querySelectorAll('.session-details dl > div')].find((element) =>
-        element.textContent?.includes("VS Code Copilot's own total"),
-      );
-    const same = render(SessionSummary, { props: { indexed: indexTestAnalysis(analysis) } });
-    expect(ownTotal(same.container)).toBeUndefined();
-    same.unmount();
-    // Calls with no matching trace have no recorded cost of their own in this session.
-    analysis.session.reportedCostTotal = 0.04;
-    const { container } = render(SessionSummary, {
-      props: { indexed: indexTestAnalysis(analysis) },
-    });
-    expect(ownTotal(container)).toHaveTextContent(/including calls with no matching trace/);
+    expect(compact.container.querySelector('.compact-metrics')).toHaveTextContent('Cost unknown');
   });
 
   it.each([

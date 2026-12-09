@@ -9,9 +9,7 @@ mod records;
 #[cfg(test)]
 mod tests;
 
-use crate::domain::{
-    HarnessSessionCost, Limitation, NormalizedSession, SourceError, MAX_SAFE_JSON_INTEGER,
-};
+use crate::domain::{Limitation, NormalizedSession, SourceError};
 use serde_json::Value;
 use std::{collections::BTreeSet, fs::File, io::BufReader, path::Path};
 
@@ -69,36 +67,10 @@ pub(crate) fn load_reader(
         prompt_reader.read(&records[index].value, |prompt| prompts.push(prompt));
     }
     prompt_reader.finish(|prompt| prompts.push(prompt));
-    reconstruction.session.harness_session_cost = harness_session_cost(&records);
     Ok(Loaded {
         session: reconstruction.session,
         limitations: reconstruction.limitations,
         records: records.len(),
         selected_records,
-    })
-}
-
-/// The latest `cost-state` record: a running total since its `startTime`.
-/// Repeated records carry the same or a higher total, so the latest one is used.
-fn harness_session_cost(records: &[records::Record]) -> Option<HarnessSessionCost> {
-    let record = records
-        .iter()
-        .rev()
-        .find(|record| record.kind() == "cost-state")?;
-    cost_state(&record.value)
-}
-
-pub(crate) fn cost_state(record: &Value) -> Option<HarnessSessionCost> {
-    let total_usd = record
-        .get("totalCostUSD")
-        .and_then(Value::as_f64)
-        .filter(|total| total.is_finite() && *total >= 0.0)?;
-    let since_ms = record
-        .get("startTime")
-        .and_then(Value::as_i64)
-        .filter(|start| (0..=MAX_SAFE_JSON_INTEGER as i64).contains(start));
-    Some(HarnessSessionCost {
-        total_usd,
-        since_ms,
     })
 }

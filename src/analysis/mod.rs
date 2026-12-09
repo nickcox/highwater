@@ -47,7 +47,7 @@ pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 // Bump this when serialized analysis output can change without a schema change.
-pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 6;
+pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 7;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AnalysisConfig {
@@ -538,7 +538,7 @@ fn derive_calls(
         peak_calculated_visible,
         usage_totals,
         economics_summary,
-        cost_summary: pricing::summarize(&cost_assessments, pricing::embedded()),
+        cost_summary: pricing::summarize(cost_assessments).with_price_data(pricing::embedded()),
     }
 }
 
@@ -880,7 +880,7 @@ fn assemble_analysis(
                     reported_completion_tokens: usage.completion,
                     reported_reasoning_tokens: usage.reasoning,
                     reported_usage_coverage: usage.usage_coverage,
-                    cost_summary: pricing::summarize(&costs, pricing::embedded()),
+                    cost_summary: pricing::summarize(costs).with_price_data(pricing::embedded()),
                     first_call_input_tokens: model_calls
                         .get(turn.first_call - 1)
                         .and_then(|call| call.reported_prompt_tokens),
@@ -918,12 +918,6 @@ fn assemble_analysis(
             negative_residual_calls: negative_residuals,
             missing_provider_usage_calls: missing_provider_usage,
             cost_summary,
-            harness_session_cost: session.harness_session_cost.map(|cost| {
-                crate::api::HarnessSessionCost {
-                    total_usd: cost.total_usd,
-                    since_ms: cost.since_ms,
-                }
-            }),
         },
         display_weight_unit: chart_unit.as_str().into(),
         model_calls,

@@ -32,8 +32,6 @@ struct State<'t> {
     /// The conversation summary in effect, from the latest compaction.
     summary: Option<String>,
     compactions: Vec<NormalizedCompaction>,
-    /// The credits the session file records for its requests.
-    credits: f64,
 }
 
 pub(super) fn reconstruct(
@@ -61,7 +59,6 @@ pub(super) fn reconstruct(
         systems: HashMap::new(),
         summary: None,
         compactions: Vec::new(),
-        credits: 0.0,
     };
     // Trace calls that name a request's response belong to that request.
     if let Some(traces) = traces {
@@ -208,7 +205,7 @@ fn traced_round(call: &TraceCall) -> Round<'_> {
 /// `github-copilot` rates in the price table exactly.
 pub(super) const CREDIT_USD: f64 = 0.01;
 
-pub(super) fn request_credits(request: &Value) -> Option<f64> {
+fn request_credits(request: &Value) -> Option<f64> {
     request
         .get("copilotCredits")
         .and_then(Value::as_f64)
@@ -365,9 +362,6 @@ impl<'t> State<'t> {
         )?;
         // The credits Copilot charged for the request: every call's together.
         let credits = request_credits(request);
-        if let Some(credits) = credits {
-            self.credits += credits;
-        }
         let results = metadata.and_then(|metadata| metadata.get("toolCallResults"));
         let latest_round_ms = rounds.last().and_then(|round| {
             if round.trace.is_some() || round.id != format!("{request_id}:response") {
@@ -848,7 +842,6 @@ impl<'t> State<'t> {
             calls,
             turns,
             compactions,
-            credits,
             ..
         } = self;
         for item in &mut items {
@@ -858,11 +851,6 @@ impl<'t> State<'t> {
         }
         NormalizedSession {
             prompt_records,
-            // Copilot's own total for the session: the credits it recorded for each request.
-            harness_session_cost: (credits > 0.0).then_some(HarnessSessionCost {
-                total_usd: credits * CREDIT_USD,
-                since_ms: None,
-            }),
             id,
             source,
             title,

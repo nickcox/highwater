@@ -134,6 +134,5 @@
     "missingHistoricalToolDefinitions",
     "unrecordedHarnessCalls",
     "missingCompactionUsage"
-  ],
-  "ownCostTotal": null
+  ]
 }

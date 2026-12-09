@@ -88,31 +88,39 @@ fn finite(mut subtotal: api::CostSubtotal) -> api::CostSubtotal {
     subtotal
 }
 
-pub(crate) fn summarize(assessments: &[CostAssessment], table: &PriceTable) -> api::CostSummary {
+pub(crate) fn summarize(assessments: impl IntoIterator<Item = CostAssessment>) -> api::CostTotals {
     let mut billed = api::CostSubtotal::default();
     let mut api_equivalent = api::CostSubtotal::default();
     let (mut unknown_calls, mut failed_attempt_calls) = (0, 0);
     for assessment in assessments {
         match assessment.kind {
             CostKind::Recorded | CostKind::Estimated | CostKind::Free => {
-                add(&mut billed, assessment)
+                add(&mut billed, &assessment)
             }
-            CostKind::ApiEquivalent => add(&mut api_equivalent, assessment),
+            CostKind::ApiEquivalent => add(&mut api_equivalent, &assessment),
             CostKind::Unknown if assessment.rule == CostRule::FailedAttempt => {
                 failed_attempt_calls += 1
             }
             CostKind::Unknown => unknown_calls += 1,
         }
     }
-    api::CostSummary {
+    api::CostTotals {
         billed: finite(billed),
         api_equivalent: finite(api_equivalent),
         unknown_calls,
         failed_attempt_calls,
-        price_data: api::PriceDataSummary {
-            models_dev_commit: table.data.models_dev_commit.clone(),
-            models_dev_committed_at: table.data.models_dev_committed_at.clone(),
-            amendments_imported_from: table.data.amendments_imported_from.clone(),
-        },
+    }
+}
+
+impl api::CostTotals {
+    pub(crate) fn with_price_data(self, table: &PriceTable) -> api::CostSummary {
+        api::CostSummary {
+            totals: self,
+            price_data: api::PriceDataSummary {
+                models_dev_commit: table.data.models_dev_commit.clone(),
+                models_dev_committed_at: table.data.models_dev_committed_at.clone(),
+                amendments_imported_from: table.data.amendments_imported_from.clone(),
+            },
+        }
     }
 }

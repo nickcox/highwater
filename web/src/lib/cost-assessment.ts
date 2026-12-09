@@ -1,6 +1,5 @@
 import { formatCost, formatSessionCost } from './context-river/format';
-import { formatSessionTime } from './session-label';
-import type { CostAssessment, CostSubtotal, CostSummary, HarnessSessionCost } from './types';
+import type { CostAssessment, CostSubtotal, CostTotals } from './types';
 
 /** How the interface names a harness in sentences. */
 export function harnessName(source: string): string {
@@ -128,8 +127,16 @@ export function costRuleText(cost: CostAssessment, source: string): string {
 export const RANGE_EXPLANATION =
   'A range because the harness did not record whether its output count already includes reasoning tokens.';
 
+export const SESSION_COST_EXPLANATION =
+  'Adds the costs of calls shown in the session. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost. Not an invoice.';
+
+export function sessionCostValue(cost: SessionCostLine | null, partial: boolean): string {
+  return cost?.amount != null ? `${cost.value}${partial ? ' (partial)' : ''}` : 'Unknown';
+}
+
 export interface SessionCostLine {
   label: string;
+  amount: number | null;
   value: string;
   note: string;
   title: string;
@@ -139,7 +146,7 @@ export interface SessionCostLine {
 /** The session's cost at API rates: what each call recorded or would cost per token,
  * including calls covered by a subscription. `split` is set only when the session has
  * both kinds of call, because only then does the total mix money spent with notional cost. */
-export function sessionCost(summary: CostSummary): SessionCostLine | null {
+export function sessionCost(summary: CostTotals): SessionCostLine | null {
   const parts = [summary.billed, summary.apiEquivalent].filter((part) => part.calls > 0);
   if (parts.length === 0) return null;
   const sum = (key: 'low' | 'high') =>
@@ -154,10 +161,10 @@ export function sessionCost(summary: CostSummary): SessionCostLine | null {
   const calls = (count: number) => `${count.toLocaleString('en-AU')} call${count === 1 ? '' : 's'}`;
   return {
     label: 'Cost',
+    amount: total.low,
     value: formatCostSubtotal(total, true),
     note: calls(total.calls),
-    title:
-      'At API rates: the cost the harness recorded, or an estimate at the provider’s rate. Calls covered by a subscription are priced at what they would have cost. Not an invoice.',
+    title: SESSION_COST_EXPLANATION,
     split:
       parts.length === 2
         ? `${formatCostSubtotal(summary.billed, true)} billed per token · ${formatCostSubtotal(summary.apiEquivalent, true)} covered by a subscription`
@@ -166,7 +173,7 @@ export function sessionCost(summary: CostSummary): SessionCostLine | null {
 }
 
 /** Calls without a cost, when there are any. */
-export function sessionCostCoverage(summary: CostSummary): string | null {
+export function sessionCostCoverage(summary: CostTotals): string | null {
   const parts = [];
   if (summary.unknownCalls > 0) {
     parts.push(
@@ -179,23 +186,4 @@ export function sessionCostCoverage(summary: CostSummary): string | null {
     );
   }
   return parts.length ? parts.join(' · ') : null;
-}
-
-/** The note under a harness's own session total: when the running total started,
- * and that it covers more than the transcript shows. */
-export function harnessSessionCostNote(
-  cost: HarnessSessionCost,
-  source: string,
-  now = new Date(),
-): string {
-  if (source === 'vscode-copilot') {
-    return 'The credits Copilot recorded for every request, at $0.01 each, including calls with no matching trace';
-  }
-  if (source === 'copilot') {
-    return 'The credits Copilot recorded at its last usage checkpoint, at $0.01 each';
-  }
-  const since =
-    cost.sinceMs === null ? null : formatSessionTime(new Date(cost.sinceMs).toISOString(), now);
-  const covers = `includes subagents and ${harnessName(source)}'s own calls, which are not in this transcript`;
-  return since ? `Since ${since} · ${covers}` : `Covers ${covers.replace(/^includes /, '')}`;
 }

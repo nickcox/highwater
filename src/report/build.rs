@@ -80,9 +80,9 @@ pub(super) fn session_report(
         average_context_tokens,
         tokens,
         cost: SessionCost {
-            billed: usd_range(&summary.cost_summary.billed),
-            api_equivalent: usd_range(&summary.cost_summary.api_equivalent),
-            unknown_calls: summary.cost_summary.unknown_calls,
+            billed: usd_range(&summary.cost_summary.totals.billed),
+            api_equivalent: usd_range(&summary.cost_summary.totals.api_equivalent),
+            unknown_calls: summary.cost_summary.totals.unknown_calls,
         },
         reconstruction: Reconstruction {
             median_absolute_gap_percent: summary.median_absolute_residual_percent,

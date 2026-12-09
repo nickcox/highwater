@@ -1005,7 +1005,6 @@ impl State {
         }
         NormalizedSession {
             prompt_records,
-            harness_session_cost: None,
             turns,
             id,
             source,

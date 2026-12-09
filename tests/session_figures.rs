@@ -318,6 +318,49 @@ fn restart_reuses_figures_and_invalidates_on_size_mtime_and_version() {
 }
 
 #[test]
+fn price_table_digest_change_recomputes_cached_costs() {
+    let fixture = Fixture::new();
+    fs::write(
+        &fixture.log,
+        include_bytes!("../fixtures/pi/session-cost.jsonl"),
+    )
+    .unwrap();
+    fixture.seed();
+    let db = Connection::open(&fixture.cache).unwrap();
+    let (version, figures): (String, String) = db
+        .query_row("SELECT figures_version, figures FROM sessions", [], |row| {
+            Ok((row.get(0)?, row.get(1)?))
+        })
+        .unwrap();
+    let (prefix, digest) = version.rsplit_once(':').unwrap();
+    assert_eq!(digest.len(), 64);
+    let mut stale: Value = serde_json::from_str(&figures).unwrap();
+    let expected = stale["cost"].clone();
+    assert!(
+        expected["summary"]["apiEquivalent"]["low"]
+            .as_f64()
+            .unwrap()
+            > 0.0
+    );
+    stale["cost"]["summary"]["apiEquivalent"]["low"] = Value::from(99);
+    stale["cost"]["summary"]["apiEquivalent"]["high"] = Value::from(99);
+    db.execute(
+        "UPDATE sessions SET figures_version = ?1, figures = ?2",
+        [format!("{prefix}:{}", "0".repeat(64)), stale.to_string()],
+    )
+    .unwrap();
+    drop(db);
+
+    let server = fixture.cached_server();
+    let total = wait_for_value(
+        "cost after a price table refresh",
+        || server.session()["total"].clone(),
+        Value::is_object,
+    );
+    assert_eq!(total, expected);
+}
+
+#[test]
 fn sidecar_change_invalidates_figures_without_changing_the_session_file() {
     let fixture = Fixture::new();
     fs::remove_file(&fixture.log).unwrap();

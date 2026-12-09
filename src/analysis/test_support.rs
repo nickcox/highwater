@@ -20,7 +20,6 @@ pub(super) fn fake_session() -> NormalizedSession {
     };
     NormalizedSession {
         prompt_records: Vec::new(),
-        harness_session_cost: None,
         turns: Vec::new(),
         id: "fake".into(),
         source: SourceDescriptor {

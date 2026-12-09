@@ -126,7 +126,7 @@ fn copilot_home_comes_from_the_flag_then_copilot_home_then_the_home_folder() {
 }
 
 #[tokio::test]
-async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
+async fn a_session_has_matching_catalogue_and_analysis_costs() {
     use std::io::Write;
 
     let directory = tempfile::tempdir().expect("temporary directory");
@@ -185,8 +185,8 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
     let updated = list().await.expect("updated list");
     assert_ne!(updated.headers()[axum::http::header::ETAG], old_etag);
     assert_eq!(
-        decode(updated).await["sessions"][0].get("total"),
-        Some(&Value::Null)
+        decode(updated).await["sessions"][0]["total"]["kind"],
+        "estimate"
     );
     writeln!(
         fs::OpenOptions::new().append(true).open(events).unwrap(),
@@ -199,12 +199,7 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
         .unwrap()
         .unwrap();
     let json = decode(list().await.unwrap()).await;
-    assert_eq!(
-        json["sessions"][0]["total"],
-        serde_json::json!({
-            "usd": 1.25, "kind": "recorded", "partial": false, "sinceMs": null,
-        })
-    );
+    let listed_total = json["sessions"][0]["total"].clone();
     let listed_calls = json["sessions"][0]["calls"].clone();
     assert!(!catalog.install(scan(&files), true).unwrap());
     assert_eq!(decode(list().await.unwrap()).await, json);
@@ -226,8 +221,9 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
     )
     .expect("JSON");
     assert_eq!(json["session"]["source"], "copilot");
-    assert_eq!(json["session"]["harnessSessionCost"]["totalUsd"], 1.25);
-    assert!(json["session"]["harnessSessionCost"]["sinceMs"].is_null());
+    let mut summary = json["session"]["costSummary"].clone();
+    summary.as_object_mut().unwrap().remove("priceData");
+    assert_eq!(listed_total["summary"], summary);
     let call_total = json["session"]["reportedCostTotal"]
         .as_f64()
         .expect("recorded call cost");
@@ -259,17 +255,17 @@ async fn a_session_is_analysed_with_a_coverage_notice_and_checkpoint_total() {
     )
     .unwrap();
     assert!(catalog.install(scan(&files), true).unwrap());
-    let cost = decode(list().await.unwrap()).await["sessions"][0]["total"]["usd"]
-        .as_f64()
-        .expect("previous or updated cost after the append");
-    assert!(cost == 1.25 || cost == 1.5);
+    assert_eq!(
+        decode(list().await.unwrap()).await["sessions"][0]["total"],
+        listed_total
+    );
     tokio::time::timeout(Duration::from_secs(5), revisions.changed())
         .await
         .unwrap()
         .unwrap();
     assert_eq!(
-        decode(list().await.unwrap()).await["sessions"][0]["total"]["usd"],
-        1.5
+        decode(list().await.unwrap()).await["sessions"][0]["total"],
+        listed_total
     );
     shutdown.send_replace(true);
     worker.await.unwrap();

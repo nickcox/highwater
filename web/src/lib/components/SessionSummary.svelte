@@ -11,7 +11,8 @@
   import {
     formatCostSubtotal,
     harnessName,
-    harnessSessionCostNote,
+    SESSION_COST_EXPLANATION,
+    sessionCostValue,
     sessionCostCoverage,
     sessionCost,
   } from '../cost-assessment';
@@ -84,6 +85,7 @@
   let inputSummary = $derived(hasReconciliation ? null : summarizeInputComparisons(indexed));
   let costSummary = $derived(session.costSummary);
   let cost = $derived(sessionCost(costSummary));
+  let costValue = $derived(sessionCostValue(cost, costSummary.unknownCalls > 0));
   let costCoverage = $derived(sessionCostCoverage(costSummary));
   let priceData = $derived(costSummary.priceData);
   let costCoverageNote = $derived(
@@ -93,15 +95,6 @@
     session.reportedPromptTokens === null
       ? null
       : recordedCoverageNote(session.reportedUsageCoverage),
-  );
-  // Copilot's own total repeats the recorded total when every call has a record.
-  let showHarnessTotal = $derived(
-    session.harnessSessionCost !== null &&
-      !(
-        session.source === 'vscode-copilot' &&
-        session.reportedCostTotal !== null &&
-        Math.abs(session.reportedCostTotal - session.harnessSessionCost.totalUsd) < 1e-9
-      ),
   );
 </script>
 
@@ -115,7 +108,7 @@
           ? 'Peak unknown'
           : `${formatMetric(session.peakCalculatedVisibleTokens)} peak`}</span
       >
-      <span>{cost ? cost.value : 'Cost unknown'}</span>
+      <span>{costValue === 'Unknown' ? 'Cost unknown' : costValue}</span>
     </p>
   {:else}
     <div class="primary-metrics">
@@ -145,7 +138,7 @@
               ></InfoPopover
             ></span
           >
-          <b>{cost.value}</b>
+          <b>{costValue}</b>
           <small class="metric-note">{cost.note}{costCoverage ? ` · ${costCoverage}` : ''}</small>
           {#if cost.split}<small class="metric-note">{cost.split}</small>{/if}
         {:else}
@@ -229,7 +222,7 @@
               <dt>Compactions</dt>
               <dd>{formatInteger(analysis.compactions.length)}</dd>
             </div>
-            {#if !['claude-code', 'codex'].includes(session.source)}
+            {#if costSummary.billed.calls > 0 || !['claude-code', 'codex'].includes(session.source)}
               <div>
                 <dt>Billed cost (USD)</dt>
                 <dd>
@@ -253,17 +246,16 @@
                 {#if costCoverageNote}<small class="metric-note">{costCoverageNote}</small>{/if}
               </dd>
             </div>
-            {#if showHarnessTotal && session.harnessSessionCost}
+            {#if costSummary.apiEquivalent.calls > 0}
               <div>
-                <dt>{harnessName(session.source)}'s own total (USD)</dt>
-                <dd>
-                  {formatSessionCost(session.harnessSessionCost.totalUsd)}
-                  <small class="metric-note"
-                    >{harnessSessionCostNote(session.harnessSessionCost, session.source)}</small
-                  >
-                </dd>
+                <dt>API-equivalent cost (USD)</dt>
+                <dd>{formatCostSubtotal(costSummary.apiEquivalent, true)}</dd>
               </div>
             {/if}
+            <div>
+              <dt>What cost covers</dt>
+              <dd>{SESSION_COST_EXPLANATION}</dd>
+            </div>
           </dl>
         </section>
         <section>

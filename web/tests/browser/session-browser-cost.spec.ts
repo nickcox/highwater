@@ -13,7 +13,15 @@ test('hidden child costs are combined and cost filters use the combined amount',
     modifiedAt: null,
     byteSize: 1,
   };
-  const total = (usd: number) => ({ usd, kind: 'estimated', partial: false, sinceMs: null });
+  const total = (usd: number, high = usd, unknownCalls = 0) => ({
+    kind: 'estimate' as const,
+    summary: {
+      billed: { low: null, high: null, calls: 0 },
+      apiEquivalent: { low: usd, high, calls: 1 },
+      unknownCalls,
+      failedAttemptCalls: 0,
+    },
+  });
   await page.route('**/api/sessions', (route) =>
     route.fulfill({
       status: 200,
@@ -41,8 +49,8 @@ test('hidden child costs are combined and cost filters use the combined amount',
   await page.goto('/');
   await page.getByRole('button', { name: /^Session:/ }).click();
   const grid = page.getByRole('grid', { name: 'Sessions' });
-  await expect(grid).toContainText('~$1.25');
-  await expect(grid).toContainText('$0.75 own + $0.50 from 1 child sessions');
+  await expect(grid).toContainText('≈ $1.25');
+  await expect(grid).toContainText('Includes 1 child session');
   await page.getByLabel('Cost', { exact: true }).selectOption('over1');
   await expect(grid.locator('tbody tr')).toHaveCount(1);
   await page.getByRole('checkbox', { name: 'Child sessions' }).check();

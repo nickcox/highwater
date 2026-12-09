@@ -36,13 +36,6 @@ async function catalogue(page: Page) {
             firstPrompt: 'Add Model, Calls and Peak input columns',
             gitBranch: 'bb/model-calls-and-peak-context',
             gitBranches: ['main', 'bb/model-calls-and-peak-context'],
-            total: {
-              usd: 4.5,
-              includesChildren: true,
-              kind: 'recorded',
-              partial: false,
-              sinceMs: null,
-            },
             calls: calls(312, 182_400, ['claude-opus-5-5', 300], ['claude-haiku-5-5', 12]),
           },
           {
@@ -59,7 +52,6 @@ async function catalogue(page: Page) {
             id: 'pi-1',
             displayName: 'Plan the release',
             modifiedAt: '2026-11-27T02:00:00Z',
-            total: { usd: 1.2, kind: 'sum', partial: false, sinceMs: null },
             calls: calls(25, 61_000, ['gpt-6.1-sol', 25]),
           },
           {

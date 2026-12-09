@@ -23,15 +23,15 @@ const scenarios: SessionScenario[] = [
 // that alters any of them fails here. When one changes on purpose, update it and say why in the
 // commit message.
 const scenarioDigests: Record<SessionScenario, string> = {
-  empty: '9bd126e3e7853666ffa00d0a8d6b0af45b72a22766d39a221e55544c70f262c8',
-  singleCall: '06cff4d4a8304ff42c79dce64d417135c9fc5b03bd3c43ca8b53096a75888dde',
-  longSession: '1b4a4b87e021d4fd3ebd1fc95ccebe2d391ec43d592a769f3c7715360f91ae7b',
-  partialGeometry: 'a8ccaf6d4299abe5d3476ba9e3ecdb796a00efc72597b59f17f2462d174bf677',
-  unavailableGeometry: '1888de60d22550e59c73b27923d0a2b592294064e7e71e88128be9c27a09a0ec',
-  terminalCompaction: '612a574023db2b1886cde11540dc2d9223359dc10552cd4569b739238eae12d4',
-  terminalSummaryOnly: 'e297c916bf037c81fda6489036acbd50636095f471b275678ecfaf24346607c4',
-  labelStress: '58af9b9c28bc6fab7055c9b3eb49cd1c5b36193b8f8ab2275a6fc9da68ab711a',
-  multipleToolsMissingMetadata: 'de5eade0b404593daa3a7d2ed7f0491fe9c633f315c1bbaca972e75f4795e15b',
+  empty: '98bfa2def8ee32669759601137f72d95b75276eeb61e6e31a9f964b708baa961',
+  singleCall: 'acf5845201ed64ea19429cb4befeed0249fd189363a3f981e106db6ce3917f8b',
+  longSession: '087cf3f8f151a50dc8cd5c9b8460f887df5a0b28f14a14b046778a92cc81c6eb',
+  partialGeometry: '5abc9b568df2fad4bedf501c7bb11551ee779dc281901ea2eea7ddfd17f38d34',
+  unavailableGeometry: '5f416354dee1bbb3111fcecb0358a1b6d3c0a86e846ec73b41b9699a04609057',
+  terminalCompaction: 'a381ac4a217fb59084b343bae419b78383b7762d867dc13601a58a03d76a5106',
+  terminalSummaryOnly: '8f1543c39fad38fd875339512cda066caf0a2421653bbb39f887ce509aef062d',
+  labelStress: '5953f14b4ef11dd319ecd17f0103c2e0e423b1a3bc10c857cc18b236f17e3b2b',
+  multipleToolsMissingMetadata: 'c430aa7778eb04fc66e06def5e79e9452eb56acf19c4a90a0140643956c845f5',
 };
 
 const fixtures = [
@@ -43,12 +43,12 @@ const fixtures = [
   {
     name: 'composition220',
     input: compositionScenario(220),
-    expected: 'e00aac42e6d6670446e994a95c673083bbd8fd0313687feb095e48e3b8e188e1',
+    expected: '6ee44865fbdad5e5ff22892624a2764773be3e94068e39d93286ce13ed08700b',
   },
   {
     name: 'composition220Zero',
     input: compositionScenario(220, true),
-    expected: '6aa9d90b130e1460a8f8676274637936a3770c28e4577753cd60e2511706ce49',
+    expected: '0c9a23235b2ed64da3d4fd1c3e4c37559ab769caa3d6eb76e198a3d5db5e7b9b',
   },
 ];
 

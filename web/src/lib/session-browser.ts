@@ -1,7 +1,14 @@
+import {
+  SESSION_COST_EXPLANATION,
+  sessionCost,
+  sessionCostCoverage,
+  sessionCostValue,
+} from './cost-assessment';
+import type { CostSubtotal, CostTotals } from './types';
 import type { SessionListItem as Session } from './api/client';
 import { sessionTree, withAncestors } from './session-links';
-import { formatSessionTime, sessionDetailLine } from './session-label';
-import { formatInteger } from './context-river/format';
+import { sessionDetailLine } from './session-label';
+import { formatInteger, formatSessionCost } from './context-river/format';
 export interface SessionBrowserState {
   harness: 'all' | NonNullable<Session['harness']>;
   includeChildren: boolean;
@@ -211,34 +218,57 @@ export function callsTooltip(calls: Session['calls'], note: string): string {
     .filter(Boolean)
     .join('\n');
 }
-export function rowCost(
-  s: Session,
-  sessions: Session[],
-  includeChildren: boolean,
-): { total: Session['total']; note: string } {
-  const descendants = descendantsOf(s, sessions);
-  if (includeChildren || s.total?.includesChildren)
-    return {
-      total: s.total,
-      note:
-        s.total?.includesChildren && descendants.length > 0
-          ? `Includes ${includeChildren ? 'its subagents' : `${descendants.length} ${descendants.length === 1 ? 'subagent' : 'subagents'}`}`
-          : '',
-    };
-  if (!descendants.length) return { total: s.total, note: '' };
-  const parts = [s, ...descendants];
-  const known = parts.flatMap((p) => (p.total ? [p.total] : []));
-  if (!known.length)
-    return { total: parts.every((p) => p.total === null) ? null : undefined, note: '' };
-  const childCost = descendants.reduce((sum, c) => sum + (c.total?.usd ?? 0), 0);
+function sumSubtotals(parts: CostSubtotal[]): CostSubtotal {
+  const included = parts.filter((part) => part.calls > 0);
+  const sum = (key: 'low' | 'high') =>
+    included.length && included.every((part) => part[key] !== null)
+      ? included.reduce((total, part) => total + part[key]!, 0)
+      : null;
   return {
-    total: {
-      usd: known.reduce((sum, t) => sum + t.usd, 0),
-      kind: known.some((t) => t.kind === 'estimated') ? 'estimated' : 'sum',
-      partial: known.length !== parts.length || known.some((t) => t.partial),
-      sinceMs: null,
-    },
-    note: `$${(s.total?.usd ?? 0).toFixed(2)} own + $${childCost.toFixed(2)} from ${descendants.length} child sessions`,
+    low: sum('low'),
+    high: sum('high'),
+    calls: included.reduce((total, part) => total + part.calls, 0),
+  };
+}
+
+export function rowCost(s: Session, sessions: Session[], includeChildren: boolean) {
+  const descendants = includeChildren ? [] : descendantsOf(s, sessions);
+  const parts = [s, ...descendants].map((part) => part.total);
+  const recorded = harnessOf(s) === 'opencode';
+  const explanation = recorded
+    ? 'Recorded charges only, as reported by OpenCode.'
+    : SESSION_COST_EXPLANATION;
+  if (parts.every((part) => part === undefined))
+    return { amount: null, costValue: '', costTitle: explanation, note: '' };
+  const note = descendants.length
+    ? `Includes ${descendants.length} child ${descendants.length === 1 ? 'session' : 'sessions'}`
+    : '';
+  const missing = parts.filter((part) => part == null).length;
+  const incomplete = missing
+    ? `${missing} ${missing === 1 ? 'session' : 'sessions'} without cost figures`
+    : '';
+  const withNote = (details?: string | null) =>
+    [explanation, note, incomplete, details].filter(Boolean).join('\n');
+  if (recorded) {
+    const amounts = parts.flatMap((part) => (part?.kind === 'recorded' ? [part.usd] : []));
+    const amount = amounts.length ? amounts.reduce((a, b) => a + b, 0) : null;
+    const costValue =
+      amount === null ? 'Unknown' : `${formatSessionCost(amount)}${missing ? ' (partial)' : ''}`;
+    return { amount, costValue, costTitle: withNote(), note };
+  }
+  const summaries = parts.flatMap((part) => (part?.kind === 'estimate' ? [part.summary] : []));
+  const summary: CostTotals = {
+    billed: sumSubtotals(summaries.map((part) => part.billed)),
+    apiEquivalent: sumSubtotals(summaries.map((part) => part.apiEquivalent)),
+    unknownCalls: summaries.reduce((total, part) => total + part.unknownCalls, 0),
+    failedAttemptCalls: summaries.reduce((total, part) => total + part.failedAttemptCalls, 0),
+  };
+  const cost = sessionCost(summary);
+  return {
+    amount: cost?.amount ?? null,
+    costValue: sessionCostValue(cost, summary.unknownCalls > 0 || missing > 0),
+    costTitle: withNote([sessionCostCoverage(summary), cost?.split].filter(Boolean).join('\n')),
+    note,
   };
 }
 export function tooltip(s: Session): string {
@@ -283,7 +313,7 @@ export function browserEntries(
       case 'peak':
         return calls.get(s.id)?.calls?.peakInput ?? null;
       case 'cost':
-        return costs.get(s.id)?.total?.usd ?? null;
+        return costs.get(s.id)?.amount ?? null;
       case 'size':
         return s.byteSize;
       case 'duration':
@@ -331,7 +361,7 @@ export function browserEntries(
   let entries = withAncestors(sessionTree(ordered), (s, entry) => {
     if (!promptMatches?.has(s.id) && (!shown(entry) || !matches(s, state.search, modelsOf(s))))
       return false;
-    const total = costs.get(s.id)?.total;
+    const cost = costs.get(s.id)!;
     return (
       (state.harness === 'all' || harnessOf(s) === state.harness) &&
       (!project || projectOf(s) === project) &&
@@ -339,8 +369,8 @@ export function browserEntries(
       (state.changed === 'any' || Date.parse(s.modifiedAt ?? '') >= since) &&
       (state.cost === 'any' ||
         (state.cost === 'unknown'
-          ? total === null
-          : !!total && total.usd > Number(state.cost.slice(4))))
+          ? cost.costValue !== '' && cost.amount === null
+          : cost.amount !== null && cost.amount > Number(state.cost.slice(4))))
     );
   }).filter(shown);
   if (state.sort.key !== 'changed') {
@@ -355,34 +385,6 @@ export function browserEntries(
     ...calls.get(e.session.id)!,
     promptSnippet: promptMatches?.get(e.session.id),
   }));
-}
-
-export function costNote(session: Session, total: NonNullable<Session['total']>): string {
-  if (total.kind === 'estimated') {
-    return total.partial
-      ? 'Estimated API-equivalent cost for calls with a known price'
-      : 'Estimated API-equivalent cost for recorded calls';
-  }
-  if (total.kind === 'sum') {
-    if (harnessOf(session) === 'pi') return 'Recorded Pi charges, including abandoned branches';
-    if (harnessOf(session) === 'vscode-copilot') return 'Recorded credits at $0.01 each';
-    return 'Sum of charges recorded by OpenCode';
-  }
-  if (harnessOf(session) === 'copilot') return 'Recorded by Copilot at its last usage checkpoint';
-  const since =
-    total.sinceMs === null ? null : formatSessionTime(new Date(total.sinceMs).toISOString());
-  const recorded = `Claude Code's own total${since ? ` since ${since}` : ''}`;
-  if (total.newerUsage) {
-    const through =
-      total.throughMs === undefined
-        ? null
-        : formatSessionTime(new Date(total.throughMs).toISOString());
-    const started = session.startedAt === null ? NaN : Date.parse(session.startedAt);
-    const restarted = total.sinceMs !== null && total.sinceMs > started;
-    const label = restarted ? recorded : "Claude Code's own total";
-    return `${label}${through ? ` through about ${through}` : ''}; later usage not included`;
-  }
-  return `${recorded}${total.partial ? ' (partial session)' : ''}`;
 }
 
 export function printableKey(event: KeyboardEvent): boolean {

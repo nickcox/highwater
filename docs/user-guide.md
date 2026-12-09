@@ -14,9 +14,11 @@ With a server that supports prompt search and has it enabled, the picker also se
 
 OpenCode sessions can appear before their first prompts. Highwater reads the prompts in the background and adds them a few seconds later if it finds them. Search can match those prompts once they appear. If you edit or revert a first prompt in OpenCode, Highwater keeps the previous text until you restart it. Deleting the session in OpenCode or replacing its database clears the remembered prompt.
 
-With child sessions hidden, a parent shows its combined cost, calls, peak input and models with all descendants. Claude Code cost totals already include subagents and are not added again. Incomplete combined costs are marked partial as costs arrive.
+With child sessions hidden, a parent row adds the costs and call figures from all its descendants. The session header always covers only the open session. Tick **Child sessions** to see each session's own figures in the table.
 
-The table shows session costs on the right. Highwater reads uncached sessions in order of most recent change. All dollar amounts in Highwater are in US dollars (USD). Session totals are shown to the nearest cent, and call costs show up to four decimal places. Small positive amounts are shown as `<$0.01` or `<$0.0001` rather than zero. Hover over a cost to see what it covers. Pi includes charges on abandoned branches, OpenCode sums recorded charges, and VS Code Copilot sums recorded request credits. Copilot app and CLI shows the last usage checkpoint. A Claude Code total is marked **partial** when it starts after the session began or when the transcript records usage after the last cost record. Codex shows an estimated API-equivalent cost, marked with `~`, and marks it as **partial** when some calls cannot be priced. **Cost unknown** means no figure was available after checking.
+For file sessions, **Cost** adds the recorded charges or API-rate estimates for the model calls shown in the session. It includes what subscription calls would have cost at API rates, so it is not an invoice. It leaves out Claude Code title and compaction calls that the transcript does not record, calls on Pi's abandoned branches, Copilot app and CLI subagent calls, and VS Code Copilot's own calls for tasks such as generating titles, writing progress messages and grouping tools. OpenCode is different: its table cost still shows recorded charges only, while its session header uses the per-call estimate.
+
+Hover over a cost to see what it covers. **Partial** means some calls could not be priced or some child session figures are unavailable. **Unknown** means no amount is available after checking. All dollar amounts in Highwater are in US dollars (USD). Session costs are shown to the nearest cent, and call costs show up to four decimal places. Small positive amounts are shown as `<$0.01` or `<$0.0001` rather than zero. Highwater reads uncached sessions in order of most recent change.
 
 **Cost**, **Model**, **Calls** and **Peak input** appear after Highwater reads a session or finds its figures in the cache. **Calls** is the number of model calls, counted as in the session summary's **Model calls**. **Model** is the model with the most calls, followed by "+1", "+2" and so on when the session used others. Hover over it to see every model and its number of calls. Sorting by **Model** orders sessions by that main model, then by their number of calls. The **Model** filter keeps the sessions that used the chosen model for any call. **Peak input** is the largest input that any one call recorded: uncached input, cache reads and cache writes together. It is not the summary's **Peak calculated context**, which is Highwater's own token estimate of each call's context and needs the whole session to be analysed. The two can differ because the recorded input includes parts of the request Highwater cannot see, such as system prompts and tool definitions, and because the estimate's tokeniser is not the provider's. A call that recorded only part of its input is left out of **Peak input**.
 
@@ -80,9 +82,8 @@ The summary shows the number of model calls and context items, the peak calculat
 
 **Session details** opens to show:
 
-- the billed cost (Pi and OpenCode) and the cost the harness recorded, or that it recorded none;
-- Claude Code's own session total, when its transcript records one. It is a running total that also includes subagents and Claude Code's own calls, so it is never added to the other figures;
-- VS Code Copilot's own total from the credits it recorded for each request, shown when it differs from the recorded call costs because some calls have no matching trace;
+- separate billed and API-equivalent amounts, where available, and an explanation of which calls contribute to the cost;
+- the cost the harness recorded for those calls, or that it recorded none;
 - token usage across all calls, cache-read share, compactions, model and provider, and session metadata;
 - a closed **Diagnostics** section with the estimator's own figures: usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles.
 

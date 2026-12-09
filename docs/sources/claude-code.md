@@ -14,7 +14,7 @@ Transcripts are under `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects
 - The title is the latest `custom-title`, otherwise the latest `ai-title`. References are `claude-code-…`, a hash of the session ID (plus the agent ID for a subagent). The same session ID under two roots is rejected as ambiguous.
 - A session's date in the picker and reports is the timestamp of its last record with both a top-level string `uuid` and a top-level string `timestamp`. Claude Code appends state records such as `mode` and `permission-mode` to old transcripts without timestamps. The file's modification time is used only when there is no such record or its timestamp is invalid.
 - The catalogue reads each transcript's listing fields again only when its size or modification time changes.
-- The session table's **Model**, **Calls** and **Peak input** come from loading each transcript in full in the background, so they cover the calls on the active branch. Its cost is still the latest `cost-state` record, read from the end of the file.
+- The session table's **Model**, **Calls** and **Peak input** come from loading each transcript in full in the background, so they cover the calls on the active branch. Its cost uses those same calls.
 
 The session table reads `gitBranch` across the transcript during discovery. It shows the last branch other than `HEAD` and lists distinct branches in first-use order in the tooltip. A transcript with only `HEAD` has no branch shown. Records copied from another session (with `forkedFrom`) are left out, because their branch is the original session's. These fields are cached by file stamp.
 
@@ -91,7 +91,7 @@ Every analysis has `reconstruction: {status: "partial"}`, because the transcript
 
 Missing fields stay empty, never zero. The model target is provider `anthropic`, the recorded model ID and API `anthropic-messages`. Cache figures use the `anthropic-messages-cache-v1` policy.
 
-No cost is recorded per call. The transcript does not record whether a session used a Claude subscription or an API key, so `billing-modes.toml` treats Claude Code's `anthropic` calls as a subscription and prices them as `apiEquivalent` at Anthropic's rate for API-key use. When the transcript has a `cost-state` record, the latest one's `totalCostUSD` and `startTime` become `session.harnessSessionCost`: a running total that also includes subagents and Claude Code's own calls, so it is shown only in Session details and never added to other costs. Whether a resumed session continues that total or starts again from zero is not known.
+No cost is recorded per call. The transcript does not record whether a session used a Claude subscription or an API key, so `billing-modes.toml` treats Claude Code's `anthropic` calls as a subscription and prices them as `apiEquivalent` at Anthropic's rate for API-key use. Highwater does not use the transcript’s running cost total. Title and compaction calls that are not recorded in the transcript do not contribute to the estimate.
 
 Only the time each response was written is recorded, so `startedAtMs` is empty and duration and output rate are unavailable. The time since the previous record would include tool run time and waiting, so it is not used.
 

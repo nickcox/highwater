@@ -12,11 +12,12 @@ use super::{
     LiveState, SessionCatalog, SessionFile,
 };
 use crate::{
+    api::CostTotals,
     discovery::FileStamp,
     domain::prompt::{append_prompt, typed_prompts},
     domain::NormalizedSession,
     pi::reconstruct::PiSourceAdapter,
-    session_totals::{self, claude_code_total, codex_total, copilot_total, pi_total, SessionCalls},
+    session_totals::SessionCalls,
     source::{FileLocator, FileReader, SessionLocator},
 };
 use serde::{Deserialize, Serialize};
@@ -41,39 +42,16 @@ const OPENCODE_REREAD_INTERVAL: Duration = Duration::from_secs(10);
 const MAX_READERS: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(super) struct SessionTotal {
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    includes_children: bool,
-    usd: f64,
-    kind: TotalKind,
-    partial: bool,
-    since_ms: Option<i64>,
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    newer_usage: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    through_ms: Option<i64>,
-}
-
-/// What the worker found for one stamp. A missing figure means none is available.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum TotalKind {
-    Estimated,
-    Recorded,
-    Sum,
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(super) enum SessionTotal {
+    Estimate { summary: CostTotals },
+    Recorded { usd: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct SessionTotals {
     pub(super) cost: Option<SessionTotal>,
     pub(super) calls: Option<SessionCalls>,
-}
-
-impl SessionTotals {
-    pub(super) fn is_cacheable(&self) -> bool {
-        self.cost.as_ref().is_none_or(|cost| cost.usd.is_finite())
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -130,7 +108,7 @@ impl TotalKey {
                         cost: read
                             .as_ref()
                             .and_then(|(usd, _)| *usd)
-                            .map(SessionTotal::sum),
+                            .map(|usd| SessionTotal::Recorded { usd }),
                         calls: read.map(|(_, calls)| calls),
                     },
                 });
@@ -158,9 +136,9 @@ impl TotalKey {
             prompt_index::strip_markers(&mut text);
             text
         });
-        let figures = cached.cloned().unwrap_or_else(|| {
-            self.file_figures(file, loaded.as_ref().map(|loaded| &loaded.normalized), None)
-        });
+        let figures = cached
+            .cloned()
+            .unwrap_or_else(|| file_figures(loaded.as_ref().map(|loaded| &loaded.normalized)));
         drop(loaded);
         after_read();
         if matches() {
@@ -171,8 +149,7 @@ impl TotalKey {
         }
     }
 
-    // A racy path read may mix versions, since some costs use a second reader. Only
-    // publish a fallback from a single, stable copy of the complete JSONL records.
+    // Only publish a fallback from a single, stable copy of the complete JSONL records.
     fn read_snapshot(&self, file: &FileLocator) -> Option<SessionTotals> {
         if file.reader == FileReader::Codex && crate::codex::is_compressed(&file.path) {
             // Compressed Codex files are finished sessions, not appendable JSONL.
@@ -222,97 +199,21 @@ impl TotalKey {
                 }
             }
         };
-        Some(self.file_figures(file, Some(&loaded), Some(&bytes)))
-    }
-
-    fn file_figures(
-        &self,
-        file: &FileLocator,
-        loaded: Option<&NormalizedSession>,
-        bytes: Option<&[u8]>,
-    ) -> SessionTotals {
-        let path = &file.path;
-        let calls = loaded.map(|loaded| SessionCalls::of(&loaded.model_calls));
-        let cost = match file.reader {
-            // Pi's cost includes calls on branches the loaded session leaves out.
-            FileReader::Pi => bytes
-                .map_or_else(|| pi_total(path), session_totals::pi_total_reader)
-                .ok()
-                .flatten()
-                .map(SessionTotal::sum),
-            FileReader::VsCodeCopilot => bytes
-                .map_or_else(
-                    || crate::vscode_copilot::session_total(path),
-                    crate::vscode_copilot::session_total_reader,
-                )
-                .ok()
-                .flatten()
-                .map(SessionTotal::sum),
-            FileReader::Codex => loaded
-                .and_then(codex_total)
-                .map(|(usd, partial)| SessionTotal {
-                    includes_children: false,
-                    usd,
-                    kind: TotalKind::Estimated,
-                    partial,
-                    since_ms: None,
-                    newer_usage: false,
-                    through_ms: None,
-                }),
-            FileReader::ClaudeCode(_) | FileReader::Copilot => {
-                let includes_children = matches!(file.reader, FileReader::ClaudeCode(_));
-                let cost = if includes_children {
-                    bytes
-                        .map_or_else(
-                            || claude_code_total(path),
-                            |bytes| {
-                                session_totals::claude_code_total_reader(
-                                    Cursor::new(bytes),
-                                    bytes.len() as u64,
-                                )
-                            },
-                        )
-                        .ok()
-                        .flatten()
-                        .map(|total| (total.cost, total.newer_usage, total.through_ms))
-                } else {
-                    bytes
-                        .map_or_else(|| copilot_total(path), session_totals::copilot_total_bytes)
-                        .ok()
-                        .flatten()
-                        .map(|cost| (cost, false, None))
-                };
-                cost.map(|(cost, newer_usage, through_ms)| SessionTotal {
-                    includes_children,
-                    usd: cost.total_usd,
-                    kind: TotalKind::Recorded,
-                    partial: newer_usage
-                        || cost
-                            .since_ms
-                            .zip(self.started_ms)
-                            .is_some_and(|(since, start)| since > start),
-                    since_ms: cost.since_ms,
-                    newer_usage,
-                    through_ms,
-                })
-            }
-        };
-        SessionTotals { cost, calls }
+        Some(file_figures(Some(&loaded)))
     }
 }
 
-impl SessionTotal {
-    fn sum(usd: f64) -> Self {
-        Self {
-            includes_children: false,
-            usd,
-            kind: TotalKind::Sum,
-            partial: false,
-            since_ms: None,
-            newer_usage: false,
-            through_ms: None,
-        }
-    }
+fn file_figures(loaded: Option<&NormalizedSession>) -> SessionTotals {
+    let calls = loaded.map(|session| SessionCalls::of(&session.model_calls));
+    let cost = loaded.map(|session| SessionTotal::Estimate {
+        summary: crate::pricing::summarize(
+            session
+                .model_calls
+                .iter()
+                .map(|call| crate::analysis::assess_cost(call, session.source.kind)),
+        ),
+    });
+    SessionTotals { cost, calls }
 }
 
 impl TotalKey {
@@ -768,9 +669,9 @@ impl Worker {
             };
             // Publish figures even if an auxiliary input changed during the read.
             // Those figures cannot be stored under the original identity.
-            let identity = job.identity.filter(|identity| {
-                figures.is_cacheable() && job.key.cache_identity() == Some(*identity)
-            });
+            let identity = job
+                .identity
+                .filter(|identity| job.key.cache_identity() == Some(*identity));
             self.checked.insert(
                 job.key.locator.clone(),
                 Checked {
@@ -1079,29 +980,13 @@ mod tests {
     }
 
     #[test]
-    fn claude_code_snapshot_reads_calls_and_latest_complete_cost() {
-        let figures = figures_after_append(
-            FileReader::ClaudeCode(crate::claude_code::FileKind::Main),
-            include_str!("../../fixtures/claude-code/projects/-synthetic-project/cost-state.jsonl"),
-            concat!(
-                "{\"type\":\"cost-state\",\"totalCostUSD\":0.75}\n",
-                "{\"type\":\"cost-state\",\"totalCostUSD\":0.99}"
-            ),
-        )
-        .unwrap();
-        assert!(figures.calls.unwrap().count > 0);
-        let cost = figures.cost.unwrap();
-        assert_eq!(cost.usd, 0.75);
-        assert!(cost.includes_children);
-    }
-
-    #[test]
-    fn codex_snapshot_reads_calls_and_estimated_cost() {
+    fn codex_snapshot_reads_calls_and_cost() {
         let figures = figures_after_append(FileReader::Codex, CODEX_LOG, "{unfinished").unwrap();
         assert!(figures.calls.unwrap().count > 0);
-        let cost = figures.cost.unwrap();
-        assert!(cost.usd > 0.0);
-        assert_eq!(cost.kind, TotalKind::Estimated);
+        let Some(SessionTotal::Estimate { summary }) = figures.cost else {
+            panic!("missing estimate")
+        };
+        assert!(summary.api_equivalent.low.unwrap() > 0.0);
     }
 
     #[test]
@@ -1110,51 +995,67 @@ mod tests {
     }
 
     #[test]
-    fn copilot_snapshot_reads_calls_and_latest_complete_cost() {
-        let figures = figures_after_append(
-            FileReader::Copilot,
-            include_str!(concat!(
-                "../../fixtures/copilot/home/session-state/",
-                "1c000000-0000-4000-8000-000000000001/events.jsonl"
-            )),
-            concat!(
-                "{\"type\":\"session.usage_checkpoint\",\"data\":{\"totalNanoAiu\":125000000000}}\n",
-                "{\"type\":\"session.usage_checkpoint\",\"data\":{\"totalNanoAiu\":150000000000}}"
+    fn figures_match_analysis_for_every_file_harness() {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures");
+        let fixtures = [
+            (FileReader::Pi, "pi/session-cost.jsonl"),
+            (
+                FileReader::ClaudeCode(crate::claude_code::FileKind::Main),
+                "claude-code/projects/-synthetic-project/subagent-parent.jsonl",
             ),
-        ).unwrap();
-        assert_eq!(figures.calls.unwrap().count, 5);
-        assert_eq!(figures.cost.unwrap().usd, 1.25);
-    }
-
-    #[test]
-    fn vscode_copilot_snapshot_reads_calls_and_credits_from_complete_changes() {
-        let figures = figures_after_append(
-            FileReader::VsCodeCopilot,
-            include_str!(concat!(
-                "../../fixtures/vscode-copilot/User/workspaceStorage/0a1b2c3d/",
-                "chatSessions/11111111-agent.jsonl"
-            )),
-            concat!(
-                "{\"kind\":1,\"k\":[\"requests\",0,\"copilotCredits\"],\"v\":100}\n",
-                "{\"kind\":1,\"k\":[\"requests\",0,\"copilotCredits\"],\"v\":200}"
+            (
+                FileReader::ClaudeCode(crate::claude_code::FileKind::Subagent),
+                "claude-code/projects/-synthetic-project/subagent-parent/subagents/agent-a16.jsonl",
             ),
-        )
-        .unwrap();
-        assert_eq!(figures.calls.unwrap().count, 3);
-        assert!((figures.cost.unwrap().usd - 1.0025).abs() < 1e-12);
-    }
-
-    #[test]
-    fn child_inclusion_is_omitted_when_false() {
-        let mut total = SessionTotal::sum(1.0);
-        assert!(serde_json::to_value(&total)
-            .unwrap()
-            .get("includesChildren")
-            .is_none());
-        total.includes_children = true;
-        assert_eq!(
-            serde_json::to_value(&total).unwrap()["includesChildren"],
-            true
-        );
+            (
+                FileReader::Codex,
+                concat!(
+                    "codex/home/sessions/2026/10/01/",
+                    "rollout-2026-10-01T10-00-00-01a10000-0000-7000-8000-000000000001.jsonl"
+                ),
+            ),
+            (
+                FileReader::Copilot,
+                "copilot/home/session-state/1c000000-0000-4000-8000-000000000001/events.jsonl",
+            ),
+            (
+                FileReader::VsCodeCopilot,
+                "vscode-copilot/User/workspaceStorage/0a1b2c3d/chatSessions/11111111-agent.jsonl",
+            ),
+        ];
+        let mut mixed = false;
+        let mut unpriced = false;
+        for (reader, relative) in fixtures {
+            let path = base.join(relative);
+            let stamp = FileStamp::of(&fs::metadata(&path).unwrap());
+            let file = FileLocator { path, reader };
+            let loaded = crate::source::load_file(&file).unwrap();
+            let key = TotalKey {
+                locator: SessionLocator::File(file),
+                size: Some(stamp.byte_size),
+                modified: stamp.modified_nanos,
+                database_revision: None,
+                started_ms: None,
+            };
+            let ReadResult::Current(read) = key.read(false, None, || {}) else {
+                panic!("fixture changed")
+            };
+            let Some(SessionTotal::Estimate { summary }) = read.figures.cost else {
+                panic!("missing estimate for {reader:?}")
+            };
+            let analysis = crate::analysis::analyze(
+                loaded.normalized,
+                crate::analysis::AnalysisConfig {
+                    tokenization: crate::analysis::TokenizationPolicy::Heuristic,
+                    perf_diagnostics: false,
+                },
+            )
+            .unwrap();
+            assert_eq!(summary, analysis.session.cost_summary.totals, "{reader:?}");
+            mixed |= summary.billed.calls > 0 && summary.api_equivalent.calls > 0;
+            unpriced |= summary.unknown_calls > 0;
+        }
+        assert!(mixed, "fixtures must exercise mixed billing");
+        assert!(unpriced, "fixtures must exercise unpriced calls");
     }
 }

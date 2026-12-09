@@ -100,7 +100,6 @@ fn finish_reconstruction_keeps_unread_compaction_summaries() {
             compaction("terminal", 2, "terminal-summary", Vec::new()),
         ],
         lineage: Vec::new(),
-        harness_session_cost: None,
         turns: Vec::new(),
     }
     .finish_reconstruction();

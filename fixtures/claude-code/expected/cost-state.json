@@ -56,9 +56,5 @@
     "missingHistoricalSystemPrompt",
     "missingHistoricalToolDefinitions",
     "unrecordedHarnessCalls"
-  ],
-  "ownCostTotal": {
-    "totalUsd": 1.25,
-    "startTimeMs": 1790812800000
-  }
+  ]
 }

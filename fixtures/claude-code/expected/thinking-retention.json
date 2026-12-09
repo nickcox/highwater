@@ -87,6 +87,5 @@
     "missingHistoricalSystemPrompt",
     "missingHistoricalToolDefinitions",
     "unrecordedHarnessCalls"
-  ],
-  "ownCostTotal": null
+  ]
 }

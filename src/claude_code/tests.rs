@@ -117,7 +117,7 @@ fn listings_read_session_identity_titles_and_working_directory() {
         }
         checked += 1;
     }
-    assert_eq!(checked, 18);
+    assert_eq!(checked, 17);
 }
 
 #[test]
@@ -336,7 +336,7 @@ fn fixture_kind(expected: &Value) -> FileKind {
 
 #[test]
 fn active_branches_match_the_expected_results() {
-    assert_eq!(expected_fixtures().len(), 18);
+    assert_eq!(expected_fixtures().len(), 17);
     for (name, expected) in expected_fixtures() {
         let path = fixture_root().join(expected["fixture"].as_str().expect("fixture"));
         let records = super::records::parse(std::io::BufReader::new(
@@ -355,7 +355,7 @@ fn active_branches_match_the_expected_results() {
 
 #[test]
 fn calls_context_and_compactions_match_the_expected_results() {
-    assert_eq!(expected_fixtures().len(), 18);
+    assert_eq!(expected_fixtures().len(), 17);
     for (name, expected) in expected_fixtures() {
         let path = fixture_root().join(expected["fixture"].as_str().expect("fixture"));
         let loaded = super::load(&path, fixture_kind(&expected)).expect("load");
@@ -474,15 +474,6 @@ fn calls_context_and_compactions_match_the_expected_results() {
                 strings(&expected["sources"]),
                 "{name}"
             );
-        }
-
-        let own = &expected["ownCostTotal"];
-        match session.harness_session_cost {
-            None => assert!(own.is_null(), "{name} own cost total"),
-            Some(cost) => {
-                assert_eq!(Some(cost.total_usd), own["totalUsd"].as_f64(), "{name}");
-                assert_eq!(cost.since_ms, own["startTimeMs"].as_i64(), "{name}");
-            }
         }
 
         let mut limitations: Vec<&str> = loaded

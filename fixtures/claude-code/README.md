@@ -28,8 +28,7 @@ Records keep the fields Claude Code writes (`parentUuid`, `isSidechain`, `cwd`, 
 | `content-kinds` | A user image, a `tool_reference` tool result, a tool result with text and an image, a `server_tool_use` block. |
 | `unfinished-line` | A last line that is still being written (no newline, not valid JSON). |
 | `relocated` | A `relocated` record; the working directory comes from `cwd`, not the directory name. |
-| `cost-state` | Claude Code's own total written as a running total, with repeated records. |
-| `cost-state-restarted` | Two `cost-state` records with different start times. |
+| `cost-state` | Repeated `cost-state` records are ignored when pricing the session. |
 | `thinking-retention` | A model that keeps thinking only for the current turn (Sonnet 4.5): the thinking item is in context during the tool loop and leaves at the next user message. `split-response` covers Opus 5.5, which keeps thinking in context across later turns. |
 | `subagent-parent`, `subagent` | A parent session whose `Agent` tool call started a subagent, and the subagent's own transcript. |
 

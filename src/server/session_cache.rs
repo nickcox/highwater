@@ -243,9 +243,13 @@ fn suffix(path: &Path, suffix: &str) -> PathBuf {
     result.into()
 }
 
+// Bump this when the cached figures format or figures-only calculations change.
+const FIGURES_VERSION: u32 = 2;
+
 fn figures_version() -> String {
+    let analysis_version = crate::analysis::ANALYSIS_OUTPUT_VERSION;
     format!(
-        "{}:{}",
+        "{FIGURES_VERSION}:{analysis_version}:{}:{}",
         env!("CARGO_PKG_VERSION"),
         crate::pricing::embedded_digest()
     )

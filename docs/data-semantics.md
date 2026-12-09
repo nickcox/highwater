@@ -91,7 +91,6 @@ Band heights and Composition use each item's local token estimate, not provider 
 - The call inspector shows **Recorded output** (`usage.recordedOutput`) and, when present, **Recorded reasoning** (`usage.reasoning`) as the source recorded them, and `usage.outputReasoningRelationship` says whether one includes the other. The details are in the usage disclosure rather than a warning. `usage.output` and `reportedCompletionTokens` stay the normalised completion totals, with reasoning counted exactly once when that is known, and costs, running totals and output rates use them.
 - Coverage figures tell apart a recorded zero, a partial figure and an unavailable one. A summary written at the very end of a session can be selected but has no exposure.
 - OpenCode, Claude Code and VS Code Copilot responses include `reconstruction: {status: "partial", explanationCodes: [...]}`, listing what the source does not record; Pi responses leave it out.
-- `session.harnessSessionCost` is `{totalUsd, sinceMs}` when the harness recorded its own session total (Claude Code's `cost-state`, Copilot's `session.usage_checkpoint`, or VS Code Copilot's credits), and `null` otherwise.
 - Known request framing is an approximation for text-only chat routes, not the exact provider serialisation or billing.
 
 ### Timing
@@ -126,7 +125,7 @@ Claude Code keeps this last turn when no duration marker matches, or, without ma
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (1), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (7), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -135,6 +134,8 @@ Three more version numbers identify cached results inside the server and are not
 When the server shuts down, it waits a limited time for work in progress, and a scan still running then cannot publish its results.
 
 ## Cost assessment
+
+Analysis output version 7 removes `session.harnessSessionCost`. The session cost uses only assessed model calls. `reportedCostTotal` still sums recorded per-call costs.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps billed cost and API-equivalent cost apart. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 
@@ -162,7 +163,7 @@ A cache policy says how a provider's usage counters add up to the prompt, so the
 
 Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and may not hold for other versions.
 
-The session catalogue includes optional `firstPrompt`, normalised to one line and limited to 300 characters plus an ellipsis when truncated. Catalogue cost totals include `includesChildren: true` when the recorded parent total already includes subagents (Claude Code). The viewer uses this flag when combining costs with child sessions hidden. A missing `total` means the cost has not been checked; `null` means no cost is available after checking.
+The session catalogue includes optional `firstPrompt`, normalised to one line and limited to 300 characters plus an ellipsis when truncated. For file sessions, `total` is `{kind: "estimate", summary}`, where `summary` has the `costSummary` subtotals and coverage counts without `priceData`. OpenCode still returns `{kind: "recorded", usd}` for the sum of recorded charges only. An omitted `total` means the session has not been checked. `null` means no summary or recorded total could be obtained. A file summary can also have no priced calls, which the viewer shows as unknown. When child sessions are hidden, the viewer adds the parent's own cost and those of all descendants, preserving ranges and noting incomplete coverage.
 
 The catalogue prefers an eligible prompt when choosing `firstPrompt`. For a Claude Code or Codex subagent it shows the parent’s task when its text is visible. A fork in Claude Code, Codex or Pi shows the first inherited prompt, shortened to at most 100 characters including any ellipsis, followed by ` → ` and the fork’s own first prompt. It shows the shortened inherited prompt alone when discovery finds no prompt of the fork’s own. When discovery finds no typed prompt, visible parent task or inherited prompt, it uses the first line of the first bb message.
 
@@ -174,11 +175,11 @@ Catalogue entries also have optional `calls`: `{count, peakInput, models}`, work
 
 While a session file is still being written, the catalogue can show figures from its latest complete read. These figures may not include newly written records. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed.
 
-The figures cache reuses earlier results for file sessions, including results with unavailable figures. A row must match the canonical session path, reader, size and nanosecond modification time. The file fingerprint also covers the VS Code Copilot trace database and its write-ahead log, or Copilot app and CLI’s `workspace.yaml`, where applicable. Its figures version must also match the running Highwater package version and the hash of its bundled price data. A changed identity or figures version makes Highwater compute the figures again. OpenCode figures are computed on each start.
+The figures cache reuses earlier results for file sessions, including results with unavailable figures. A row must match the canonical session path, reader, size and nanosecond modification time. The file fingerprint also covers the VS Code Copilot trace database and its write-ahead log, or Copilot app and CLI’s `workspace.yaml`, where applicable. Its cache version must also match the figures output version, the analysis output version, the running Highwater package version and the hash of its bundled price data. A changed identity or figures version makes Highwater compute the figures again. OpenCode figures are computed on each start.
 
 `highwater serve --no-session-figures` skips that background pass. The catalogue omits both `total` and `calls`, and per-session analysis remains available. You can also set `HIGHWATER_NO_SESSION_FIGURES` to `1`, `true` or any other non-empty value except `0`, `false`, `f`, `no`, `n` and `off` (case-insensitive). An unset, empty or false value leaves the background pass enabled unless you pass the flag.
 
-- `count` is the number of model calls in the loaded session, the same calls as the analysis's `modelCalls` and the summary's **Model calls**. For Pi and Claude Code these are the calls on the active branch, so calls on abandoned branches are not counted, although Pi's cost includes them. Calls the harness made but did not record, such as Claude Code's title and compaction calls, are not counted. Failed attempts that the analysis keeps as calls are counted.
+- `count` is the number of model calls in the loaded session, the same calls as the analysis's `modelCalls` and the summary's **Model calls**. For Pi and Claude Code these are the calls on the active branch, so calls on abandoned branches are not counted. Calls the harness made but did not record, such as Claude Code's title and compaction calls, are not counted. Failed attempts that the analysis keeps as calls are counted.
 - `peakInput` is the largest `reportedPromptTokens` of any call: recorded uncached input plus cache reads plus cache writes, or the recorded total input where the source records only that. Calls whose input is not completely recorded are left out, and it is `null` when no call recorded its whole input. It is not `peakCalculatedVisibleTokens` (the summary's **Peak calculated context**), which is Highwater's estimate of the items it can see in each call's context and needs a full analysis.
 - `models` lists each call's `model` with its number of calls, most calls first. Claude Code's `<synthetic>` model, which marks an API error, and calls with no model are counted in `count` but not listed.
 

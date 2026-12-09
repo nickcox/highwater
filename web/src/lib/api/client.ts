@@ -1,3 +1,4 @@
+import type { CostTotals } from '../types';
 import type { WireSessionAnalysis } from '../types';
 
 export interface SessionListItem {
@@ -17,15 +18,7 @@ export interface SessionListItem {
   /** A Claude Code subagent's type, such as `statusline-setup`. */
   subagentType?: string;
   /** Absent before a lookup or for unsupported sources; null if no total is available. */
-  total?: {
-    usd: number;
-    includesChildren?: boolean;
-    kind: 'recorded' | 'sum' | 'estimated';
-    partial: boolean;
-    sinceMs: number | null;
-    newerUsage?: boolean;
-    throughMs?: number;
-  } | null;
+  total?: { kind: 'estimate'; summary: CostTotals } | { kind: 'recorded'; usd: number } | null;
   /** The calls the session summary counts. Absent before a lookup; null if not available. */
   calls?: {
     count: number;

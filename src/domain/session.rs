@@ -28,7 +28,6 @@ pub(crate) struct NormalizedSession {
     pub model_calls: Vec<NormalizedModelCall>,
     pub compactions: Vec<NormalizedCompaction>,
     pub lineage: Vec<NormalizedLineageEdge>,
-    pub harness_session_cost: Option<HarnessSessionCost>,
     pub turns: Vec<RecordedTurn>,
 }
 
@@ -141,15 +140,6 @@ pub(crate) enum TurnStatus {
 
 pub(crate) fn turn_duration_ms(value: u64) -> Option<u64> {
     (value <= MAX_SAFE_JSON_INTEGER).then_some(value)
-}
-
-/// A session total the harness calculated itself, such as Claude Code's `cost-state`.
-/// It is a running total since `since_ms` and can include calls that are not in
-/// the transcript, so it is never added to call costs or spread across calls.
-#[derive(Debug, Clone, Copy, PartialEq)]
-pub(crate) struct HarnessSessionCost {
-    pub total_usd: f64,
-    pub since_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone)]

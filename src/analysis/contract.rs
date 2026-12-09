@@ -572,7 +572,6 @@ fn export_live_contract() {
         "compaction-legacy",
         "content-kinds",
         "cost-state",
-        "cost-state-restarted",
         "parallel-last",
         "parallel-tools",
         "rewind",
@@ -847,7 +846,7 @@ fn export_live_contract() {
         }
         manifest.push(serde_json::json!({ "name": name, "file": file }));
     }
-    assert_eq!(manifest.len(), 138);
+    assert_eq!(manifest.len(), 137);
     if let Some(directory) = export {
         let manifest = serde_json::json!({ "schemaVersion": ANALYSIS_SCHEMA_VERSION, "outputVersion": ANALYSIS_OUTPUT_VERSION,
             "cases": manifest, "rejections": [
