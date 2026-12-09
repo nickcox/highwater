@@ -76,6 +76,7 @@ export function ContextTab({ threadId }: { threadId: string }) {
       aria-label={explanation}
       className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground"
       style={{
+        cursor: 'default',
         color:
           version === null
             ? undefined
