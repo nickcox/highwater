@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `highwater report` counts recorded OpenCode turns as user-started when compaction leaves no prompt item, or when an earlier call already read the linked prompt.
+
 - Building Highwater from source now requires Rust 1.97 or later.
 
 - In OpenCode sessions, items with equal totals can appear in a different order in cumulative Composition.

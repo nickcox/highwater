@@ -1909,10 +1909,8 @@
             >
               <title>
                 {formatThreadMentions(
-                  (region.turn.promptIsTyped
-                    ? indexed.itemById
-                        .get(region.turn.promptItemId ?? '')
-                        ?.label.replace(/^User · /, '')
+                  (region.turn.promptIsTyped && region.turn.promptItemId
+                    ? indexed.itemById.get(region.turn.promptItemId)?.label.replace(/^User · /, '')
                     : region.turn.prompt) ?? 'Turn start',
                   $threadLabels,
                 )}

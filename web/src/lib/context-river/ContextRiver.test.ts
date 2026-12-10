@@ -1720,6 +1720,8 @@ describe('River turn marks', () => {
       firstCall: call.index,
       lastCall: call.index,
       prompt: `Crowded turn ${call.index}`,
+      promptIsTyped: true,
+      promptItemId: null,
       durationMs: null,
       status: 'completed',
       combinedCalls: false,

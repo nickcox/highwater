@@ -171,7 +171,7 @@ fn figures_match_full_load_for_every_opencode_fixture() {
         if !name.ends_with(".sql") || name.ends_with("-schema.sql") {
             continue;
         }
-        let modern = name == "modern.sql";
+        let modern = matches!(name, "modern.sql" | "modern-pre-compaction.sql");
         let directory = tempfile::tempdir().unwrap();
         let database = directory.path().join("fixture.db");
         let writer = Connection::open(&database).unwrap();
@@ -182,6 +182,11 @@ fn figures_match_full_load_for_every_opencode_fixture() {
                 SCHEMA
             })
             .unwrap();
+        if name == "modern-pre-compaction.sql" {
+            writer
+                .execute_batch(include_str!("../../fixtures/opencode/modern.sql"))
+                .unwrap();
+        }
         if !modern && name != "simple.sql" {
             writer
                 .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))

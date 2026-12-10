@@ -8238,8 +8238,8 @@ function Ng(e, t) {
 		return () => cancelAnimationFrame(r);
 	});
 	let m = /* @__PURE__ */ P(() => {
-		if (t.turn.promptIsTyped) return "";
-		let e = (t.indexed.itemById.get(t.turn.promptItemId ?? "")?.preview?.text ?? "").split(/\r?\n/).filter((e) => e.trim()), n = (t.turn.prompt ?? "").replace(/…$/, "").trim();
+		if (t.turn.promptIsTyped || !t.turn.promptItemId) return "";
+		let e = (t.indexed.itemById.get(t.turn.promptItemId)?.preview?.text ?? "").split(/\r?\n/).filter((e) => e.trim()), n = (t.turn.prompt ?? "").replace(/…$/, "").trim();
 		for (; e.length && n;) {
 			let t = e[0].trim();
 			if (!n.startsWith(t) && !t.startsWith(n)) break;
@@ -12585,7 +12585,7 @@ function _2(e, t) {
 		var s = Xy(), c = z(L(s), !0);
 		M(s), V((e) => {
 			Y(s, "x", a()), Y(s, "y", 500 - N.bottom), Y(s, "width", o() - a()), K(c, e);
-		}, [() => Jo((i().turn.promptIsTyped ? t.indexed.itemById.get(i().turn.promptItemId ?? "")?.label.replace(/^User · /, "") : i().turn.prompt) ?? "Turn start", n())]), G(e, s);
+		}, [() => Jo((i().turn.promptIsTyped && i().turn.promptItemId ? t.indexed.itemById.get(i().turn.promptItemId)?.label.replace(/^User · /, "") : i().turn.prompt) ?? "Turn start", n())]), G(e, s);
 	});
 	var ni = B(ti), ri = L(ni);
 	J(ri, 17, () => H(Wt), ({ connector: e, index: t }) => e.key, (e, t) => {

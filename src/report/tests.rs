@@ -583,7 +583,90 @@ fn legacy_opencode_report_keeps_automatic_compaction_with_its_request() {
     assert_eq!((turns[1].first_call, turns[1].last_call), (3, 4));
     assert_eq!(turns[1].starter, "user");
     assert_eq!(turns[1].prompt, Some("Next request"));
+    let prompt_id = analysis.turns[1].prompt_item_id.as_deref().unwrap();
+    let prompt_item = analysis
+        .context_items
+        .iter()
+        .find(|item| item.id == prompt_id)
+        .unwrap();
+    assert_eq!(prompt_item.presence[0].start_call, turns[1].first_call);
     assert_eq!(user_turns(&analysis), [1, 1, 2, 2]);
+}
+
+#[test]
+fn modern_opencode_report_counts_prompt_compacted_before_the_first_reply() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("opencode.db");
+    let writer = rusqlite::Connection::open(&database).unwrap();
+    for sql in [
+        include_str!("../../fixtures/opencode/modern-schema.sql"),
+        include_str!("../../fixtures/opencode/modern.sql"),
+        include_str!("../../fixtures/opencode/modern-pre-compaction.sql"),
+    ] {
+        writer.execute_batch(sql).unwrap();
+    }
+    let locator = crate::source::SessionLocator::OpenCode {
+        database,
+        native_id: "ses_modern".into(),
+    };
+    let (_, mut analysis) = analyse(&locator, CONFIG).unwrap();
+    let recorded = &analysis.turns[1];
+    assert_eq!((recorded.first_call, recorded.last_call), (3, 4));
+    assert!(recorded.combined_calls);
+    assert!(recorded.prompt_item_id.is_none());
+    assert_eq!(recorded.prompt.as_deref(), Some("Next request"));
+    assert!(analysis.context_items.iter().all(|item| {
+        item.metadata.get("sourceMessageId").map(String::as_str) != Some("msg_new")
+    }));
+
+    let turns = super::build::report_turns(&analysis);
+    assert_eq!(turns.len(), 2);
+    assert_eq!((turns[1].first_call, turns[1].last_call), (3, 4));
+    assert_eq!(turns[1].starter, "user");
+    assert_eq!(turns[1].prompt, Some("Next request"));
+    assert_eq!(user_turns(&analysis), [1, 1, 2, 2]);
+
+    analysis.turns[1].turn.prompt = None;
+    let turns = super::build::report_turns(&analysis);
+    assert_eq!(turns[1].starter, "user");
+    assert_eq!(turns[1].prompt, None);
+}
+
+#[test]
+fn legacy_opencode_report_counts_linked_queued_prompt_at_its_own_turn() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("opencode.db");
+    let writer = rusqlite::Connection::open(&database).unwrap();
+    for sql in [
+        include_str!("../../fixtures/opencode/legacy-schema.sql"),
+        include_str!("../../fixtures/opencode/simple.sql"),
+        include_str!("../../fixtures/opencode/turns.sql"),
+    ] {
+        writer.execute_batch(sql).unwrap();
+    }
+    let locator = crate::source::SessionLocator::OpenCode {
+        database,
+        native_id: "ses_synthetic".into(),
+    };
+    let (_, mut analysis) = analyse(&locator, CONFIG).unwrap();
+    let turns = super::build::report_turns(&analysis);
+    assert_eq!(turns.len(), 2);
+    assert_eq!((turns[1].first_call, turns[1].last_call), (3, 4));
+    assert_eq!(turns[1].starter, "user");
+    assert_eq!(turns[1].prompt, Some("Synthetic follow-up"));
+    assert_eq!(user_turns(&analysis), [1, 1, 2, 2]);
+
+    let prompt_id = analysis.turns[1].prompt_item_id.as_deref().unwrap();
+    let prompt_item = analysis
+        .context_items
+        .iter_mut()
+        .find(|item| item.id == prompt_id)
+        .unwrap();
+    assert_eq!(prompt_item.presence[0].start_call, 2);
+    prompt_item
+        .metadata
+        .insert("sentBy".into(), "harness".into());
+    assert_eq!(user_turns(&analysis), [1, 1, 1, 1]);
 }
 
 #[test]

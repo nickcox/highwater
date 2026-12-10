@@ -417,6 +417,7 @@ impl TurnRange {
             starter: None,
             first_call: self.first_call,
             last_call: self.last_call,
+            // Keep the preview even if no call included the original prompt item.
             prompt: preview,
             prompt_item_id: item
                 .filter(|item| !item.presence.is_empty())

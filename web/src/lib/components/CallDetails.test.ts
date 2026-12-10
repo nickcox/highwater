@@ -284,11 +284,12 @@ describe('CallDetails change lists', () => {
     'does not link a turn without a starting item (%s)',
     (promptItemId) => {
       const analysis = testAnalysis();
+      analysis.session.source = 'opencode';
       analysis.turns = [
         {
           firstCall: 1,
           lastCall: 1,
-          prompt: 'Ordinary prompt',
+          prompt: 'Next request',
           promptItemId,
           durationMs: null,
           status: 'completed',
@@ -300,7 +301,7 @@ describe('CallDetails change lists', () => {
         props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true },
       });
       expect(screen.queryByTitle('Show the message that started this turn')).toBeNull();
-      expect(screen.getByText('Ordinary prompt')).toBeVisible();
+      expect(screen.getByText('Next request', { selector: 'p' })).toBeVisible();
     },
   );
 

@@ -51,6 +51,7 @@ pub(super) struct ReportTurn<'a> {
 /// Combine recorded requests and new messages without splitting a recorded request.
 pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
     let copilot = analysis.session.source == crate::domain::Harness::Copilot;
+    let opencode = analysis.session.source == crate::domain::Harness::OpenCode;
     let messages: Vec<_> = analysis
         .context_items
         .iter()
@@ -104,9 +105,12 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
                 !compaction && item.metadata.get("sentBy").map(String::as_str) != Some("harness")
             };
             let linked = recorded.and_then(|turn| turn.prompt_item_id.as_deref());
+            // Copilot and OpenCode link the initiating message, which an earlier call
+            // can read. Other sources can link different items: Claude Code links command
+            // output, and Codex can link a bb message read with the prompt.
             // Other harnesses can link an item that is not the typed prompt: Claude Code
             // links command output, and Codex can link a bb message read with the prompt.
-            let user = if let Some(id) = linked.filter(|_| copilot) {
+            let user = if let Some(id) = linked.filter(|_| copilot || opencode) {
                 messages
                     .iter()
                     .map(|(_, item)| *item)
@@ -114,9 +118,13 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
             } else {
                 at_start.iter().rev().copied().find(|item| is_user(item))
             };
+            // Both OpenCode readers record turns from user prompts, even when
+            // compaction leaves the original prompt with no item to link.
+            let user_started =
+                user.is_some() || (opencode && recorded.is_some() && linked.is_none());
             let starter = if compaction {
                 "compaction"
-            } else if user.is_some() {
+            } else if user_started {
                 "user"
             } else {
                 at_start
@@ -131,7 +139,7 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
                     .get(index + 1)
                     .map_or(analysis.model_calls.len(), |next| next - 1),
                 starter,
-                prompt: if user.is_some() {
+                prompt: if user_started && !compaction {
                     if recorded.is_some_and(|turn| turn.prompt_is_typed) {
                         linked
                             .and_then(|id| analysis.context_items.iter().find(|item| item.id == id))

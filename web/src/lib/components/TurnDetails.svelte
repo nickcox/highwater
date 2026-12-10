@@ -33,8 +33,8 @@
     return () => cancelAnimationFrame(frame);
   });
   let preview = $derived.by(() => {
-    if (turn.promptIsTyped) return '';
-    const text = indexed.itemById.get(turn.promptItemId ?? '')?.preview?.text ?? '';
+    if (turn.promptIsTyped || !turn.promptItemId) return '';
+    const text = indexed.itemById.get(turn.promptItemId)?.preview?.text ?? '';
     const lines = text.split(/\r?\n/).filter((line) => line.trim());
     let shown = (turn.prompt ?? '').replace(/…$/, '').trim();
     while (lines.length && shown) {
@@ -145,9 +145,9 @@
     <span id={`${timingId}-prompt-action`} class="sr-only">
       Show the message that started this turn
     </span>
-  {:else if turn.prompt}<p class="prompt">
-      {formatThreadMentions(turn.prompt, $threadLabels)}
-    </p>{/if}
+  {:else if turn.prompt}
+    <p class="prompt">{formatThreadMentions(turn.prompt, $threadLabels)}</p>
+  {/if}
   {#if preview}<p class="preview"><ThreadMentionText text={preview} /></p>{/if}
   <dl>
     <div>
