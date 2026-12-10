@@ -12,6 +12,8 @@ The wider thread card shows the same bar beside bb's token usage, with call and 
 
 ## Requirements
 
+Requires bb 0.51 or later.
+
 The plugin can use a Highwater executable on the agent machine’s PATH if it reports the pinned version or newer. Otherwise, it downloads a pinned binary from GitHub, verifies its archive and executable checksums, and caches it privately for offline use.
 
 ## Session content

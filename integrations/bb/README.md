@@ -4,6 +4,10 @@
 
 The plugin runs a private Highwater server on the agent's machine, reads its catalogue and analyses through the existing HTTP API, and prepares compressed transfers and small summaries for bb. It does not read or modify session files itself.
 
+## Requirements
+
+Requires bb 0.51 or later.
+
 ## Try the Context tab
 
 Once the plugin is installed and enabled, open a Pi, Claude Code or Codex thread, show its right panel, select **+** (New tab), then **Context**. You can also find Context in the panel's file/action search. The tab shows the session summary, a Latest call panel, River, Composition, inspector and lifespans. While Follow latest is on, each new call is pinned and summarised in the Latest call panel, and the River shows the most recent calls that fit at about 4 pixels per call. The tab starts with the Visible calls scale; if you choose Session scale, the tab remembers your choice. The tab uses the embed's compact density: smaller text, controls and gaps than the standalone viewer. Pinning another call or selecting the highlighted **Follow latest** button stops following; select it again to resume. While following, Clear selection clears only a selected item.
@@ -49,7 +53,7 @@ Provisioning tests use synthetic archives and stubbed HTTP responses, covering c
 
 ## Validation and limitations
 
-Verified locally on macOS arm64 with bb 0.49.0 and Highwater 0.5.1. Live lookup and rendering cover Pi, Claude Code and Codex. Live edit/clear checks cover Pi and Claude Code; Codex forks are covered by fixtures.
+Interactive checks on macOS arm64 predate the bb 0.51 requirement. They covered live lookup and rendering for Pi, Claude Code and Codex, and editing messages and clearing context for Pi and Claude Code. Automated tests cover Codex forks using fixtures.
 
 Automated host/process checks have passed in Linux and macOS CI. Interactive validation remains limited to the local Mac, since only one enrolled machine was available. Running agents on a different machine from the bb server, Windows plugin execution and remote access have not been validated. Whether a custom Pi session directory set in the provider configuration reaches the host worker remains unverified.
 

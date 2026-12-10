@@ -78,6 +78,25 @@ describe('prompt search', () => {
     expect(screen.getByRole('row', { name: /^Second task/ })).toBeVisible();
   });
 
+  it('clears prompt snippets and indexing progress when the search is cleared', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn(async () => Response.json(result));
+    vi.stubGlobal('fetch', fetchMock);
+    setup();
+    await fireEvent.click(button());
+    await type('Fix');
+    await debounce();
+    expect(screen.getByText('Prompts indexed: 412 of 1,880')).toBeVisible();
+    expect(grid().querySelector('mark')).not.toBeNull();
+
+    await type('');
+    expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
+    expect(grid().querySelector('.prompt-snippet')).toBeNull();
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    await debounce();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('hides progress on 404 and stops requesting prompt matches for this picker', async () => {
     vi.useFakeTimers();
     const fetchMock = vi

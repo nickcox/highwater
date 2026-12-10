@@ -79,13 +79,12 @@ describe('SessionSummary', () => {
       /≈ \D*0\.05 billed per token · ≈ \D*1\.50–\D*1\.75 covered by a subscription/,
     );
     expect(cost).toHaveTextContent('1 failed attempt not counted');
-    // How the cost is worked out, and where the prices came from, are in the tile's note.
-    expect(container.querySelector('#session-cost-note')).toHaveTextContent(
-      'Prices from models.dev',
-    );
+    const note = container.querySelector('#session-cost-note');
+    expect(note).toHaveTextContent('Prices from models.dev');
+    expect(note).toHaveTextContent('Adds the costs of calls shown in the session.');
     const details = container.querySelector('details.session-details')!;
     expect(details).toHaveTextContent('API-equivalent cost (USD)');
-    expect(details).toHaveTextContent('Adds the costs of calls shown in the session.');
+    expect(details).not.toHaveTextContent('What cost covers');
     expect(details).not.toHaveTextContent('Price data');
   });
 
@@ -102,6 +101,9 @@ describe('SessionSummary', () => {
       props: { indexed: indexTestAnalysis(analysis), compact: true },
     });
     expect(compact.container.querySelector('.compact-metrics')).toHaveTextContent('Cost unknown');
+    expect(compact.container.querySelector('.session-details')).toHaveTextContent(
+      'Adds the costs of calls shown in the session.',
+    );
   });
 
   it.each([

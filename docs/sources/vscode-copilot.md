@@ -109,4 +109,4 @@ A session's analysis is identified by the session file's size and modification t
 
 The catalogue takes the first request’s message text, independently of its custom title.
 
-The session table's **Model**, **Calls** and **Peak input** come from loading each session file in full in the background.
+The session table's **Model**, **Calls** and **Peak input** come from loading each session file in full in the background. The cost uses the same calls.

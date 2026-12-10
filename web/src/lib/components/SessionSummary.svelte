@@ -260,10 +260,12 @@
                 <dd>{formatCostSubtotal(costSummary.apiEquivalent, true)}</dd>
               </div>
             {/if}
-            <div>
-              <dt>What cost covers</dt>
-              <dd>{SESSION_COST_EXPLANATION}</dd>
-            </div>
+            {#if compact || !cost}
+              <div>
+                <dt>What cost covers</dt>
+                <dd>{SESSION_COST_EXPLANATION}</dd>
+              </div>
+            {/if}
           </dl>
         </section>
         <section>

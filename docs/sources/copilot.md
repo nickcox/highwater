@@ -81,4 +81,4 @@ With the system prompt and the skills' text recorded, almost all of each call's 
 
 For the first prompt, the catalogue takes `data.content` from the first `user.message` event in the main agent's conversation.
 
-The session table's **Model**, **Calls** and **Peak input** come from loading each session file in full in the background.
+The session table's **Model**, **Calls** and **Peak input** come from loading each session file in full in the background. The cost uses the same calls.

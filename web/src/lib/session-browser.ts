@@ -3,8 +3,9 @@ import {
   sessionCost,
   sessionCostCoverage,
   sessionCostValue,
+  sumSubtotals,
 } from './cost-assessment';
-import type { CostSubtotal, CostTotals } from './types';
+import type { CostTotals } from './types';
 import type { SessionListItem as Session } from './api/client';
 import { sessionTree, withAncestors } from './session-links';
 import { sessionDetailLine } from './session-label';
@@ -217,18 +218,6 @@ export function callsTooltip(calls: Session['calls'], note: string): string {
   ]
     .filter(Boolean)
     .join('\n');
-}
-function sumSubtotals(parts: CostSubtotal[]): CostSubtotal {
-  const included = parts.filter((part) => part.calls > 0);
-  const sum = (key: 'low' | 'high') =>
-    included.length && included.every((part) => part[key] !== null)
-      ? included.reduce((total, part) => total + part[key]!, 0)
-      : null;
-  return {
-    low: sum('low'),
-    high: sum('high'),
-    calls: included.reduce((total, part) => total + part.calls, 0),
-  };
 }
 
 export function rowCost(s: Session, sessions: Session[], includeChildren: boolean) {

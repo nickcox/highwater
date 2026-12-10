@@ -103,22 +103,20 @@ describe('process states', () => {
     expect(() => process.kill(pid!, 0)).toThrow();
   });
   it.skipIf(process.platform === 'win32')(
-    'passes the figures and cache settings in the server environment, supports older binaries and rejects malformed versions',
+    'disables session figures through the environment, supports older binaries and rejects malformed versions',
     async () => {
       const { home, value } = await setup({
         env: {
           PATH: process.env.PATH,
           HIGHWATER_NO_SESSION_FIGURES: '0',
-          HIGHWATER_NO_SESSION_CACHE: '0',
-          HIGHWATER_NO_PROMPT_SEARCH: '0',
         },
       });
       const path = await executable(
         home,
         `if (process.argv.includes('--version')) console.log('highwater 0.7.0');
 else if (process.env.HIGHWATER_NO_SESSION_FIGURES === '1' &&
-         process.env.HIGHWATER_NO_SESSION_CACHE === '1' &&
-         process.env.HIGHWATER_NO_PROMPT_SEARCH === '1' &&
+         process.env.HIGHWATER_NO_SESSION_CACHE === undefined &&
+         process.env.HIGHWATER_NO_PROMPT_SEARCH === undefined &&
          !process.argv.includes('--no-session-cache') &&
          !process.argv.includes('--no-session-figures')) {
   require('node:http').createServer().listen(0, '127.0.0.1', function () {

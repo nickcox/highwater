@@ -1,5 +1,4 @@
-import type { CostTotals } from '../types';
-import type { WireSessionAnalysis } from '../types';
+import type { CostTotals, WireSessionAnalysis } from '../types';
 
 export interface SessionListItem {
   id: string;

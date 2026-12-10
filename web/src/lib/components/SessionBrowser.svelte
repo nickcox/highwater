@@ -50,6 +50,7 @@
   $effect(() => {
     const text = browserState.search;
     promptMatch = undefined;
+    promptProgress = undefined;
     if (promptSearchOff || !text.trim()) return;
 
     const controller = new AbortController();
@@ -59,7 +60,6 @@
         const response = await fetchPromptSearch(text, signal);
         if (signal.aborted || text !== browserState.search) return;
         if (response === null) {
-          promptProgress = undefined;
           promptSearchOff = true;
           return;
         }
@@ -67,7 +67,7 @@
         promptProgress = indexed < total ? { indexed, total } : undefined;
         promptMatch = { text, snippets: new Map(results.map(({ id, snippet }) => [id, snippet])) };
       } catch {
-        if (!signal.aborted && text === browserState.search) promptProgress = undefined;
+        // Keep the catalogue matches when prompt search fails.
       }
     }, 150);
     return () => {

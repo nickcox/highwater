@@ -265,8 +265,6 @@ export class HighwaterProcess {
         env: {
           ...this.env,
           HIGHWATER_NO_SESSION_FIGURES: '1',
-          HIGHWATER_NO_SESSION_CACHE: '1',
-          HIGHWATER_NO_PROMPT_SEARCH: '1',
         },
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],

@@ -143,21 +143,25 @@ export interface SessionCostLine {
   split: string | null;
 }
 
+export function sumSubtotals(parts: CostSubtotal[]): CostSubtotal {
+  const included = parts.filter((part) => part.calls > 0);
+  const sum = (key: 'low' | 'high') =>
+    included.length && included.every((part) => part[key] !== null)
+      ? included.reduce((total, part) => total + part[key]!, 0)
+      : null;
+  return {
+    low: sum('low'),
+    high: sum('high'),
+    calls: included.reduce((total, part) => total + part.calls, 0),
+  };
+}
+
 /** The session's cost at API rates: what each call recorded or would cost per token,
  * including calls covered by a subscription. `split` is set only when the session has
  * both kinds of call, because only then does the total mix money spent with notional cost. */
 export function sessionCost(summary: CostTotals): SessionCostLine | null {
-  const parts = [summary.billed, summary.apiEquivalent].filter((part) => part.calls > 0);
-  if (parts.length === 0) return null;
-  const sum = (key: 'low' | 'high') =>
-    parts.some((part) => part[key] === null)
-      ? null
-      : parts.reduce((total, part) => total + (part[key] ?? 0), 0);
-  const total: CostSubtotal = {
-    low: sum('low'),
-    high: sum('high'),
-    calls: parts.reduce((count, part) => count + part.calls, 0),
-  };
+  const total = sumSubtotals([summary.billed, summary.apiEquivalent]);
+  if (total.calls === 0) return null;
   const calls = (count: number) => `${count.toLocaleString('en-AU')} call${count === 1 ? '' : 's'}`;
   return {
     label: 'Cost',
@@ -166,7 +170,7 @@ export function sessionCost(summary: CostTotals): SessionCostLine | null {
     note: calls(total.calls),
     title: SESSION_COST_EXPLANATION,
     split:
-      parts.length === 2
+      summary.billed.calls > 0 && summary.apiEquivalent.calls > 0
         ? `${formatCostSubtotal(summary.billed, true)} billed per token · ${formatCostSubtotal(summary.apiEquivalent, true)} covered by a subscription`
         : null,
   };
