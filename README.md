@@ -33,7 +33,7 @@ nix profile install github:nickcox/highwater
 nix run github:nickcox/highwater
 ```
 
-With Cargo (Rust 1.91 or newer). The built interface is included in the repository, so Node is not needed:
+With Cargo (Rust 1.97 or newer). The built interface is included in the repository, so Node is not needed:
 
 ```bash
 cargo install --git https://github.com/nickcox/highwater --locked

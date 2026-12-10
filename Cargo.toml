@@ -2,7 +2,7 @@
 name = "highwater"
 version = "0.8.0"
 edition = "2021"
-rust-version = "1.91"
+rust-version = "1.97"
 description = "A local viewer for how coding-agent sessions use their context window, call by call"
 license = "MIT"
 repository = "https://github.com/nickcox/highwater"
@@ -33,7 +33,7 @@ rust-embed = "8"
 mime_guess = "2"
 blake3 = "1"
 percent-encoding = "2"
-tiktoken = { version = "=4.1.2", default-features = false, features = ["vocab-openai"] }
+tiktoken = { version = "=5.9.1", default-features = false, features = ["vocab-openai"] }
 regex = "1"
 rustc-hash = "2"
 unicode-normalization = "0.1"
@@ -50,6 +50,6 @@ same-file = "1"
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 
-# Newer clippy versions leave this out of the default set, but the 1.91 check in CI reports it.
+# Keep this lint enabled across Clippy versions.
 [lints.clippy]
 uninlined_format_args = "warn"

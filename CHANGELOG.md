@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Building Highwater from source now requires Rust 1.97 or later.
+
 - In OpenCode sessions, items with equal totals can appear in a different order in cumulative Composition.
 
 - API: analysis responses now report whether the reader supplies recorded cost components and, where supported, what its per-call timing measures.

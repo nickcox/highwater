@@ -171,9 +171,14 @@ def rust_packages():
                     ):
                         raise SystemExit(f'Update data/tokenization/{filename} from cortexkit-tokens')
             if name == 'tiktoken' and {feature for feature in features if feature.startswith('vocab-')} != {
-                'vocab-openai', 'vocab-cl100k_base', 'vocab-o200k_base', 'vocab-p50k_base', 'vocab-r50k_base',
+                'vocab-openai', 'vocab-decoder', 'vocab-cl100k_base', 'vocab-o200k_base',
+                'vocab-p50k_base', 'vocab-r50k_base',
             }:
                 raise SystemExit('Review the bundled tiktoken vocabulary notices')
+            if name == 'tiktoken-vocab-openai' and features != {
+                'cl100k_base', 'o200k_base', 'p50k_base', 'r50k_base',
+            }:
+                raise SystemExit('Review the bundled tiktoken-vocab-openai notices')
             if name == 'libsqlite3-sys' and (
                 'bundled' not in features or 'bundled-sqlcipher' in features or 'sqlcipher' in features
             ):

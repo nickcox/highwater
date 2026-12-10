@@ -1,6 +1,6 @@
 use crate::domain::ModelTarget;
 
-const TIKTOKEN_VERSION: &str = "tiktoken-4.1.2";
+const TIKTOKEN_VERSION: &str = "tiktoken-5.9.1";
 // Anthropic publishes no tokenizer for Claude 3 or later. Claude estimates come from the port
 // of ctok in `claude/`, a reconstruction of each tokenizer generation from count_tokens
 // measurements, at the ctok commit named here.
