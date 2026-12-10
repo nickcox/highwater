@@ -79,12 +79,11 @@ it('keeps another caller working when a host RPC is cancelled during a shared fe
   const input = { binaryPath, sessionId: 'pi-probe', ifNoneMatch: null };
   const controller = new AbortController();
   const first = harness.experimental_call('openAnalysis', input, { signal: controller.signal });
-  const rejected = expect(first).rejects.toThrow();
   const other = harness.experimental_call('summary', input);
   await started.promise;
   controller.abort();
   pending.resolve(response(analysis()));
-  await rejected;
+  await expect(first).rejects.toThrow();
   expect(await other).toMatchObject({ status: 'ok' });
   expect(fetcher.mock.calls.filter(([url]) => String(url).endsWith('/analysis'))).toHaveLength(1);
 });
