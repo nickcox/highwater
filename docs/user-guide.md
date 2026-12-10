@@ -16,7 +16,7 @@ OpenCode sessions can appear before their first prompts. Highwater reads the pro
 
 With child sessions hidden, a parent row adds the costs and call figures from all its descendants. The session header always covers only the open session. Tick **Child sessions** to see each session's own figures in the table.
 
-**Cost** adds the recorded charges or API-rate estimates for the model calls shown in the session. It includes what subscription calls would have cost at API rates, so it is not an invoice. It leaves out Claude Code title and compaction calls that the transcript does not record, calls on Pi's abandoned branches, Copilot app and CLI subagent calls, and VS Code Copilot's own calls for tasks such as generating titles, writing progress messages and grouping tools. The session table and header use the same estimate for each session.
+**Cost** adds the recorded charges or API-rate estimates for the model calls shown in the session. It includes what subscription calls would have cost at API rates. It leaves out Claude Code title and compaction calls that the transcript does not record, calls on Pi's abandoned branches, Copilot app and CLI subagent calls, and VS Code Copilot's own calls for tasks such as generating titles, writing progress messages and grouping tools. The session table and header use the same estimate for each session.
 
 Hover over a cost to see what it covers. **Partial** means some calls could not be priced or some child session figures are unavailable. **Unknown** means no amount is available after checking. All dollar amounts in Highwater are in US dollars (USD). Session costs are shown to the nearest cent, and call costs show up to four decimal places. Small positive amounts are shown as `<$0.01` or `<$0.0001` rather than zero. Highwater reads uncached sessions in order of most recent change.
 
@@ -76,7 +76,7 @@ When the view is 760 pixels wide or less, the session summary shows calls, items
 
 The summary shows the number of model calls and context items, the peak calculated context, and the cost.
 
-**Cost** is the session's cost at API rates: each call's recorded cost, or an estimate at the provider's rate on the call's date. Calls covered by a subscription, such as a ChatGPT plan, are priced at what they would have cost. It is not an invoice. When a session has both kinds of call, a line underneath splits the cost into what was billed per token and what a subscription covered. Calls without a price, and failed attempts, are counted under the amount. The Cost tile's note explains how the cost was worked out and where the prices came from; see [cost assessment](data-semantics.md#cost-assessment) for the rules.
+**Cost** is the session's cost at API rates: each call's recorded cost, or an estimate at the provider's rate on the call's date. Calls covered by a subscription, such as a ChatGPT plan, are priced at what they would have cost. When a session has both kinds of call, a line underneath splits the cost into what was billed per token and what a subscription covered. Calls without a price, and failed attempts, are counted under the amount. The Cost tile's note explains how the cost was worked out and where the prices came from; see [cost assessment](data-semantics.md#cost-assessment) for the rules.
 
 **Estimates: good / partial / rough** rates the River's token estimates by how closely they match the input the provider reported: within 2% on the median is good, within 10% partial. When nothing can be compared, it rates them by how the tokens were counted. Its note explains the rating and lists what the source does not record.
 
@@ -126,7 +126,7 @@ Neither cache figures nor costs are divided among items. The track shares the Ri
 
 ## Composition
 
-**Composition** is a separate tab. It starts in **Cumulative** scope, which adds each item's estimate once for every call it was present in, up to the pinned call or across the whole session when nothing is pinned. That measures how much each item was sent, in estimated token-turns; it is not unique content, provider usage, billed tokens or cost. **At call** shows the estimates at one call.
+**Composition** is a separate tab. It starts in **Cumulative** scope, which adds each item's estimate once for every call it was present in, up to the pinned call or across the whole session when nothing is pinned. That measures how much each item was sent, in estimated token-turns, not provider usage or cost. **At call** shows the estimates at one call.
 
 The treemap's areas and shares use the estimates available in that scope. When coverage is missing or partial, Composition shows a notice above the totals or in the **About these totals** popover beside them. Items too small to draw, with zero estimates or with no estimate are still listed in the ranked **List**. Provider prompt counts, known request framing and reconciliation details are shown only in **At call** scope, under **Compare with provider usage**.
 
