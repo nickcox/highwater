@@ -2,7 +2,7 @@
 
 ## Requirements
 
-Rust **1.91 or newer**, Node **24 LTS or newer**, npm, Bash, Python 3, curl and rsync.
+Rust **1.91 or newer**, Node **24 LTS (24.15.0 or later)** or **26+**, npm, Bash, Python 3, curl and rsync.
 
 `Cargo.toml` declares the Rust minimum, and it is tested with 1.91.0: the pinned `cortexkit-tokens` 0.2.0 uses `str::floor_char_boundary`, which needs 1.91. A dependency change must keep this minimum, or raise it and test the new one; the Rust edition alone does not guarantee it.
 
