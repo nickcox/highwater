@@ -104,6 +104,8 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
                 !compaction && item.metadata.get("sentBy").map(String::as_str) != Some("harness")
             };
             let linked = recorded.and_then(|turn| turn.prompt_item_id.as_deref());
+            // Other harnesses can link an item that is not the typed prompt: Claude Code
+            // links command output, and Codex can link a bb message read with the prompt.
             let user = if let Some(id) = linked.filter(|_| copilot) {
                 messages
                     .iter()
