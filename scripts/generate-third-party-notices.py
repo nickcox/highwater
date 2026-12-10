@@ -47,6 +47,10 @@ RUST_EXCLUDED_FILES = {
     'libsqlite3-sys': {'sqlcipher/LICENSE'},
 }
 
+# These crates link to Apple frameworks. Their published archives omit the upstream notice.
+OBJC2_NOTICE_REVISION = '7b1abfd750a2cacaea71d6a56ecfb83cb7de560b'
+OBJC2_NOTICE_CRATES = {'objc2-core-foundation', 'objc2-core-services'}
+
 # Inspect the production output, including code from transitive npm packages and Vite's
 # virtual runtime modules. A write-free build leaves the committed web and embed files alone.
 WEB_MODULE_IDS = r"""
@@ -178,6 +182,14 @@ def rust_packages():
             files = set(licence_files(directory, RUST_EXCLUDED_FILES.get(name, ())))
             if declared:
                 files.add(directory / declared)
+            if name in OBJC2_NOTICE_CRATES and not files:
+                vcs = json.loads((directory / '.cargo_vcs_info.json').read_text(encoding='utf-8'))
+                if (vcs['git']['sha1'] != OBJC2_NOTICE_REVISION
+                    or package['license'] != 'Zlib OR Apache-2.0 OR MIT'):
+                    raise SystemExit(f'Review the upstream licence for {name} {version}')
+                files.update(ROOT / 'data/licences' / filename for filename in (
+                    'NOTICE.objc2.md', 'LICENSE.objc2-apache-2.0',
+                ))
             if not files:
                 raise SystemExit(f'Missing licence text for Rust crate {name} {version}')
             crates[f'{name} {version}'].update(files)
