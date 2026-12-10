@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- The Turn section shows the prompt you typed, up to 640 characters, without text the harness added, for Copilot app, CLI and VS Code Copilot sessions.
+
+- API: added optional `turns[].promptIsTyped` to mark prompts that use typed text instead of the stored-message preview.
+
 - Highwater now shows failed and interrupted Pi turns, uses the final Claude Code reply to label turns with recorded durations, estimates missing Codex turn durations from matching events, and leaves bb messages out of VS Code Copilot user-turn counts.
 
 - The viewer now shows turn details, turn navigation and River turn marks for OpenCode sessions stored in the older layout.

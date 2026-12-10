@@ -336,9 +336,21 @@ fn copilot_readers_keep_full_typed_text_beside_the_rendered_message() {
         let session = load_session(path, reader).unwrap();
         assert_prompts(&session, &[&prompt], listing);
         assert_bb_count(&session, 3);
-        assert!(session.context_items.iter().any(|item| {
-            matches!(&item.payload, TokenizationPayload::UserMessage(message)
+        let item = session
+            .context_items
+            .iter()
+            .find(|item| {
+                matches!(&item.payload, TokenizationPayload::UserMessage(message)
                 if matches!(message.parts.as_slice(), [ContentPart::Text(text)] if text == sent))
-        }));
+            })
+            .unwrap();
+        assert_eq!(item.label, "User · First line");
+        let turn = session
+            .turns
+            .iter()
+            .find(|turn| turn.prompt_item_id.as_ref() == Some(&item.id))
+            .unwrap();
+        assert_eq!(turn.prompt.as_deref(), Some(prompt.as_str()));
+        assert!(turn.prompt_is_typed);
     }
 }

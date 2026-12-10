@@ -16,7 +16,7 @@ The session table reads `data.context.branch` from `session.start` and `session.
 
 ## Typed prompts
 
-Highwater records the main agent’s `user.message.data.content` as the typed prompt. It skips bb messages, replay checkpoints and subagent events. The context view still uses the separately recorded `transformedContent` when available.
+Highwater records the main agent’s `user.message.data.content` as the typed prompt. It skips bb messages, replay checkpoints and subagent events. The Turn section uses the typed prompt. The item preview and context accounting still use the separately recorded `transformedContent` when available.
 
 ## Format
 

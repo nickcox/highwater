@@ -119,6 +119,9 @@ pub(crate) struct RecordedTurn {
     pub first_call: usize,
     pub last_call: usize,
     pub prompt: Option<String>,
+    /// The prompt is a typed-text preview; do not append the stored message preview.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub prompt_is_typed: bool,
     pub prompt_item_id: Option<String>,
     pub duration_ms: Option<u64>,
     /// Highwater estimated the duration from the prompt's and final reply's timestamps,

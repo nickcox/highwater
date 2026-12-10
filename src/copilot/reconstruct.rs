@@ -40,6 +40,7 @@ struct CompactionStart {
 struct UserTurn {
     item_id: String,
     prompt: Option<String>,
+    prompt_is_typed: bool,
     starter: Option<&'static str>,
     line: usize,
     start_at_call: bool,
@@ -152,6 +153,7 @@ impl UserTurns {
                     last_call,
                     prompt_item_id: Some(request.item_id),
                     prompt: request.prompt,
+                    prompt_is_typed: request.prompt_is_typed,
                     duration_ms,
                     duration_estimated: true,
                     status,
@@ -535,9 +537,15 @@ impl State {
                 self.user_turns
                     .by_interaction
                     .insert(interaction, self.user_turns.requests.len());
+                let typed_prompt = self
+                    .prompt_records
+                    .last()
+                    .and_then(PromptRecord::turn_prompt);
                 self.user_turns.requests.push(UserTurn {
                     item_id: user.id.clone(),
-                    prompt: crate::pi::reconstruct::user_message_line(&typed),
+                    prompt_is_typed: typed_prompt.is_some(),
+                    prompt: typed_prompt
+                        .or_else(|| crate::pi::reconstruct::user_message_line(&typed)),
                     starter,
                     line,
                     start_at_call: queued,

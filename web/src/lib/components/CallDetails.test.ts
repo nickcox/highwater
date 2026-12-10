@@ -304,6 +304,33 @@ describe('CallDetails change lists', () => {
     },
   );
 
+  it('shows the full typed prompt without the stored message preview', async () => {
+    const analysis = testAnalysis();
+    const item = analysis.contextItems[0];
+    item.preview = { text: 'Added context\nStored message', kind: 'text', truncated: false };
+    const prompt = `First line\n${'Long detail '.repeat(40)}\nLast line`;
+    const turn = {
+      firstCall: 1,
+      lastCall: 1,
+      prompt,
+      promptIsTyped: true,
+      promptItemId: item.id,
+      durationMs: null,
+      status: null,
+      combinedCalls: false,
+    };
+    analysis.turns = [turn];
+    const onSelectItem = vi.fn();
+    render(TurnDetails, {
+      props: { turn, callIndex: 1, indexed: indexTestAnalysis(analysis), onSelectItem },
+    });
+    const button = screen.getByRole('button', { name: 'Show starting message' });
+    expect(button.querySelector('.collapsed')?.textContent).toBe(prompt);
+    expect(screen.queryByText(/Added context|Stored message/)).not.toBeInTheDocument();
+    await fireEvent.click(button);
+    expect(onSelectItem).toHaveBeenCalledWith(item.id);
+  });
+
   it('opens the starting message and shows its remaining preview', async () => {
     const analysis = testAnalysis();
     const item = analysis.contextItems[0];

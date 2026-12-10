@@ -2,6 +2,9 @@
 
 use super::NormalizedSession;
 
+const TURN_PROMPT_LIMIT: usize = 640;
+const LINE_BREAKS: [char; 4] = ['\r', '\n', '\u{2028}', '\u{2029}'];
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum PromptKind {
     Message,
@@ -47,6 +50,25 @@ impl PromptRecord {
         }
     }
 
+    pub(crate) fn turn_prompt(&self) -> Option<String> {
+        let text = self.typed_text()?.trim();
+        let tag = text
+            .split_once(LINE_BREAKS)
+            .filter(|(first, _)| is_short_bracketed_tag(first.trim_end()));
+        let mut chars = tag
+            .map_or("", |(first, _)| first.trim_end())
+            .chars()
+            .chain(tag.map(|_| ' '))
+            .chain(tag.map_or(text, |(_, rest)| rest.trim_start()).chars());
+        let mut preview: String = chars.by_ref().take(TURN_PROMPT_LIMIT).collect();
+        if chars.next().is_some() {
+            preview.pop();
+            preview.truncate(preview.trim_end().len());
+            preview.push('…');
+        }
+        Some(preview)
+    }
+
     pub(crate) fn mark_parent_task(&mut self) -> bool {
         if let Self::Typed { text, .. } = self {
             *self = Self::ParentTask(std::mem::take(text));
@@ -55,6 +77,12 @@ impl PromptRecord {
             false
         }
     }
+}
+
+pub(crate) fn is_short_bracketed_tag(line: &str) -> bool {
+    line.strip_prefix('[')
+        .and_then(|s| s.strip_suffix(']'))
+        .is_some_and(|tag| (1..=80).contains(&tag.chars().count()) && !tag.contains(['[', ']']))
 }
 
 /// Prefer user prompts and parent tasks. Use only the header line as a bb fallback.
@@ -142,4 +170,25 @@ pub(crate) fn append_prompt(text: &mut String, prompt: &str) {
         text.push('\n');
     }
     text.push_str(prompt);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn turn_prompt_trims_joins_a_tag_and_caps_unicode_text() {
+        let tail = "猫".repeat(650);
+        let prompt = PromptRecord::message(&format!(" \r\n[tag]\n\n First line\n{tail}  "));
+        let preview = prompt.turn_prompt().unwrap();
+        assert!(preview.starts_with("[tag] First line\n"));
+        assert!(preview.ends_with('…'));
+        assert_eq!(preview.chars().count(), TURN_PROMPT_LIMIT);
+        assert_eq!(
+            PromptRecord::message(" \n First\nSecond  ")
+                .turn_prompt()
+                .as_deref(),
+            Some("First\nSecond")
+        );
+    }
 }

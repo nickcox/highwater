@@ -20,7 +20,21 @@
     indexed: IndexedAnalysis;
     onSelectItem?: (id: string) => void;
   } = $props();
+  let expandedTurn = $state.raw<RecordedTurn>();
+  let expanded = $derived(expandedTurn === turn);
+  let typedText = $state<HTMLSpanElement>();
+  let promptHeight = $state(0);
+  let promptWidth = $state(0);
+  let canExpand = $state(false);
+  $effect(() => {
+    const [text, width, height] = [typedText, promptWidth, promptHeight];
+    const frame = requestAnimationFrame(() => {
+      canExpand = !!text && width > 0 && text.scrollHeight > height;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
   let preview = $derived.by(() => {
+    if (turn.promptIsTyped) return '';
     const text = indexed.itemById.get(turn.promptItemId ?? '')?.preview?.text ?? '';
     const lines = text.split(/\r?\n/).filter((line) => line.trim());
     let shown = (turn.prompt ?? '').replace(/…$/, '').trim();
@@ -99,11 +113,33 @@
   {#if turn.promptItemId}
     <button
       class="prompt"
+      aria-label={turn.promptIsTyped ? 'Show starting message' : undefined}
       title="Show the message that started this turn"
       aria-describedby={`${timingId}-prompt-action`}
       onclick={() => onSelectItem(turn.promptItemId!)}
-      >{formatThreadMentions(turn.prompt ?? 'Show starting message', $threadLabels)}</button
     >
+      {#if turn.promptIsTyped && turn.prompt}
+        <span
+          class="typed"
+          class:collapsed={!expanded}
+          id={`${timingId}-typed-prompt`}
+          bind:this={typedText}
+          bind:clientHeight={promptHeight}
+          bind:clientWidth={promptWidth}>{formatThreadMentions(turn.prompt, $threadLabels)}</span
+        >
+      {:else}
+        {formatThreadMentions(turn.prompt ?? 'Show starting message', $threadLabels)}
+      {/if}
+    </button>
+    {#if turn.promptIsTyped && (expanded || canExpand)}
+      <button
+        class="toggle-prompt"
+        aria-expanded={expanded}
+        aria-controls={`${timingId}-typed-prompt`}
+        onclick={() => (expandedTurn = expanded ? undefined : turn)}
+        >{expanded ? 'Show less' : 'Show more'}</button
+      >
+    {/if}
     <span id={`${timingId}-prompt-action`} class="sr-only"
       >Show the message that started this turn</span
     >
@@ -243,6 +279,20 @@
   .prompt {
     margin-block-start: 0.4rem;
     overflow-wrap: anywhere;
+  }
+  .typed {
+    display: block;
+    white-space: pre-wrap;
+  }
+  .typed.collapsed {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    line-clamp: 3;
+    overflow: hidden;
+  }
+  .toggle-prompt {
+    display: block;
   }
   button.prompt {
     border: 0;

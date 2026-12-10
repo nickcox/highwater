@@ -105,7 +105,7 @@ Each recognised analysis turn has a `summary`. `reportedPromptTokens`, `reported
 
 `firstCallInputTokens` and `lastCallInputTokens` are the reported input of the first and last calls, or null when unavailable. They are not the sum of input across calls. Tool counts are not part of `summary`; the viewer counts tool calls and failures from each turn's calls' `toolCallsAfter` entries. Unfinished summaries cover only calls recorded so far. Analysis output version 4 adds these summaries without changing the reader's turn ranges. Older analyses can omit `summary`.
 
-User labels and turn prompts join a short bracketed tag alone on the first non-empty line to the next non-empty line. The tag contains 1–80 characters without nested brackets; other first lines stay unchanged. This rule does not apply to assistant text, commands or paths.
+User labels and turn prompts join a short bracketed tag alone on the first non-empty line to the next non-empty line. The tag contains 1–80 characters without nested brackets; other first lines stay unchanged. This rule does not apply to assistant text, commands or paths. When a turn uses typed text, it joins the tag to the next line and keeps the remaining lines up to the prompt limit.
 
 In Claude Code, Codex, Pi, VS Code Copilot and Copilot app and CLI sessions, bb messages carry `sentBy: harness`. VS Code Copilot classifies the request item from the typed `message.text`, not the rendered message sent to the model. The first non-empty line identifies the `turnStarter` as `bbSystem` for `[bb system]`, `agentMessage` for `[bb message from thread:…]` or `bbWorkflow` for `[BB workflow …]`. The Copilot app and CLI also mark recognised injected inputs with `sentBy: harness` and `turnStarter: injectedContext`. Neither these inputs nor bb messages count as user turns or reset carried-context age. Steering messages from the Copilot app and CLI do not start report turns.
 
@@ -129,7 +129,7 @@ Legacy OpenCode uses assistant `parentID` to link calls to their initiating prom
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (8), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (9), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -142,6 +142,8 @@ When the server shuts down, it waits a limited time for work in progress, and a 
 Analysis output version 7 removes `session.harnessSessionCost`. The session cost uses only assessed model calls. `reportedCostTotal` still sums recorded per-call costs.
 
 Analysis output version 8 changes `turns`: new turns for Copilot app and CLI and legacy OpenCode sessions, and new statuses and durations for Pi, Claude Code and Codex. Calls, context and costs are unchanged.
+
+Analysis output version 9 uses the typed prompt records for `turns[].prompt` in Copilot app, CLI and VS Code Copilot sessions, up to 640 characters including any ellipsis. The optional `turns[].promptIsTyped` is true for these prompts. Otherwise the viewer still uses the stored-message preview. Item labels, calls, context and costs are unchanged.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps billed cost and API-equivalent cost apart. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 

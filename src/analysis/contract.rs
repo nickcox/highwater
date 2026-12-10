@@ -105,6 +105,7 @@ fn export_live_contract() {
     let mut cases = Vec::new();
     let mut unfinished = fake_session();
     unfinished.turns.push(RecordedTurn {
+        prompt_is_typed: false,
         prompt_item_id: None,
         first_call: 1,
         last_call: unfinished.model_calls.len(),

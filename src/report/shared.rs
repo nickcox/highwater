@@ -130,13 +130,19 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
                     .map_or(analysis.model_calls.len(), |next| next - 1),
                 starter,
                 prompt: if user.is_some() {
-                    recorded
-                        .and_then(|turn| turn.prompt.as_deref())
-                        .or_else(|| {
-                            user.map(|item| {
-                                item.label.strip_prefix("User · ").unwrap_or(&item.label)
+                    if recorded.is_some_and(|turn| turn.prompt_is_typed) {
+                        linked
+                            .and_then(|id| analysis.context_items.iter().find(|item| item.id == id))
+                            .and_then(|item| item.label.strip_prefix("User · "))
+                    } else {
+                        recorded
+                            .and_then(|turn| turn.prompt.as_deref())
+                            .or_else(|| {
+                                user.map(|item| {
+                                    item.label.strip_prefix("User · ").unwrap_or(&item.label)
+                                })
                             })
-                        })
+                    }
                 } else {
                     None
                 },

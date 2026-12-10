@@ -427,6 +427,8 @@ export interface RecordedTurn {
   firstCall: number;
   lastCall: number;
   prompt: string | null;
+  /** The prompt uses typed text rather than the stored-message preview. */
+  promptIsTyped?: boolean;
   durationMs: number | null;
   /** Estimated from the prompt's and final reply's timestamps. Absent from analyses by
    * Highwater 0.5.6 and earlier, where only Pi's durations were estimated. */

@@ -176,6 +176,10 @@ describe('live production Rust -> indexAnalysis contract', () => {
     });
     expect(analysis.modelCalls[0].timing.basis).toBe('copilot-usage-duration');
     expect(analysis.modelCalls[0].cost!.total).toBeCloseTo(0.1);
+    const turn = analysis.turns![0];
+    expect(turn.promptIsTyped).toBe(true);
+    expect(turn.prompt).toBe('List the files');
+    expect(indexed.itemById.get(turn.promptItemId!)!.label).toBe(`User · ${turn.prompt}`);
     expect(output('copilot-2-auto').modelCalls).toHaveLength(1);
   });
 
@@ -440,7 +444,7 @@ describe('live production Rust -> indexAnalysis contract', () => {
 
   it('records Rust-side rejection and current versions instead of sending bad successes to TS', () => {
     expect(manifest.schemaVersion).toBe(ANALYSIS_SCHEMA_VERSION);
-    expect(manifest.outputVersion).toBe(8);
+    expect(manifest.outputVersion).toBe(9);
     for (const sample of manifest.cases) {
       expect(output(sample.name).session).not.toHaveProperty('harnessSessionCost');
     }

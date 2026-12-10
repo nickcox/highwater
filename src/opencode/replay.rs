@@ -511,6 +511,7 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
                 .filter_map(|part| part.data["text"].as_str())
                 .find_map(crate::pi::reconstruct::user_message_line);
             Some(RecordedTurn {
+                prompt_is_typed: false,
                 starter: None,
                 first_call: range.first_call,
                 last_call: range.last_call,

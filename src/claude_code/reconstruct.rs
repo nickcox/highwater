@@ -276,6 +276,7 @@ impl PendingTurn {
             return self.finish(end, next_prompt, recorded_durations, records);
         }
         Some(RecordedTurn {
+            prompt_is_typed: false,
             first_call: self.first_call + 1,
             last_call: end,
             prompt_item_id: self.prompt_item_id,
@@ -319,6 +320,7 @@ impl PendingTurn {
             return None;
         }
         Some(RecordedTurn {
+            prompt_is_typed: false,
             first_call: self.first_call + 1,
             last_call: end,
             prompt_item_id: self.prompt_item_id,
@@ -341,6 +343,7 @@ impl PendingTurn {
             .and_then(|duration| u64::try_from(duration).ok())
             .and_then(turn_duration_ms);
         Some(RecordedTurn {
+            prompt_is_typed: false,
             first_call: self.first_call + 1,
             last_call: end,
             prompt_item_id: self.prompt_item_id,

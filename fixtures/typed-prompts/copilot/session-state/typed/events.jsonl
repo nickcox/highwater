@@ -4,7 +4,7 @@
 {"type":"user.message","data":{"content":"[BB workflow Example \u00b7 run wfr_demo]\nSynthetic workflow task","transformedContent":"<current_datetime/>[BB workflow Example \u00b7 run wfr_demo]\nSynthetic workflow task"}}
 {"type":"user.message","checkpoint":true,"data":{"content":"Checkpoint copy"}}
 {"type":"user.message","agentId":"helper","data":{"content":"Subagent context"}}
-{"type":"user.message","data":{"content":"First line\nlong text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text last line","transformedContent":"<current_datetime>Today</current_datetime>\nAttached file text"}}
-{"type":"assistant.turn_start","data":{"turnId":"0"}}
+{"type":"user.message","data":{"interactionId":"0","content":"First line\nlong text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text long text last line","transformedContent":"<current_datetime>Today</current_datetime>\nAttached file text"}}
+{"type":"assistant.turn_start","data":{"turnId":"0","interactionId":"0"}}
 {"type":"session.usage_record","data":{"usage":{"model":"gpt-test","inputTokens":120,"outputTokens":5},"apiCallId":"api-1"}}
 {"type":"assistant.message","data":{"content":"Done","apiCallId":"api-1","messageId":"m1"}}

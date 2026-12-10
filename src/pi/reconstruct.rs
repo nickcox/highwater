@@ -379,12 +379,11 @@ pub(crate) fn user_message_line(text: &str) -> Option<String> {
         .map(str::trim)
         .filter(|line| !line.is_empty());
     let first = lines.next()?;
-    if let Some(tag) = first.strip_prefix('[').and_then(|s| s.strip_suffix(']')) {
-        if (1..=80).contains(&tag.chars().count()) && !tag.contains(['[', ']']) {
-            if let Some(next) = lines.next() {
-                return Some(bounded_label(&format!("{first} {next}")));
-            }
-        }
+    if let Some(next) = lines
+        .next()
+        .filter(|_| crate::domain::prompt::is_short_bracketed_tag(first))
+    {
+        return Some(bounded_label(&format!("{first} {next}")));
     }
     Some(bounded_label(first))
 }

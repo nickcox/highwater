@@ -1898,7 +1898,14 @@
               height="10"
             >
               <title
-                >{formatThreadMentions(region.turn.prompt ?? 'Turn start', $threadLabels)}</title
+                >{formatThreadMentions(
+                  (region.turn.promptIsTyped
+                    ? indexed.itemById
+                        .get(region.turn.promptItemId ?? '')
+                        ?.label.replace(/^User · /, '')
+                    : region.turn.prompt) ?? 'Turn start',
+                  $threadLabels,
+                )}</title
               >
             </rect>
           {/each}

@@ -256,6 +256,7 @@ impl State {
             .find(|item| item.kind == ContextItemKind::UserMessage)
             .map(|item| item.id.clone());
         self.turns.push(RecordedTurn {
+            prompt_is_typed: false,
             prompt_item_id,
             starter,
             first_call: first_call + 1,

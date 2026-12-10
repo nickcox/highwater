@@ -80,7 +80,9 @@ pub(super) fn reconstruct(
             .map(|call| call.span_id.as_str())
             .collect();
     }
+    let mut prompt_records = Vec::new();
     for (position, request) in requests.iter().enumerate() {
+        let prompt = user_prompt(request);
         let window_end = requests
             .get(position + 1)
             .and_then(|next| next.get("timestamp"))
@@ -90,7 +92,9 @@ pub(super) fn reconstruct(
             position,
             window_end,
             position + 1 == requests.len(),
+            prompt.as_ref(),
         )?;
+        prompt_records.extend(prompt);
     }
     if state.calls.iter().any(|call| !call.tool_loadout_known) {
         state
@@ -101,7 +105,6 @@ pub(super) fn reconstruct(
             .insert(Limitation::MissingHistoricalToolDefinitions);
     }
     let working_directory = state.working_directory.clone();
-    let prompt_records = requests.iter().filter_map(user_prompt).collect();
     Ok(Reconstruction {
         limitations: std::mem::take(&mut state.limitations),
         session: state.finish(
@@ -282,6 +285,7 @@ impl<'t> State<'t> {
         position: usize,
         window_end: Option<i64>,
         last_request: bool,
+        prompt: Option<&PromptRecord>,
     ) -> Result<(), SourceError> {
         let request_id = text(request.get("requestId")).unwrap_or_else(|| format!("{position}"));
         let mut rounds = rounds(request, &request_id)?;
@@ -470,12 +474,14 @@ impl<'t> State<'t> {
         } else {
             None
         };
+        let typed_prompt = prompt.and_then(PromptRecord::turn_prompt);
         self.turns.push(RecordedTurn {
             prompt_item_id: Some(format!("vscode-copilot:user:{request_id}")),
             starter: None,
             first_call: first_call + 1,
             last_call: self.calls.len(),
-            prompt: crate::pi::reconstruct::user_message_line(message),
+            prompt_is_typed: typed_prompt.is_some(),
+            prompt: typed_prompt.or_else(|| crate::pi::reconstruct::user_message_line(message)),
             duration_ms,
             duration_estimated: status == Some(TurnStatus::Unfinished),
             status,

@@ -679,21 +679,18 @@ test('bb starting message in compact embed', async ({ page }) => {
   await prompt.click();
 });
 
-test('long starting message in compact embed', async ({ page }) => {
+test('long typed prompt can be expanded in the compact embed', async ({ page }) => {
   const analysis = testAnalysis();
-  const text =
-    'Review the synthetic layout and check that the prompt is not repeated below the starting message. '.repeat(
-      3,
-    );
-  const prompt = text.slice(0, 159) + '…';
+  const prompt = 'First line\nSecond line\nThird line\nFourth line\nLast line';
   const item = analysis.contextItems[0];
-  item.preview = { text: text.slice(0, 160), kind: 'text', truncated: true };
-  item.label = 'User · ' + prompt;
+  item.preview = { text: 'Added context', kind: 'text', truncated: false };
+  item.label = 'User · First line';
   analysis.turns = [
     {
       firstCall: 1,
       lastCall: 4,
       prompt,
+      promptIsTyped: true,
       promptItemId: item.id,
       durationMs: 2000,
       status: 'completed',
@@ -706,8 +703,14 @@ test('long starting message in compact embed', async ({ page }) => {
     toWireAnalysis(analysis),
   );
   const turn = page.getByRole('region', { name: 'Turn', exact: true });
-  await expect(turn.getByRole('button', { name: prompt })).toBeVisible();
-  await expect(turn.locator('.preview')).toHaveCount(0);
+  const text = turn.getByRole('button', { name: 'Show starting message' }).locator('.typed');
+  await expect(text).toHaveCSS('-webkit-line-clamp', '3');
+  const collapsed = await text.evaluate((element) => element.clientHeight);
+  await turn.getByRole('button', { name: 'Show more' }).click();
+  expect(await text.evaluate((element) => element.clientHeight)).toBeGreaterThan(collapsed);
+  await turn.getByRole('button', { name: 'Show less' }).click();
+  await expect(text).toHaveCSS('-webkit-line-clamp', '3');
+  await expect(turn.getByText('Added context')).toHaveCount(0);
   await turn.screenshot({ path: '../target/bb-turn-long-review.png' });
 });
 
@@ -716,6 +719,8 @@ for (const density of ['standard', 'compact'] as const) {
     await open(page, ['summary', 'call', 'chart', 'details'], density);
     await page.evaluate(async () => {
       const analysis = window.highwaterPayload!;
+      const item = analysis.contextItems.find((item) => item.kind === 'userMessage')!;
+      item.label = 'User · Second turn';
       analysis.turns = [
         {
           firstCall: 1,
@@ -728,7 +733,9 @@ for (const density of ['standard', 'compact'] as const) {
         {
           firstCall: 3,
           lastCall: 4,
-          prompt: 'Second turn',
+          prompt: 'Second turn\nThis detail does not belong in the tooltip.',
+          promptItemId: item.id,
+          promptIsTyped: true,
           durationMs: null,
           status: 'completed',
           combinedCalls: false,
