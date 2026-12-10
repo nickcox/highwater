@@ -6,6 +6,8 @@
 
 - Fixed a hang that stopped the session table updating its figures and prevented VS Code Copilot sessions from opening when Highwater read many of them at once.
 
+- Updated the JSON parser to fix a stack overflow that could crash Highwater while reading a session.
+
 - Opening long sessions uses less memory in the viewer.
 
 - The Turn section shows the prompt you typed, up to 640 characters, without text the harness added, for Copilot app, CLI and VS Code Copilot sessions.
