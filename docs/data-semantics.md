@@ -10,7 +10,7 @@ Highwater counts tokens locally, without network access. With `--tokenization au
 - a provider's own serialisation estimate where one is documented, as for [Claude models](#claude-models) and [Gemini models](#gemini-models);
 - a versioned estimate from the number of Unicode characters for any other model.
 
-GPT-6 models on OpenAI, OpenAI Codex and GitHub Copilot's OpenAI Responses route use `o200k_base`. OpenAI has not published which encoding GPT-6 uses, but on 6 December 2026 OpenAI's token-counting endpoint agreed with `o200k_base` on every one of 2,202 text samples from local sessions, for GPT-6, 6.1 and 6.2 as for GPT-4o and GPT-5. Item counts are estimates either way, not the exact prompt tokens that were billed.
+GPT-6 models on OpenAI, OpenAI Codex and GitHub Copilot's OpenAI Responses route use `o200k_base`. OpenAI has not published which encoding GPT-6 uses, but on 6 December 2026 OpenAI's token-counting endpoint agreed with `o200k_base` on every one of 2,202 text samples from local sessions, for GPT-6, 6.1 and 6.2 as for GPT-4o and GPT-5. Item counts are estimates either way.
 
 `--tokenization strict` reports models it cannot count instead of falling back to the character estimate, `heuristic` uses the character estimate for everything, and `off` turns token counting off. `--perf-diagnostics` prints how long each stage took and how many operations it ran, without any session content.
 
@@ -91,7 +91,7 @@ Band heights and Composition use each item's local token estimate, not provider 
 - The call inspector shows **Recorded output** (`usage.recordedOutput`) and, when present, **Recorded reasoning** (`usage.reasoning`) as the source recorded them, and `usage.outputReasoningRelationship` says whether one includes the other. The details are in the usage disclosure rather than a warning. `usage.output` and `reportedCompletionTokens` stay the normalised completion totals, with reasoning counted exactly once when that is known, and costs, running totals and output rates use them.
 - Coverage figures tell apart a recorded zero, a partial figure and an unavailable one. A summary written at the very end of a session can be selected but has no exposure.
 - When a reader reports reconstruction limitations, the response includes `reconstruction: {status: "partial", explanationCodes: [...]}`. If the reader reports no limitations, the response omits `reconstruction` without claiming the reconstruction is complete.
-- Known request framing is an approximation for text-only chat routes, not the exact provider serialisation or billing.
+- Known request framing is an approximation for text-only chat routes.
 
 ### Timing
 
@@ -105,7 +105,7 @@ For Pi's built-in APIs that Highwater has checked, a positive interval between t
 
 Each recognised analysis turn has a `summary`. `reportedPromptTokens`, `reportedCompletionTokens` and `reportedReasoningTokens` use the session subtotal rules over that turn's calls. `reportedUsageCoverage` counts calls with recorded usage, failed attempts excluded from the subtotal and calls without usage; no coverage gives a null subtotal, not zero. `costSummary` uses the session pricing rules, with billed and API-equivalent amounts kept separate and unknown and failed-attempt counts retained.
 
-`firstCallInputTokens` and `lastCallInputTokens` are the reported input of the first and last calls, or null when unavailable. They are not the sum of input across calls. Tool counts are not part of `summary`; the viewer counts tool calls and failures from each turn's calls' `toolCallsAfter` entries. Unfinished summaries cover only calls recorded so far. Analysis output version 4 adds these summaries without changing the reader's turn ranges. Older analyses can omit `summary`.
+`firstCallInputTokens` and `lastCallInputTokens` are the reported input of the first and last calls, or null when unavailable. Tool counts are not part of `summary`; the viewer counts tool calls and failures from each turn's calls' `toolCallsAfter` entries. Unfinished summaries cover only calls recorded so far. Analysis output version 4 adds these summaries without changing the reader's turn ranges. Older analyses can omit `summary`.
 
 User labels and turn prompts join a short bracketed tag alone on the first non-empty line to the next non-empty line. The tag contains 1–80 characters without nested brackets; other first lines stay unchanged. This rule does not apply to assistant text, commands or paths. When a turn uses typed text, it joins the tag to the next line and keeps the remaining lines up to the prompt limit.
 
@@ -162,7 +162,7 @@ Each model call has a `costAssessment`, and the session has a `costSummary` that
 | Per token | The harness recorded a cost above $0 | `recorded` | The recorded cost |
 | Per token | The recorded cost is $0 or missing, and the provider listed the model at $0 then | `free` | $0 |
 | Per token | The recorded cost is $0 or missing, and the provider listed a price then | `estimated` | Token counts × the provider's rate on that date |
-| Subscription | Any | `apiEquivalent` | Token counts × the lab's API rate on that date; not a charge |
+| Subscription | Any | `apiEquivalent` | Token counts × the lab's API rate on that date |
 | Any | No price, time or token counts, or a failed attempt | `unknown` | None |
 
 - **Billing mode** comes from `data/prices/billing-modes.toml`. Pi's `openai-codex` provider is a ChatGPT-plan subscription. GitHub Copilot was a subscription (charged per request) before 1 June 2026, and per token from then. OpenCode records a ChatGPT-plan login under the plain `openai` provider, so an OpenCode `openai` call recorded at $0, at a time when models.dev lists a price for that model, is treated as a subscription, and the call details say so. Claude Code transcripts do not record whether a session used a subscription or an API key. Its `anthropic` calls are treated as a subscription (`apiEquivalent`) and priced at Anthropic's API rate, which is also what an API key pays, so the amount is the same either way; the interface shows them at the API rate without saying which applies. The session summary shows one cost at API rates and splits it into billed and subscription parts only when a session has both.
@@ -176,7 +176,7 @@ Each model call has a `costAssessment`, and the session has a `costSummary` that
 A cache policy says how a provider's usage counters add up to the prompt, so the Cache & cost track can show cache reads, writes and fresh input. Model names alone never select a policy.
 
 - **Claude Code** calls use `anthropic-messages-cache-v1`: prompt tokens are uncached input + cache reads + cache writes. Pi's rules for recorded cost components don't apply, because Claude Code records no cost.
-- **GitHub Copilot's `openai-responses` route** adds the uncached input, cache read and cache write counters to get prompt tokens. If any counter is missing, the usage is incomplete. A call with a recorded prompt of zero has no ratios. Pi's cost components, worked out from its configured rates, are shown when all of them are recorded, but they are not Copilot subscription charges, premium-request counts or invoices.
+- **GitHub Copilot's `openai-responses` route** adds the uncached input, cache read and cache write counters to get prompt tokens. If any counter is missing, the usage is incomplete. A call with a recorded prompt of zero has no ratios. Pi's cost components, worked out from its configured rates, are shown when all of them are recorded.
 - **Direct OpenAI** policies only need the uncached input and cache read counters to calculate prompt tokens. They mark cache writes as unreported for Completions or as not retained by Pi for Responses. A positive cache write count makes the call unsupported by these policies.
 
 Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and may not hold for other versions.
@@ -191,7 +191,7 @@ Catalogue entries have optional `gitBranch`, the last recorded Git branch other 
 
 Catalogue entries also have optional `calls`: `{count, peakInput, models}`, worked out in the same background pass as costs. As for `total`, a missing field means the session has not been read yet and `null` means no figures are available, for example because the session cannot be loaded.
 
-While a session file is still being written, the catalogue can show figures from its latest complete read. These figures may not include newly written records. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed.
+While a session file is still being written, the catalogue can show figures from its latest complete read. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed.
 
 The figures cache reuses earlier results for file sessions, including results with unavailable figures. A row must match the canonical session path, reader, size and nanosecond modification time. The file fingerprint also covers the VS Code Copilot trace database and its write-ahead log, or Copilot app and CLI’s `workspace.yaml`, where applicable. Its cache version must also match the figures output version, the analysis output version, the running Highwater package version and the hash of its bundled price data. A changed identity or figures version makes Highwater compute the figures again. OpenCode figures are computed on each start.
 
