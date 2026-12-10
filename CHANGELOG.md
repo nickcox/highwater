@@ -8,6 +8,8 @@
 
 - Updated the JSON parser to fix a stack overflow that could crash Highwater while reading a session.
 
+- Updated SQLite to fix a security issue that could affect Highwater when reading a session database and its write-ahead log if both can be modified by another user.
+
 - Opening long sessions uses less memory in the viewer.
 
 - The Turn section shows the prompt you typed, up to 640 characters, without text the harness added, for Copilot app, CLI and VS Code Copilot sessions.

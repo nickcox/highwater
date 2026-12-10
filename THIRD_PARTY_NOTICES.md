@@ -3517,7 +3517,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### arrayvec 0.7.9, atomic-waker 1.1.2, bitflags 2.13.2, cfg-if 1.0.5, core-foundation-sys 0.8.7, errno 0.3.15, form_urlencoded 1.2.3, hashbrown 0.16.1, heck 0.5.0, httparse 1.10.1, log 0.4.35, mime 0.3.18, num-traits 0.2.19, once_cell 1.21.4, percent-encoding 2.3.2, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, signal-hook-registry 1.4.9, smallvec 1.16.6, socket2 0.6.5, unicase 2.10.0, unicode-normalization 0.1.24, unicode-properties 0.1.3
+### arrayvec 0.7.9, atomic-waker 1.1.2, bitflags 2.13.2, cfg-if 1.0.5, core-foundation-sys 0.8.7, errno 0.3.15, form_urlencoded 1.2.3, hashbrown 0.17.2, heck 0.5.0, httparse 1.10.1, log 0.4.35, mime 0.3.18, num-traits 0.2.19, once_cell 1.21.4, percent-encoding 2.3.2, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, signal-hook-registry 1.4.9, smallvec 1.16.6, socket2 0.6.5, unicase 2.10.0, unicode-normalization 0.1.24, unicode-properties 0.1.3
 
 ```text
                               Apache License
@@ -6265,7 +6265,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### hashbrown 0.16.1
+### hashbrown 0.17.2
 
 ```text
 Copyright (c) 2016 Amanieu d'Antras
@@ -6295,7 +6295,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### hashlink 0.11.1
+### hashlink 0.12.3
 
 ```text
                               Apache License
@@ -6501,7 +6501,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### hashlink 0.11.1
+### hashlink 0.12.3
 
 ```text
 This work is derived in part from the `linked-hash-map` crate, Copyright (c)
@@ -7444,7 +7444,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### libsqlite3-sys 0.37.0, rusqlite 0.39.0
+### libsqlite3-sys 0.40.0, rusqlite 0.43.0
 
 ```text
 Copyright (c) 2014 The rusqlite developers

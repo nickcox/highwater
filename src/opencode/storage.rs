@@ -157,7 +157,7 @@ fn open(path: &Path, signal: Option<Arc<AtomicBool>>) -> Result<Connection, Stor
     cancelled(signal.as_deref())?;
     // Deliberately do not enable SQLITE_OPEN_URI: a filename must never opt into
     // immutable=1 (which would ignore active WAL commits) or writable URI flags.
-    let connection = Connection::open_with_flags(
+    let mut connection = Connection::open_with_flags(
         path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?;
@@ -167,6 +167,25 @@ fn open(path: &Path, signal: Option<Arc<AtomicBool>>) -> Result<Connection, Stor
         connection.progress_handler(1_000, Some(move || signal.load(Ordering::Acquire)))?;
     }
     Ok(connection)
+}
+
+#[cfg(test)]
+#[test]
+fn progress_handler_interrupts_a_query_after_open() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("session.db");
+    Connection::open(&path).unwrap();
+    let signal = Arc::new(AtomicBool::new(false));
+    let connection = open(&path, Some(Arc::clone(&signal))).unwrap();
+
+    signal.store(true, Ordering::Release);
+    let query = "WITH RECURSIVE numbers(n) AS (
+        VALUES(1) UNION ALL SELECT n + 1 FROM numbers WHERE n < 10000
+    ) SELECT sum(n) FROM numbers";
+    let error = connection
+        .query_row(query, [], |row| row.get::<_, i64>(0))
+        .unwrap_err();
+    assert!(matches!(StorageError::from(error), StorageError::Cancelled));
 }
 
 fn table_columns(tx: &Transaction<'_>, table: &str) -> Result<HashSet<String>, StorageError> {
