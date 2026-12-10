@@ -124,7 +124,7 @@ The price data for cost estimates is generated, not edited by hand; [data/prices
 Build the release binary first.
 
 - `scripts/benchmark-context-river.sh large` generates a large Pi session, reports median cold and warm request times, response size and peak memory, then removes the session.
-- `python3 scripts/benchmark-opencode.py --full` creates synthetic SQLite data only, and checks conditional requests, uncached responses larger than the cache, checkpoints, concurrent reads and 200 WAL commits, then removes the database.
+- `python3 scripts/benchmark-opencode.py --full` creates synthetic SQLite data only, reports the time and sampled server memory until all catalogue figures are published, and checks conditional requests, uncached responses larger than the cache, checkpoints, concurrent reads and 200 WAL commits, then removes the database. Use `--figures-only` to stop after catalogue figures are published. Use `--mixed` to time catalogue figures on a mixed-layout database with large prompts and tool outputs.
 - `python3 scripts/benchmark-claude-code.py` generates a synthetic transcript as large as the largest seen locally, reports cold, cached and conditional request times and peak sampled server memory, then removes it.
 
 To try OpenCode support against a real database, run `node scripts/accept-opencode-readonly.mjs /path/to/opencode.db`. It opens the database through the read-only server and checks one representative session, without taking screenshots or traces, printing transcripts, or writing to the database.

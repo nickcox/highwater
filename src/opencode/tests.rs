@@ -1,7 +1,7 @@
 use super::storage::{
-    discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts,
-    load_session, load_with_budget, load_with_unfiltered_selection, session_totals,
-    session_totals_with_unfiltered_selection, SessionMetadata, SessionSnapshot, StorageError,
+    discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts, load_calls,
+    load_calls_with_unfiltered_selection, load_session, load_with_budget,
+    load_with_unfiltered_selection, SessionMetadata, SessionSnapshot, StorageError,
 };
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
@@ -111,13 +111,13 @@ fn legacy_fixture_discovery_figures_and_snapshot_match_the_previous_queries() {
         .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
         .expect("simple records");
     assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
-    assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic").1, 2);
+    assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic"), Some(2));
     fixture
         .writer
         .execute_batch(include_str!("../../fixtures/opencode/compaction.sql"))
         .expect("compaction records");
     assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
-    assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic").1, 4);
+    assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic"), Some(4));
     assert_same_snapshot(&fixture.path, "ses_synthetic");
 }
 
@@ -130,13 +130,88 @@ fn assert_same_snapshot(path: &Path, id: &str) -> SessionSnapshot {
     snapshot
 }
 
-fn assert_same_figures(path: &Path, id: &str) -> (Option<f64>, u64) {
-    let (cost, calls) = session_totals(path, id).expect("session figures");
-    let (old_cost, old_calls) =
-        session_totals_with_unfiltered_selection(path, id).expect("original figures");
-    assert_eq!(cost, old_cost);
-    assert_eq!(calls, old_calls);
-    (cost, calls.count)
+fn assert_same_figures(path: &Path, id: &str) -> Option<u64> {
+    use crate::{analysis::assess_cost, domain::Harness, session_totals::SessionCalls, source};
+
+    let locator = source::SessionLocator::OpenCode {
+        database: path.to_path_buf(),
+        native_id: id.into(),
+    };
+    let full = source::load(&locator, None).ok();
+    let figure_calls = load_calls(path, id).ok();
+    let unfiltered = load_calls_with_unfiltered_selection(path, id).ok();
+    assert_eq!(full.is_some(), figure_calls.is_some(), "{id}");
+    assert_eq!(full.is_some(), unfiltered.is_some(), "{id}");
+    let full = full?;
+    let expected = &full.normalized.model_calls;
+    let figures = SessionCalls::of(expected);
+    for calls in [figure_calls.unwrap(), unfiltered.unwrap()] {
+        assert_eq!(SessionCalls::of(&calls), figures, "{id}");
+        for (call, expected) in calls.iter().zip(expected) {
+            assert_eq!(call.source_record_id, expected.source_record_id);
+            assert_eq!(call.target, expected.target);
+            assert_eq!(call.timestamps, expected.timestamps);
+            assert_eq!(
+                assess_cost(call, Harness::OpenCode),
+                assess_cost(expected, Harness::OpenCode),
+                "{id} call {}",
+                call.index,
+            );
+        }
+    }
+    Some(figures.count)
+}
+
+#[test]
+fn figures_match_full_load_for_every_opencode_fixture() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/opencode");
+    for entry in std::fs::read_dir(fixtures).expect("fixtures") {
+        let path = entry.expect("fixture path").path();
+        let name = path.file_name().unwrap().to_str().unwrap();
+        if !name.ends_with(".sql") || name.ends_with("-schema.sql") {
+            continue;
+        }
+        let modern = name == "modern.sql";
+        let directory = tempfile::tempdir().unwrap();
+        let database = directory.path().join("fixture.db");
+        let writer = Connection::open(&database).unwrap();
+        writer
+            .execute_batch(if modern {
+                include_str!("../../fixtures/opencode/modern-schema.sql")
+            } else {
+                SCHEMA
+            })
+            .unwrap();
+        if !modern && name != "simple.sql" {
+            writer
+                .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
+                .unwrap();
+        }
+        if name == "automatic-compaction.sql" {
+            writer
+                .execute_batch(include_str!("../../fixtures/opencode/compaction.sql"))
+                .unwrap();
+        }
+        writer
+            .execute_batch(&std::fs::read_to_string(&path).unwrap())
+            .unwrap();
+        let mut statement = writer
+            .prepare(if modern {
+                "SELECT id FROM session_v2"
+            } else {
+                "SELECT id FROM session"
+            })
+            .unwrap();
+        let ids: Vec<String> = statement
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        assert!(!ids.is_empty(), "{name}");
+        for id in ids {
+            assert!(assert_same_figures(&database, &id).is_some(), "{name}");
+        }
+    }
 }
 
 #[test]

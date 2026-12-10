@@ -3,7 +3,7 @@
 //! them rather than discarding them when this source is integrated into the UI.
 
 use super::{
-    storage::{Generation, MessageRecord, SessionSnapshot},
+    storage::{Generation, MessageRecord, SessionMetadata, SessionSnapshot},
     usage::{self, OutputAccounting},
 };
 use crate::domain::*;
@@ -34,7 +34,8 @@ struct ActiveItem {
     pruned: Option<(i64, usize)>,
 }
 
-struct State {
+pub(super) struct State {
+    track_context: bool,
     session: NormalizedSession,
     active: Vec<ActiveItem>,
     limitations: BTreeSet<Limitation>,
@@ -217,65 +218,109 @@ impl State {
     }
 }
 
+impl State {
+    pub(super) fn new(
+        metadata: SessionMetadata,
+        generation: Generation,
+        mixed_layout: bool,
+        track_context: bool,
+    ) -> Result<Self, ReplayError> {
+        if metadata.revert.is_some() {
+            return Err(ReplayError::UnsupportedHistory);
+        }
+        let mut state = State {
+            track_context,
+            session: NormalizedSession {
+                prompt_records: Vec::new(),
+                turns: Vec::new(),
+                id: metadata.id,
+                source: SourceDescriptor {
+                    kind: Harness::OpenCode,
+                    version: match generation {
+                        Generation::Legacy => "sqlite-message-part-v1",
+                        Generation::Modern => "sqlite-session-message-v2",
+                    }
+                    .into(),
+                    cost_basis: CostBasis::SourceModelRates,
+                },
+                title: Some(metadata.title),
+                working_directory: Some(metadata.directory),
+                context_items: Vec::new(),
+                model_calls: Vec::new(),
+                compactions: Vec::new(),
+                lineage: Vec::new(),
+            },
+            active: Vec::new(),
+            limitations: BTreeSet::from([
+                Limitation::MissingHistoricalSystemPrompt,
+                Limitation::MissingHistoricalToolDefinitions,
+                Limitation::UnrecordedRequestTransforms,
+            ]),
+            pending_compaction: None,
+        };
+        if mixed_layout {
+            state
+                .limitations
+                .insert(Limitation::StorageGenerationSelection);
+        }
+        Ok(state)
+    }
+
+    pub(super) fn modern_message(
+        &mut self,
+        message: &MessageRecord,
+        accounting: OutputAccounting,
+    ) -> Result<(), ReplayError> {
+        modern::replay(self, message, accounting)
+    }
+
+    pub(super) fn legacy_messages(
+        &mut self,
+        messages: &[MessageRecord],
+        accounting: OutputAccounting,
+    ) -> Result<(), ReplayError> {
+        let mut users = HashMap::new();
+        for message in messages {
+            match text(&message.data, "role")? {
+                "user" => {
+                    if users.insert(message.id.as_str(), message).is_some() {
+                        return Err(ReplayError::InvalidRecords);
+                    }
+                    user(self, message)?;
+                }
+                "assistant" => assistant(self, message, &users, accounting)?,
+                _ => return Err(ReplayError::UnsupportedHistory),
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn into_calls(self) -> Vec<NormalizedModelCall> {
+        self.session.model_calls
+    }
+}
+
 /// Conservative default: output semantics remain unknown unless the caller has
 /// audited the actual writer history. Creation version is deliberately not used.
 pub(crate) fn reconstruct(
     snapshot: SessionSnapshot,
     accounting: OutputAccounting,
 ) -> Result<ReplayResult, ReplayError> {
-    if snapshot.metadata.revert.is_some() {
-        return Err(ReplayError::UnsupportedHistory);
-    }
-    let mut state = State {
-        session: NormalizedSession {
-            prompt_records: Vec::new(),
-            turns: Vec::new(),
-            id: snapshot.metadata.id,
-            source: SourceDescriptor {
-                kind: Harness::OpenCode,
-                version: match snapshot.generation {
-                    Generation::Legacy => "sqlite-message-part-v1",
-                    Generation::Modern => "sqlite-session-message-v2",
-                }
-                .into(),
-                cost_basis: CostBasis::SourceModelRates,
-            },
-            title: Some(snapshot.metadata.title),
-            working_directory: Some(snapshot.metadata.directory),
-            context_items: Vec::new(),
-            model_calls: Vec::new(),
-            compactions: Vec::new(),
-            lineage: Vec::new(),
-        },
-        active: Vec::new(),
-        limitations: BTreeSet::from([
-            Limitation::MissingHistoricalSystemPrompt,
-            Limitation::MissingHistoricalToolDefinitions,
-            Limitation::UnrecordedRequestTransforms,
-        ]),
-        pending_compaction: None,
-    };
-    if snapshot.mixed_layout {
+    let mut state = State::new(
+        snapshot.metadata,
+        snapshot.generation,
+        snapshot.mixed_layout,
+        true,
+    )?;
+    if snapshot.generation == Generation::Modern {
         state
             .limitations
-            .insert(Limitation::StorageGenerationSelection);
-    }
-    if snapshot.generation == Generation::Modern {
-        modern::replay(&mut state, &snapshot.messages, accounting)?;
-    } else {
-        let mut users = HashMap::new();
+            .insert(Limitation::ProjectedRequestBoundaries);
         for message in &snapshot.messages {
-            match text(&message.data, "role")? {
-                "user" => {
-                    if users.insert(message.id.as_str(), message).is_some() {
-                        return Err(ReplayError::InvalidRecords);
-                    }
-                    user(&mut state, message)?;
-                }
-                "assistant" => assistant(&mut state, message, &users, accounting)?,
-                _ => return Err(ReplayError::UnsupportedHistory),
-            }
+            state.modern_message(message, accounting)?;
         }
+    } else {
+        state.legacy_messages(&snapshot.messages, accounting)?;
     }
     // Qualify only when some call's output/reasoning overlap stayed unverified.
     if state.session.model_calls.iter().any(|call| {
@@ -544,6 +589,49 @@ fn compaction_marker(message: &MessageRecord) -> Option<&Value> {
         .map(|part| &part.data)
 }
 
+// Legacy parts arrive in part ID order, not grouped by message. Keep the
+// fields replay needs for validation until each part can be joined to its message.
+pub(super) fn discard_legacy_part_payload(data: &mut Value) {
+    let part = data.as_object_mut().expect("storage validates objects");
+    part.retain(|key, value| match key.as_str() {
+        "text" => {
+            *value = if value.is_string() {
+                Value::String(String::new())
+            } else {
+                Value::Null
+            };
+            true
+        }
+        "state" => {
+            if let Some(state) = value.as_object_mut() {
+                state.retain(|key, value| match key.as_str() {
+                    "input" => {
+                        *value = Value::Null;
+                        true
+                    }
+                    "output" | "error" => {
+                        *value = if value.is_string() {
+                            Value::String(String::new())
+                        } else {
+                            Value::Null
+                        };
+                        true
+                    }
+                    "status" | "time" => true,
+                    _ => false,
+                });
+            } else {
+                *value = Value::Null;
+            }
+            true
+        }
+        "type" | "callID" | "tool" | "ignored" | "mime" | "tail_start_id" | "tokens" | "cost" => {
+            true
+        }
+        _ => false,
+    });
+}
+
 fn user(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
     let mut parts = Vec::new();
     let mut user_written = false;
@@ -554,13 +642,17 @@ fn user(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
                 if part.data.get("ignored").and_then(Value::as_bool) != Some(true) {
                     user_written |=
                         part.data.get("synthetic").and_then(Value::as_bool) != Some(true);
-                    parts.push(ContentPart::Text(text(&part.data, "text")?.to_owned()));
+                    let value = text(&part.data, "text")?;
+                    if state.track_context {
+                        parts.push(ContentPart::Text(value.to_owned()));
+                    }
                 }
             }
             "file" => {
                 user_written = true;
                 match text(&part.data, "mime")? {
                     "text/plain" | "application/x-directory" => {}
+                    _ if !state.track_context => {}
                     mime => match embedded_image(mime, &part.data) {
                         Some(image) => parts.push(image),
                         None => {
@@ -592,7 +684,7 @@ fn user(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
             }
         }
     }
-    if !parts.is_empty() {
+    if state.track_context && !parts.is_empty() {
         let index = state.item(
             message,
             None,
@@ -733,8 +825,8 @@ fn assistant(
     }
     let call_index = state.session.model_calls.len() + 1;
     let mut context_item_ids = state.members(started_at_ms, call_index, input_end);
-    let summarized_ids = summary.then(|| context_item_ids.clone());
-    if summary {
+    let summarized_ids = (state.track_context && summary).then(|| context_item_ids.clone());
+    if state.track_context && summary {
         state
             .limitations
             .insert(Limitation::UnknownCompactionPrompt);
@@ -754,21 +846,27 @@ fn assistant(
     let mut blocks = Vec::new();
     let mut tool_calls = Vec::new();
     let mut tools = Vec::new();
+    let mut tool_ids = BTreeSet::new();
+    let mut has_blocks = false;
     for part in &message.parts {
-        match text(&part.data, "type")? {
-            "text" => blocks.push(AssistantContentBlock::Text(
-                text(&part.data, "text")?.to_owned(),
-            )),
-            "reasoning" => blocks.push(AssistantContentBlock::Thinking {
-                text: text(&part.data, "text")?.to_owned(),
-                provider_signature: None,
-            }),
+        let kind = text(&part.data, "type")?;
+        match kind {
+            "text" | "reasoning" => {
+                let value = text(&part.data, "text")?;
+                if state.track_context {
+                    blocks.push(if kind == "text" {
+                        AssistantContentBlock::Text(value.to_owned())
+                    } else {
+                        AssistantContentBlock::Thinking {
+                            text: value.to_owned(),
+                            provider_signature: None,
+                        }
+                    });
+                }
+            }
             "tool" => {
                 let call_id = nonempty(&part.data, "callID")?;
-                if tool_calls
-                    .iter()
-                    .any(|call: &NormalizedToolCall| call.id == call_id)
-                {
+                if !tool_ids.insert(call_id) {
                     return Err(ReplayError::InvalidRecords);
                 }
                 let name = nonempty(&part.data, "tool")?;
@@ -782,25 +880,29 @@ fn assistant(
                     return Err(ReplayError::UnsupportedHistory);
                 }
                 let arguments = tool_state.get("input").ok_or(ReplayError::InvalidRecords)?;
-                blocks.push(AssistantContentBlock::ToolCall {
-                    id: call_id.into(),
-                    name: name.into(),
-                    arguments: arguments.to_string(),
-                });
-                tool_calls.push(NormalizedToolCall {
-                    id: call_id.into(),
-                    name: name.into(),
-                    failed: status != "completed",
-                    action: tool_action(name, arguments),
-                });
+                if state.track_context {
+                    blocks.push(AssistantContentBlock::ToolCall {
+                        id: call_id.into(),
+                        name: name.into(),
+                        arguments: arguments.to_string(),
+                    });
+                    tool_calls.push(NormalizedToolCall {
+                        id: call_id.into(),
+                        name: name.into(),
+                        failed: status != "completed",
+                        action: tool_action(name, arguments),
+                    });
+                }
                 tools.push(part);
             }
-            "step-start" | "step-finish" | "patch" | "snapshot" | "retry" | "agent" => {}
-            _ => {
+            "step-start" | "step-finish" | "patch" | "snapshot" | "retry" | "agent" => continue,
+            _ if state.track_context => {
                 blocks.push(AssistantContentBlock::Unsupported);
                 state.limitations.insert(Limitation::UnsupportedContent);
             }
+            _ => {}
         }
+        has_blocks = true;
     }
     let stop_reason = message
         .data
@@ -812,6 +914,9 @@ fn assistant(
         && stop_reason.is_some()
         && stop_reason.as_deref() != Some("error")
         && message.data.get("error").is_none();
+    if successful_summary && !has_blocks {
+        return Err(ReplayError::InvalidRecords);
+    }
     let error = message.data.get("error");
     let reusable = error.is_none()
         || (error
@@ -898,7 +1003,7 @@ fn assistant(
     } else {
         None
     };
-    if successful_summary {
+    if successful_summary && state.track_context {
         let summary_index = output.ok_or(ReplayError::InvalidRecords)?;
         let summary_id = state.session.context_items[summary_index].id.clone();
         let marker_positions = state
@@ -971,6 +1076,14 @@ fn assistant(
                 "error" => text(tool_state, "error")?,
                 _ => "[Tool execution was interrupted]",
             };
+            let compacted = tool_state
+                .get("time")
+                .and_then(|time| time.get("compacted"))
+                .map(|value| instant(Some(value)).ok_or(ReplayError::InvalidRecords))
+                .transpose()?;
+            if !state.track_context {
+                continue;
+            }
             let attachments = tool_state
                 .get("attachments")
                 .and_then(Value::as_array)
@@ -1008,11 +1121,7 @@ fn assistant(
                     .metadata
                     .insert("childSession".into(), child_session.clone());
             }
-            let compacted = tool_state
-                .get("time")
-                .and_then(|time| time.get("compacted"));
-            let pruned = if let Some(compacted) = compacted {
-                let at = instant(Some(compacted)).ok_or(ReplayError::InvalidRecords)?;
+            let pruned = if let Some(at) = compacted {
                 let revision = state.item(
                     message,
                     Some(&part.id),

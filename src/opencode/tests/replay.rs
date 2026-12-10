@@ -54,6 +54,7 @@ impl Fixture {
     }
 
     fn replay(&self) -> Result<ReplayResult, ReplayError> {
+        super::assert_same_figures(&self.path, "ses_example");
         reconstruct(
             load_session(&self.path, "ses_example", None).expect("snapshot"),
             OutputAccounting::ExcludesReasoning,

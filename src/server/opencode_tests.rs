@@ -135,6 +135,10 @@ fn scan(scanner: &MixedScanner) -> Vec<SessionFile> {
         .expect("discovery")
 }
 fn app(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> axum::Router {
+    router(app_state(entries, service))
+}
+
+fn app_state(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> AppState {
     let (live_state, _) = watch::channel(LiveState {
         generation: "0".repeat(32),
         revision: 0,
@@ -142,7 +146,7 @@ fn app(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> axum::Router
     });
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
-    router(AppState {
+    AppState {
         prompt_index: None,
         catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),
         live_state,
@@ -150,7 +154,7 @@ fn app(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> axum::Router
         coordinator: Arc::new(ScanCoordinator { controls }),
         config: config(),
         analysis: service,
-    })
+    }
 }
 fn request(id: &str, etag: Option<&str>) -> Request<Body> {
     let mut builder = Request::builder().uri(format!("/api/sessions/{id}/analysis"));
@@ -158,6 +162,62 @@ fn request(id: &str, etag: Option<&str>) -> Request<Body> {
         builder = builder.header(header::IF_NONE_MATCH, etag);
     }
     builder.body(Body::empty()).expect("request")
+}
+
+#[tokio::test]
+async fn catalogue_cost_matches_analysis_header_for_both_opencode_layouts() {
+    async fn get(app: &axum::Router, request: Request<Body>) -> Value {
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap()
+    }
+    for modern in [false, true] {
+        let fixture = DatabaseFixture::new();
+        if modern {
+            fixture.add_modern();
+        }
+        let entries = scan(&scanner(&fixture.sources()));
+        assert_eq!(entries.len(), 1);
+        let id = entries[0].id.clone();
+        let state = app_state(
+            entries,
+            Arc::new(AnalysisService::new(Arc::new(execute_analysis))),
+        );
+        let mut updates = state.live_state.subscribe();
+        let shutdown = state.shutdown.clone();
+        let catalog = Arc::clone(&state.catalog);
+        let live = state.live_state.clone();
+        let app = router(state);
+        let listing = || Request::get("/api/sessions").body(Body::empty()).unwrap();
+        assert!(get(&app, listing()).await["sessions"][0]
+            .get("total")
+            .is_none());
+        let worker = tokio::spawn(totals::run(
+            catalog,
+            live,
+            shutdown.subscribe(),
+            totals::Storage {
+                location: None,
+                index: None,
+                perf_diagnostics: false,
+                scanner: None,
+                refresh: None,
+            },
+        ));
+        tokio::time::timeout(Duration::from_secs(5), updates.changed())
+            .await
+            .unwrap()
+            .unwrap();
+        let analysis = get(&app, request(&id, None)).await;
+        let mut header = analysis["session"]["costSummary"].clone();
+        header.as_object_mut().unwrap().remove("priceData").unwrap();
+        assert_eq!(
+            get(&app, listing()).await["sessions"][0]["total"],
+            json!({"kind": "estimate", "summary": header})
+        );
+        shutdown.send_replace(true);
+        worker.await.unwrap();
+    }
 }
 
 #[tokio::test]

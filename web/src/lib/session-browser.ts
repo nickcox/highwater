@@ -8,7 +8,7 @@ import type { CostSubtotal, CostTotals } from './types';
 import type { SessionListItem as Session } from './api/client';
 import { sessionTree, withAncestors } from './session-links';
 import { sessionDetailLine } from './session-label';
-import { formatInteger, formatSessionCost } from './context-river/format';
+import { formatInteger } from './context-river/format';
 export interface SessionBrowserState {
   harness: 'all' | NonNullable<Session['harness']>;
   includeChildren: boolean;
@@ -234,12 +234,8 @@ function sumSubtotals(parts: CostSubtotal[]): CostSubtotal {
 export function rowCost(s: Session, sessions: Session[], includeChildren: boolean) {
   const descendants = includeChildren ? [] : descendantsOf(s, sessions);
   const parts = [s, ...descendants].map((part) => part.total);
-  const recorded = harnessOf(s) === 'opencode';
-  const explanation = recorded
-    ? 'Recorded charges only, as reported by OpenCode.'
-    : SESSION_COST_EXPLANATION;
   if (parts.every((part) => part === undefined))
-    return { amount: null, costValue: '', costTitle: explanation, note: '' };
+    return { amount: null, costValue: '', costTitle: SESSION_COST_EXPLANATION, note: '' };
   const note = descendants.length
     ? `Includes ${descendants.length} child ${descendants.length === 1 ? 'session' : 'sessions'}`
     : '';
@@ -248,14 +244,7 @@ export function rowCost(s: Session, sessions: Session[], includeChildren: boolea
     ? `${missing} ${missing === 1 ? 'session' : 'sessions'} without cost figures`
     : '';
   const withNote = (details?: string | null) =>
-    [explanation, note, incomplete, details].filter(Boolean).join('\n');
-  if (recorded) {
-    const amounts = parts.flatMap((part) => (part?.kind === 'recorded' ? [part.usd] : []));
-    const amount = amounts.length ? amounts.reduce((a, b) => a + b, 0) : null;
-    const costValue =
-      amount === null ? 'Unknown' : `${formatSessionCost(amount)}${missing ? ' (partial)' : ''}`;
-    return { amount, costValue, costTitle: withNote(), note };
-  }
+    [SESSION_COST_EXPLANATION, note, incomplete, details].filter(Boolean).join('\n');
   const summaries = parts.flatMap((part) => (part?.kind === 'estimate' ? [part.summary] : []));
   const summary: CostTotals = {
     billed: sumSubtotals(summaries.map((part) => part.billed)),

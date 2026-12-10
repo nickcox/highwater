@@ -14,9 +14,9 @@
 
 - Copilot app and CLI sessions with recorded usage now show estimated turns in the Call inspector, turn navigation and the River. `highwater report` excludes bb messages, steering messages and recognised injected input from Copilot user-turn counts.
 
-- The session table and header now use the same per-call cost estimate for Claude Code, Codex, Pi, Copilot and VS Code Copilot. The header marks the figure **partial** when it leaves out calls without a price. Pi's table cost no longer includes abandoned branches. When child sessions are hidden, Claude Code parent rows now add the estimates for their subagents instead of using Claude Code's running total. Session details no longer shows the harness's own session total for Claude Code, Copilot or VS Code Copilot. OpenCode's table still shows recorded charges only.
+- The session table and header now use the same per-call cost estimate for Claude Code, Codex, Pi, OpenCode, Copilot and VS Code Copilot. The header marks the figure **partial** when it leaves out calls without a price. Pi's table cost no longer includes abandoned branches. When child sessions are hidden, parent rows now add their descendants' estimates. Claude Code parent rows no longer use Claude Code's own running total. Session details no longer shows the harness's own session total for Claude Code, Copilot or VS Code Copilot.
 
-- API: analysis no longer returns `session.harnessSessionCost`. Catalogue `total` now contains `{kind: "estimate", summary}` for file sessions, replacing `usd`, `partial`, `sinceMs` and `includesChildren`. OpenCode returns `{kind: "recorded", usd}`.
+- API: analysis no longer returns `session.harnessSessionCost`. Catalogue `total` now contains `{kind: "estimate", summary}` for all sources, replacing `usd`, `partial`, `sinceMs` and `includesChildren`.
 
 - Costs for current Claude and OpenAI models that went missing in late October are shown again.
 

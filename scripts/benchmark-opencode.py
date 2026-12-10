@@ -42,7 +42,39 @@ def generate(connection, name, calls, characters):
     return session
 
 
-def run(binary, full):
+def generate_mixed(connection):
+    connection.executescript((ROOT / 'fixtures/opencode/modern-schema.sql').read_text())
+    tokens = {'input': 100, 'output': 10, 'reasoning': 3, 'cache': {'read': 0, 'write': 0}}
+    legacy_tokens = {**tokens, 'total': 113}
+    outputs = [('quoted "text"\\nwith \\t escapes\n' * (size * 1024 * 1024 // 31)) for size in (1, 2, 3)]
+    for n in range(120):
+        session = f'ses_mixed_{n:04}'
+        metadata = (session, '/synthetic', f'Mixed {n}', '2.0.20', 10, 100)
+        for table in ('session', 'session_v2'):
+            connection.execute(f'INSERT INTO {table} (id,directory,title,version,time_created,time_updated) VALUES (?,?,?,?,?,?)', metadata)
+        user = f'{session}_u'
+        connection.execute('INSERT INTO message VALUES (?,?,?,?,?)', (user, session, 10, 10, '{"role":"user"}'))
+        prompt_size = 14_000_000 if n % 15 == 0 else 1_000_000 + (n * 2_817_349) % 6_500_000
+        prompt = json.dumps({'text': 'Synthetic prompt\n' + (outputs[0] * (prompt_size // len(outputs[0]) + 1))[:prompt_size]})
+        connection.execute('INSERT INTO session_message VALUES (?,?,?,?,?,?,?)', (user, session, 'user', 0, 10, 10, prompt))
+        connection.execute('INSERT INTO part VALUES (?,?,?,?,?,?)', (f'{user}_text', user, session, 10, 10, prompt))
+        for seq in (1, 2):
+            assistant = f'{session}_a{seq}'
+            output = outputs[(n + seq) % len(outputs)]
+            time_fields = {'created': 10 + seq, 'completed': 11 + seq}
+            legacy = {'role': 'assistant', 'parentID': user, 'providerID': 'openai', 'modelID': 'gpt-4.1', 'time': time_fields}
+            modern = {'model': {'providerID': 'openai', 'id': 'gpt-4.1'}, 'time': time_fields, 'tokens': tokens, 'cost': 0.01,
+                      'content': [{'type': 'tool', 'id': 'tool', 'name': 'bash', 'state': {'status': 'completed', 'input': {}, 'content': [{'type': 'text', 'text': output}]}}]}
+            connection.execute('INSERT INTO message VALUES (?,?,?,?,?)', (assistant, session, 10 + seq, 11 + seq, json.dumps(legacy)))
+            connection.execute('INSERT INTO session_message VALUES (?,?,?,?,?,?,?)', (assistant, session, 'assistant', seq, 10 + seq, 11 + seq, json.dumps(modern)))
+            for suffix, part in [('tool', {'type': 'tool', 'callID': 'tool', 'tool': 'bash', 'state': {'status': 'completed', 'input': {}, 'output': output}}),
+                                 ('step', {'type': 'step-finish', 'tokens': legacy_tokens, 'cost': 0.01})]:
+                connection.execute('INSERT INTO part VALUES (?,?,?,?,?,?)', (f'{assistant}_{suffix}', assistant, session, 10 + seq, 11 + seq, json.dumps(part)))
+        connection.commit()
+    return 120
+
+
+def run(binary, full, figures_only=False, mixed=False):
     cases = [('small', 8, 256), ('medium', 160, 512)]
     if full:
         cases += [('large', 64, 1024 * 1024), ('uncached', 1600, 16)]
@@ -51,7 +83,11 @@ def run(binary, full):
         database = temporary / 'synthetic.db'
         connection = sqlite3.connect(database)
         connection.executescript((ROOT / 'fixtures/opencode/legacy-schema.sql').read_text())
-        identities = {name: generate(connection, name, calls, size) for name, calls, size in cases}
+        if mixed:
+            session_count = generate_mixed(connection)
+        else:
+            identities = {name: generate(connection, name, calls, size) for name, calls, size in cases}
+            session_count = len(identities)
         connection.execute('PRAGMA journal_mode=WAL')
         connection.execute('PRAGMA wal_autocheckpoint=0')
         (temporary / 'pi').mkdir()
@@ -61,6 +97,7 @@ def run(binary, full):
         stop = threading.Event()
         peak = [0]
         with (temporary / 'server.log').open('w') as log:
+            figures_started = time.monotonic()
             server = subprocess.Popen([str(binary), 'serve', '--session-root', str(temporary / 'pi'), '--opencode-db', str(database),
                                        '--port', str(port), '--tokenization', 'heuristic'], stdout=log, stderr=log,
                                       env={**os.environ, 'HIGHWATER_NO_SESSION_CACHE': '1'})
@@ -77,16 +114,20 @@ def run(binary, full):
                     body = response.read()
                     return response.status, response.headers.get('ETag'), body, (time.monotonic() - started) * 1000
 
+            def sample_rss():
+                result = subprocess.run(['ps', '-o', 'rss=', '-p', str(server.pid)], capture_output=True, text=True)
+                if result.stdout.strip().isdigit():
+                    peak[0] = max(peak[0], int(result.stdout.strip()))
+
             def monitor():
-                while not stop.wait(0.02):
-                    result = subprocess.run(['ps', '-o', 'rss=', '-p', str(server.pid)], capture_output=True, text=True)
-                    if result.stdout.strip().isdigit():
-                        peak[0] = max(peak[0], int(result.stdout.strip()))
+                while not stop.is_set():
+                    sample_rss()
+                    stop.wait(0.02)
 
             sampling = threading.Thread(target=monitor)
             sampling.start()
             try:
-                for _ in range(200):
+                while time.monotonic() - figures_started < 10:
                     if server.poll() is not None:
                         raise RuntimeError('synthetic server exited before readiness')
                     try:
@@ -94,10 +135,24 @@ def run(binary, full):
                         if status == 200:
                             break
                     except OSError:
-                        time.sleep(0.05)
+                        time.sleep(0.005)
                 else:
                     raise RuntimeError('synthetic server readiness timeout')
-                listing = json.loads(body)['sessions']
+                while True:
+                    listing = json.loads(body)['sessions']
+                    if len(listing) == session_count and all('total' in entry for entry in listing):
+                        assert all(entry['total'] is not None for entry in listing)
+                        break
+                    if time.monotonic() - figures_started > 60:
+                        raise RuntimeError('synthetic figures timeout')
+                    time.sleep(0.01)
+                    status, _, body, _ = request('/api/sessions')
+                    assert status == 200
+                figures_ms = (time.monotonic() - figures_started) * 1000
+                sample_rss()
+                print(f'opencode_figures layout={"mixed" if mixed else "legacy"} sessions={len(listing)} database_bytes={database.stat().st_size} startup_to_complete_ms={figures_ms:.3f} sampled_peak_rss_kib={peak[0]}', flush=True)
+                if figures_only or mixed:
+                    return
                 paths = {entry['displayName']: '/api/sessions/' + entry['id'] + '/analysis' for entry in listing}
                 for name, calls, _ in cases:
                     status, etag, body, cold = request(paths[name])
@@ -170,5 +225,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--full', action='store_true', help='include ~128 MiB source and >16 MiB response cases')
     parser.add_argument('--binary', type=pathlib.Path, default=ROOT / 'target/release/highwater')
+    parser.add_argument('--figures-only', action='store_true', help='stop once catalogue figures are available')
+    parser.add_argument('--mixed', action='store_true', help='time figures for a mixed-layout database with large prompts and tool outputs')
     arguments = parser.parse_args()
-    run(arguments.binary.resolve(), arguments.full)
+    run(arguments.binary.resolve(), arguments.full, arguments.figures_only, arguments.mixed)

@@ -5,33 +5,6 @@ fn file() -> tempfile::NamedTempFile {
 }
 
 #[test]
-fn opencode_sums_one_copy_in_legacy_and_modern_layouts() {
-    let db = file();
-    let writer = rusqlite::Connection::open(db.path()).unwrap();
-    let total = |id| {
-        crate::opencode::storage::session_totals(db.path(), id)
-            .unwrap()
-            .0
-            .unwrap()
-    };
-    writer
-        .execute_batch(include_str!("../../fixtures/opencode/legacy-schema.sql"))
-        .unwrap();
-    writer
-        .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
-        .unwrap();
-    assert!((total("ses_synthetic") - 0.20).abs() < 1e-12);
-    writer
-        .execute_batch(include_str!("../../fixtures/opencode/modern-schema.sql"))
-        .unwrap();
-    writer
-        .execute_batch(include_str!("../../fixtures/opencode/modern.sql"))
-        .unwrap();
-    assert!((total("ses_modern") - 0.03).abs() < 1e-12);
-    assert!((total("ses_synthetic") - 0.20).abs() < 1e-12);
-}
-
-#[test]
 fn opencode_counts_the_calls_the_replay_counts() {
     let db = file();
     let writer = rusqlite::Connection::open(db.path()).unwrap();
@@ -47,7 +20,7 @@ fn opencode_counts_the_calls_the_replay_counts() {
         writer.execute_batch(script).unwrap();
     }
     for id in ["ses_synthetic", "ses_modern"] {
-        let (_, calls) = crate::opencode::storage::session_totals(db.path(), id).unwrap();
+        let calls = crate::opencode::storage::load_calls(db.path(), id).unwrap();
         let replayed = crate::source::load(
             &crate::source::SessionLocator::OpenCode {
                 database: db.path().into(),
@@ -57,12 +30,13 @@ fn opencode_counts_the_calls_the_replay_counts() {
         )
         .unwrap();
         assert_eq!(
-            calls,
+            SessionCalls::of(&calls),
             SessionCalls::of(&replayed.normalized.model_calls),
             "{id}"
         );
     }
-    let (_, modern) = crate::opencode::storage::session_totals(db.path(), "ses_modern").unwrap();
+    let modern =
+        SessionCalls::of(&crate::opencode::storage::load_calls(db.path(), "ses_modern").unwrap());
     assert_eq!(modern.count, 4);
     assert_eq!(modern.peak_input, Some(900));
     assert_eq!(

@@ -15,7 +15,7 @@ use crate::{
     api::CostTotals,
     discovery::FileStamp,
     domain::prompt::{append_prompt, typed_prompts},
-    domain::NormalizedSession,
+    domain::{Harness, NormalizedModelCall, NormalizedSession},
     pi::reconstruct::PiSourceAdapter,
     session_totals::SessionCalls,
     source::{FileLocator, FileReader, SessionLocator},
@@ -38,14 +38,13 @@ const BATCH: Duration = Duration::from_millis(250);
 const QUIET: Duration = Duration::from_secs(2);
 const SLOW_OPENCODE_READ: Duration = Duration::from_millis(500);
 const OPENCODE_REREAD_INTERVAL: Duration = Duration::from_secs(10);
-/// Sessions read at once. Each holds one loaded session in memory while it is read.
+/// Sessions read at once.
 const MAX_READERS: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub(super) enum SessionTotal {
     Estimate { summary: CostTotals },
-    Recorded { usd: f64 },
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -101,16 +100,10 @@ impl TotalKey {
                 database,
                 native_id,
             } => {
-                let read = crate::opencode::storage::session_totals(database, native_id).ok();
+                let calls = crate::opencode::storage::load_calls(database, native_id).ok();
                 return ReadResult::Current(Read {
                     prompts: None,
-                    figures: SessionTotals {
-                        cost: read
-                            .as_ref()
-                            .and_then(|(usd, _)| *usd)
-                            .map(|usd| SessionTotal::Recorded { usd }),
-                        calls: read.map(|(_, calls)| calls),
-                    },
+                    figures: call_figures(calls.as_deref().map(|calls| (calls, Harness::OpenCode))),
                 });
             }
             SessionLocator::File(file) => file,
@@ -210,16 +203,20 @@ fn file_prompt_text(loaded: Option<&NormalizedSession>) -> String {
 }
 
 fn file_figures(loaded: Option<&NormalizedSession>) -> SessionTotals {
-    let calls = loaded.map(|session| SessionCalls::of(&session.model_calls));
-    let cost = loaded.map(|session| SessionTotal::Estimate {
-        summary: crate::pricing::summarize(
-            session
-                .model_calls
-                .iter()
-                .map(|call| crate::analysis::assess_cost(call, session.source.kind)),
-        ),
-    });
-    SessionTotals { cost, calls }
+    call_figures(loaded.map(|session| (session.model_calls.as_slice(), session.source.kind)))
+}
+
+fn call_figures(loaded: Option<(&[NormalizedModelCall], Harness)>) -> SessionTotals {
+    SessionTotals {
+        cost: loaded.map(|(calls, harness)| SessionTotal::Estimate {
+            summary: crate::pricing::summarize(
+                calls
+                    .iter()
+                    .map(|call| crate::analysis::assess_cost(call, harness)),
+            ),
+        }),
+        calls: loaded.map(|(calls, _)| SessionCalls::of(calls)),
+    }
 }
 
 impl TotalKey {

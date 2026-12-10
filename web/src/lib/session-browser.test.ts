@@ -92,30 +92,27 @@ describe('session browser', () => {
     expect(projects([session('a'), session('b')])[0].count).toBe(2);
     expect(projectOf(session('a', { workingDirectory: null }))).toBeNull();
   });
-  it('adds a parent and every descendant, preserving ranges and marking missing costs', () => {
-    const a = session('a', { harness: 'claude-code', total: total(3, 4) });
-    const b = session('b', { harness: 'claude-code', parentReference: 'a', total: total(1) });
-    const c = session('c', {
-      harness: 'claude-code',
-      parentReference: 'b',
-      total: total(0.5, 0.5, 1),
-    });
-    const d = session('d', { harness: 'claude-code', parentReference: 'c' });
-    expect(rowCost(a, [a, b, c], false)).toMatchObject({
-      amount: 4.5,
-      costValue: '≈ $4.50–$5.50 (partial)',
-      note: 'Includes 2 child sessions',
-    });
-    expect(rowCost(a, [a, b, c, d], false).costTitle).toContain('1 session without cost figures');
-    expect(rowCost(a, [a, b, c], true).costValue).toBe('≈ $3.00–$4.00');
-    expect(rowCost(session('z', { total: total(0) }), [], true).costValue).toBe('≈ $0.00');
-    expect(
-      rowCost(session('opencode-z', { total: { kind: 'recorded', usd: 0 } }), [], true),
-    ).toMatchObject({
-      costValue: '$0.00',
-      costTitle: 'Recorded charges only, as reported by OpenCode.',
-    });
-  });
+  it.each(['claude-code', 'opencode'] as const)(
+    'adds descendant costs for %s, preserving ranges and missing costs',
+    (harness) => {
+      const a = session('a', { harness, total: total(3, 4) });
+      const b = session('b', { harness, parentReference: 'a', total: total(1) });
+      const c = session('c', {
+        harness,
+        parentReference: 'b',
+        total: total(0.5, 0.5, 1),
+      });
+      const d = session('d', { harness, parentReference: 'c' });
+      expect(rowCost(a, [a, b, c], false)).toMatchObject({
+        amount: 4.5,
+        costValue: '≈ $4.50–$5.50 (partial)',
+        note: 'Includes 2 child sessions',
+      });
+      expect(rowCost(a, [a, b, c, d], false).costTitle).toContain('1 session without cost figures');
+      expect(rowCost(a, [a, b, c], true).costValue).toBe('≈ $3.00–$4.00');
+      expect(rowCost(session('z', { total: total(0) }), [], true).costValue).toBe('≈ $0.00');
+    },
+  );
   it('distinguishes unknown from pending', () => {
     const a = session('a', { total: null }),
       b = session('b');

@@ -4,7 +4,8 @@
 //! Connections are reopened for each read, so database replacement cannot leave
 //! a persistent connection pointing at an old inode.
 
-use crate::domain::MAX_SAFE_JSON_INTEGER;
+use super::{replay, usage::OutputAccounting};
+use crate::domain::{NormalizedModelCall, MAX_SAFE_JSON_INTEGER};
 use rusqlite::{limits::Limit, Connection, ErrorCode, OpenFlags, Transaction};
 use serde_json::Value;
 use std::{
@@ -831,95 +832,71 @@ pub(super) fn discover_with_uncached_prompts(
     })
 }
 
-/// Sum recorded charges without replaying messages or reading tool output.
-/// The session table's cost and call figures, without replaying the session.
-pub(crate) fn session_totals(
+/// Project calls for the session table without building context.
+pub(crate) fn load_calls(
     path: &Path,
     native_id: &str,
-) -> Result<(Option<f64>, crate::session_totals::SessionCalls), StorageError> {
-    session_totals_with_selection(path, native_id, SessionSelection::ById)
+) -> Result<Vec<NormalizedModelCall>, StorageError> {
+    load_calls_with_selection(path, native_id, SessionSelection::ById)
 }
 
 #[cfg(test)]
-pub(super) fn session_totals_with_unfiltered_selection(
+pub(super) fn load_calls_with_unfiltered_selection(
     path: &Path,
     native_id: &str,
-) -> Result<(Option<f64>, crate::session_totals::SessionCalls), StorageError> {
-    session_totals_with_selection(path, native_id, SessionSelection::All)
+) -> Result<Vec<NormalizedModelCall>, StorageError> {
+    load_calls_with_selection(path, native_id, SessionSelection::All)
 }
 
-fn session_totals_with_selection(
+fn load_calls_with_selection(
     path: &Path,
     native_id: &str,
     selection: SessionSelection,
-) -> Result<(Option<f64>, crate::session_totals::SessionCalls), StorageError> {
+) -> Result<Vec<NormalizedModelCall>, StorageError> {
+    let limits = (MAX_ROWS, MAX_SNAPSHOT_BYTES);
     let mut connection = open(path, None)?;
     let tx = connection.transaction()?;
-    let layout = validate_layout(&tx)?;
-    let selected = format!(
-        "SELECT * FROM ({}) WHERE id = ?1",
-        sessions_query(layout, selection)
-    );
-    let mut statement = tx.prepare(&selected)?;
-    let mut rows = statement.query([native_id])?;
-    let selected = generation(rows.next()?.ok_or(StorageError::NotFound)?)?;
-    let (costs, calls) = match selected {
-        Generation::Legacy => (
-            "SELECT json_extract(p.data, '$.cost') AS cost
-            FROM message m JOIN part p ON p.message_id = m.id
-            WHERE m.session_id = ?1 AND json_extract(m.data, '$.role') = 'assistant'
-                AND json_extract(p.data, '$.type') = 'step-finish'
-            GROUP BY m.id HAVING count(*) = 1",
-            // Every assistant message is one call in the replay.
-            "SELECT json_extract(data, '$.modelID') AS model, data
-            FROM message WHERE session_id = ?1 AND json_extract(data, '$.role') = 'assistant'",
-        ),
-        Generation::Modern => (
-            "SELECT json_extract(data, '$.cost') AS cost
-            FROM session_message WHERE session_id = ?1 AND
-                ((type = 'assistant' AND json_type(data, '$.time.completed') = 'integer') OR
-                 (type = 'compaction' AND json_extract(data, '$.status') IN ('completed', 'failed')))",
-            // The replay adds a call for every assistant, and for a compaction with recorded usage.
-            "SELECT json_extract(data, '$.model.id') AS model, data
-            FROM session_message WHERE session_id = ?1 AND (type = 'assistant' OR
-                (type = 'compaction' AND (json_type(data, '$.tokens') IS NOT NULL
-                    OR json_type(data, '$.cost') IS NOT NULL)))",
-        ),
-    };
-    let usd = tx.query_row(
-        &format!("SELECT sum(cost) FROM ({costs}) WHERE typeof(cost) IN ('integer', 'real') AND cost >= 0"),
-        [native_id],
-        |row| row.get::<_, Option<f64>>(0),
-    )?.filter(|total| total.is_finite());
-    let integer = |pointer: &str| {
-        format!("CASE WHEN json_type(data, '{pointer}') = 'integer' THEN json_extract(data, '{pointer}') END")
-    };
-    let mut statement = tx.prepare(&format!(
-        "SELECT CASE WHEN typeof(model) = 'text' THEN model END, {}, {}, {} FROM ({calls})",
-        integer("$.tokens.input"),
-        integer("$.tokens.cache.read"),
-        integer("$.tokens.cache.write"),
-    ))?;
-    let rows = statement
-        .query_map([native_id], |row| {
-            // The input is complete only when all three counters are recorded, as in the analysis.
-            let input = [row.get::<_, Option<i64>>(1)?, row.get(2)?, row.get(3)?]
-                .into_iter()
-                .try_fold(0_u64, |sum, count| {
-                    sum.checked_add(u64::try_from(count?).ok()?)
-                        .filter(|sum| *sum <= MAX_SAFE_JSON_INTEGER)
-                });
-            Ok((row.get::<_, Option<String>>(0)?, input))
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
-    let calls = crate::session_totals::SessionCalls::from_calls(
-        rows.iter().map(|(model, input)| (model.as_deref(), *input)),
-    );
-    Ok((usd, calls))
+    let mut bytes = 0;
+    let (session, generation, mixed) = select_session(
+        &tx,
+        native_id,
+        selection,
+        None,
+        &mut bytes,
+        MAX_SNAPSHOT_BYTES,
+    )?;
+    let mut replay = replay::State::new(session, generation, mixed, false)
+        .map_err(|_| StorageError::InvalidRecords)?;
+    if generation == Generation::Modern {
+        let (mut steps, step_count) = if mixed {
+            modern::legacy_step_tokens(&tx, native_id, None, limits, None, &mut bytes)?
+        } else {
+            (HashMap::new(), 0)
+        };
+        modern::read_messages(
+            &tx,
+            native_id,
+            None,
+            (MAX_ROWS - step_count, MAX_SNAPSHOT_BYTES),
+            None,
+            &mut bytes,
+            |mut message| {
+                modern::attach_step_tokens(&mut message, &mut steps);
+                replay
+                    .modern_message(&message, OutputAccounting::Unknown)
+                    .map_err(|_| StorageError::InvalidRecords)
+            },
+        )?;
+    } else {
+        let messages = legacy_messages(&tx, native_id, None, limits, None, &mut bytes)?;
+        drop(tx);
+        replay
+            .legacy_messages(&messages, OutputAccounting::Unknown)
+            .map_err(|_| StorageError::InvalidRecords)?;
+    }
+    Ok(replay.into_calls())
 }
 
-/// Materializes just one session in a read transaction, released before analysis.
-/// `native_id` is always a bound parameter, not SQL or a filesystem locator.
 pub(crate) fn load_session(
     path: &Path,
     native_id: &str,
@@ -968,117 +945,161 @@ fn load_with_selection(
     max_bytes: usize,
     selection: SessionSelection,
 ) -> Result<SessionSnapshot, StorageError> {
+    let limits = (max_rows, max_bytes);
     let mut connection = open(path, signal.clone())?;
     let tx = connection.transaction()?;
-    let layout = validate_layout(&tx)?;
     let mut hasher = blake3::Hasher::new_derive_key("Highwater OpenCode snapshot v1");
-    // Layout contributes qualifications even if the selected raw rows haven't
-    // changed (e.g. an unused generation is introduced beside a live session).
-    field(
-        &mut hasher,
-        if matches!(layout, Layout::Mixed) {
-            b"mixed"
-        } else {
-            b"single"
-        },
-    );
     let mut bytes = 0;
-    let (session, generation) = {
-        let mut statement = tx.prepare(&format!(
-            "SELECT * FROM ({}) WHERE id = ?1",
-            sessions_query(layout, selection)
-        ))?;
-        let mut rows = statement.query([native_id])?;
-        let row = rows.next()?.ok_or(StorageError::NotFound)?;
-        let session = metadata(row)?;
-        let generation = generation(row)?;
+    let (session, generation, mixed) = select_session(
+        &tx,
+        native_id,
+        selection,
+        Some(&mut hasher),
+        &mut bytes,
+        max_bytes,
+    )?;
+    let mut messages = Vec::new();
+    if generation == Generation::Modern {
+        modern::read_messages(
+            &tx,
+            native_id,
+            signal.as_deref(),
+            limits,
+            Some(&mut hasher),
+            &mut bytes,
+            |message| {
+                messages.push(message);
+                Ok(())
+            },
+        )?;
+        if mixed {
+            let (mut steps, _) = modern::legacy_step_tokens(
+                &tx,
+                native_id,
+                signal.as_deref(),
+                (max_rows - messages.len(), max_bytes),
+                Some(&mut hasher),
+                &mut bytes,
+            )?;
+            for message in &mut messages {
+                modern::attach_step_tokens(message, &mut steps);
+            }
+        }
+    } else {
+        messages = legacy_messages(
+            &tx,
+            native_id,
+            signal.as_deref(),
+            limits,
+            Some(&mut hasher),
+            &mut bytes,
+        )?;
+    }
+    Ok(SessionSnapshot {
+        metadata: session,
+        generation,
+        mixed_layout: mixed,
+        messages,
+        revision: hasher.finalize(),
+        source_bytes: bytes,
+    })
+}
+
+fn select_session(
+    tx: &Transaction<'_>,
+    native_id: &str,
+    selection: SessionSelection,
+    mut hasher: Option<&mut blake3::Hasher>,
+    bytes: &mut usize,
+    max_bytes: usize,
+) -> Result<(SessionMetadata, Generation, bool), StorageError> {
+    let layout = validate_layout(tx)?;
+    let mixed = matches!(layout, Layout::Mixed);
+    if let Some(hasher) = &mut hasher {
+        // Layout contributes qualifications even if the selected rows haven't changed.
+        field(hasher, if mixed { b"mixed" } else { b"single" });
+    }
+    let mut statement = tx.prepare(&format!(
+        "SELECT * FROM ({}) WHERE id = ?1",
+        sessions_query(layout, selection)
+    ))?;
+    let mut rows = statement.query([native_id])?;
+    let row = rows.next()?.ok_or(StorageError::NotFound)?;
+    let session = metadata(row)?;
+    let generation = generation(row)?;
+    if let Some(hasher) = &mut hasher {
         field(
-            &mut hasher,
+            hasher,
             match generation {
                 Generation::Legacy => b"legacy",
                 Generation::Modern => b"modern",
             },
         );
-        for index in [0, 1, 2, 3, 4, 8] {
-            let value = row
-                .get_ref(index)?
-                .as_str_or_null()
-                .map_err(|_| StorageError::InvalidRecords)?;
-            optional_field(&mut hasher, value);
-            charge(&mut bytes, value.map_or(0, str::len), max_bytes)?;
+    }
+    for index in [0, 1, 2, 3, 4, 8] {
+        let value = row
+            .get_ref(index)?
+            .as_str_or_null()
+            .map_err(|_| StorageError::InvalidRecords)?;
+        if let Some(hasher) = &mut hasher {
+            optional_field(hasher, value);
         }
+        charge(bytes, value.map_or(0, str::len), max_bytes)?;
+    }
+    if let Some(hasher) = &mut hasher {
         for instant in [
             Some(session.created_at_ms),
             Some(session.updated_at_ms),
             session.archived_at_ms,
         ] {
-            optional_field(
-                &mut hasher,
-                instant.map(|value| value.to_string()).as_deref(),
-            );
+            optional_field(hasher, instant.map(|value| value.to_string()).as_deref());
         }
-        if rows.next()?.is_some() {
-            return Err(StorageError::InvalidRecords);
-        }
-        (session, generation)
-    };
-    if generation == Generation::Modern {
-        let mut messages = modern::load_messages(
-            &tx,
-            native_id,
-            signal.as_deref(),
-            (max_rows, max_bytes),
-            &mut hasher,
-            &mut bytes,
-        )?;
-        if matches!(layout, Layout::Mixed) {
-            modern::attach_legacy_step_tokens(
-                &tx,
-                native_id,
-                &mut messages,
-                signal.as_deref(),
-                (max_rows, max_bytes),
-                &mut hasher,
-                &mut bytes,
-            )?;
-        }
-        return Ok(SessionSnapshot {
-            metadata: session,
-            generation,
-            mixed_layout: matches!(layout, Layout::Mixed),
-            messages,
-            revision: hasher.finalize(),
-            source_bytes: bytes,
-        });
     }
+    if rows.next()?.is_some() {
+        return Err(StorageError::InvalidRecords);
+    }
+    Ok((session, generation, mixed))
+}
+
+fn legacy_messages(
+    tx: &Transaction<'_>,
+    native_id: &str,
+    signal: Option<&AtomicBool>,
+    limits: (usize, usize),
+    mut hasher: Option<&mut blake3::Hasher>,
+    bytes: &mut usize,
+) -> Result<Vec<MessageRecord>, StorageError> {
+    let (max_rows, max_bytes) = limits;
     let mut messages = Vec::new();
     let mut positions = HashMap::new();
     let mut statement = tx.prepare("SELECT id, time_created, time_updated, data FROM message WHERE session_id = ?1 ORDER BY time_created, id")?;
     let mut rows = statement.query([native_id])?;
     while let Some(row) = rows.next()? {
-        cancelled(signal.as_deref())?;
+        cancelled(signal)?;
         if messages.len() >= max_rows {
             return Err(StorageError::BudgetExceeded);
         }
         let id: String = row.get(0)?;
         let created_at_ms = row.get(1)?;
         let updated_at_ms = row.get(2)?;
-        let raw: String = row.get(3)?;
-        charge(&mut bytes, id.len(), max_bytes)?;
-        charge(&mut bytes, raw.len(), max_bytes)?;
+        let raw = raw_text(row, 3)?;
+        charge(bytes, id.len(), max_bytes)?;
+        charge(bytes, raw.len(), max_bytes)?;
         safe_instant(created_at_ms)?;
         safe_instant(updated_at_ms)?;
         if id.is_empty() || positions.insert(id.clone(), messages.len()).is_some() {
             return Err(StorageError::InvalidRecords);
         }
-        hasher.update(b"message\0");
-        for value in [
-            id.as_bytes(),
-            &created_at_ms.to_le_bytes(),
-            &updated_at_ms.to_le_bytes(),
-            raw.as_bytes(),
-        ] {
-            field(&mut hasher, value);
+        if let Some(hasher) = hasher.as_deref_mut() {
+            hasher.update(b"message\0");
+            for value in [
+                id.as_bytes(),
+                &created_at_ms.to_le_bytes(),
+                &updated_at_ms.to_le_bytes(),
+                raw.as_bytes(),
+            ] {
+                field(hasher, value);
+            }
         }
         messages.push(MessageRecord {
             id,
@@ -1086,28 +1107,36 @@ fn load_with_selection(
             sequence: None,
             created_at_ms,
             updated_at_ms,
-            data: object(&raw)?,
+            data: object(raw)?,
             legacy_step_tokens: None,
             parts: Vec::new(),
         });
     }
     // Include parts claiming this session OR referring to one of its messages.
     // This detects both orphan parts and cross-session relationship mismatches.
-    let mut statement = tx.prepare("SELECT p.id, p.message_id, p.session_id, p.time_created, p.time_updated, p.data FROM part p WHERE p.session_id = ?1 OR p.message_id IN (SELECT id FROM message WHERE session_id = ?1) ORDER BY p.id")?;
+    // Sort the keys before fetching the JSON, so the sort never holds tool output.
+    let mut statement = tx.prepare(
+        "SELECT id, message_id, session_id, time_created, time_updated,
+                (SELECT p.data FROM part p WHERE p.id = ordered.id AND p.session_id = ordered.session_id)
+         FROM (SELECT p.id, p.message_id, p.session_id, p.time_created, p.time_updated
+               FROM part p WHERE p.session_id = ?1 OR p.message_id IN
+                   (SELECT id FROM message WHERE session_id = ?1)
+               ORDER BY p.id LIMIT -1 OFFSET 0) ordered",
+    )?;
     let mut rows = statement.query([native_id])?;
     let mut ids = HashSet::new();
     let mut row_count = messages.len();
     while let Some(row) = rows.next()? {
-        cancelled(signal.as_deref())?;
+        cancelled(signal)?;
         charge(&mut row_count, 1, max_rows)?;
         let id: String = row.get(0)?;
         let message_id: String = row.get(1)?;
         let session_id: String = row.get(2)?;
         let created_at_ms = row.get(3)?;
         let updated_at_ms = row.get(4)?;
-        let raw: String = row.get(5)?;
-        for value in [&id, &message_id, &session_id, &raw] {
-            charge(&mut bytes, value.len(), max_bytes)?;
+        let raw = raw_text(row, 5)?;
+        for value in [id.as_str(), &message_id, &session_id, raw] {
+            charge(bytes, value.len(), max_bytes)?;
         }
         safe_instant(created_at_ms)?;
         safe_instant(updated_at_ms)?;
@@ -1117,34 +1146,37 @@ fn load_with_selection(
         let position = *positions
             .get(&message_id)
             .ok_or(StorageError::InvalidRecords)?;
-        hasher.update(b"part\0");
-        for value in [
-            id.as_bytes(),
-            message_id.as_bytes(),
-            session_id.as_bytes(),
-            &created_at_ms.to_le_bytes(),
-            &updated_at_ms.to_le_bytes(),
-            raw.as_bytes(),
-        ] {
-            field(&mut hasher, value);
+        if let Some(hasher) = hasher.as_deref_mut() {
+            hasher.update(b"part\0");
+            for value in [
+                id.as_bytes(),
+                message_id.as_bytes(),
+                session_id.as_bytes(),
+                &created_at_ms.to_le_bytes(),
+                &updated_at_ms.to_le_bytes(),
+                raw.as_bytes(),
+            ] {
+                field(hasher, value);
+            }
+        }
+        let mut data = object(raw)?;
+        if hasher.is_none() {
+            replay::discard_legacy_part_payload(&mut data);
         }
         messages[position].parts.push(PartRecord {
             id,
             created_at_ms,
             updated_at_ms,
-            data: object(&raw)?,
+            data,
         });
     }
-    // All statements and the read transaction are dropped on return; no DB lock
-    // survives into tokenization, cache publication, or response serialization.
-    Ok(SessionSnapshot {
-        metadata: session,
-        generation,
-        mixed_layout: matches!(layout, Layout::Mixed),
-        messages,
-        revision: hasher.finalize(),
-        source_bytes: bytes,
-    })
+    Ok(messages)
+}
+
+fn raw_text<'a>(row: &'a rusqlite::Row<'_>, index: usize) -> Result<&'a str, StorageError> {
+    row.get_ref(index)?
+        .as_str()
+        .map_err(|_| StorageError::InvalidRecords)
 }
 
 #[cfg(test)]

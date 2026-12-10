@@ -231,19 +231,27 @@ describe('session table control', () => {
     expect(search()).toHaveValue('');
   });
   it('combines costs and preserves narrow separators and distinct references', async () => {
-    const total = { usd: 3, kind: 'recorded' as const };
+    const total = (usd: number): SessionListItem['total'] => ({
+      kind: 'estimate',
+      summary: {
+        billed: { low: usd, high: usd, calls: 1 },
+        apiEquivalent: { low: null, high: null, calls: 0 },
+        unknownCalls: 0,
+        failedAttemptCalls: 0,
+      },
+    });
     const rows = [
-      session('pi-one', { firstPrompt: 'Prompt', harness: 'opencode', total }),
+      session('pi-one', { firstPrompt: 'Prompt', harness: 'opencode', total: total(3) }),
       session('child', {
         parentReference: 'pi-one',
         harness: 'opencode',
-        total: { ...total, usd: 1 },
+        total: total(1),
       }),
       session('empty'),
     ];
     const onSelect = setup([...rows, rows[0]]);
     await fireEvent.click(button());
-    expect(grid()).toHaveTextContent('$4.00');
+    expect(grid()).toHaveTextContent('≈ $4.00');
     expect(
       [...grid().querySelectorAll('.narrow-project')].map((span) =>
         span.parentElement?.textContent?.trim(),

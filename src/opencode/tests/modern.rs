@@ -43,6 +43,7 @@ impl ModernFixture {
             .expect("fixture record");
     }
     fn replay(&self) -> Result<ReplayResult, ReplayError> {
+        assert_same_figures(&self.path, "ses_modern");
         reconstruct(
             load_session(&self.path, "ses_modern", None).expect("modern snapshot"),
             OutputAccounting::Unknown,
@@ -75,13 +76,31 @@ fn validate(result: &ReplayResult) {
 }
 
 #[test]
+fn large_prompts_have_the_same_figures_and_validation() {
+    let f = ModernFixture::new();
+    let large = "quoted \"text\"\n".repeat(10_000);
+    f.update("msg_user", json!({"text": large}));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(3));
+    f.update("msg_user", json!({"text": [large]}));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), None);
+    let malformed = format!(r#"{{"text":"{}\uD800"}}"#, "x".repeat(65_536));
+    f.writer
+        .execute(
+            "UPDATE session_message SET data = ? WHERE id = 'msg_user'",
+            [malformed],
+        )
+        .unwrap();
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), None);
+}
+
+#[test]
 fn native_sequence_and_inline_payloads_are_preserved_without_private_tables() {
     let f = ModernFixture::new();
     f.writer.execute_batch("CREATE TABLE credential(secret TEXT); INSERT INTO credential VALUES('synthetic-secret'); CREATE TABLE event(data TEXT); INSERT INTO event VALUES('not JSON');").expect("unrelated tables");
     let sessions = assert_same_discovery(&f.path);
     assert_eq!(sessions.len(), 1);
     assert!(sessions[0].first_prompt.is_some());
-    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(3));
     let snapshot = assert_same_snapshot(&f.path, "ses_modern");
     assert_eq!(snapshot.generation, Generation::Modern);
     assert_eq!(snapshot.messages[1].id, "msg_user");
@@ -291,6 +310,15 @@ fn modern_record_takes_its_accounting_from_the_matching_legacy_step_total() {
     );
     // Counters that differ from the modern record are not evidence for it.
     step("prt_step", 116, 21);
+    assert_eq!(call(&f), (None, OutputReasoningRelationship::Unknown, true));
+    // Oversized parts are not read for usage evidence, even if marked as steps.
+    step("prt_step", 115, 20);
+    f.writer
+        .execute(
+            "UPDATE part SET data = json_set(data, '$.padding', ?1) WHERE id = 'prt_step'",
+            ["x".repeat(65_536)],
+        )
+        .unwrap();
     assert_eq!(call(&f), (None, OutputReasoningRelationship::Unknown, true));
     // Two steps for one message have no single counterpart.
     step("prt_step", 115, 20);
@@ -504,7 +532,7 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
         )
         .expect("legacy charge");
     assert_eq!(assert_same_discovery(&f.path).len(), 1);
-    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(3));
     assert_eq!(
         assert_same_snapshot(&f.path, "ses_modern").generation,
         Generation::Modern
@@ -515,9 +543,9 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     let snapshot = assert_same_snapshot(&f.path, "ses_modern");
     assert_eq!(snapshot.generation, Generation::Legacy);
     assert_eq!(snapshot.messages.len(), 1);
-    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.125), 1));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), None);
     assert_eq!(assert_same_discovery(&f.path)[0].title, "Legacy copy");
-    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.125), 1));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), None);
     f.writer
         .execute_batch("UPDATE session SET time_updated=100; DELETE FROM session_message;")
         .expect("missing projection");
@@ -533,7 +561,7 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     assert_eq!(snapshot.generation, Generation::Modern);
     assert!(snapshot.messages.is_empty());
     assert!(assert_same_discovery(&f.path).is_empty());
-    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (None, 0));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(0));
     f.writer
         .execute_batch("UPDATE session_v2 SET time_updated=100; DELETE FROM message;")
         .expect("tie with both projections empty");
@@ -541,7 +569,7 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
         assert_same_snapshot(&f.path, "ses_modern").generation,
         Generation::Modern
     );
-    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (None, 0));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(0));
 }
 
 #[test]
@@ -551,7 +579,7 @@ fn scoped_reads_preserve_mixed_selection_with_an_unrelated_null_id() {
     f.writer
         .execute_batch(include_str!("../../../fixtures/opencode/simple.sql"))
         .expect("legacy records");
-    assert_eq!(assert_same_figures(&f.path, "ses_synthetic").1, 2);
+    assert_eq!(assert_same_figures(&f.path, "ses_synthetic"), Some(2));
     assert_same_snapshot(&f.path, "ses_synthetic");
     f.writer
         .execute_batch(
@@ -559,8 +587,8 @@ fn scoped_reads_preserve_mixed_selection_with_an_unrelated_null_id() {
         )
         .expect("nullable primary key");
     for result in [
-        session_totals_with_unfiltered_selection(&f.path, "ses_synthetic"),
-        session_totals(&f.path, "ses_synthetic"),
+        load_calls_with_unfiltered_selection(&f.path, "ses_synthetic"),
+        load_calls(&f.path, "ses_synthetic"),
     ] {
         assert!(matches!(result, Err(StorageError::NotFound)));
     }
@@ -570,7 +598,7 @@ fn scoped_reads_preserve_mixed_selection_with_an_unrelated_null_id() {
     ] {
         assert!(matches!(result, Err(StorageError::NotFound)));
     }
-    assert_eq!(assert_same_figures(&f.path, "ses_modern"), (Some(0.03), 3));
+    assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(3));
     assert_same_snapshot(&f.path, "ses_modern");
 }
 
