@@ -354,27 +354,33 @@
   {#if calls.length > 0}
     <div class="composition-controls">
       <div class="scope-controls" role="group" aria-label="Composition scope">
-        <button type="button" aria-pressed={scope === 'atCall'} onclick={() => setScope('atCall')}
-          >At call</button
-        >
+        <button type="button" aria-pressed={scope === 'atCall'} onclick={() => setScope('atCall')}>
+          At call
+        </button>
         <button
           type="button"
           aria-pressed={scope === 'cumulative'}
-          onclick={() => setScope('cumulative')}>Cumulative</button
+          onclick={() => setScope('cumulative')}
         >
+          Cumulative
+        </button>
       </div>
       {#if projection && (scope === 'atCall' ? call !== null : true)}
         <div class="presentation-controls" role="group" aria-label="Composition presentation">
           <button
             type="button"
             aria-pressed={preferredPresentation === 'treemap'}
-            onclick={() => setPresentation('treemap')}>Treemap</button
+            onclick={() => setPresentation('treemap')}
           >
+            Treemap
+          </button>
           <button
             type="button"
             aria-pressed={preferredPresentation === 'list'}
-            onclick={() => setPresentation('list')}>List</button
+            onclick={() => setPresentation('list')}
           >
+            List
+          </button>
         </div>
       {/if}
     </div>
@@ -411,14 +417,18 @@
               type="button"
               aria-label="Inspect previous call"
               disabled={previousCall === null}
-              onclick={() => previousCall && onPinCall(previousCall.index)}>Previous call</button
+              onclick={() => previousCall && onPinCall(previousCall.index)}
             >
+              Previous call
+            </button>
             <button
               type="button"
               aria-label="Inspect next call"
               disabled={nextCall === null}
-              onclick={() => nextCall && onPinCall(nextCall.index)}>Next call</button
+              onclick={() => nextCall && onPinCall(nextCall.index)}
             >
+              Next call
+            </button>
           </div>
           {#if scope === 'cumulative'}
             <button type="button" onclick={onUnpinCall}>Whole session</button>
@@ -432,25 +442,26 @@
       <p class="coverage-headline">{coverageHeadline()}</p>
     {/if}
     <div class="composition-totals" aria-label="Composition totals and coverage">
-      <strong
-        >{formatMetric(projection.measuredTokenTotal)}
+      <strong>
+        {formatMetric(projection.measuredTokenTotal)}
         {projectionItemsLabel}{#if coverageIsPartial}<InfoPopover
             id="composition-totals-note"
             label="About these totals"
-            >Totals and shares use only the item appearances with numeric estimates. Some
-            appearances have no estimate or are only partly counted, so the totals can be lower than
-            the true figure.</InfoPopover
-          >{/if}</strong
-      >
+          >
+            Totals and shares use only the item appearances with numeric estimates. Some appearances
+            have no estimate or are only partly counted, so the totals can be lower than the true
+            figure.
+          </InfoPopover>{/if}
+      </strong>
       <span>
         {formatMetric(projection.items.length)} items
         {#if projection.unmeasuredItemCount > 0}
           · {formatMetric(projection.measuredItemCount)} with numeric estimates
         {/if}
       </span>
-      {#if projection.unmeasuredItemCount > 0}<span
-          >{formatMetric(projection.unmeasuredItemCount)} items unavailable</span
-        >{/if}
+      {#if projection.unmeasuredItemCount > 0}<span>
+          {formatMetric(projection.unmeasuredItemCount)} items unavailable
+        </span>{/if}
     </div>
     <!-- How the estimates were made and exactly how many there are, for checking the estimator. -->
     <details class="coverage-details">
@@ -576,8 +587,10 @@
                 <text
                   x={group.x + 5}
                   y={group.y + 11}
-                  clip-path={`url(#composition-group-clip-${group.kind})`}>{group.labelText}</text
+                  clip-path={`url(#composition-group-clip-${group.kind})`}
                 >
+                  {group.labelText}
+                </text>
               {/if}
             </g>
           {/each}
@@ -609,8 +622,9 @@
                     style:fill={textColorOn(itemColor(indexed, rectangle.item.id, $activePalette))}
                     x={rectangle.x + 5}
                     y={rectangle.y + 16}
-                    >{formatThreadMentions(rectangle.labelText, $threadLabels)}</text
                   >
+                    {formatThreadMentions(rectangle.labelText, $threadLabels)}
+                  </text>
                   {#if rectangle.height >= 49}
                     <text
                       style:fill={textColorOn(
@@ -668,17 +682,17 @@
                   : methodLabel(item.estimateMethod)} · {item.estimateCoverage} estimate coverage
               </small>
               {#if scope === 'cumulative'}
-                <small
-                  >{formatMetric(item.knownContributionCount)} of {formatMetric(
+                <small>
+                  {formatMetric(item.knownContributionCount)} of {formatMetric(
                     item.scopePresenceCount,
-                  )} item-call contributions numeric · {formatMetric(item.missingContributionCount)} unavailable</small
-                >
+                  )} item-call contributions numeric · {formatMetric(item.missingContributionCount)} unavailable
+                </small>
               {/if}
-              {#if item.missingContributionCount > 0 || item.partialEstimateContributionCount > 0 || item.unavailableCoverageContributionCount > 0}<small
-                  >Known subtotal only; {formatMetric(item.missingContributionCount)} missing,
+              {#if item.missingContributionCount > 0 || item.partialEstimateContributionCount > 0 || item.unavailableCoverageContributionCount > 0}<small>
+                  Known subtotal only; {formatMetric(item.missingContributionCount)} missing,
                   {formatMetric(item.partialEstimateContributionCount)} partial-coverage, and
-                  {formatMetric(item.unavailableCoverageContributionCount)} unavailable-semantic contributions.</small
-                >{/if}
+                  {formatMetric(item.unavailableCoverageContributionCount)} unavailable-semantic contributions.
+                </small>{/if}
               {#each item.explanations as explanation (explanation.title)}
                 <small>{explanation.title}: {explanation.impact}</small>
               {/each}
@@ -704,14 +718,14 @@
           {#if scopedSelectedItem}
             <span>{tokenValue(scopedSelectedItem)} · {shareLabel(scopedSelectedItem)}</span>
             {#if scopedSelectedItem.missingContributionCount > 0 || scopedSelectedItem.partialEstimateContributionCount > 0 || scopedSelectedItem.unavailableCoverageContributionCount > 0}
-              <small
-                >Known subtotal; {formatMetric(scopedSelectedItem.missingContributionCount)} item-call
+              <small>
+                Known subtotal; {formatMetric(scopedSelectedItem.missingContributionCount)} item-call
                 estimates unavailable, {formatMetric(
                   scopedSelectedItem.partialEstimateContributionCount,
                 )} partial-coverage, and {formatMetric(
                   scopedSelectedItem.unavailableCoverageContributionCount,
-                )} unavailable-semantic.</small
-              >
+                )} unavailable-semantic.
+              </small>
             {/if}
           {:else}
             <span>
@@ -723,13 +737,13 @@
         </div>
         <div class="selected-item-actions">
           <button type="button" onclick={onViewDetails}>View details</button>
-          <button type="button" onclick={() => onFindInLifespans(selectedItem.id)}
-            >Find in lifespans</button
-          >
+          <button type="button" onclick={() => onFindInLifespans(selectedItem.id)}>
+            Find in lifespans
+          </button>
           {#if selectedItemPresent}
-            <button type="button" onclick={() => onRevealInRiver(selectedItem.id)}
-              >Reveal in River</button
-            >
+            <button type="button" onclick={() => onRevealInRiver(selectedItem.id)}>
+              Reveal in River
+            </button>
           {/if}
         </div>
       </section>

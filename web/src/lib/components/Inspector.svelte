@@ -59,8 +59,10 @@
           type="button"
           class="panel-close"
           aria-label="Close pinned call"
-          onclick={onClosePinnedCall}>×</button
+          onclick={onClosePinnedCall}
         >
+          ×
+        </button>
       </div>
       <CallDetails
         sections={callSections}
@@ -83,8 +85,10 @@
           type="button"
           class="panel-close"
           aria-label="Close context item"
-          onclick={onCloseItem}>×</button
+          onclick={onCloseItem}
         >
+          ×
+        </button>
       </div>
       <ItemDetails
         item={selectedItem}

@@ -103,10 +103,10 @@
     {#if turn.status}
       <span class="status-group">
         <span class="status">{statuses[turn.status]}</span>
-        {#if unfinished}<InfoPopover id={`${timingId}-status`} label="About this turn's status"
-            >The harness has not recorded the end of this turn. It may still be running, or it may
-            have stopped without one, for example after an interruption.</InfoPopover
-          >{/if}
+        {#if unfinished}<InfoPopover id={`${timingId}-status`} label="About this turn's status">
+            The harness has not recorded the end of this turn. It may still be running, or it may
+            have stopped without one, for example after an interruption.
+          </InfoPopover>{/if}
       </span>
     {/if}
   </div>
@@ -125,8 +125,10 @@
           id={`${timingId}-typed-prompt`}
           bind:this={typedText}
           bind:clientHeight={promptHeight}
-          bind:clientWidth={promptWidth}>{formatThreadMentions(turn.prompt, $threadLabels)}</span
+          bind:clientWidth={promptWidth}
         >
+          {formatThreadMentions(turn.prompt, $threadLabels)}
+        </span>
       {:else}
         {formatThreadMentions(turn.prompt ?? 'Show starting message', $threadLabels)}
       {/if}
@@ -137,12 +139,13 @@
         aria-expanded={expanded}
         aria-controls={`${timingId}-typed-prompt`}
         onclick={() => (expandedTurn = expanded ? undefined : turn)}
-        >{expanded ? 'Show less' : 'Show more'}</button
       >
+        {expanded ? 'Show less' : 'Show more'}
+      </button>
     {/if}
-    <span id={`${timingId}-prompt-action`} class="sr-only"
-      >Show the message that started this turn</span
-    >
+    <span id={`${timingId}-prompt-action`} class="sr-only">
+      Show the message that started this turn
+    </span>
   {:else if turn.prompt}<p class="prompt">
       {formatThreadMentions(turn.prompt, $threadLabels)}
     </p>{/if}
@@ -152,8 +155,10 @@
       <dt>
         Elapsed{#if turn.durationMs !== null}<InfoPopover
             id={`${timingId}-elapsed`}
-            label="What turn elapsed time measures">{timingNote}</InfoPopover
-          >{/if}
+            label="What turn elapsed time measures"
+          >
+            {timingNote}
+          </InfoPopover>{/if}
       </dt>
       <dd class:duration={turn.durationMs !== null}>
         {turn.durationMs !== null
@@ -227,14 +232,14 @@
     </details>
   {/if}
   <p class="position">
-    <span class="position-label"
-      >{turn.combinedCalls ? 'Entry' : 'Call'}
-      {position} of {count}{unfinished ? ' so far' : ''} in this turn</span
-    >
+    <span class="position-label">
+      {turn.combinedCalls ? 'Entry' : 'Call'}
+      {position} of {count}{unfinished ? ' so far' : ''} in this turn
+    </span>
     {#if count > 1}
-      <span class="track" aria-hidden="true"
-        ><span class="marker" style:left={`${positionPercent}%`}></span></span
-      >
+      <span class="track" aria-hidden="true">
+        <span class="marker" style:left={`${positionPercent}%`}></span>
+      </span>
     {/if}
   </p>
 </section>

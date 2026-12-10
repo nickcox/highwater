@@ -295,15 +295,19 @@
         <!-- Refresh sits at the end of the status line, so it does not add a row to the header. -->
         <div class="status-row">
           <p class="live-status">
-            <span data-testid="live-status">Live updates: {$sessionController.liveStatus}</span
-            >{#if selectedSessionDetail}<span class="session-detail" title={selectedSessionDetail}
-                >{' · '}{selectedSessionDetail}</span
-              >{/if}
+            <span data-testid="live-status">
+              Live updates: {$sessionController.liveStatus}
+            </span>{#if selectedSessionDetail}<span
+                class="session-detail"
+                title={selectedSessionDetail}
+              >
+                {' · '}{selectedSessionDetail}
+              </span>{/if}
           </p>
           {#if ($sessionController.liveStatus !== 'live' || $sessionController.sessions.length === 0) && !$sessionController.catalogueWarning && !$sessionController.analysisWarning && !$sessionController.sessionListError && !$sessionController.analysisError}
-            <button type="button" class="status-refresh" onclick={() => sessionController.retry()}
-              >Refresh</button
-            >
+            <button type="button" class="status-refresh" onclick={() => sessionController.retry()}>
+              Refresh
+            </button>
           {/if}
         </div>
       </div>
@@ -324,9 +328,9 @@
     <p role="status" aria-label="View link status">{viewLinkNotice} {copyLinkNotice}</p>
   {/if}
   {#if fallbackViewUrl}
-    <label class="view-link-fallback"
-      >View link <input bind:this={fallbackLinkInput} readonly value={fallbackViewUrl} /></label
-    >
+    <label class="view-link-fallback">
+      View link <input bind:this={fallbackLinkInput} readonly value={fallbackViewUrl} />
+    </label>
   {/if}
 
   {#if $sessionController.catalogueWarning || $sessionController.analysisWarning}

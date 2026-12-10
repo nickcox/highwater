@@ -40,41 +40,45 @@
   onkeydown={keydown}
 >
   <div class="event-breakdown-header">
-    <strong
-      >{breakdown.events.length}
+    <strong>
+      {breakdown.events.length}
       {breakdown.events.length === 1 ? 'event' : 'events'} · calls {breakdown.callIndices.join(
         ', ',
-      )}</strong
-    >
+      )}
+    </strong>
     <button
       id={`${breakdown.id}-close`}
       type="button"
       aria-label="Close event breakdown"
-      onclick={onClose}>×</button
+      onclick={onClose}
     >
+      ×
+    </button>
   </div>
   <button
     type="button"
     class="zoom-events-button"
     disabled={!canZoomIn || breakdown.callIndices.length === 0}
-    onclick={onZoom}>Zoom to these calls</button
+    onclick={onZoom}
   >
+    Zoom to these calls
+  </button>
   <ul>
     {#each breakdown.events as event (event.id)}
       <li>
-        <span class="event-list-label"
-          ><EventGlyph kind={event.kind} direction={event.direction} size={18} />{event.label} · call
-          {event.callIndex}</span
-        >
+        <span class="event-list-label">
+          <EventGlyph kind={event.kind} direction={event.direction} size={18} />{event.label} · call
+          {event.callIndex}
+        </span>
         <span class="event-actions">
           {#if event.kind === 'compaction'}
-            <button type="button" onclick={() => onInspectCompaction(event.callIndex)}
-              >Compaction details</button
-            >
+            <button type="button" onclick={() => onInspectCompaction(event.callIndex)}>
+              Compaction details
+            </button>
           {/if}
-          <button type="button" onclick={() => onInspect(event.callIndex)}
-            >Inspect call {event.callIndex}</button
-          >
+          <button type="button" onclick={() => onInspect(event.callIndex)}>
+            Inspect call {event.callIndex}
+          </button>
         </span>
       </li>
     {/each}

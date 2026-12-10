@@ -102,8 +102,9 @@
       if (event.target === sessionButton) browserState.search += event.data;
     }}
   >
-    <span class="session-label">{label}</span>{#if count}<span class="filter-count">({count})</span
-      >{/if}<span class="session-chevron" aria-hidden="true"></span>
+    <span class="session-label">{label}</span>{#if count}<span class="filter-count">
+        ({count})
+      </span>{/if}<span class="session-chevron" aria-hidden="true"></span>
   </button>
   {#if browsing}<SessionBrowser
       sessions={unique}

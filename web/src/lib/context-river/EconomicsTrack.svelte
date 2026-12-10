@@ -739,8 +739,10 @@
           x1={span.startX}
           x2={span.endX}
           y1={eventMarkerY}
-          y2={eventMarkerY}><title>{span.label}</title></line
+          y2={eventMarkerY}
         >
+          <title>{span.label}</title>
+        </line>
       {/each}
       {#each eventClusters as cluster (cluster.id)}
         {@const event = cluster.events[0]!}
@@ -760,10 +762,10 @@
           }}
           onkeydown={(keyEvent) => handleEventKeydown(keyEvent, cluster)}
         >
-          <title
-            >{cluster.compositionLabel} at calls {cluster.callRanges} ·
-            {cluster.events.map((member) => eventCallLabel(member)).join('; ')}</title
-          >
+          <title>
+            {cluster.compositionLabel} at calls {cluster.callRanges} ·
+            {cluster.events.map((member) => eventCallLabel(member)).join('; ')}
+          </title>
           <rect
             class="event-hit"
             x={cluster.x - cluster.hitWidth / 2}

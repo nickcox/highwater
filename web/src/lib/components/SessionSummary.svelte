@@ -103,11 +103,11 @@
     <p class="compact-metrics" title={cost ? `${cost.label}: ${cost.note}` : undefined}>
       <span>{formatInteger(analysis.modelCalls.length)} calls</span>
       <span>{formatInteger(analysis.contextItems.length)} items</span>
-      <span
-        >{session.peakCalculatedVisibleTokens === null
+      <span>
+        {session.peakCalculatedVisibleTokens === null
           ? 'Peak unknown'
-          : `${formatMetric(session.peakCalculatedVisibleTokens)} peak`}</span
-      >
+          : `${formatMetric(session.peakCalculatedVisibleTokens)} peak`}
+      </span>
       <span>{costValue === 'Unknown' ? 'Cost unknown' : costValue}</span>
     </p>
   {:else}
@@ -116,28 +116,28 @@
       <div><span>Context items</span><b>{formatInteger(analysis.contextItems.length)}</b></div>
       <div>
         <span>Peak calculated context</span>
-        <b
-          >{session.peakCalculatedVisibleTokens === null
+        <b>
+          {session.peakCalculatedVisibleTokens === null
             ? 'Unknown'
-            : formatWeight(session.peakCalculatedVisibleTokens, 'calculatedTokens')}</b
-        >
+            : formatWeight(session.peakCalculatedVisibleTokens, 'calculatedTokens')}
+        </b>
       </div>
       <div class="cost-metric">
         {#if cost}
-          <span
-            >{cost.label}<InfoPopover id="session-cost-note" label="How the cost is worked out"
-              >{cost.title}
-              <span class="price-source"
-                >Prices from models.dev {priceData.modelsDevCommit.slice(0, 7)} ({priceData.modelsDevCommittedAt.slice(
+          <span>
+            {cost.label}<InfoPopover id="session-cost-note" label="How the cost is worked out">
+              {cost.title}
+              <span class="price-source">
+                Prices from models.dev {priceData.modelsDevCommit.slice(0, 7)} ({priceData.modelsDevCommittedAt.slice(
                   0,
                   10,
                 )}){#if priceData.amendmentsImportedFrom}, with corrections from model-prices {priceData.amendmentsImportedFrom.slice(
                     0,
                     7,
-                  )}{/if}.</span
-              ></InfoPopover
-            ></span
-          >
+                  )}{/if}.
+              </span>
+            </InfoPopover>
+          </span>
           <b>{costValue}</b>
           <small class="metric-note">{cost.note}{costCoverage ? ` · ${costCoverage}` : ''}</small>
           {#if cost.split}<small class="metric-note">{cost.split}</small>{/if}
@@ -181,9 +181,10 @@
                 Input tokens, all calls<InfoPopover
                   id="input-tokens-note"
                   label="About input tokens"
-                  >Input tokens summed over every call. Each call sends the whole context again, so
-                  most of these are cache reads.</InfoPopover
                 >
+                  Input tokens summed over every call. Each call sends the whole context again, so
+                  most of these are cache reads.
+                </InfoPopover>
               </dt>
               <dd>
                 {formatMetric(session.reportedPromptTokens)}
@@ -200,9 +201,10 @@
                 {#if session.reportedReasoningTokens === null}Not recorded<InfoPopover
                     id="reasoning-tokens-note"
                     label="Why reasoning tokens are not recorded"
-                    >{harnessName(session.source)} does not record reasoning tokens separately for these
-                    calls. Any reasoning is included in the output tokens.</InfoPopover
-                  >{:else}{formatMetric(session.reportedReasoningTokens)}{/if}
+                  >
+                    {harnessName(session.source)} does not record reasoning tokens separately for these
+                    calls. Any reasoning is included in the output tokens.
+                  </InfoPopover>{:else}{formatMetric(session.reportedReasoningTokens)}{/if}
               </dd>
             </div>
             <div>
@@ -210,11 +212,12 @@
                 Cache-read share<InfoPopover
                   id="cache-read-share-note"
                   label="About cache-read share"
-                  >The share of input tokens read from the provider's cache, over the {coverageLabel(
+                >
+                  The share of input tokens read from the provider's cache, over the {coverageLabel(
                     economics.cacheReadEligibleCalls,
                     analysis.modelCalls.length,
-                  )} calls with complete usage.</InfoPopover
-                >
+                  )} calls with complete usage.
+                </InfoPopover>
               </dt>
               <dd>{formatPercent(economics.cacheReadRatio)}</dd>
             </div>
@@ -236,8 +239,10 @@
               <dt>
                 Recorded by {harnessName(session.source)} (USD)<InfoPopover
                   id="recorded-cost-note"
-                  label="About the recorded cost">{costCopy.note}</InfoPopover
+                  label="About the recorded cost"
                 >
+                  {costCopy.note}
+                </InfoPopover>
               </dt>
               <dd>
                 {#if session.reportedCostTotal === null}Not recorded{:else}{formatSessionCost(
@@ -408,10 +413,10 @@
       {/if}
       {#if children.length > 0}
         <details>
-          <summary class="disclosure"
-            >{formatInteger(children.length)}
-            {children.length === 1 ? 'child session' : 'child sessions'}</summary
-          >
+          <summary class="disclosure">
+            {formatInteger(children.length)}
+            {children.length === 1 ? 'child session' : 'child sessions'}
+          </summary>
           <ul>
             {#each children as child (child.id)}
               <li><a href={sessionHref(child.id)}>{childLabel(child)}</a></li>

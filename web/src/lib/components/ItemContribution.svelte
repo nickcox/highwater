@@ -7,9 +7,9 @@
 
 <span>
   {#if value.share !== null}
-    <span class="track" aria-hidden="true"
-      ><span class="fill" style:width={`${value.share * 100}%`}></span></span
-    >
+    <span class="track" aria-hidden="true">
+      <span class="fill" style:width={`${value.share * 100}%`}></span>
+    </span>
   {:else}
     <span class="unknown" aria-hidden="true">Share unavailable</span>
   {/if}

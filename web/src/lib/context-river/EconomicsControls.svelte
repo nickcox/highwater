@@ -64,13 +64,16 @@
           <button
             type="button"
             aria-pressed={mode === 'cache'}
-            onclick={() => onModeChange('cache')}>Cache</button
+            onclick={() => onModeChange('cache')}
           >
-          <button type="button" aria-pressed={mode === 'cost'} onclick={() => onModeChange('cost')}
-            >Cost</button
-          >
-          <button type="button" aria-pressed={false} onclick={() => onModeChange('off')}>Off</button
-          >
+            Cache
+          </button>
+          <button type="button" aria-pressed={mode === 'cost'} onclick={() => onModeChange('cost')}>
+            Cost
+          </button>
+          <button type="button" aria-pressed={false} onclick={() => onModeChange('off')}>
+            Off
+          </button>
         </div>
         {#if mode === 'cache'}
           <div class="toggle-group cache-view-toggle" role="group" aria-label="Cache view">
@@ -78,16 +81,20 @@
             <button
               type="button"
               aria-pressed={cacheView === 'tokens'}
-              onclick={() => onCacheViewChange('tokens')}>Tokens</button
+              onclick={() => onCacheViewChange('tokens')}
             >
+              Tokens
+            </button>
             <button
               type="button"
               aria-pressed={cacheView === 'share'}
-              onclick={() => onCacheViewChange('share')}>Share (%)</button
-            ><InfoPopover id="cache-share-note" label="About Share (%)"
-              >Shows cache reads, cache writes and fresh input as shares of each call's input
-              tokens. Calls with missing, partial or zero input are marked, not drawn as zero.</InfoPopover
+              onclick={() => onCacheViewChange('share')}
             >
+              Share (%)
+            </button><InfoPopover id="cache-share-note" label="About Share (%)">
+              Shows cache reads, cache writes and fresh input as shares of each call's input tokens.
+              Calls with missing, partial or zero input are marked, not drawn as zero.
+            </InfoPopover>
           </div>
         {/if}
         <span class="track-title">
@@ -108,27 +115,28 @@
             <span class="legend-group-title">Token categories</span>
             <div class="track-legend">
               {#each cachePresentation.categories as category (category.kind)}
-                <span
-                  ><i class={`swatch ${category.kind}`}
+                <span>
+                  <i class={`swatch ${category.kind}`}
                   ></i>{category.label}{category.availability === 'measuredZero'
                     ? ' · 0 in this session'
-                    : ''}</span
-                >
+                    : ''}
+                </span>
               {:else}
                 <span class="legend-muted">No supported numeric cache categories</span>
               {/each}
             </div>
           </div>
-          {#each cachePresentation.notes as note}<span class="inline-availability">{note}</span
-            >{/each}
+          {#each cachePresentation.notes as note}<span class="inline-availability">
+              {note}
+            </span>{/each}
         {:else}
           <div class="track-legend-group" aria-label="Cost values">
             <span class="legend-group-title">Cost values</span>
             <div class="track-legend">
               <span><i class="swatch cost"></i>Billed · USD</span>
-              {#if hasApiEquivalentCost}<span
-                  ><i class="swatch api-equivalent"></i>API-equivalent (subscription) · USD</span
-                >{/if}
+              {#if hasApiEquivalentCost}<span>
+                  <i class="swatch api-equivalent"></i>API-equivalent (subscription) · USD
+                </span>{/if}
             </div>
           </div>
         {/if}
@@ -139,9 +147,9 @@
         <div class="track-legend-group" aria-label="Events">
           <span class="legend-group-title">Events</span>
           <div class="track-legend">
-            {#if mode === 'cache'}<span
-                ><EventGlyph kind="ratioChange" direction="rise" size={16} />Share rise/drop</span
-              >{/if}
+            {#if mode === 'cache'}<span>
+                <EventGlyph kind="ratioChange" direction="rise" size={16} />Share rise/drop
+              </span>{/if}
             <span><EventGlyph kind="compaction" size={16} />Compaction</span>
             <span><EventGlyph kind="targetChange" size={16} />Model / provider change</span>
           </div>

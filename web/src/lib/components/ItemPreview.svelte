@@ -89,9 +89,9 @@
     <button type="button" class="preview-toggle" onclick={load}>Retry</button>
   {/if}
   {#if expanded && nextCursor !== null && !error}
-    <button type="button" class="preview-toggle" disabled={!!request} onclick={load}
-      >Load more</button
-    >
+    <button type="button" class="preview-toggle" disabled={!!request} onclick={load}>
+      Load more
+    </button>
   {/if}
 
   {#if canFetch || expanded}
@@ -100,15 +100,18 @@
       class="preview-toggle"
       aria-expanded={expanded}
       onclick={() => (expanded ? collapse() : load())}
-      >{expanded ? 'Show less' : 'Show more'}</button
     >
+      {expanded ? 'Show less' : 'Show more'}
+    </button>
   {:else if legacyHasMore}
     <button
       type="button"
       class="preview-toggle"
       aria-expanded={legacyExpanded}
-      onclick={onToggleLegacy}>{legacyExpanded ? 'Show less' : 'Show more'}</button
+      onclick={onToggleLegacy}
     >
+      {legacyExpanded ? 'Show less' : 'Show more'}
+    </button>
   {/if}
 </div>
 

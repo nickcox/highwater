@@ -115,8 +115,10 @@
         class="help-close"
         aria-label="Close help"
         title="Close (Esc)"
-        onclick={() => close()}>×</button
+        onclick={() => close()}
       >
+        ×
+      </button>
     </div>
     <h4>Navigate the river</h4>
     <ul>

@@ -161,12 +161,14 @@
 >
   {#if selectedId && !entries.some((e) => e.session.id === selectedId)}<p class="hidden-note">
       The open session is hidden by these filters. <button
-        onclick={() => (browserState = clearFilters(browserState))}>Clear filters</button
+        onclick={() => (browserState = clearFilters(browserState))}
       >
+        Clear filters
+      </button>
     </p>{/if}
   <div class="filters">
-    <label class="search-field"
-      ><span class="visually-hidden">Search</span>
+    <label class="search-field">
+      <span class="visually-hidden">Search</span>
       <input
         bind:this={searchInput}
         bind:value={browserState.search}
@@ -181,52 +183,66 @@
             table.querySelector('tbody tr')?.scrollIntoView?.({ block: 'nearest' });
           }
         }}
-      /></label
-    >
-    <label
-      >Harness<select aria-label="Harness" bind:value={browserState.harness}>
+      />
+    </label>
+    <label>
+      Harness<select aria-label="Harness" bind:value={browserState.harness}>
         <option value="all">All harnesses</option><option value="pi">Pi</option><option
-          value="opencode">OpenCode</option
-        ><option value="claude-code">Claude Code</option><option value="codex">Codex</option><option
-          value="copilot">Copilot app and CLI</option
-        ><option value="vscode-copilot">VS Code Copilot</option>
-      </select></label
-    >
-    <label
-      >Project<select aria-label="Project" bind:value={browserState.project}
-        ><option value={null}>All projects</option>{#each projects(sessions) as p}<option
-            value={p.project}>{p.project} ({p.count})</option
-          >{/each}</select
-      ></label
-    >
-    <label
-      >Model<select aria-label="Model" bind:value={browserState.model}
-        ><option value={null}>All models</option>{#each models(sessions) as m}<option
-            value={m.model}>{m.model} ({m.count})</option
-          >{/each}</select
-      ></label
-    >
-    <label
-      >Changed<select aria-label="Changed" bind:value={browserState.changed}
-        ><option value="any">Any time</option><option value="today">Today</option
-        >{#each [7, 30, 90] as days}<option value={`${days}d`}>Last {days} days</option
-          >{/each}</select
-      ></label
-    >
-    <label
-      >Cost<select aria-label="Cost" bind:value={browserState.cost}
-        ><option value="any">Any cost</option>{#each [1, 5, 20] as amount}<option
-            value={`over${amount}`}>Over ${amount}</option
-          >{/each}<option value="unknown">Cost unknown</option></select
-      ></label
-    >
-    <label class="include-children"
-      ><input type="checkbox" bind:checked={browserState.includeChildren} />Child sessions</label
-    >
+          value="opencode"
+        >
+          OpenCode
+        </option><option value="claude-code">Claude Code</option><option value="codex">
+          Codex
+        </option><option value="copilot">Copilot app and CLI</option><option value="vscode-copilot">
+          VS Code Copilot
+        </option>
+      </select>
+    </label>
+    <label>
+      Project<select aria-label="Project" bind:value={browserState.project}>
+        <option value={null}>All projects</option>{#each projects(sessions) as p}<option
+            value={p.project}
+          >
+            {p.project} ({p.count})
+          </option>{/each}
+      </select>
+    </label>
+    <label>
+      Model<select aria-label="Model" bind:value={browserState.model}>
+        <option value={null}>All models</option>{#each models(sessions) as m}<option
+            value={m.model}
+          >
+            {m.model} ({m.count})
+          </option>{/each}
+      </select>
+    </label>
+    <label>
+      Changed<select aria-label="Changed" bind:value={browserState.changed}>
+        <option value="any">Any time</option><option value="today">
+          Today
+        </option>{#each [7, 30, 90] as days}<option value={`${days}d`}>
+            Last {days} days
+          </option>{/each}
+      </select>
+    </label>
+    <label>
+      Cost<select aria-label="Cost" bind:value={browserState.cost}>
+        <option value="any">Any cost</option>{#each [1, 5, 20] as amount}<option
+            value={`over${amount}`}
+          >
+            Over ${amount}
+          </option>{/each}<option value="unknown">Cost unknown</option>
+      </select>
+    </label>
+    <label class="include-children">
+      <input type="checkbox" bind:checked={browserState.includeChildren} />Child sessions
+    </label>
     <button
       disabled={!activeFilters(browserState)}
-      onclick={() => (browserState = clearFilters(browserState))}>Clear filters</button
+      onclick={() => (browserState = clearFilters(browserState))}
     >
+      Clear filters
+    </button>
   </div>
   {#if promptProgress && !promptSearchOff}
     <p role="status">
@@ -248,9 +264,9 @@
       }}
       aria-activedescendant={entries[index] ? `${id}-row-${index}` : undefined}
     >
-      <thead
-        ><tr
-          >{#each columns.filter((c) => c.key !== 'harness' || browserState.harness === 'all') as c}<th
+      <thead>
+        <tr>
+          {#each columns.filter((c) => c.key !== 'harness' || browserState.harness === 'all') as c}<th
               class={[`column-${c.key}`, c.hide && `hide-${c.hide}`]}
               class:number={numeric.includes(c.key)}
               aria-sort={browserState.sort.key === c.key
@@ -258,18 +274,19 @@
                   ? 'ascending'
                   : 'descending'
                 : 'none'}
-              ><button tabindex="-1" onclick={() => sort(c.key)}
-                >{c.label}{browserState.sort.key === c.key
+            >
+              <button tabindex="-1" onclick={() => sort(c.key)}>
+                {c.label}{browserState.sort.key === c.key
                   ? browserState.sort.direction === 'asc'
                     ? ' ↑'
                     : ' ↓'
-                  : ''}</button
-              ></th
-            >{/each}</tr
-        ></thead
-      >
-      <tbody
-        >{#each entries as { session, depth, costValue, costTitle, note, calls, callsNote, promptSnippet }, i (session.id)}
+                  : ''}
+              </button>
+            </th>{/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each entries as { session, depth, costValue, costTitle, note, calls, callsNote, promptSnippet }, i (session.id)}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
           <tr
             id={`${id}-row-${i}`}
@@ -289,40 +306,52 @@
             aria-describedby={promptSnippet ? `${id}-snippet-${i}` : undefined}
             onclick={() => onSelect(session)}
           >
-            <td style:padding-left={`${8 + depth * 16}px`}
-              ><strong>{session.displayName}</strong><small
-                ><span class="narrow-project" title={branchTooltip(session)}
-                  >{projectBranchLine(session)}{projectBranchLine(session) && session.firstPrompt
+            <td style:padding-left={`${8 + depth * 16}px`}>
+              <strong>{session.displayName}</strong><small>
+                <span class="narrow-project" title={branchTooltip(session)}>
+                  {projectBranchLine(session)}{projectBranchLine(session) && session.firstPrompt
                     ? ' · '
-                    : ''}</span
-                >{session.firstPrompt ?? ''}</small
-              >{#if browserState.includeChildren && browserState.sort.key !== 'changed' && session.parentReference}<small
-                  >child of {sessions.find((s) => s.id === session.parentReference)?.displayName ??
-                    session.parentReference}</small
-                >{/if}{#if promptSnippet}<small class="prompt-snippet" id={`${id}-snippet-${i}`}
-                  >{#each promptSnippet.split(/\uE000([^\uE000\uE001]*)\uE001/) as part, j}{#if j % 2}<mark
-                        >{part}</mark
-                      >{:else}{part}{/if}{/each}</small
-                >{/if}</td
+                    : ''}
+                </span>{session.firstPrompt ?? ''}
+              </small>{#if browserState.includeChildren && browserState.sort.key !== 'changed' && session.parentReference}<small>
+                  child of {sessions.find((s) => s.id === session.parentReference)?.displayName ??
+                    session.parentReference}
+                </small>{/if}{#if promptSnippet}<small
+                  class="prompt-snippet"
+                  id={`${id}-snippet-${i}`}
+                >
+                  {#each promptSnippet.split(/\uE000([^\uE000\uE001]*)\uE001/) as part, j}{#if j % 2}<mark>
+                        {part}
+                      </mark>{:else}{part}{/if}{/each}
+                </small>{/if}
+            </td>
+            <td class="hide-{hiddenBelow('project')}" title={branchTooltip(session)}>
+              {projectOf(session) ?? ''}{#if session.gitBranch}<small>
+                  {session.gitBranch}
+                </small>{/if}
+            </td>{#if browserState.harness === 'all'}<td class="hide-{hiddenBelow('harness')}">
+                {harnessName(session)}
+              </td>{/if}<td
+              class="hide-{hiddenBelow('model')}"
+              title={callsTooltip(calls, callsNote)}
             >
-            <td class="hide-{hiddenBelow('project')}" title={branchTooltip(session)}
-              >{projectOf(session) ?? ''}{#if session.gitBranch}<small>{session.gitBranch}</small
-                >{/if}</td
-            >{#if browserState.harness === 'all'}<td class="hide-{hiddenBelow('harness')}"
-                >{harnessName(session)}</td
-              >{/if}<td class="hide-{hiddenBelow('model')}" title={callsTooltip(calls, callsNote)}
-              >{#if calls?.models.length}<span class="models"
-                  ><span class="model">{calls.models[0].model}</span
-                  >{#if calls.models.length > 1}<span class="more">+{calls.models.length - 1}</span
-                    >{/if}</span
-                >{/if}</td
-            ><td>{formatSessionTime(session.modifiedAt) ?? ''}</td><td
-              class="hide-{hiddenBelow('duration')}">{formatDuration(session)}</td
-            ><td
+              {#if calls?.models.length}<span class="models">
+                  <span class="model">
+                    {calls.models[0].model}
+                  </span>{#if calls.models.length > 1}<span class="more">
+                      +{calls.models.length - 1}
+                    </span>{/if}
+                </span>{/if}
+            </td><td>{formatSessionTime(session.modifiedAt) ?? ''}</td><td
+              class="hide-{hiddenBelow('duration')}"
+            >
+              {formatDuration(session)}
+            </td><td
               class="number hide-{hiddenBelow('calls')}"
               title={callsNote || (calls === null ? 'No call figures available' : undefined)}
-              >{calls ? formatInteger(calls.count) : ''}</td
-            ><td
+            >
+              {calls ? formatInteger(calls.count) : ''}
+            </td><td
               class="number hide-{hiddenBelow('peak')}"
               title={calls
                 ? [
@@ -333,20 +362,24 @@
                   ]
                     .filter(Boolean)
                     .join('; ')
-                : undefined}>{calls?.peakInput != null ? formatMetric(calls.peakInput) : ''}</td
+                : undefined}
             >
-            <td class="number" title={costTitle}
-              >{costValue}{#if note}<small>{note}</small>{/if}</td
-            >
+              {calls?.peakInput != null ? formatMetric(calls.peakInput) : ''}
+            </td>
+            <td class="number" title={costTitle}>
+              {costValue}{#if note}<small>{note}</small>{/if}
+            </td>
           </tr>
-        {/each}</tbody
-      >
+        {/each}
+      </tbody>
     </table>
   </div>
   {#if entries.length === 0}<p>
       No sessions match these filters. <button
-        onclick={() => (browserState = clearFilters(browserState))}>Clear filters</button
+        onclick={() => (browserState = clearFilters(browserState))}
       >
+        Clear filters
+      </button>
     </p>{/if}
   <p role="status" aria-live="polite">{entries.length} sessions match.</p>
 </div>

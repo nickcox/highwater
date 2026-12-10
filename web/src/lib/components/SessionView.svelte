@@ -739,19 +739,20 @@
                   aria-label="Copy view link"
                   onclick={onCopyViewLink}
                   disabled={copyDisabled}
-                  ><span class="long-label">Copy view link</span><span class="short-label"
-                    >Copy link</span
-                  ></button
                 >
+                  <span class="long-label">Copy view link</span><span class="short-label">
+                    Copy link
+                  </span>
+                </button>
               {/if}
               <button
                 type="button"
                 class="mobile-view-details"
                 aria-label="View details"
                 onclick={viewSelectedItemDetails}
-                ><span class="long-label">View details</span><span class="short-label">Details</span
-                ></button
               >
+                <span class="long-label">View details</span><span class="short-label">Details</span>
+              </button>
               <button
                 type="button"
                 aria-label={keepPin ? 'Clear selected item' : 'Clear selected item and pinned call'}
@@ -761,10 +762,11 @@
                 disabled={interaction.selectedItemId === null &&
                   (keepPin || interaction.pinnedCallIndex === null)}
                 onclick={clearSelection}
-                ><span class="long-label">Clear selection</span><span class="short-label"
-                  >Clear</span
-                ></button
               >
+                <span class="long-label">Clear selection</span><span class="short-label">
+                  Clear
+                </span>
+              </button>
             </div>
           </div>
 
@@ -777,8 +779,10 @@
               aria-controls="river-panel"
               tabindex={visualizationView === 'river' ? 0 : -1}
               onclick={() => (visualizationView = 'river')}
-              onkeydown={handleVisualizationTabKeydown}>River</button
+              onkeydown={handleVisualizationTabKeydown}
             >
+              River
+            </button>
             <button
               id="composition-tab"
               type="button"
@@ -787,8 +791,10 @@
               aria-controls="composition-panel"
               tabindex={visualizationView === 'composition' ? 0 : -1}
               onclick={() => (visualizationView = 'composition')}
-              onkeydown={handleVisualizationTabKeydown}>Composition</button
+              onkeydown={handleVisualizationTabKeydown}
             >
+              Composition
+            </button>
           </div>
 
           <div

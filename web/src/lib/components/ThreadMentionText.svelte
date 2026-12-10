@@ -5,9 +5,9 @@
 </script>
 
 {#each mentionParts(text, $labels) as part}
-  {#if part.id}<button type="button" title={part.id} onclick={() => openThread?.(part.id!)}
-      >{part.text}</button
-    >{:else}{part.text}{/if}
+  {#if part.id}<button type="button" title={part.id} onclick={() => openThread?.(part.id!)}>
+      {part.text}
+    </button>{:else}{part.text}{/if}
 {/each}
 
 <style>

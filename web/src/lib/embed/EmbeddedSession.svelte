@@ -123,8 +123,10 @@
       title={following
         ? 'Following new calls. Select to stop following.'
         : 'Select to follow new calls.'}
-      onclick={() => (following ? pin() : followLatest())}>Follow latest</button
+      onclick={() => (following ? pin() : followLatest())}
     >
+      Follow latest
+    </button>
     <span role="status">
       {#if $controller.error}
         Update failed
@@ -138,10 +140,11 @@
         <span class="sr-only">{statusLabel}</span>
       {/if}
     </span>
-    {#if $controller.error}<button type="button" onclick={() => controller.refresh()}>Retry</button
-      >{/if}
+    {#if $controller.error}<button type="button" onclick={() => controller.refresh()}>
+        Retry
+      </button>{/if}
     <!-- Native shadow slot for the host's optional header content. -->
-    <svelte:element this={"slot"} name="header-end" />
+    <svelte:element this={'slot'} name="header-end" />
   </header>
   {#if $controller.error}
     <p role="alert">

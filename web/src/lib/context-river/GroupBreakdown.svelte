@@ -89,8 +89,10 @@
       id="group-breakdown-close"
       type="button"
       aria-label="Close item type breakdown"
-      onclick={onClose}>×</button
+      onclick={onClose}
     >
+      ×
+    </button>
   </div>
   <p>
     {memberCount}

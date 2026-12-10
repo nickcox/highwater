@@ -70,8 +70,10 @@
     aria-label={label}
     aria-expanded={expanded}
     aria-controls={id}
-    onclick={() => (expanded ? close(true) : open())}>i</button
+    onclick={() => (expanded ? close(true) : open())}
   >
+    i
+  </button>
   <div
     {id}
     bind:this={popover}

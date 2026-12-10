@@ -255,9 +255,9 @@
           {call.index}
         </h3>
         <span>{call.provider ?? 'Unknown provider'} / {call.model ?? 'Unknown model'}</span>
-        {#if call.retried}<span class="retry-note"
-            >Copilot recorded this call as a retry after an error.</span
-          >{/if}
+        {#if call.retried}<span class="retry-note">
+            Copilot recorded this call as a retry after an error.
+          </span>{/if}
       </div>
     </header>
 
@@ -266,15 +266,15 @@
         <dt>Input</dt>
         <dd>
           {call.usage.placeholder ? 'Unavailable' : formatMetric(call.reportedPromptTokens)}
-          {#if call.stopReason === 'web-search-aggregate'}<small
-              >The total of several requests: this response ran web searches, so it is not compared
-              with the context.</small
-            >{:else if compactionCall}<small
-              >The compaction's own call, which wrote the summary that replaced the context.</small
-            >{:else if call.stopReason === 'compaction-aggregate'}<small
-              >The total of the compaction's requests, which wrote the summary that replaced the
-              context.</small
-            >{/if}
+          {#if call.stopReason === 'web-search-aggregate'}<small>
+              The total of several requests: this response ran web searches, so it is not compared
+              with the context.
+            </small>{:else if compactionCall}<small>
+              The compaction's own call, which wrote the summary that replaced the context.
+            </small>{:else if call.stopReason === 'compaction-aggregate'}<small>
+              The total of the compaction's requests, which wrote the summary that replaced the
+              context.
+            </small>{/if}
         </dd>
       </div>
       {#each recordedMetrics as metric}
@@ -291,13 +291,16 @@
             : formatAssessedCost(call.costAssessment)}<InfoPopover
             id={`${contributionId}-cost`}
             label="How this cost is worked out"
-            ><div class="cost-explanation">
+          >
+            <div class="cost-explanation">
               <p>{costRuleText(call.costAssessment, indexed.analysis.session.source)}</p>
               {#if call.costAssessment.amountHigh !== null}<p>{RANGE_EXPLANATION}</p>{/if}
               {#if costRate}<p>Rate: {costRate}.</p>{/if}
               {#if costRecorded}<p>{costRecorded}</p>{/if}
-            </div></InfoPopover
-          ><small>{costKindLabel(call.costAssessment, indexed.analysis.session.source)}</small>
+            </div>
+          </InfoPopover><small>
+            {costKindLabel(call.costAssessment, indexed.analysis.session.source)}
+          </small>
         </dd>
       </div>
       <!-- Only worth showing when the call's usage is not complete. -->
@@ -307,9 +310,9 @@
           <dd>
             {call.usage.placeholder
               ? 'Unavailable'
-              : call.reportedUsageCompleteness}{#if call.economics.usageCompleteness !== call.reportedUsageCompleteness}<small
-                >Audited policy: {call.economics.usageCompleteness}</small
-              >{/if}
+              : call.reportedUsageCompleteness}{#if call.economics.usageCompleteness !== call.reportedUsageCompleteness}<small>
+                Audited policy: {call.economics.usageCompleteness}
+              </small>{/if}
           </dd>
         </div>
       {/if}
@@ -333,27 +336,28 @@
             {traceUnavailable ? 'Trace unavailable' : 'Not recorded'}<InfoPopover
               id={`${contributionId}-timing`}
               label="Why timing is not recorded"
-              >{timingText}{#if traceUnavailable}
-                The chat session file may still record token totals and tool activity.
-              {/if}</InfoPopover
             >
+              {timingText}{#if traceUnavailable}
+                The chat session file may still record token totals and tool activity.
+              {/if}
+            </InfoPopover>
           </dd>
         </div>
       {/if}
     </dl>
-    {#if timingRecorded}<span class="timing-explanation" id={`${contributionId}-timing`}
-        >{timingText}</span
-      >{/if}
+    {#if timingRecorded}<span class="timing-explanation" id={`${contributionId}-timing`}>
+        {timingText}
+      </span>{/if}
 
     {#if turn}<TurnDetails {turn} callIndex={call.index} {indexed} {onSelectItem} />{/if}
 
     {#if call.addedItemIds.length > 0 || call.droppedItemIds.length > 0}
       <details use:rememberSection={{ state: sections, key: 'changes' }}>
-        <summary
-          >Context changes · {formatInteger(call.transitionItemCounts.added)} added / {formatInteger(
+        <summary>
+          Context changes · {formatInteger(call.transitionItemCounts.added)} added / {formatInteger(
             call.transitionItemCounts.retained,
-          )} retained / {formatInteger(call.transitionItemCounts.dropped)} dropped</summary
-        >
+          )} retained / {formatInteger(call.transitionItemCounts.dropped)} dropped
+        </summary>
         <div
           class="change-lists"
           class:single={call.addedItemIds.length === 0 || call.droppedItemIds.length === 0}
@@ -371,11 +375,12 @@
                       aria-describedby={`${contributionId}-added-${rowIndex}`}
                       title={`${itemLabel(id)} — ${contribution.detail}`}
                       onclick={() => onSelectItem(id)}
-                      >{itemLabel(id)}<ItemContribution
+                    >
+                      {itemLabel(id)}<ItemContribution
                         value={contribution}
                         descriptionId={`${contributionId}-added-${rowIndex}`}
-                      /></button
-                    >
+                      />
+                    </button>
                   </li>{/each}
               </ul>
             </div>{/if}
@@ -395,11 +400,12 @@
                       aria-describedby={`${contributionId}-dropped-${rowIndex}`}
                       title={`${itemLabel(id)} — ${contribution.detail}`}
                       onclick={() => onSelectItem(id)}
-                      >{itemLabel(id)}<ItemContribution
+                    >
+                      {itemLabel(id)}<ItemContribution
                         value={contribution}
                         descriptionId={`${contributionId}-dropped-${rowIndex}`}
-                      /></button
-                    >
+                      />
+                    </button>
                   </li>{/each}
               </ul>
             </div>{/if}
@@ -687,9 +693,9 @@
               {tokenProfile.provider} / {tokenProfile.model} · {estimateMethodLabel(
                 tokenProfile.method,
               )}
-              {#if tokenizerNote(tokenProfile)}<small class="metric-note"
-                  >{tokenizerNote(tokenProfile)}</small
-                >{/if}
+              {#if tokenizerNote(tokenProfile)}<small class="metric-note">
+                  {tokenizerNote(tokenProfile)}
+                </small>{/if}
             {:else if call.tokenizationProfileId}
               Tokenizer profile unavailable · {call.tokenizationProfileId}
             {:else}

@@ -1513,26 +1513,34 @@
     <button
       type="button"
       aria-pressed={verticalScaleMode === 'session'}
-      onclick={() => setScale('session')}>Session scale</button
+      onclick={() => setScale('session')}
     >
+      Session scale
+    </button>
     <button
       type="button"
       aria-pressed={verticalScaleMode === 'visible'}
-      onclick={() => setScale('visible')}>Visible calls</button
+      onclick={() => setScale('visible')}
     >
+      Visible calls
+    </button>
   </div>
   <div class="toggle-group" role="group" aria-label="River display">
     <span class="toggle-label">Display</span>
     <button
       type="button"
       aria-pressed={riverDisplayMode === 'items'}
-      onclick={() => setDisplay('items')}>Items</button
+      onclick={() => setDisplay('items')}
     >
+      Items
+    </button>
     <button
       type="button"
       aria-pressed={riverDisplayMode === 'itemTypes'}
-      onclick={() => setDisplay('itemTypes')}>Item types</button
+      onclick={() => setDisplay('itemTypes')}
     >
+      Item types
+    </button>
   </div>
 </div>
 <div class="chart-frame" style:--plot-left={`${margin.left}px`}>
@@ -1555,8 +1563,10 @@
           class="vertical-axis-tick"
           class:top={tick.position === verticalAxisTickData.length - 1}
           class:bottom={tick.position === 0}
-          style:top={`${tick.percent}%`}>{formatVerticalTick(tick.value)}</span
+          style:top={`${tick.percent}%`}
         >
+          {formatVerticalTick(tick.value)}
+        </span>
       {/each}
     </div>
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events, a11y_no_noninteractive_tabindex -->
@@ -1578,8 +1588,8 @@
       onkeydown={handleHostKeyDown}
       onclick={backgroundClick}
     >
-      <span id="context-river-description" class="sr-only"
-        >Context items flow horizontally through model calls. Tab reaches one context item and one
+      <span id="context-river-description" class="sr-only">
+        Context items flow horizontally through model calls. Tab reaches one context item and one
         call label; Up and Down arrows move between items in the stack, Home and End move to its
         bottom and top, Left and Right arrows move between calls, and Enter selects. Dashed vertical
         markers indicate compaction. Ticks under the first call of each turn mark turn starts; while
@@ -1592,8 +1602,8 @@
           : ''}
         {indexed.analysis.displayWeightUnit === 'unavailable'
           ? 'Token geometry is unavailable; ribbon regions are structural placeholders, not measured token widths.'
-          : ''}</span
-      >
+          : ''}
+      </span>
       <!-- Leaving the chart only clears the hover crosshair; keyboard users work with the River
            container above. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1723,9 +1733,9 @@
                 y1={margin.top - 8}
                 y2={height - margin.bottom}
               />
-              <text x={compaction.x + 5} y={margin.top - 13}
-                >{minimumColumnSpacing < 64 ? 'C' : 'COMPACT'}</text
-              >
+              <text x={compaction.x + 5} y={margin.top - 13}>
+                {minimumColumnSpacing < 64 ? 'C' : 'COMPACT'}
+              </text>
             </g>
           {/each}
 
@@ -1897,16 +1907,16 @@
               width={right - left}
               height="10"
             >
-              <title
-                >{formatThreadMentions(
+              <title>
+                {formatThreadMentions(
                   (region.turn.promptIsTyped
                     ? indexed.itemById
                         .get(region.turn.promptItemId ?? '')
                         ?.label.replace(/^User · /, '')
                     : region.turn.prompt) ?? 'Turn start',
                   $threadLabels,
-                )}</title
-              >
+                )}
+              </title>
             </rect>
           {/each}
           <g aria-hidden="true" transform={ribbonTransform}>
@@ -2006,10 +2016,10 @@
           style:--group-color={itemTypeColor(hoveredGroup.kind, $activePalette)}
         >
           <strong>{kindGroupLabel(hoveredGroup.kind)}</strong>
-          <span
-            >{formatVerticalTick(hoveredGroup.total)}
-            {verticalAxisUnit} at call {hoveredGroup.callIndex ?? '—'}</span
-          >
+          <span>
+            {formatVerticalTick(hoveredGroup.total)}
+            {verticalAxisUnit} at call {hoveredGroup.callIndex ?? '—'}
+          </span>
           <span>{hoveredGroup.itemCount.toLocaleString()} items</span>
         </div>
       {/if}
@@ -2019,44 +2029,45 @@
           {#each [...new Set(river.ribbons
                 .map((ribbon) => ribbon.groupKind)
                 .filter(Boolean))] as kind}
-            <span
-              ><i style={`background:${itemTypeColor(kind!, $activePalette)}`}></i>{kindGroupLabel(
+            <span>
+              <i style={`background:${itemTypeColor(kind!, $activePalette)}`}></i>{kindGroupLabel(
                 kind!,
-              )}</span
-            >
+              )}
+            </span>
           {/each}
         </div>
       {/if}
       {#if inputComparison.size > 0}
         <div class="input-reference-legend" role="group" aria-label="Input reference legend">
           <span><i class="input-reference-key"></i>Reported input</span>
-          {#if hasInputGap}<span
-              ><i class="input-gap-key"></i>Unreconciled input<InfoPopover
+          {#if hasInputGap}<span>
+              <i class="input-gap-key"></i>Unreconciled input<InfoPopover
                 id="unreconciled-input-note"
                 label="About unreconciled input"
-                >The reported input minus the content estimated in the River. It can include request
+              >
+                The reported input minus the content estimated in the River. It can include request
                 framing and estimation differences. It is not lost content, and it is not attributed
-                to cost.</InfoPopover
-              ></span
-            >{/if}
+                to cost.
+              </InfoPopover>
+            </span>{/if}
           {#if activeInputComparison}
-            <span class="input-comparison-readout"
-              >Call {activeInputComparison.callIndex}: reconstructed {formatVerticalTick(
+            <span class="input-comparison-readout">
+              Call {activeInputComparison.callIndex}: reconstructed {formatVerticalTick(
                 activeInputComparison.reconstructed,
               )} · reported {formatVerticalTick(activeInputComparison.reported)} · {#if activeInputComparison.reconstructed > activeInputComparison.reported}estimate
                 exceeds reported by ~{formatVerticalTick(
                   activeInputComparison.reconstructed - activeInputComparison.reported,
-                )}{:else}unreconciled ~{formatVerticalTick(activeInputComparison.gap)}{/if} tokens</span
-            >
+                )}{:else}unreconciled ~{formatVerticalTick(activeInputComparison.gap)}{/if} tokens
+            </span>
           {:else if pinnedCallIndex !== null || hoveredCallIndex !== null}
-            <span class="input-comparison-readout"
-              >Call {pinnedCallIndex ?? hoveredCallIndex}: input comparison unavailable</span
-            >
+            <span class="input-comparison-readout">
+              Call {pinnedCallIndex ?? hoveredCallIndex}: input comparison unavailable
+            </span>
           {:else}
             <!-- Always shown, so hovering on and off the chart never moves what is below it. -->
-            <span class="input-comparison-readout"
-              >Hover or pin a call to compare its estimated and reported input.</span
-            >
+            <span class="input-comparison-readout">
+              Hover or pin a call to compare its estimated and reported input.
+            </span>
           {/if}
         </div>
       {/if}

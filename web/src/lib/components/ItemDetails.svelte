@@ -169,11 +169,9 @@
   {#if item}
     <header class="item-identity">
       <div>
-        <span
-          >{kindLabel(item.kind)}{version
-            ? ` · version ${version.number} of ${version.count}`
-            : ''}</span
-        >
+        <span>
+          {kindLabel(item.kind)}{version ? ` · version ${version.number} of ${version.count}` : ''}
+        </span>
         <h3 id="selected-item-summary" class="selected-item-summary" tabindex="-1">
           {displayItemLabel(item)}
         </h3>
@@ -188,14 +186,15 @@
         This item is not present at pinned call {pinnedCall.index}. Its inspector remains selected.
       </p>
     {/if}
-    {#if item.presence.length > 0}<button type="button" onclick={() => onRevealInRiver(item.id)}
-        >Reveal in River</button
-      >{/if}
+    {#if item.presence.length > 0}<button type="button" onclick={() => onRevealInRiver(item.id)}>
+        Reveal in River
+      </button>{/if}
     {#if firstIncludedCall && firstIncludedCall.index !== pinnedCallIndex}<button
         type="button"
         onclick={() => onInspectCall(firstIncludedCall.index)}
-        >Inspect first included call · {firstIncludedCall.index}</button
-      >{/if}
+      >
+        Inspect first included call · {firstIncludedCall.index}
+      </button>{/if}
     {#if selectedEstimate && (selectedEstimate.coverage !== 'complete' || selectedEstimate.method === 'characterHeuristic')}<p
         class="presence-note"
       >
@@ -245,8 +244,9 @@
           {selectedEstimate
             ? `${formatMetric(selectedEstimate.tokens)} · call ${selectedCall?.index}`
             : 'Unavailable'}
-          {#if usingLatestFallback}<small>Latest actual presence; not a newly pinned call.</small
-            >{/if}
+          {#if usingLatestFallback}<small>
+              Latest actual presence; not a newly pinned call.
+            </small>{/if}
         </dd>
       </div>
       <div>
@@ -254,31 +254,32 @@
           Whole-session exposure<InfoPopover
             id={`item-exposure-note-${item.id}`}
             label="About whole-session exposure"
-            >The item's estimated tokens added up over every call it appears in, in estimated
-            token-turns. It shows how much context the item took up across the session; it is not
-            usage or cost.</InfoPopover
           >
+            The item's estimated tokens added up over every call it appears in, in estimated
+            token-turns. It shows how much context the item took up across the session; it is not
+            usage or cost.
+          </InfoPopover>
         </dt>
         <dd>
           {exposureLabel(item.tokenTurns, 'calculatedTokens')}
-          {#if item.tokenTurnsCoverage.coveredCalls < item.tokenTurnsCoverage.totalCalls}<small
-              >Partial exposure · {coverageLabel(
+          {#if item.tokenTurnsCoverage.coveredCalls < item.tokenTurnsCoverage.totalCalls}<small>
+              Partial exposure · {coverageLabel(
                 item.tokenTurnsCoverage.coveredCalls,
                 item.tokenTurnsCoverage.totalCalls,
-              )} calls covered</small
-            >{/if}
-          {#if item.tokenEstimates.some((estimate) => estimate.coverage !== 'complete' || estimate.method === 'characterHeuristic')}<small
-              >Includes partial, heuristic or unavailable profile estimates.</small
-            >{/if}
+              )} calls covered
+            </small>{/if}
+          {#if item.tokenEstimates.some((estimate) => estimate.coverage !== 'complete' || estimate.method === 'characterHeuristic')}<small>
+              Includes partial, heuristic or unavailable profile estimates.
+            </small>{/if}
         </dd>
       </div>
     </dl>
     {#if childSessionId}
       <h4>Child session</h4>
       <p>
-        {#if childSession}Started <a href={sessionHref(childSession.id)}
-            >{childSession.displayName}</a
-          >{:else}Started a child session that is not listed.{/if}
+        {#if childSession}Started <a href={sessionHref(childSession.id)}>
+            {childSession.displayName}
+          </a>{:else}Started a child session that is not listed.{/if}
       </p>
     {/if}
     {#if sourceCompactions.length > 0 || retainedCompactions.length > 0 || summaryCompaction}
@@ -308,9 +309,9 @@
         </dl>
         {#if compaction.summaryCall}
           {@const call = compaction.summaryCall}
-          <button type="button" onclick={() => onInspectCall(call.index)}
-            >Inspect the compaction's call ({call.index})</button
-          >
+          <button type="button" onclick={() => onInspectCall(call.index)}>
+            Inspect the compaction's call ({call.index})
+          </button>
         {/if}
       {/if}
     {/if}
@@ -323,17 +324,17 @@
             {#if other.id === item.id}
               <b>{versionSummary(other, index + 1)} · this version</b>
             {:else}
-              <button type="button" onclick={() => onSelectItem(other.id)}
-                >{versionSummary(other, index + 1)}</button
-              >
+              <button type="button" onclick={() => onSelectItem(other.id)}>
+                {versionSummary(other, index + 1)}
+              </button>
             {/if}
-            {#if index > 0 && item.kind === 'system'}<small
-                >Call {other.firstModelCall}: {systemPromptChange(
+            {#if index > 0 && item.kind === 'system'}<small>
+                Call {other.firstModelCall}: {systemPromptChange(
                   indexed.analysis.contextItems,
                   indexed.versionByItemId,
                   other.firstModelCall,
-                )}</small
-              >{/if}
+                )}
+              </small>{/if}
           </li>
         {/each}
       </ol>
@@ -347,16 +348,20 @@
             {#each directPredecessors as id}<button
                 type="button"
                 aria-label={`Select predecessor ${itemLabel(id)}`}
-                onclick={() => onSelectItem(id)}>{itemLabel(id)}</button
-              >{/each}
+                onclick={() => onSelectItem(id)}
+              >
+                {itemLabel(id)}
+              </button>{/each}
           </div>{/if}
         {#if directSuccessors.length > 0}<div class="relations">
             <span>Successors</span>
             {#each directSuccessors as id}<button
                 type="button"
                 aria-label={`Select successor ${itemLabel(id)}`}
-                onclick={() => onSelectItem(id)}>{itemLabel(id)}</button
-              >{/each}
+                onclick={() => onSelectItem(id)}
+              >
+                {itemLabel(id)}
+              </button>{/each}
           </div>{/if}
       </div>
     {/if}
@@ -371,9 +376,9 @@
               {selectedProfile
                 ? `${selectedProfile.provider} / ${selectedProfile.model} · ${estimateMethodLabel(selectedEstimate.method)}`
                 : estimateMethodLabel(selectedEstimate.method)} · call {selectedCall.index}
-              {#if tokenizerNote(selectedProfile)}<small class="metric-note"
-                  >{tokenizerNote(selectedProfile)}</small
-                >{/if}
+              {#if tokenizerNote(selectedProfile)}<small class="metric-note">
+                  {tokenizerNote(selectedProfile)}
+                </small>{/if}
             {:else if pinnedCallIndex !== null}
               No applicable estimate at pinned call {pinnedCallIndex}
             {:else}

@@ -51,8 +51,8 @@
 </script>
 
 <form class="call-jump" onsubmit={jump} novalidate>
-  <label
-    >{#if showLabel}Call{/if}
+  <label>
+    {#if showLabel}Call{/if}
     <input
       aria-label="Call number"
       title="Type a call number and press Enter to pin it without changing zoom"
@@ -68,8 +68,8 @@
       onblur={() => (draft = null)}
       onkeydown={cancelEntry}
       {disabled}
-    /></label
-  >
+    />
+  </label>
   <span class="total">/ {callIndices.length}</span>
 </form>
 

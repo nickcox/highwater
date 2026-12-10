@@ -386,9 +386,9 @@
       <span class="lifespan-heading">
         <h2>Context lifespans · {itemCountLabel(allItems.length)}</h2>
       </span>
-      {#if filtersActive}<span class="result-count"
-          >{formatInteger(visibleItemCount)} of {formatInteger(allItems.length)} items</span
-        >{/if}
+      {#if filtersActive}<span class="result-count">
+          {formatInteger(visibleItemCount)} of {formatInteger(allItems.length)} items
+        </span>{/if}
     </summary>
     {#if expanded}
       <div class="lifespan-content">
@@ -409,8 +409,9 @@
               <span>Kind</span>
               <select id="lifespan-kind" aria-label="Filter by kind" bind:value={selectedKind}>
                 <option value="all">All kinds</option>
-                {#each availableKinds as kind (kind)}<option value={kind}>{kindLabel(kind)}</option
-                  >{/each}
+                {#each availableKinds as kind (kind)}<option value={kind}>
+                    {kindLabel(kind)}
+                  </option>{/each}
               </select>
             </label>
             <label class="browse-field sort-field" for="lifespan-sort">
@@ -431,9 +432,9 @@
                 </option>
               </select>
             </label>
-            {#if filtersActive}<button class="clear-filters" type="button" onclick={clearFilters}
-                >Clear filters</button
-              >{/if}
+            {#if filtersActive}<button class="clear-filters" type="button" onclick={clearFilters}>
+                Clear filters
+              </button>{/if}
           </div>
         {/snippet}
         {#if compact}
@@ -441,18 +442,20 @@
             <CompactMenu
               label={activeFilterCount > 0
                 ? `Filter and sort (${activeFilterCount})`
-                : 'Filter and sort'}>{@render browseControls()}</CompactMenu
+                : 'Filter and sort'}
             >
+              {@render browseControls()}
+            </CompactMenu>
           </div>
         {:else}
           {@render browseControls()}
         {/if}
         <div class="lifespan-scope-status">
-          <span
-            >Scope: <strong
-              >{scope === 'all' ? 'Whole session' : `Present at call ${pinnedCallIndex}`}</strong
-            ></span
-          >
+          <span>
+            Scope: <strong>
+              {scope === 'all' ? 'Whole session' : `Present at call ${pinnedCallIndex}`}
+            </strong>
+          </span>
           {#if pinnedCallIndex !== null}
             <button
               type="button"
@@ -462,9 +465,9 @@
               Show items present at call {pinnedCallIndex}
             </button>
           {:else}
-            <span class="scope-help"
-              >Pin a call in Context River to enable call-specific scope.</span
-            >
+            <span class="scope-help">
+              Pin a call in Context River to enable call-specific scope.
+            </span>
           {/if}
         </div>
         {#if scopeStatus}<p class="scope-status" role="status">{scopeStatus}</p>{/if}
@@ -472,9 +475,9 @@
           <p class="find-status" role="status">
             {findStatus}
             {#if pendingFindItemId && indexed.itemById.has(pendingFindItemId)}
-              <button type="button" onclick={resetFiltersAndFind}
-                >Reset filters and find item</button
-              >
+              <button type="button" onclick={resetFiltersAndFind}>
+                Reset filters and find item
+              </button>
             {/if}
           </p>
         {/if}
@@ -510,8 +513,10 @@
                 class:first={tickIndex === 0}
                 class:last={tickIndex === axisTicks.length - 1}
                 class:center={axisTicks.length === 1}
-                style={`left:${position(callIndex)}%`}>{callIndex}</span
+                style={`left:${position(callIndex)}%`}
               >
+                {callIndex}
+              </span>
             {/each}
             {#each indexed.analysis.compactions as compaction (compaction.id)}
               <span
@@ -553,8 +558,10 @@
                       class="item-label"
                       class:terminal-item={item.presence.length === 0}
                       aria-label={`Select ${fullItemLabel(item)}${item.presence.length === 0 ? '; no model-call presence' : ''}`}
-                      onclick={() => onSelectItem(item.id)}>{label}</button
+                      onclick={() => onSelectItem(item.id)}
                     >
+                      {label}
+                    </button>
                     <small>{kindLabel(item.kind)} · {lifetimeLabel(item)}</small>
                   </div>
                 </div>
@@ -620,9 +627,9 @@
                 >
                   {exposureLabel(rowTokenTurns(versionsOf(item)), 'calculatedTokens')}
                   {#if coveredCalls(item) < totalCalls(item)}
-                    <small
-                      >{coverageLabel(coveredCalls(item), totalCalls(item))} calls covered</small
-                    >
+                    <small>
+                      {coverageLabel(coveredCalls(item), totalCalls(item))} calls covered
+                    </small>
                   {/if}
                 </div>
               </div>
@@ -630,14 +637,14 @@
           </div>
           {#if hiddenRowCount > 0}
             <div class="more-rows">
-              <span
-                >Showing {formatInteger(renderedItems.length)} of {itemCountLabel(
+              <span>
+                Showing {formatInteger(renderedItems.length)} of {itemCountLabel(
                   visibleItems.length,
-                )}</span
-              >
-              <button type="button" onclick={showMoreRows}
-                >Show {formatInteger(Math.min(ROW_PAGE_SIZE, hiddenRowCount))} more</button
-              >
+                )}
+              </span>
+              <button type="button" onclick={showMoreRows}>
+                Show {formatInteger(Math.min(ROW_PAGE_SIZE, hiddenRowCount))} more
+              </button>
             </div>
           {/if}
         {/if}

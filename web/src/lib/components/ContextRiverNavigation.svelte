@@ -172,8 +172,10 @@
       class="range"
       style:min-width="{rangeWidth}ch"
       aria-live="polite"
-      data-testid="visible-call-range">{rangeText}</span
+      data-testid="visible-call-range"
     >
+      {rangeText}
+    </span>
     <span class="separator" aria-hidden="true"></span>
   </span>
   <span class="zoom-group">
@@ -182,23 +184,29 @@
       aria-label="Zoom out"
       title="Zoom out"
       disabled={!viewport.ready || noCalls || !viewport.canZoomOut}
-      onclick={onZoomOut}>−</button
+      onclick={onZoomOut}
     >
+      −
+    </button>
     <span class="zoom-level" title="Zoom">{viewport.zoomFactor.toFixed(1)}×</span>
     <button
       type="button"
       aria-label="Zoom in"
       title="Zoom in"
       disabled={!viewport.ready || noCalls || !viewport.canZoomIn}
-      onclick={onZoomIn}>+</button
+      onclick={onZoomIn}
     >
+      +
+    </button>
     <button
       type="button"
       aria-label="Fit all calls"
       title="Fit all calls"
       disabled={!viewport.ready || noCalls || viewport.isFitAll}
-      onclick={onFitAll}>Fit all</button
+      onclick={onFitAll}
     >
+      Fit all
+    </button>
   </span>
 {/snippet}
 

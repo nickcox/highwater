@@ -85,9 +85,9 @@
       {call ? (following ? 'Latest call' : `Call ${call.index}`) : 'Latest call'}
     </h2>
     {#if call}
-      <span class="model"
-        >{call.provider ?? 'Unknown provider'} / {call.model ?? 'Unknown model'}</span
-      >
+      <span class="model">
+        {call.provider ?? 'Unknown provider'} / {call.model ?? 'Unknown model'}
+      </span>
       <button type="button" onclick={onViewDetails}>Details</button>
     {/if}
   </div>
@@ -136,12 +136,15 @@
               {@const size = added.items.get(id)}
               <li>
                 <span class="change added" aria-hidden="true">+</span>
-                <button type="button" onclick={() => onSelectItem(id)}
-                  ><span class="visually-hidden">Added </span>{label(id)}</button
+                <button type="button" onclick={() => onSelectItem(id)}>
+                  <span class="visually-hidden">Added </span>{label(id)}
+                </button>
+                <span
+                  class="size"
+                  title={size?.partial ? 'Partial or missing estimate' : undefined}
                 >
-                <span class="size" title={size?.partial ? 'Partial or missing estimate' : undefined}
-                  >{size?.tokens == null ? 'Unknown' : formatMetric(size.tokens)}</span
-                >
+                  {size?.tokens == null ? 'Unknown' : formatMetric(size.tokens)}
+                </span>
               </li>
             {/each}
             {#if call.addedItemIds.length > LIMIT}
@@ -151,12 +154,15 @@
               {@const size = dropped.items.get(id)}
               <li>
                 <span class="change dropped" aria-hidden="true">−</span>
-                <button type="button" onclick={() => onSelectItem(id)}
-                  ><span class="visually-hidden">Dropped </span>{label(id)}</button
+                <button type="button" onclick={() => onSelectItem(id)}>
+                  <span class="visually-hidden">Dropped </span>{label(id)}
+                </button>
+                <span
+                  class="size"
+                  title={size?.partial ? 'Partial or missing estimate' : undefined}
                 >
-                <span class="size" title={size?.partial ? 'Partial or missing estimate' : undefined}
-                  >{size?.tokens == null ? 'Unknown' : formatMetric(size.tokens)}</span
-                >
+                  {size?.tokens == null ? 'Unknown' : formatMetric(size.tokens)}
+                </span>
               </li>
             {/each}
             {#if call.droppedItemIds.length > LIMIT}
@@ -176,20 +182,20 @@
           <ol role="list">
             {#each largest as item (item.id)}
               <li>
-                <button type="button" onclick={() => onSelectItem(item.id)}
-                  >{formatThreadMentions(item.label, $threadLabels)}</button
-                >
-                <span class="size"
-                  >{formatMetric(item.tokens)}{item.share === null
+                <button type="button" onclick={() => onSelectItem(item.id)}>
+                  {formatThreadMentions(item.label, $threadLabels)}
+                </button>
+                <span class="size">
+                  {formatMetric(item.tokens)}{item.share === null
                     ? ''
-                    : ` · ${formatPercent(item.share)}`}</span
-                >
+                    : ` · ${formatPercent(item.share)}`}
+                </span>
               </li>
             {/each}
           </ol>
-          <button type="button" class="link" onclick={onShowComposition}
-            >Show all in Composition</button
-          >
+          <button type="button" class="link" onclick={onShowComposition}>
+            Show all in Composition
+          </button>
         {/if}
       </div>
     </div>
@@ -199,11 +205,9 @@
         <h3>Tools invoked after this response</h3>
         <div class="tool-list">
           {#each tools as tool (tool.name)}
-            <span class="tool-chip" class:failed={tool.failed}
-              >{tool.name}{tool.count > 1 ? ` × ${tool.count}` : ''}{tool.failed
-                ? ' · failed'
-                : ''}</span
-            >
+            <span class="tool-chip" class:failed={tool.failed}>
+              {tool.name}{tool.count > 1 ? ` × ${tool.count}` : ''}{tool.failed ? ' · failed' : ''}
+            </span>
           {/each}
         </div>
       </div>
