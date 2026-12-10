@@ -250,7 +250,10 @@ fn worktrees_of_a_repository_share_its_git_folder() {
         "a missing folder's ancestors are used"
     );
     assert_eq!(repository_of(&worktree.join("src")), expected);
-    assert_eq!(repository_of(&elsewhere), None);
+    // The temporary directory may itself be inside a checkout.
+    let enclosing_repository = root.path().parent().and_then(repository_of);
+    assert_ne!(enclosing_repository, expected);
+    assert_eq!(repository_of(&elsewhere), enclosing_repository);
 }
 
 #[test]
