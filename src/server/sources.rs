@@ -1,7 +1,7 @@
 //! Mixed local source discovery with per-source last-good catalogue retention.
 
 use super::{
-    catalog::{canonical_root, ScanError},
+    catalog::{canonical_root, untitled_session_name, ScanError},
     watcher::WatchSignals,
     AppError, SessionFile,
 };
@@ -321,17 +321,12 @@ fn vscode_copilot_entry(
         .session_id
         .clone()
         .unwrap_or_else(|| file_name.trim_end_matches(".jsonl").to_owned());
-    let short_id: String = session_id.chars().take(8).collect();
     let display_name = listing.title.clone().unwrap_or_else(|| {
-        match listing
-            .working_directory
-            .as_deref()
-            .and_then(|folder| folder.trim_end_matches('/').rsplit('/').next())
-            .filter(|name| !name.is_empty())
-        {
-            Some(project) => format!("{project} · {short_id}"),
-            None => short_id.clone(),
-        }
+        untitled_session_name(
+            listing.working_directory.as_deref(),
+            Some(&session_id),
+            None,
+        )
     });
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
@@ -412,22 +407,14 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
         || claude_code_fallback_reference(&file),
         |session_id| claude_code_reference(session_id, agent_id),
     );
-    let short_id = session_id.map(|id| id.chars().take(8).collect::<String>());
-    let project = listing
-        .working_directory
-        .as_deref()
-        .and_then(|directory| Path::new(directory).file_name())
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty());
-    let fallback = || match (project, short_id.as_deref()) {
-        (Some(project), Some(short_id)) => format!("{project} · {short_id}"),
-        (Some(project), None) => project.to_owned(),
-        (None, Some(short_id)) => short_id.to_owned(),
-        (None, None) => file_name
-            .trim_end_matches(".jsonl")
-            .chars()
-            .take(48)
-            .collect(),
+    let fallback = || {
+        untitled_session_name(
+            listing.working_directory.as_deref(),
+            session_id,
+            session_id
+                .is_none()
+                .then(|| file_name.trim_end_matches(".jsonl")),
+        )
     };
     let display_name = if subagent {
         listing
@@ -539,13 +526,6 @@ fn codex_entry(
             .unwrap_or(stem)
             .to_owned()
     });
-    let short_id: String = thread_id.chars().take(8).collect();
-    let project = listing
-        .working_directory
-        .as_deref()
-        .and_then(|directory| Path::new(directory).file_name())
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty());
     let child = listing.child.as_ref();
     let display_name = title
         .map(str::to_owned)
@@ -555,9 +535,8 @@ fn codex_entry(
                 .filter(|child| child.kind.as_deref() == Some("guardian"))
                 .map(|_| "Guardian review".to_owned())
         })
-        .unwrap_or_else(|| match project {
-            Some(project) => format!("{project} · {short_id}"),
-            None => short_id.clone(),
+        .unwrap_or_else(|| {
+            untitled_session_name(listing.working_directory.as_deref(), Some(&thread_id), None)
         });
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
@@ -656,16 +635,8 @@ fn copilot_entry(
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default()
     });
-    let short_id: String = session_id.chars().take(8).collect();
-    let project = workspace
-        .cwd
-        .as_deref()
-        .and_then(|directory| Path::new(directory).file_name())
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty());
-    let display_name = workspace.name.clone().unwrap_or_else(|| match project {
-        Some(project) => format!("{project} · {short_id}"),
-        None => short_id.clone(),
+    let display_name = workspace.name.clone().unwrap_or_else(|| {
+        untitled_session_name(workspace.cwd.as_deref(), Some(&session_id), None)
     });
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,

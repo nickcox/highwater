@@ -1,5 +1,53 @@
 use super::*;
 
+#[test]
+fn untitled_names_use_the_last_folder_independent_of_the_host_os() {
+    for directory in [
+        "/work/project/.",
+        r"C:\work\project\",
+        "C:/work/project/",
+        r"\\server\share\project\",
+        "vscode-remote://ssh-remote%2Bbuildbox/work/project",
+    ] {
+        assert_eq!(
+            untitled_session_name(Some(directory), Some("é12345678"), None),
+            "project · é1234567",
+            "{directory}"
+        );
+    }
+    assert_eq!(
+        untitled_session_name(Some(r"/work/a\b"), None, None),
+        r"a\b"
+    );
+    for directory in ["", "/", "/work/..", r"C:\", r"\\server\share\"] {
+        assert_eq!(
+            untitled_session_name(Some(directory), Some("id"), None),
+            "id"
+        );
+    }
+}
+
+#[test]
+fn untitled_names_without_a_folder_or_id_use_the_available_metadata() {
+    assert_eq!(
+        untitled_session_name(None, Some("123456789"), None),
+        "12345678"
+    );
+    assert_eq!(
+        untitled_session_name(Some("/work/project"), None, Some("file")),
+        "project"
+    );
+    assert_eq!(untitled_session_name(None, None, Some("file")), "file");
+    assert_eq!(
+        untitled_session_name(None, Some("123456789"), Some("dated_123456789")),
+        "dated_123456789"
+    );
+    assert_eq!(
+        untitled_session_name(Some("/work/project"), Some(""), None),
+        "project"
+    );
+}
+
 /// A unique temporary folder, removed when dropped.
 struct TempRoot(
     PathBuf,

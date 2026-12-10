@@ -281,6 +281,38 @@ pub(super) struct ListingMetadata {
     started_at: Option<DateTime<Utc>>,
 }
 
+pub(super) fn untitled_session_name(
+    directory: Option<&str>,
+    id: Option<&str>,
+    no_project_stem: Option<&str>,
+) -> String {
+    let project = directory.and_then(|directory| {
+        // Recorded paths can come from another OS. Keep backslashes in Unix paths.
+        let (path, windows) = match directory.as_bytes() {
+            [drive, b':', ..] if drive.is_ascii_alphabetic() => (&directory[2..], true),
+            [b'\\', b'\\', ..] => (
+                directory[2..].splitn(3, ['/', '\\']).nth(2).unwrap_or(""),
+                true,
+            ),
+            _ => (directory, false),
+        };
+        path.rsplit(|ch| ch == '/' || (windows && ch == '\\'))
+            .find(|&part| !matches!(part, "" | "."))
+            .filter(|&part| part != "..")
+    });
+    let short_id = id
+        .filter(|id| !id.is_empty())
+        .map(|id| id.chars().take(8).collect::<String>());
+    match (project, short_id) {
+        (Some(project), Some(id)) => format!("{project} · {id}"),
+        (Some(project), None) => project.to_owned(),
+        (None, id) => no_project_stem
+            .map(|stem| stem.chars().take(48).collect())
+            .or(id)
+            .unwrap_or_default(),
+    }
+}
+
 fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<ListingMetadata> {
     const MAX_LISTING_BYTES: u64 = 1024 * 1024;
     let mut reader = BufReader::new(File::open(path)?);
@@ -380,22 +412,10 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
         .and_then(Value::as_str)
         .and_then(|timestamp| timestamp.parse::<DateTime<Utc>>().ok());
     let stem = file_name.strip_suffix(".jsonl").unwrap_or(file_name);
-    let suffix = stem
-        .rsplit_once('_')
-        .map(|(_, suffix)| suffix)
-        .filter(|suffix| !suffix.is_empty())
-        .map(|suffix| suffix.chars().take(8).collect::<String>());
-    let project = working_directory
-        .as_deref()
-        .and_then(|directory| Path::new(directory).file_name())
-        .and_then(|name| name.to_str())
-        .filter(|name| !name.is_empty());
+    let suffix = stem.rsplit_once('_').map(|(_, suffix)| suffix);
     // The browser adds the start time in the viewer's own time zone.
-    let display_name = name.unwrap_or_else(|| match (project, suffix) {
-        (Some(project), Some(suffix)) => format!("{project} · {suffix}"),
-        (Some(project), None) => project.to_owned(),
-        _ => stem.chars().take(48).collect(),
-    });
+    let display_name = name
+        .unwrap_or_else(|| untitled_session_name(working_directory.as_deref(), suffix, Some(stem)));
     Ok(ListingMetadata {
         first_prompt: prompts.finish(),
         has_responses,
