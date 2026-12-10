@@ -103,7 +103,7 @@
               ? "Cache share per call · share of each call's input · fixed 0–100% axis"
               : 'Prompt tokens per call · session-wide scale'
             : mode === 'cost'
-              ? 'Cost per call · USD · session-wide scale · recorded or estimated, not invoices'
+              ? 'Cost per call · USD · session-wide scale · recorded or estimated'
               : 'Economics off · details remain available in the inspector'}
         </span>
       </div>
@@ -166,8 +166,7 @@
           <p class="availability-summary">
             Billed calls show the cost the harness recorded, or an estimate at the provider's rate
             when it recorded none. Subscription calls show what they would have cost at the lab's
-            API rate; that is not a charge. A shaded bar marks a range. {costCopy.note}
-            Unavailable values are not zero.
+            API rate. A shaded bar marks a range. {costCopy.note}
           </p>
         {/if}
       </details>

@@ -197,7 +197,7 @@
         ? `${item.knownContributionCount} of ${item.scopePresenceCount} item-call contributions have numeric estimates; ${item.missingContributionCount} unavailable`
         : '';
     const explanations = item.explanations
-      .map((explanation) => `${explanation.title}: ${explanation.impact}`)
+      .map(({ title, impact }) => (impact ? `${title}: ${impact}` : title))
       .join('; ');
     const age =
       item.ageAtCall === null
@@ -218,9 +218,10 @@
     if (!activeOption || !listElement.contains(activeOption)) return;
     const viewport = listElement.getBoundingClientRect();
     const option = activeOption.getBoundingClientRect();
-    if (option.top < viewport.top) listElement.scrollTop += option.top - viewport.top;
+    // Round the scroll distance up so fractional row heights do not leave a row partly hidden.
+    if (option.top < viewport.top) listElement.scrollTop -= Math.ceil(viewport.top - option.top);
     else if (option.bottom > viewport.bottom)
-      listElement.scrollTop += option.bottom - viewport.bottom;
+      listElement.scrollTop += Math.ceil(option.bottom - viewport.bottom);
   }
 
   function handleListKeydown(event: KeyboardEvent): void {
@@ -437,7 +438,6 @@
       {/if}
     </header>
 
-    <!-- Only worth saying when some item appearances have no numeric estimate. -->
     {#if totalAppearanceCount === 0 || numericAppearanceCount !== totalAppearanceCount}
       <p class="coverage-headline">{coverageHeadline()}</p>
     {/if}
@@ -694,7 +694,9 @@
                   {formatMetric(item.unavailableCoverageContributionCount)} unavailable-semantic contributions.
                 </small>{/if}
               {#each item.explanations as explanation (explanation.title)}
-                <small>{explanation.title}: {explanation.impact}</small>
+                <small>
+                  {explanation.title}{#if explanation.impact}: {explanation.impact}{/if}
+                </small>
               {/each}
             </span>
             <span class="row-measures">

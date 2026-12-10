@@ -25,7 +25,7 @@ const METHOD_REASONS: Record<string, string> = {
   modelTokenizer: "Tokens are counted with the model's own tokenizer.",
   apiSerializationEstimate:
     "Tokens are counted with a reconstruction of the model's tokenizer, and the request format around them is estimated.",
-  characterHeuristic: 'Some tokens are estimated from character counts, which is rough.',
+  characterHeuristic: 'Some tokens are estimated from character counts.',
 };
 
 const UNAVAILABLE_REASONS: Record<string, string> = {
@@ -122,7 +122,7 @@ export function estimateSummary(indexed: IndexedAnalysis): EstimateSummary {
   for (const code of sessionWideExplanationCodes(analysis)) {
     const description = describeTokenDiagnostic(code);
     if (description && !coveredElsewhere(code, analysis)) {
-      reasons.push(`${description.title}. ${description.impact}`);
+      reasons.push(`${description.title}.${description.impact ? ` ${description.impact}` : ''}`);
     }
   }
 

@@ -264,8 +264,7 @@ export function projectCachePresentation(
     );
   }
   const mixedPolicy = applicablePolicyIds.length > 1;
-  if (mixedPolicy)
-    notes.unshift('Categories vary by model/API; each call retains its exact policy semantics.');
+  if (mixedPolicy) notes.unshift('Categories vary by model/API.');
   return {
     categories,
     applicablePolicyIds,

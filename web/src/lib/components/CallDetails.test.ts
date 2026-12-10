@@ -807,7 +807,7 @@ describe('CallDetails cost', () => {
     expect(value).toHaveTextContent(/≈ \D*0\.084–\D*0\.090?\s*API-equivalent/);
     const explanation = document.querySelector('.cost-explanation')!;
     expect(explanation).toHaveTextContent('Treated as a subscription');
-    expect(explanation).toHaveTextContent('not a charge');
+    expect(explanation).toHaveTextContent('what the call would have cost at the API rate');
     expect(explanation).toHaveTextContent('reasoning tokens');
     expect(explanation).toHaveTextContent(
       'openai API rate for gpt-5.6-sol, from 21 Aug 2026 (date from the provider)',

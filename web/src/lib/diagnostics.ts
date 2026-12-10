@@ -1,6 +1,6 @@
 export interface DiagnosticDescription {
   title: string;
-  impact: string;
+  impact?: string;
 }
 
 const TOKEN_DIAGNOSTICS: Readonly<Record<string, DiagnosticDescription>> = {
@@ -9,16 +9,14 @@ const TOKEN_DIAGNOSTICS: Readonly<Record<string, DiagnosticDescription>> = {
     impact: 'Prompt reconciliation may be unavailable or partial.',
   },
   unsupportedTokenizer: {
-    title: 'No supported tokenizer is available',
-    impact: 'Token counts for this model cannot be calculated with a known tokenizer.',
+    title: 'No supported tokenizer is available for this model',
   },
   heuristicTokenizer: {
-    title: 'A character heuristic was used',
-    impact: 'This is a rough estimate, not an exact tokenizer count.',
+    title: 'Tokens were estimated from character counts',
   },
   estimatedProviderSerialization: {
     title: 'Provider serialization was estimated',
-    impact: 'The request format is approximated, so framing and prompt totals may differ.',
+    impact: 'The framing and prompt totals can differ from those of the original request.',
   },
   unsupportedImage: {
     title: 'Image content is not fully counted',
@@ -56,12 +54,11 @@ const TOKEN_DIAGNOSTICS: Readonly<Record<string, DiagnosticDescription>> = {
   inferredFromReportedUsage: {
     title: 'Size inferred from reported usage',
     impact:
-      "This is the call's reported input less its recorded items, so it covers request content the session does not record. It is not counted from any text.",
+      "This is the call's reported input less its recorded items, so it covers request content the session does not record.",
   },
   estimatedImageSize: {
     title: 'Image tokens are estimated from the image size',
-    impact:
-      "The provider's documented sizing rule is applied to the image's width and height; it is not an exact count.",
+    impact: "The provider's documented sizing rule is applied to the image's width and height.",
   },
   unrecordedToolDefinition: {
     title: 'A tool definition is not recorded',

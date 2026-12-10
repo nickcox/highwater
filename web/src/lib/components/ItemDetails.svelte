@@ -255,9 +255,8 @@
             id={`item-exposure-note-${item.id}`}
             label="About whole-session exposure"
           >
-            The item's estimated tokens added up over every call it appears in, in estimated
-            token-turns. It shows how much context the item took up across the session; it is not
-            usage or cost.
+            Estimated tokens for this item summed across every call it appears in, in token-turns.
+            This measures context exposure, not usage or cost.
           </InfoPopover>
         </dt>
         <dd>
@@ -431,7 +430,8 @@
           {#each itemDiagnosticCodes as code (code)}
             {@const description = describeTokenDiagnostic(code)}
             <li>
-              {#if description}<b>{description.title}</b> — {description.impact}
+              {#if description}<b>{description.title}</b>{#if description.impact}
+                  – {description.impact}{/if}
               {:else}<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.{/if}
             </li>
           {/each}

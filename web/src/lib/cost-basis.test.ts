@@ -9,8 +9,10 @@ describe('cost basis copy', () => {
       expect(copy.label).toBe('Harness-recorded cost');
       expect(copy.totalLabel).toBe('Harness-recorded cost total');
       expect(copy.promptLabel).toBe('Harness-recorded prompt cost');
-      expect(copy.note).toContain('not provider-billed charges');
-      expect(copy.note).toContain('Recorded zero does not necessarily mean free');
+      const recorder = basis === 'piModelRates' ? 'Pi' : 'The harness';
+      expect(copy.note).toBe(
+        `${recorder} records cost using its configured model rates. A recorded zero does not confirm the call was free.`,
+      );
     },
   );
 

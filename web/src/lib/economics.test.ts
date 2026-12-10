@@ -7,17 +7,27 @@ describe('describeEconomicsCode', () => {
     expect(describeEconomicsCode('cacheWriteNotRetainedByPi')?.impact).toContain(
       'not a measured zero',
     );
-    expect(describeEconomicsCode('piModelRateCostBasis')?.impact).toContain(
-      'not a provider invoice',
-    );
+    expect(describeEconomicsCode('piModelRateCostBasis')).toEqual({
+      title: 'Cost basis: Configured Pi model rates',
+      impact: 'A recorded zero does not confirm the call was free.',
+    });
   });
 
   it('uses neutral cost copy for non-Pi provenance', () => {
     const copy = describeCostBasis('providerReported');
     expect(copy.label).toBe('Provider-reported cost');
-    expect(copy.note).not.toContain('Pi');
+    expect(copy.note).toBe('The provider reported these costs.');
     expect(describeEconomicsCode('piCostMissing', 'providerReported')).toMatchObject({
       title: 'Provider-reported cost data is missing',
+    });
+  });
+
+  it('does not repeat the cost basis in an explanation', () => {
+    expect(describeEconomicsCode('providerReportedCostBasis', 'providerReported')).toEqual({
+      title: 'Cost was reported by the provider',
+    });
+    expect(describeEconomicsCode('unknownCostBasis', 'unknown')).toEqual({
+      title: 'Cost basis is not identified',
     });
   });
 

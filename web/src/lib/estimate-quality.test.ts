@@ -33,9 +33,7 @@ describe('estimate summary', () => {
     const summary = estimateSummary(value);
     expect(summary.level).toBe('rough');
     expect(summary.lead).toContain('No call has reported input to compare against');
-    expect(summary.reasons).toContain(
-      'Some tokens are estimated from character counts, which is rough.',
-    );
+    expect(summary.reasons).toContain('Some tokens are estimated from character counts.');
   });
 
   it('lists only the reasons that apply, in plain language', () => {
@@ -61,7 +59,7 @@ describe('estimate summary', () => {
     expect(
       reasons.filter((reason) => reason.startsWith('Provider usage is incomplete')),
     ).toHaveLength(1);
-    expect(reasons.join(' ')).not.toContain('A character heuristic was used');
+    expect(reasons.join(' ')).not.toContain('Tokens were estimated from character counts');
     expect(reasons.join(' ')).not.toContain('Image content');
   });
 

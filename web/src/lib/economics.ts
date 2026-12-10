@@ -1,9 +1,9 @@
 import type { EconomicsCostBasis } from './types';
-import { describeCostBasis, isPiSource } from './cost-basis';
+import { describeCostBasis, isPiSource, RECORDED_ZERO_NOTE } from './cost-basis';
 
 export interface EconomicsExplanation {
   title: string;
-  impact: string;
+  impact?: string;
 }
 
 const EXPLANATIONS: Record<string, EconomicsExplanation> = {
@@ -47,24 +47,6 @@ const EXPLANATIONS: Record<string, EconomicsExplanation> = {
     impact:
       'The persisted total and component values are kept independently; neither is balanced or reassigned.',
   },
-  piModelRateCostBasis: {
-    title: 'Cost uses model rates',
-    impact:
-      'This is a calculation from configured model rates, not a provider invoice or exact billed charge.',
-  },
-  sourceModelRateCostBasis: {
-    title: 'Cost uses harness model rates',
-    impact:
-      'This cost was recorded by the harness using its configured model rates, not a provider invoice or exact billed charge.',
-  },
-  providerReportedCostBasis: {
-    title: 'Cost was reported by the provider',
-    impact: 'These values may not represent an invoice total.',
-  },
-  unknownCostBasis: {
-    title: 'Cost basis is not identified',
-    impact: 'Treat these values as source data rather than invoice amounts.',
-  },
   unsupportedEconomicsPolicy: {
     title: 'Provider/API policy is unsupported',
     impact:
@@ -77,6 +59,28 @@ export function describeEconomicsCode(
   costBasis: EconomicsCostBasis = 'piModelRates',
   source = 'pi',
 ): EconomicsExplanation | null {
+  if (code === 'unknownCostBasis' && source === 'claude-code') {
+    return {
+      title: 'Claude Code records no cost',
+      impact: describeCostBasis(costBasis, source).note,
+    };
+  }
+
+  if (
+    code === 'piModelRateCostBasis' ||
+    code === 'sourceModelRateCostBasis' ||
+    code === 'providerReportedCostBasis' ||
+    code === 'unknownCostBasis'
+  ) {
+    if (costBasis === 'unknown') return { title: 'Cost basis is not identified' };
+    if (costBasis === 'providerReported') return { title: 'Cost was reported by the provider' };
+    const cost = describeCostBasis(costBasis);
+    return {
+      title: `Cost basis: ${cost.basisLabel}`,
+      impact: RECORDED_ZERO_NOTE,
+    };
+  }
+
   if (!Object.prototype.hasOwnProperty.call(EXPLANATIONS, code)) return null;
   const description = EXPLANATIONS[code];
 
@@ -110,29 +114,6 @@ export function describeEconomicsCode(
     return {
       title: `${costNoun} total differs from its components`,
       impact: description.impact,
-    };
-  }
-
-  if (code === 'unknownCostBasis' && source === 'claude-code') {
-    return {
-      title: 'Claude Code records no cost',
-      impact: describeCostBasis(costBasis, source).note,
-    };
-  }
-
-  if (
-    code === 'piModelRateCostBasis' ||
-    code === 'sourceModelRateCostBasis' ||
-    code === 'providerReportedCostBasis' ||
-    code === 'unknownCostBasis'
-  ) {
-    const cost = describeCostBasis(costBasis);
-    return {
-      title: `Cost uses ${cost.basisLabel.toLowerCase()}`,
-      impact:
-        costBasis === 'piModelRates'
-          ? 'This is a calculation from configured model rates, not a provider invoice or exact billed charge.'
-          : cost.note,
     };
   }
 

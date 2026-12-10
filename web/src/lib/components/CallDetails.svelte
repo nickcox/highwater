@@ -303,7 +303,6 @@
           </small>
         </dd>
       </div>
-      <!-- Only worth showing when the call's usage is not complete. -->
       {#if call.usage.placeholder || call.reportedUsageCompleteness !== 'complete' || call.economics.usageCompleteness !== call.reportedUsageCompleteness}
         <div>
           <dt>Provider usage</dt>
@@ -552,7 +551,8 @@
               indexed.analysis.session.source,
             )}
             <li>
-              {#if description}<b>{description.title}</b> — {description.impact}
+              {#if description}<b>{description.title}</b>{#if description.impact}
+                  – {description.impact}{/if}
               {:else}<b>Unrecognized economics explanation</b> — see the raw code in Technical identifiers.{/if}
             </li>
           {/each}
@@ -625,7 +625,8 @@
           {#each callExplanationCodes as code (code)}
             {@const description = describeTokenDiagnostic(code)}
             <li>
-              {#if description}<b>{description.title}</b> — {description.impact}
+              {#if description}<b>{description.title}</b>{#if description.impact}
+                  – {description.impact}{/if}
               {:else}<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.{/if}
             </li>
           {/each}

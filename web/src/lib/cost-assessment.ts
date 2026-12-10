@@ -102,12 +102,12 @@ export function costRuleText(cost: CostAssessment, source: string): string {
       if (unknownBilling(cost, source))
         return `At ${source === 'codex' ? 'OpenAI' : 'Anthropic'}'s API rate.`;
       return cost.billingMode === 'subscription'
-        ? 'This provider is covered by a subscription, so this is what the call would have cost at the API rate. It is not a charge.'
+        ? 'This provider is covered by a subscription, so this is what the call would have cost at the API rate.'
         : cost.kind === 'free'
           ? 'Billed per token, and the provider listed this model as free at the time.'
           : `Billed per token. ${harness} recorded no cost, so it is estimated at the provider's rate.`;
     case 'opencodeZeroWithListedPrice':
-      return 'OpenCode recorded $0 although OpenAI listed a price, which happens when OpenCode signs in with a ChatGPT plan. Treated as a subscription: this is what the call would have cost at the API rate, not a charge.';
+      return 'OpenCode recorded $0 although OpenAI listed a price, which happens when OpenCode signs in with a ChatGPT plan. Treated as a subscription: this is what the call would have cost at the API rate.';
     case 'perTokenDefault':
       return cost.kind === 'free'
         ? 'The provider listed this model as free at the time.'
@@ -128,7 +128,7 @@ export const RANGE_EXPLANATION =
   'A range because the harness did not record whether its output count already includes reasoning tokens.';
 
 export const SESSION_COST_EXPLANATION =
-  'Adds the costs of calls shown in the session. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost. Not an invoice.';
+  'Adds the costs of calls shown in the session. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost.';
 
 export function sessionCostValue(cost: SessionCostLine | null, partial: boolean): string {
   return cost?.amount != null ? `${cost.value}${partial ? ' (partial)' : ''}` : 'Unknown';

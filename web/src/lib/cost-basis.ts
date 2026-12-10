@@ -7,8 +7,9 @@ export interface CostBasisCopy {
   componentPrefix: string;
   basisLabel: string;
   note: string;
-  trackCaveat: string;
 }
+
+export const RECORDED_ZERO_NOTE = 'A recorded zero does not confirm the call was free.';
 
 const COST_BASIS_COPY: Record<EconomicsCostBasis, CostBasisCopy> = {
   piModelRates: {
@@ -17,8 +18,7 @@ const COST_BASIS_COPY: Record<EconomicsCostBasis, CostBasisCopy> = {
     promptLabel: 'Harness-recorded prompt cost',
     componentPrefix: 'Pi-rate',
     basisLabel: 'Configured Pi model rates',
-    note: 'Cost recorded by Pi using configured model rates, not provider-billed charges. Recorded zero does not necessarily mean free.',
-    trackCaveat: 'not provider billed',
+    note: `Pi records cost using its configured model rates. ${RECORDED_ZERO_NOTE}`,
   },
   sourceModelRates: {
     label: 'Harness-recorded cost',
@@ -26,8 +26,7 @@ const COST_BASIS_COPY: Record<EconomicsCostBasis, CostBasisCopy> = {
     promptLabel: 'Harness-recorded prompt cost',
     componentPrefix: 'Harness-rate',
     basisLabel: 'Configured harness model rates',
-    note: 'Cost recorded by the harness using its configured model rates, not provider-billed charges. Recorded zero does not necessarily mean free.',
-    trackCaveat: 'not provider billed',
+    note: `The harness records cost using its configured model rates. ${RECORDED_ZERO_NOTE}`,
   },
   providerReported: {
     label: 'Provider-reported cost',
@@ -35,8 +34,7 @@ const COST_BASIS_COPY: Record<EconomicsCostBasis, CostBasisCopy> = {
     promptLabel: 'Provider-reported prompt cost',
     componentPrefix: 'Reported',
     basisLabel: 'Provider-reported',
-    note: 'Cost amounts were reported by the provider and may not represent an invoice total.',
-    trackCaveat: 'reported by the provider',
+    note: 'The provider reported these costs.',
   },
   unknown: {
     label: 'Reported cost',
@@ -44,8 +42,7 @@ const COST_BASIS_COPY: Record<EconomicsCostBasis, CostBasisCopy> = {
     promptLabel: 'Reported prompt cost',
     componentPrefix: 'Reported',
     basisLabel: 'Not identified',
-    note: 'The cost basis is not identified; treat these values as source data rather than invoice amounts.',
-    trackCaveat: 'cost basis not identified',
+    note: 'The cost basis is not identified.',
   },
 };
 
@@ -55,14 +52,12 @@ const CLAUDE_CODE_COPY: CostBasisCopy = {
   ...COST_BASIS_COPY.unknown,
   basisLabel: 'None: Claude Code records no cost',
   note: 'Claude Code records token usage but no cost for each call, so costs are calculated from the price table.',
-  trackCaveat: 'no recorded cost',
 };
 
 const CODEX_COPY: CostBasisCopy = {
   ...COST_BASIS_COPY.unknown,
   basisLabel: 'None: Codex records no cost',
   note: 'Codex records token usage but no cost for each call, so costs are calculated from the price table.',
-  trackCaveat: 'no recorded cost',
 };
 
 /** VS Code Copilot records what it charged for each call, in credits, but no components. */
@@ -72,7 +67,6 @@ const VSCODE_COPILOT_COPY: CostBasisCopy = {
   totalLabel: 'Copilot-recorded cost total',
   basisLabel: 'Copilot credits, at $0.01 a credit',
   note: 'Copilot records what it charged for each call in credits, in its trace database, and for each request in the session file. Calls without a record are priced from the price table.',
-  trackCaveat: 'recorded by Copilot',
 };
 
 /** Copilot's session file records what it charged for each call, in credits. */

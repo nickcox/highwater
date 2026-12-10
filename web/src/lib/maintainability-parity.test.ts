@@ -24,14 +24,14 @@ const scenarios: SessionScenario[] = [
 // commit message.
 const scenarioDigests: Record<SessionScenario, string> = {
   empty: '98bfa2def8ee32669759601137f72d95b75276eeb61e6e31a9f964b708baa961',
-  singleCall: 'acf5845201ed64ea19429cb4befeed0249fd189363a3f981e106db6ce3917f8b',
-  longSession: '087cf3f8f151a50dc8cd5c9b8460f887df5a0b28f14a14b046778a92cc81c6eb',
-  partialGeometry: '5abc9b568df2fad4bedf501c7bb11551ee779dc281901ea2eea7ddfd17f38d34',
+  singleCall: '1273931e37cc4d212240d63a84bedaed5488248523556481094d3b5d48106f39',
+  longSession: '308fc9a4d078cefeacd051ad96733e0bca5bc808d33d5fe107227405f27f9d20',
+  partialGeometry: '6b6ab031affb6b960cfcc58e7f1329c8f776990dfb0abdc4ab46069971ac77ec',
   unavailableGeometry: '5f416354dee1bbb3111fcecb0358a1b6d3c0a86e846ec73b41b9699a04609057',
-  terminalCompaction: 'a381ac4a217fb59084b343bae419b78383b7762d867dc13601a58a03d76a5106',
+  terminalCompaction: '945633c81d1e2bbc137331db33a84225ba8f462cc2924bf137aded521b60424f',
   terminalSummaryOnly: '8f1543c39fad38fd875339512cda066caf0a2421653bbb39f887ce509aef062d',
-  labelStress: '5953f14b4ef11dd319ecd17f0103c2e0e423b1a3bc10c857cc18b236f17e3b2b',
-  multipleToolsMissingMetadata: 'c430aa7778eb04fc66e06def5e79e9452eb56acf19c4a90a0140643956c845f5',
+  labelStress: '0da986863ebacc1686b24e2225f8be651a7b994553259eeabc53e7f01c73bba9',
+  multipleToolsMissingMetadata: '529054152dec1327a7bb772d0d0fde339dcb1d63b3cb81e44b23a4cbeb04305a',
 };
 
 const fixtures = [
@@ -43,7 +43,7 @@ const fixtures = [
   {
     name: 'composition220',
     input: compositionScenario(220),
-    expected: '6ee44865fbdad5e5ff22892624a2764773be3e94068e39d93286ce13ed08700b',
+    expected: '181a77a2f0ccb6978af239fb77fe8af97d6796149c62cf4f8a9b7c25f7904baf',
   },
   {
     name: 'composition220Zero',

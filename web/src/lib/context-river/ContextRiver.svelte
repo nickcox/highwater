@@ -2126,7 +2126,7 @@
   {/if}
   {#if economicsTrackMode !== 'off'}
     <div class="economics-readout" aria-label="Economics call readout">
-      {economicsReadout || 'Hover or focus a call for an exact readout.'}
+      {economicsReadout || 'Hover or focus a call to see its values.'}
     </div>
   {/if}
 </div>

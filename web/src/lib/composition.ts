@@ -28,7 +28,7 @@ export type CompositionScope = 'atCall' | 'cumulative';
 
 export interface CompositionExplanation {
   title: string;
-  impact: string;
+  impact?: string;
 }
 
 export interface CallCompositionItem {

@@ -7,7 +7,9 @@ describe('describeTokenDiagnostic', () => {
       title: 'Provider usage is incomplete',
       impact: 'Prompt reconciliation may be unavailable or partial.',
     });
-    expect(describeTokenDiagnostic('heuristicTokenizer')?.impact).toMatch(/rough estimate/);
+    expect(describeTokenDiagnostic('heuristicTokenizer')).toEqual({
+      title: 'Tokens were estimated from character counts',
+    });
     expect(describeTokenDiagnostic('unsupportedImage')?.impact).toMatch(/image payload/);
     expect(describeTokenDiagnostic('negativeResidual')?.impact).toMatch(/negative residual/);
   });

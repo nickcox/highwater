@@ -136,10 +136,9 @@
     {#if hasSystemOrTools}
       <h4>System and tools</h4>
       <p>
-        System instructions and tool declarations can change between calls. Their token sizes
-        estimate context, not the exact size of the request sent to the provider. Logs may omit this
-        material; missing does not mean zero. Provider-reported input and cost remain independent
-        totals.
+        System instructions and tool declarations can change between calls. Their estimated sizes
+        cover those items, not the whole request. Session logs can omit them even when the request
+        includes them. Provider-reported input and cost remain independent totals.
       </p>
     {/if}
     <p>
