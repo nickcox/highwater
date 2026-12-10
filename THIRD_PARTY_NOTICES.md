@@ -6028,7 +6028,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### getrandom 0.3.4
+### getrandom 0.4.4
 
 ```text
                               Apache License
@@ -6234,10 +6234,10 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### getrandom 0.3.4
+### getrandom 0.4.4
 
 ```text
-Copyright (c) 2018-2025 The rust-random Project Developers
+Copyright (c) 2018-2026 The rust-random Project Developers
 Copyright (c) 2014 The Rust Project Developers
 
 Permission is hereby granted, free of charge, to any
