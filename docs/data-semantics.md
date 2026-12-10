@@ -131,7 +131,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (9), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (11), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -148,6 +148,8 @@ Analysis output version 8 changes `turns`: new turns for Copilot app and CLI and
 Analysis output version 9 uses the typed prompt records for `turns[].prompt` in Copilot app, CLI and VS Code Copilot sessions, up to 640 characters including any ellipsis. The optional `turns[].promptIsTyped` is true for these prompts. Otherwise the viewer still uses the stored-message preview. Item labels, calls, context and costs are unchanged.
 
 Analysis output version 10 adds `turns` for modern OpenCode sessions. Calls, context and session totals are unchanged.
+
+Analysis output version 11 sorts OpenCode's `contextItems` by first call and then by ID, like other readers, and updates the item indexes in model calls. Turn ranges, costs and catalogue figures are unchanged.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps billed cost and API-equivalent cost apart. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 

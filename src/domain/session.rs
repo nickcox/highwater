@@ -35,9 +35,9 @@ pub(crate) struct NormalizedSession {
 }
 
 impl NormalizedSession {
-    /// The last step of every reader except OpenCode: keep the items some call read and
-    /// every compaction's summary, then build lineage from the sources that remain. A summary
-    /// that no call read is kept because its compaction's own call still cost something.
+    /// Keep the items some call read and every compaction's summary, then build lineage
+    /// from the sources that remain. Even if no call read a summary, the compaction itself
+    /// can still have a recorded cost.
     pub(crate) fn finish_reconstruction(mut self) -> Self {
         let summaries: HashSet<&str> = self
             .compactions

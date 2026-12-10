@@ -342,48 +342,8 @@ pub(crate) fn reconstruct(
     } else {
         state.session.turns = modern::turns(&snapshot.messages, &state.session);
     }
-    // The current normalized contract describes input-context items, not all
-    // output transcript records. Like Pi, discard output/revisions never reused
-    // by a call, except explicitly structural compaction summaries (terminal
-    // or superseded before any observed request reused them).
-    let summaries = state
-        .session
-        .compactions
-        .iter()
-        .map(|event| event.summary_item_id.as_str())
-        .collect::<BTreeSet<_>>();
-    state
-        .session
-        .context_items
-        .retain(|item| !item.presence.is_empty() || summaries.contains(item.id.as_ref()));
-    // Terminal overflow can retain a marker which never entered any request.
-    // Keep it in source storage, not as a fabricated zero-presence context item.
-    let exposed_ids = state
-        .session
-        .context_items
-        .iter()
-        .map(|item| item.id.as_ref())
-        .collect::<BTreeSet<_>>();
-    for event in &mut state.session.compactions {
-        event
-            .retained_item_ids
-            .retain(|id| exposed_ids.contains(id.as_str()));
-    }
-    // Match source-neutral frontend ordering, including adjacent checkpoints
-    // that share a recorded-call boundary but have distinct native sequences.
-    state.session.compactions.sort_by(|left, right| {
-        left.before_model_call
-            .cmp(&right.before_model_call)
-            .then_with(|| left.id.cmp(&right.id))
-    });
-    state.session.lineage.sort_by(|left, right| {
-        left.to
-            .cmp(&right.to)
-            .then_with(|| left.from.cmp(&right.from))
-            .then_with(|| left.kind.cmp(&right.kind))
-    });
     Ok(ReplayResult {
-        session: state.session,
+        session: state.session.finish_reconstruction(),
         limitations: state.limitations,
     })
 }
@@ -1072,13 +1032,6 @@ fn assistant(
             .map(|item| state.session.context_items[item.original].id.to_string())
             .collect();
         let id = item_id(&message.id, None, "compaction");
-        for source in &source_item_ids {
-            state.session.lineage.push(NormalizedLineageEdge {
-                from: source.clone(),
-                to: summary_id.clone(),
-                kind: "frameworkCompaction".into(),
-            });
-        }
         state.session.compactions.push(NormalizedCompaction {
             id: id.clone(),
             before_model_call: call_index + 1,

@@ -666,7 +666,6 @@ fn compaction(
         None,
     );
     let summary_id = state.session.context_items[index].id.to_string();
-    // Only exposed historical input items can participate in public lineage.
     // An uncaptured compaction request doesn't prove unused outputs were inputs.
     let sources = state
         .active
@@ -677,13 +676,6 @@ fn compaction(
                 .then(|| item.id.to_string())
         })
         .collect::<Vec<_>>();
-    for from in &sources {
-        state.session.lineage.push(NormalizedLineageEdge {
-            from: from.clone(),
-            to: summary_id.clone(),
-            kind: "frameworkCompaction".into(),
-        });
-    }
     let id = item_id(&message.id, None, "compaction");
     state.session.compactions.push(NormalizedCompaction {
         id: id.clone(),

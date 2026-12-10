@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- In OpenCode sessions, items with equal totals can appear in a different order in cumulative Composition.
+
 - The viewer refreshes when the filesystem watcher reports missed changes for a parent folder, even if the report does not name a session file.
 
 - Untitled sessions show the project folder name even when their working directory was recorded on Windows and viewed on macOS or Linux.
