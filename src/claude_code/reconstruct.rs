@@ -7,7 +7,10 @@ use crate::{
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 /// Attachment types that Claude Code 2.1.287 writes with their rendered text.
 /// The same type without rendered text (as 2.1.229 writes) was probably sent,
@@ -59,7 +62,7 @@ struct State<'a> {
     track_context: bool,
     working_directory: Option<String>,
     items: Vec<NormalizedContextItem>,
-    item_indexes: HashMap<String, usize>,
+    item_indexes: HashMap<Arc<str>, usize>,
     active: Vec<usize>,
     calls: Vec<NormalizedModelCall>,
     turns: Vec<RecordedTurn>,
@@ -201,7 +204,7 @@ pub(super) fn reconstruct(
             }
             pending = Some(PendingTurn {
                 first_call,
-                prompt_item_id: Some(user.id.clone()),
+                prompt_item_id: Some(user.id.to_string()),
                 prompt: user.label.strip_prefix("User · ").map(str::to_owned),
                 prompt_at_ms: timestamp_ms(record),
                 latest_at_ms: timestamp_ms(record),
@@ -423,14 +426,14 @@ impl State<'_> {
             .iter()
             .map(|block| self.assistant_block(block))
             .collect();
-        if let Some(&index) = self.item_indexes.get(&id) {
+        if let Some(&index) = self.item_indexes.get(id.as_str()) {
             for block in blocks {
                 self.push_assistant_block(index, block, record.source_bytes);
             }
             return;
         }
         self.insert(NormalizedContextItem {
-            id,
+            id: id.into(),
             kind: ContextItemKind::AssistantMessage,
             label: String::new(),
             source_record_id: record.uuid().map(str::to_owned),
@@ -552,7 +555,7 @@ impl State<'_> {
             self.add_tool_call(call, block);
         }
         let item = self.insert(NormalizedContextItem {
-            id: format!("claude-code:assistant:{message_id}"),
+            id: format!("claude-code:assistant:{message_id}").into(),
             kind: ContextItemKind::AssistantMessage,
             label: String::new(),
             source_record_id: record.uuid().map(str::to_owned),
@@ -755,7 +758,7 @@ impl State<'_> {
         }
         let id = format!("claude-code:{key}:{uuid}");
         let item = NormalizedContextItem {
-            id: id.clone(),
+            id: id.as_str().into(),
             kind,
             label,
             source_record_id: Some(uuid.to_owned()),
@@ -812,7 +815,7 @@ impl State<'_> {
         }
         let label = tool_result_label(&tool_name, &input, self.working_directory.as_deref());
         self.insert(NormalizedContextItem {
-            id: format!("claude-code:tool:{tool_call_id}"),
+            id: format!("claude-code:tool:{tool_call_id}").into(),
             kind: ContextItemKind::ToolResult,
             label,
             source_record_id: record.uuid().map(str::to_owned),
@@ -907,7 +910,7 @@ impl State<'_> {
             metadata.insert("renderedRole".into(), role.to_owned());
         }
         self.insert(NormalizedContextItem {
-            id: format!("claude-code:attachment:{uuid}"),
+            id: format!("claude-code:attachment:{uuid}").into(),
             kind: ContextItemKind::CustomMessage,
             label: attachment_label(attachment_type, record),
             source_record_id: Some(uuid.to_owned()),
@@ -975,7 +978,7 @@ impl State<'_> {
         let ids = |items: &[usize]| {
             items
                 .iter()
-                .map(|item| self.items[*item].id.clone())
+                .map(|item| self.items[*item].id.to_string())
                 .collect::<Vec<_>>()
         };
         self.compactions.push(PendingCompaction {
@@ -1039,7 +1042,7 @@ impl State<'_> {
     }
 
     fn apply_summary(&mut self, item: NormalizedContextItem) {
-        let id = item.id.clone();
+        let id = item.id.to_string();
         let pending = self
             .compactions
             .last_mut()

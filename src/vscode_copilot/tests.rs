@@ -60,7 +60,7 @@ fn bb_request_metadata_uses_typed_text_not_the_message_as_sent() {
         let item = session
             .context_items
             .iter()
-            .find(|item| Some(&item.id) == turn.prompt_item_id.as_ref())
+            .find(|item| Some(item.id.as_ref()) == turn.prompt_item_id.as_deref())
             .unwrap();
         assert_eq!(
             item.metadata.get("sentBy").map(String::as_str),
@@ -304,7 +304,13 @@ fn each_round_is_a_model_call_and_a_cancelled_request_is_left_out() {
 #[test]
 fn a_call_sees_earlier_messages_responses_and_tool_results_but_not_its_own() {
     let session = load(&agent_session()).expect("load").session;
-    let ids = |call: usize| session.model_calls[call].context_item_ids.clone();
+    let ids = |call: usize| {
+        session.model_calls[call]
+            .context_item_ids
+            .iter()
+            .map(AsRef::as_ref)
+            .collect::<Vec<_>>()
+    };
     let first = [
         "vscode-copilot:context:request_1",
         "vscode-copilot:user:request_1",
@@ -337,7 +343,7 @@ fn a_call_sees_earlier_messages_responses_and_tool_results_but_not_its_own() {
     let round_one = session
         .context_items
         .iter()
-        .find(|item| item.id == "vscode-copilot:assistant:request_1:round-1")
+        .find(|item| item.id.as_ref() == "vscode-copilot:assistant:request_1:round-1")
         .expect("first round's response");
     assert_eq!(round_one.kind, ContextItemKind::AssistantMessage);
     assert_eq!(round_one.label, "Assistant · I'll read the parser first.");
@@ -363,7 +369,7 @@ fn the_message_as_sent_thinking_and_tool_results_become_items() {
         session
             .context_items
             .iter()
-            .find(|item| item.id == id)
+            .find(|item| item.id.as_ref() == id)
             .unwrap_or_else(|| panic!("{id}"))
     };
     let user = item("vscode-copilot:user:request_1");

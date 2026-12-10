@@ -153,7 +153,7 @@ pub(super) fn validate_normalized_session(
     let mut item_indices =
         FxHashMap::with_capacity_and_hasher(session.context_items.len(), Default::default());
     for (index, item) in session.context_items.iter().enumerate() {
-        if item_indices.insert(item.id.as_str(), index).is_some() {
+        if item_indices.insert(item.id.as_ref(), index).is_some() {
             return Err(invalid_session(format!(
                 "duplicate context item ID {}",
                 item.id
@@ -204,19 +204,19 @@ pub(super) fn validate_normalized_session(
         let mut membership =
             FxHashSet::with_capacity_and_hasher(call.context_item_ids.len(), Default::default());
         for item_id in &call.context_item_ids {
-            if !membership.insert(item_id.as_str()) {
+            if !membership.insert(item_id.as_ref()) {
                 return Err(invalid_session(format!(
                     "model call {} contains duplicate item reference {}",
                     call.index, item_id
                 )));
             }
-            if !item_indices.contains_key(item_id.as_str()) {
+            if !item_indices.contains_key(item_id.as_ref()) {
                 return Err(invalid_session(format!(
                     "model call {} references unknown item {}",
                     call.index, item_id
                 )));
             }
-            let ranges = expected_presence.entry(item_id.as_str()).or_default();
+            let ranges = expected_presence.entry(item_id.as_ref()).or_default();
             if ranges
                 .last()
                 .is_some_and(|range| range.end_call.checked_add(1) == Some(call.index))
@@ -351,11 +351,11 @@ pub(super) fn validate_normalized_session(
 
     for item in &session.context_items {
         let expected = expected_presence
-            .get(item.id.as_str())
+            .get(item.id.as_ref())
             .map(Vec::as_slice)
             .unwrap_or_default();
         if item.presence.is_empty() {
-            if !expected.is_empty() || !summary_ids.contains(item.id.as_str()) {
+            if !expected.is_empty() || !summary_ids.contains(item.id.as_ref()) {
                 return Err(invalid_session(format!(
                     "item {} has no presence but is not a structural compaction summary",
                     item.id
@@ -363,7 +363,7 @@ pub(super) fn validate_normalized_session(
             }
             continue;
         }
-        if terminal_summary_ids.contains(item.id.as_str()) {
+        if terminal_summary_ids.contains(item.id.as_ref()) {
             return Err(invalid_session(format!(
                 "terminal compaction summary {} has presence",
                 item.id

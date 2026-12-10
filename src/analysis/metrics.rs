@@ -1,6 +1,7 @@
 use crate::api::CallAgeMetrics;
 use crate::domain::{NormalizedContextItem, MAX_SAFE_JSON_INTEGER};
 use rustc_hash::FxHashMap;
+use std::sync::Arc;
 
 /// Each item's token estimate at one call, looked up by item ID. Built for every call, so it
 /// uses a fast hash rather than an ordered map.
@@ -21,8 +22,8 @@ pub(crate) fn calculate_transition(
     added_ids: &[&str],
     retained_ids: &[&str],
     dropped_ids: &[&str],
-    previous_ids: &[String],
-    current_ids: &[String],
+    previous_ids: &[Arc<str>],
+    current_ids: &[Arc<str>],
     tokens: &TokenMap,
 ) -> TransitionMetrics {
     let added = sum_ids(added_ids, tokens);
@@ -67,7 +68,7 @@ pub(crate) fn calculate_transition(
 }
 
 pub(crate) fn calculate_age(
-    context_ids: &[String],
+    context_ids: &[Arc<str>],
     items: &FxHashMap<&str, &NormalizedContextItem>,
     tokens: &TokenMap,
     call_index: usize,
@@ -76,7 +77,7 @@ pub(crate) fn calculate_age(
         .iter()
         .filter_map(|id| {
             items
-                .get(id.as_str())
+                .get(id.as_ref())
                 .and_then(|item| item.lifetime()?.age_at(call_index))
         })
         .collect();
@@ -87,7 +88,7 @@ pub(crate) fn calculate_age(
     let mut threshold_totals = [Some(0_u64), Some(0_u64), Some(0_u64)];
     let mut threshold_counts = [0_usize; 3];
     for id in context_ids {
-        let Some(item) = items.get(id.as_str()) else {
+        let Some(item) = items.get(id.as_ref()) else {
             continue;
         };
         let Some(age) = item
@@ -104,7 +105,7 @@ pub(crate) fn calculate_age(
                 threshold_counts[slot] += 1;
             }
         }
-        let Some(token_count) = tokens.get(id.as_str()).copied().flatten() else {
+        let Some(token_count) = tokens.get(id.as_ref()).copied().flatten() else {
             weighted_numerator = None;
             weighted_denominator = None;
             threshold_totals = [None, None, None];

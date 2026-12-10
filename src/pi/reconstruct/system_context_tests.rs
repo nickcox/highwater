@@ -164,9 +164,15 @@ fn checkpoints_preserve_identity_and_never_summarize_global_context() {
     ]);
     for id in &s.model_calls[0].context_item_ids[..2] {
         assert!(s.model_calls[1].context_item_ids.contains(id));
-        assert!(!s.compactions[0].source_item_ids.contains(id));
-        assert!(s.compactions[0].retained_item_ids.contains(id));
-        assert!(!s.lineage.iter().any(|e| &e.from == id));
+        assert!(!s.compactions[0]
+            .source_item_ids
+            .iter()
+            .any(|source| source == id.as_ref()));
+        assert!(s.compactions[0]
+            .retained_item_ids
+            .iter()
+            .any(|retained| retained == id.as_ref()));
+        assert!(!s.lineage.iter().any(|e| e.from == id.as_ref()));
     }
     assert_eq!(text_at(&s, 1), "Base");
     assert_eq!(
@@ -313,7 +319,7 @@ fn legacy_tools_are_retained_without_lineage_and_modern_baseline_supersedes_them
         .unwrap();
     assert!(s.model_calls[1].context_item_ids.contains(&legacy.id));
     assert!(!s.model_calls[2].context_item_ids.contains(&legacy.id));
-    assert!(!s.lineage.iter().any(|edge| edge.from == legacy.id));
+    assert!(!s.lineage.iter().any(|edge| edge.from == legacy.id.as_ref()));
 }
 #[test]
 fn loadout_completeness_tracks_active_tools_across_noops_and_recovery() {
@@ -396,11 +402,20 @@ fn changed_checkpoints_retain_only_unchanged_global_revisions() {
             item.kind,
             ContextItemKind::System | ContextItemKind::ToolDefinition
         ) {
-            assert!(!event.source_item_ids.contains(&item.id));
-            assert!(!s.lineage.iter().any(|edge| edge.from == item.id));
+            assert!(!event
+                .source_item_ids
+                .iter()
+                .any(|id| id == item.id.as_ref()));
+            assert!(!s.lineage.iter().any(|edge| edge.from == item.id.as_ref()));
             let unchanged = s.model_calls[0].context_item_ids.contains(&item.id)
                 && s.model_calls[1].context_item_ids.contains(&item.id);
-            assert_eq!(event.retained_item_ids.contains(&item.id), unchanged);
+            assert_eq!(
+                event
+                    .retained_item_ids
+                    .iter()
+                    .any(|id| id == item.id.as_ref()),
+                unchanged
+            );
             if unchanged {
                 assert_eq!(
                     item.metadata.get("toolName").map(String::as_str),
@@ -417,7 +432,10 @@ fn changed_checkpoints_retain_only_unchanged_global_revisions() {
         .iter()
         .find(|i| i.kind == ContextItemKind::UserMessage)
         .unwrap();
-    assert!(event.retained_item_ids.contains(&user.id));
+    assert!(event
+        .retained_item_ids
+        .iter()
+        .any(|id| id == user.id.as_ref()));
     assert_eq!(text_at(&s, 0), "old");
     assert_eq!(text_at(&s, 1), "new");
 }
@@ -463,7 +481,7 @@ fn older_compaction_preserves_only_observed_global_state_and_terminal_calls_stay
         .all(|c| c.source_item_ids.iter().all(|id| s
             .context_items
             .iter()
-            .find(|i| &i.id == id)
+            .find(|i| i.id.as_ref() == id)
             .unwrap()
             .kind
             != ContextItemKind::System)));

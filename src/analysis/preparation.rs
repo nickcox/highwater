@@ -28,17 +28,17 @@ pub(super) fn precompute_estimates(
         .context_items
         .iter()
         .enumerate()
-        .map(|(position, item)| (item.id.as_str(), position))
+        .map(|(position, item)| (item.id.as_ref(), position))
         .collect::<FxHashMap<_, _>>();
     let mut fingerprints = vec![None; session.context_items.len()];
     let mut queued = FxHashSet::default();
     let mut pairs = Vec::new();
-    let mut previous: &[String] = &[];
+    let mut previous: &[Arc<str>] = &[];
     let targets = tokenization_targets(&session.model_calls);
     for (call, target) in session.model_calls.iter().zip(targets) {
         let profile = registry.profile_index(target, policy);
         for id in call.context_item_ids.iter().chain(previous) {
-            let Some(&position) = positions.get(id.as_str()) else {
+            let Some(&position) = positions.get(id.as_ref()) else {
                 continue;
             };
             if queued.insert((position, profile)) {
@@ -96,7 +96,7 @@ pub(super) fn prepare<'a>(
                 .iter()
                 .map(|id| {
                     plan_estimate(
-                        validated.item_indices[id.as_str()],
+                        validated.item_indices[id.as_ref()],
                         profile_index,
                         &mut registry,
                     )
@@ -108,7 +108,7 @@ pub(super) fn prepare<'a>(
             CallWork {
                 call,
                 profile_index,
-                context_membership: call.context_item_ids.iter().map(String::as_str).collect(),
+                context_membership: call.context_item_ids.iter().map(AsRef::as_ref).collect(),
                 estimate_indexes,
             }
         })
@@ -124,7 +124,7 @@ pub(super) fn prepare<'a>(
             let item_index = validated.item_indices[*id];
             let index = plan_estimate(item_index, works[position].profile_index, &mut registry);
             destination_estimates[position]
-                .insert(session.context_items[item_index].id.as_str(), index);
+                .insert(session.context_items[item_index].id.as_ref(), index);
         }
     }
     let item_estimates = planned

@@ -63,7 +63,7 @@ fn terminal_session() -> NormalizedSession {
         before_model_call: 1,
         source_item_ids: Vec::new(),
         retained_item_ids: Vec::new(),
-        summary_item_id: item.id.clone(),
+        summary_item_id: item.id.to_string(),
         tokens_before: None,
         // Every kind of detail, so the frontend validator checks Rust's serialisation of them.
         details: crate::domain::CompactionDetails {

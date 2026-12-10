@@ -409,7 +409,7 @@ pub(crate) fn show(args: ShowArgs) -> Result<(), Error> {
         .normalized
         .context_items
         .iter()
-        .find(|item| item.id == args.item)
+        .find(|item| item.id.as_ref() == args.item)
         .ok_or_else(|| {
             if args.item.contains("unrecorded") {
                 format!(

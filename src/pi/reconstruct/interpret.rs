@@ -37,7 +37,7 @@ fn context_item(
 ) -> NormalizedContextItem {
     let metadata = bb_harness_metadata(&payload);
     NormalizedContextItem {
-        id,
+        id: id.into(),
         kind,
         label,
         payload,

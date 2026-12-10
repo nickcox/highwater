@@ -41,7 +41,7 @@ pub(super) async fn read(
             .normalized
             .context_items
             .iter()
-            .find(|item| item.id == item_id)
+            .find(|item| item.id.as_ref() == item_id)
             .ok_or(AppError::ItemContentUnavailable)?;
         page(&item_text(&item.payload), cursor)
     })

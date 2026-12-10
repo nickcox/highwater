@@ -122,12 +122,12 @@ fn measure(
     let items: HashMap<&str, &NormalizedContextItem> = session
         .context_items
         .iter()
-        .map(|item| (item.id.as_str(), item))
+        .map(|item| (item.id.as_ref(), item))
         .collect();
     let profile = registry.profile_index(&call.target, policy);
     let (mut recorded, mut approximate) = (0_u64, false);
     for id in &call.context_item_ids {
-        let item = items.get(id.as_str())?;
+        let item = items.get(id.as_ref())?;
         let fingerprint = registry.fingerprint_item(item);
         let index = registry.estimate_index_at_profile(item, fingerprint, profile);
         let estimate = registry.estimate_at(index);
@@ -144,7 +144,7 @@ fn unrecorded_context(
     approximate: bool,
 ) -> NormalizedContextItem {
     NormalizedContextItem {
-        id: format!("unrecorded-context:{}", call.index),
+        id: format!("unrecorded-context:{}", call.index).into(),
         kind: ContextItemKind::UnrecordedContext,
         label: format!(
             "Unrecorded request context · {} tokens{}",

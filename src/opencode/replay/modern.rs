@@ -540,7 +540,7 @@ fn compaction(
         TokenizationPayload::CompactionSummary(checkpoint),
         None,
     );
-    let summary_id = state.session.context_items[index].id.clone();
+    let summary_id = state.session.context_items[index].id.to_string();
     // Only exposed historical input items can participate in public lineage.
     // An uncaptured compaction request doesn't prove unused outputs were inputs.
     let sources = state
@@ -549,7 +549,7 @@ fn compaction(
         .filter_map(|active| {
             let item = &state.session.context_items[active.original];
             (!item.presence.is_empty() || item.kind == ContextItemKind::CompactionSummary)
-                .then(|| item.id.clone())
+                .then(|| item.id.to_string())
         })
         .collect::<Vec<_>>();
     for from in &sources {

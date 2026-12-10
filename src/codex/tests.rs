@@ -277,13 +277,13 @@ fn context(session: &crate::domain::NormalizedSession, call: usize) -> Vec<(Stri
     let labels: std::collections::HashMap<&str, (&crate::domain::ContextItemKind, &str)> = session
         .context_items
         .iter()
-        .map(|item| (item.id.as_str(), (&item.kind, item.label.as_str())))
+        .map(|item| (item.id.as_ref(), (&item.kind, item.label.as_str())))
         .collect();
     session.model_calls[call - 1]
         .context_item_ids
         .iter()
         .map(|id| {
-            let (kind, label) = labels[id.as_str()];
+            let (kind, label) = labels[id.as_ref()];
             (kind.as_str().to_owned(), label.to_owned())
         })
         .collect()
@@ -362,7 +362,7 @@ fn a_compaction_keeps_repeated_items_and_adds_an_encrypted_summary() {
         session
             .context_items
             .iter()
-            .find(|item| item.id == id)
+            .find(|item| item.id.as_ref() == id)
             .map(|item| item.label.clone())
             .unwrap_or_default()
     };

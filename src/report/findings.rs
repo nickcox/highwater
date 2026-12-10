@@ -543,7 +543,7 @@ fn repeated_results_in_context(
     let presence: HashMap<&str, &[Range]> = analysis
         .context_items
         .iter()
-        .map(|item| (item.id.as_str(), item.presence.as_slice()))
+        .map(|item| (item.id.as_ref(), item.presence.as_slice()))
         .collect();
     let in_context = |run: &ToolRun, call: usize| {
         presence.get(run.item_id.as_str()).is_some_and(|ranges| {

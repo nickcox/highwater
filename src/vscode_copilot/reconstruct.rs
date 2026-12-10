@@ -7,7 +7,10 @@ use crate::{
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 pub(super) struct Reconstruction {
     pub session: NormalizedSession,
@@ -18,7 +21,7 @@ struct State<'t> {
     track_context: bool,
     working_directory: Option<String>,
     items: Vec<NormalizedContextItem>,
-    item_indexes: HashMap<String, usize>,
+    item_indexes: HashMap<Arc<str>, usize>,
     /// Conversation items in context for the next call, in order.
     active: Vec<usize>,
     calls: Vec<NormalizedModelCall>,
@@ -314,7 +317,7 @@ impl<'t> State<'t> {
                 .filter(|content| !content.parts.is_empty())
             {
                 self.insert(NormalizedContextItem {
-                    id: format!("vscode-copilot:context:{request_id}"),
+                    id: format!("vscode-copilot:context:{request_id}").into(),
                     kind: ContextItemKind::CustomMessage,
                     label: "Workspace context".into(),
                     source_record_id: Some(request_id.clone()),
@@ -354,7 +357,7 @@ impl<'t> State<'t> {
                 })
                 .unwrap_or_default();
             self.insert(NormalizedContextItem {
-                id: format!("vscode-copilot:user:{request_id}"),
+                id: format!("vscode-copilot:user:{request_id}").into(),
                 kind: ContextItemKind::UserMessage,
                 label,
                 source_record_id: Some(request_id.clone()),
@@ -548,7 +551,7 @@ impl<'t> State<'t> {
         metadata: BTreeMap<String, String>,
         payload: TokenizationPayload,
     ) -> usize {
-        if let Some(index) = self.item_indexes.get(&id) {
+        if let Some(index) = self.item_indexes.get(id.as_str()) {
             return *index;
         }
         let bytes = match &payload {
@@ -557,6 +560,7 @@ impl<'t> State<'t> {
             _ => 0,
         };
         let index = self.items.len();
+        let id: Arc<str> = id.into();
         self.item_indexes.insert(id.clone(), index);
         self.items.push(NormalizedContextItem {
             id,
@@ -683,7 +687,7 @@ impl<'t> State<'t> {
                 })
                 .fold(0_u64, u64::saturating_add);
             self.insert(NormalizedContextItem {
-                id: format!("vscode-copilot:assistant:{request_id}:{}", round.id),
+                id: format!("vscode-copilot:assistant:{request_id}:{}", round.id).into(),
                 kind: ContextItemKind::AssistantMessage,
                 label: String::new(),
                 source_record_id: Some(request_id.to_owned()),
@@ -727,7 +731,7 @@ impl<'t> State<'t> {
     /// results whose tool calls it still includes, with their thinking.
     fn compact(&mut self, summary: &str, call: &TraceCall, before: usize) -> String {
         let kept_call = |id: &str| call.input_tool_call_ids.contains(base_tool_call_id(id));
-        let kept_assistants: HashSet<String> = self
+        let kept_assistants: HashSet<&str> = self
             .active
             .iter()
             .map(|index| &self.items[*index])
@@ -740,13 +744,13 @@ impl<'t> State<'t> {
                 }
                 _ => false,
             })
-            .map(|item| item.id.clone())
+            .map(|item| item.id.as_ref())
             .collect();
         let kept = |item: &NormalizedContextItem| match item.kind {
             ContextItemKind::CustomMessage => true,
-            ContextItemKind::AssistantMessage => kept_assistants.contains(&item.id),
+            ContextItemKind::AssistantMessage => kept_assistants.contains(item.id.as_ref()),
             ContextItemKind::Thinking => {
-                kept_assistants.contains(&item.id.replacen(":thinking:", ":assistant:", 1))
+                kept_assistants.contains(item.id.replacen(":thinking:", ":assistant:", 1).as_str())
             }
             ContextItemKind::ToolResult => {
                 item.source_tool_call_id.as_deref().is_some_and(kept_call)
@@ -759,9 +763,11 @@ impl<'t> State<'t> {
             .partition(|index| kept(&self.items[**index]));
         let id = format!("vscode-copilot:summary:{}", short_hash(summary));
         let summary_index = self.items.len();
-        self.item_indexes.insert(id.clone(), summary_index);
+        let summary_item_id: Arc<str> = id.as_str().into();
+        self.item_indexes
+            .insert(summary_item_id.clone(), summary_index);
         self.items.push(NormalizedContextItem {
-            id: id.clone(),
+            id: summary_item_id,
             kind: ContextItemKind::CompactionSummary,
             label: "Conversation summary".into(),
             source_record_id: Some(call.span_id.clone()),
@@ -784,11 +790,11 @@ impl<'t> State<'t> {
             before_model_call: before,
             source_item_ids: dropped
                 .iter()
-                .map(|index| self.items[*index].id.clone())
+                .map(|index| self.items[*index].id.to_string())
                 .collect(),
             retained_item_ids: retained
                 .iter()
-                .map(|index| self.items[*index].id.clone())
+                .map(|index| self.items[*index].id.to_string())
                 .collect(),
             summary_item_id: id.clone(),
             tokens_before: None,
@@ -837,7 +843,7 @@ impl<'t> State<'t> {
             metadata.insert("toolName".into(), name.clone());
         }
         self.insert(NormalizedContextItem {
-            id: format!("vscode-copilot:tool:{id}"),
+            id: format!("vscode-copilot:tool:{id}").into(),
             kind: ContextItemKind::ToolResult,
             label: tool_result_label(&name, &input, self.working_directory.as_deref()),
             source_record_id: Some(request_id.to_owned()),

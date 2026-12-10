@@ -285,7 +285,7 @@ fn revision_item(
     let mut metadata = BTreeMap::new();
     metadata.insert("estimateBasis".into(), "logical-pi-system-context".into());
     NormalizedContextItem {
-        id: format!("pi:{session}:context:{}", identity.finalize().to_hex()),
+        id: format!("pi:{session}:context:{}", identity.finalize().to_hex()).into(),
         kind,
         label,
         payload,

@@ -7,7 +7,10 @@ use crate::{
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 pub(crate) struct Reconstruction {
     pub session: NormalizedSession,
@@ -46,7 +49,7 @@ struct State {
     model: Option<String>,
     version: Option<String>,
     items: Vec<NormalizedContextItem>,
-    item_indexes: HashMap<String, usize>,
+    item_indexes: HashMap<Arc<str>, usize>,
     active: Vec<usize>,
     /// The system prompt and tool definitions at the front of `active`. Compaction only
     /// replaces the conversation after them.
@@ -254,7 +257,7 @@ impl State {
         let prompt_item_id = self.items[self.turn_start..]
             .iter()
             .find(|item| item.kind == ContextItemKind::UserMessage)
-            .map(|item| item.id.clone());
+            .map(|item| item.id.to_string());
         self.turns.push(RecordedTurn {
             prompt_is_typed: false,
             prompt_item_id,
@@ -636,17 +639,18 @@ impl State {
             );
             let index = call + 1;
             self.items[summary].extend_presence(index);
-            let summary_id = self.items[summary].id.clone();
+            let summary_id = &self.items[summary].id;
             self.calls[call]
                 .context_item_ids
                 .insert(self.loadout, summary_id.clone());
+            let summary_id = summary_id.to_string();
             self.active.insert(self.loadout, summary);
             self.calls[call].compaction_before = Some(summary_id.clone());
             self.compactions.push(NormalizedCompaction {
                 before_model_call: index,
                 source_item_ids: earlier
                     .iter()
-                    .map(|index| self.items[*index].id.clone())
+                    .map(|index| self.items[*index].id.to_string())
                     .collect(),
                 retained_item_ids: Vec::new(),
                 id: summary_id.clone(),
@@ -661,13 +665,13 @@ impl State {
     /// Takes items out of a call's context, and out of the context from then on.
     fn leave_out(&mut self, call: usize, indexes: &[usize]) {
         let leaving: HashSet<usize> = indexes.iter().copied().collect();
-        let ids: HashSet<String> = indexes
+        let ids: HashSet<&str> = indexes
             .iter()
-            .map(|index| self.items[*index].id.clone())
+            .map(|index| self.items[*index].id.as_ref())
             .collect();
         self.calls[call]
             .context_item_ids
-            .retain(|id| !ids.contains(id));
+            .retain(|id| !ids.contains(id.as_ref()));
         for index in indexes {
             let presence = &mut self.items[*index].presence;
             if let Some(last) = presence.last_mut() {
@@ -892,7 +896,7 @@ impl State {
         // context window and then the history it starts with. Otherwise what the compaction
         // kept is not known, and a summary stands in for it.
         let pending = self.next_compaction.as_ref().and_then(|id| {
-            let index = *self.item_indexes.get(id)?;
+            let index = *self.item_indexes.get(id.as_str())?;
             current.contains(&index).then_some(index)
         });
         let merged = summary.is_none() && pending.is_some();
@@ -914,11 +918,11 @@ impl State {
         let source_item_ids: Vec<String> = previous
             .iter()
             .filter(|index| !kept.contains(index))
-            .map(|index| self.items[*index].id.clone())
+            .map(|index| self.items[*index].id.to_string())
             .collect();
         let retained_item_ids: Vec<String> = retained
             .iter()
-            .map(|index| self.items[*index].id.clone())
+            .map(|index| self.items[*index].id.to_string())
             .collect();
         // A compaction in the parent's history only shapes the context the thread starts with.
         if self.prompt_reader.inherited {
@@ -932,7 +936,7 @@ impl State {
             }
             return;
         }
-        let summary_id = self.items[summary.expect("set above")].id.clone();
+        let summary_id = self.items[summary.expect("set above")].id.to_string();
         self.compactions.push(NormalizedCompaction {
             before_model_call: self.calls.len() + 1,
             source_item_ids,
@@ -986,7 +990,7 @@ impl State {
         Some(index)
     }
 
-    fn context_item_ids(&mut self, index: usize) -> Vec<String> {
+    fn context_item_ids(&mut self, index: usize) -> Vec<Arc<str>> {
         self.active
             .iter()
             .map(|item| {
@@ -1114,7 +1118,7 @@ fn item(
 ) -> NormalizedContextItem {
     let metadata = crate::pi::reconstruct::bb_harness_metadata(&payload);
     NormalizedContextItem {
-        id,
+        id: id.into(),
         kind,
         label,
         source_record_id: None,
@@ -1674,7 +1678,7 @@ mod tests {
         let summary = session
             .context_items
             .iter()
-            .find(|item| item.id == compaction.summary_item_id)
+            .find(|item| item.id.as_ref() == compaction.summary_item_id)
             .expect("summary");
         assert_eq!(summary.label, "Context reset · inferred from usage");
         assert_eq!(
@@ -1716,7 +1720,13 @@ mod tests {
         let call = &session.model_calls[1];
         assert_eq!(call.stop_reason.as_deref(), Some("compaction-call"));
         assert_eq!(call.reported_usage.cache_read, Some(4900));
-        assert_eq!(call.context_item_ids, ["codex:item:3", "codex:response:4"]);
+        assert_eq!(
+            call.context_item_ids
+                .iter()
+                .map(AsRef::as_ref)
+                .collect::<Vec<_>>(),
+            ["codex:item:3", "codex:response:4"]
+        );
         let compaction = &session.compactions[0];
         assert_eq!(compaction.before_model_call, 3);
         assert_eq!(compaction.details.summary_call, Some(2));

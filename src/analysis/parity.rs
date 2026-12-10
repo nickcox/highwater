@@ -3,7 +3,7 @@ use crate::{domain::SessionSourceAdapter, pi::PiSourceAdapter};
 use std::{fs::File, io::BufReader};
 
 #[test]
-fn transitions_borrow_source_ids_in_context_order() {
+fn transitions_borrow_shared_ids_in_context_order() {
     let mut reader = BufReader::new(File::open("fixtures/pi/compaction.jsonl").expect("fixture"));
     let session = PiSourceAdapter
         .parse(&mut reader)
@@ -20,6 +20,10 @@ fn transitions_borrow_source_ids_in_context_order() {
     );
     for (position, transition) in prepared.transitions.iter().enumerate() {
         let current = &session.model_calls[position].context_item_ids;
+        for id in current {
+            let item = &session.context_items[validated.item_indices[id.as_ref()]];
+            assert!(Arc::ptr_eq(id, &item.id));
+        }
         let previous = position
             .checked_sub(1)
             .map(|index| session.model_calls[index].context_item_ids.as_slice())
@@ -27,17 +31,17 @@ fn transitions_borrow_source_ids_in_context_order() {
         let added = current
             .iter()
             .filter(|id| !previous.contains(id))
-            .map(String::as_str)
+            .map(AsRef::as_ref)
             .collect::<Vec<_>>();
         let retained = current
             .iter()
             .filter(|id| previous.contains(id))
-            .map(String::as_str)
+            .map(AsRef::as_ref)
             .collect::<Vec<_>>();
         let dropped = previous
             .iter()
             .filter(|id| !current.contains(id))
-            .map(String::as_str)
+            .map(AsRef::as_ref)
             .collect::<Vec<_>>();
         assert_eq!(transition.added_ids, added);
         assert_eq!(transition.retained_ids, retained);
@@ -45,16 +49,16 @@ fn transitions_borrow_source_ids_in_context_order() {
         for id in transition.added_ids.iter().chain(&transition.retained_ids) {
             let source = current
                 .iter()
-                .find(|source| source.as_str() == *id)
+                .find(|source| source.as_ref() == *id)
                 .expect("current source ID");
-            assert!(std::ptr::eq(*id, source.as_str()));
+            assert!(std::ptr::eq(*id, source.as_ref()));
         }
         for id in &transition.dropped_ids {
             let source = previous
                 .iter()
-                .find(|source| source.as_str() == *id)
+                .find(|source| source.as_ref() == *id)
                 .expect("previous source ID");
-            assert!(std::ptr::eq(*id, source.as_str()));
+            assert!(std::ptr::eq(*id, source.as_ref()));
         }
     }
 }

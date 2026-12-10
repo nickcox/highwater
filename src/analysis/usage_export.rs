@@ -72,7 +72,7 @@ fn export_claude_usage_steps() {
             .normalized
             .context_items
             .iter()
-            .map(|item| (item.id.clone(), item.payload.clone()))
+            .map(|item| (item.id.to_string(), item.payload.clone()))
             .collect();
         let mut registry = tokenization::ProfileRegistry::default();
         let config = AnalysisConfig {

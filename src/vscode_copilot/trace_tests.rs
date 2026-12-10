@@ -266,7 +266,7 @@ fn trace_records_give_matched_calls_their_usage_timing_and_loadout() {
             .session
             .context_items
             .iter()
-            .find(|item| item.id == id)
+            .find(|item| item.id.as_ref() == id)
             .unwrap_or_else(|| panic!("{id}"))
     };
     assert_eq!(
@@ -514,12 +514,14 @@ fn a_conversation_summary_in_a_calls_input_is_a_compaction() {
     let summary = session
         .context_items
         .iter()
-        .find(|item| item.id == compaction.summary_item_id)
+        .find(|item| item.id.as_ref() == compaction.summary_item_id)
         .expect("summary");
     assert_eq!(summary.kind, ContextItemKind::CompactionSummary);
     // The first tool call and its result were summarised; the second was kept.
     let third = &session.model_calls[2].context_item_ids;
-    assert!(third.contains(&compaction.summary_item_id));
+    assert!(third
+        .iter()
+        .any(|id| id.as_ref() == compaction.summary_item_id));
     assert!(!third.iter().any(|id| id.ends_with("toolu_1")));
     assert!(third.iter().any(|id| id.ends_with("toolu_2")));
     assert!(compaction

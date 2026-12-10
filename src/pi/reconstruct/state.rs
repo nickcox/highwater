@@ -1,5 +1,6 @@
 use super::interpret::AssistantCall;
 use super::*;
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]
 struct ItemIndex(usize);
@@ -15,15 +16,14 @@ pub(super) struct CompactionRecord {
 
 fn insert_item(
     items: &mut Vec<NormalizedContextItem>,
-    item_indices: &mut HashMap<String, ItemIndex>,
-    item_id: String,
+    item_indices: &mut HashMap<Arc<str>, ItemIndex>,
     item: NormalizedContextItem,
 ) -> ItemIndex {
-    if let Some(index) = item_indices.get(&item_id).copied() {
+    if let Some(index) = item_indices.get(&item.id).copied() {
         return index;
     }
     let index = ItemIndex(items.len());
-    item_indices.insert(item_id, index);
+    item_indices.insert(item.id.clone(), index);
     items.push(item);
     index
 }
@@ -44,7 +44,7 @@ pub(super) struct ReconstructionState {
     pub(super) working_directory: Option<String>,
     track_context: bool,
     items: Vec<NormalizedContextItem>,
-    item_indices: HashMap<String, ItemIndex>,
+    item_indices: HashMap<Arc<str>, ItemIndex>,
     calls: Vec<NormalizedModelCall>,
     pending_turn: Option<TurnStart>,
     turns: Vec<RecordedTurn>,
@@ -93,7 +93,7 @@ impl ReconstructionState {
         self.finish_turn(false);
         self.pending_turn = Some(TurnStart {
             first_call: self.calls.len() + 1,
-            prompt_item_id: Some(item.id.clone()),
+            prompt_item_id: Some(item.id.to_string()),
             prompt: item.label.strip_prefix("User · ").map(str::to_owned),
             recorded_at_ms: recorded_at.map(|time| time.timestamp_millis()),
             latest_at_ms: recorded_at.map(|time| time.timestamp_millis()),
@@ -158,14 +158,7 @@ impl ReconstructionState {
         }
         self.global = items
             .into_iter()
-            .map(|item| {
-                insert_item(
-                    &mut self.items,
-                    &mut self.item_indices,
-                    item.id.clone(),
-                    item,
-                )
-            })
+            .map(|item| insert_item(&mut self.items, &mut self.item_indices, item))
             .collect();
     }
 
@@ -201,12 +194,7 @@ impl ReconstructionState {
             tokens,
             model,
         );
-        let index = insert_item(
-            &mut self.items,
-            &mut self.item_indices,
-            item.id.clone(),
-            item,
-        );
+        let index = insert_item(&mut self.items, &mut self.item_indices, item);
         // Thinking comes before the response's text and tool calls.
         self.active.insert(position, index);
         if !keeps {
@@ -222,12 +210,7 @@ impl ReconstructionState {
         if self.track_context && call.is_none() && item.kind == ContextItemKind::ToolDefinition {
             // Legacy declaration records have no verified delta identity. Keep them
             // out of summary lineage; an authoritative modern loadout supersedes them.
-            let index = insert_item(
-                &mut self.items,
-                &mut self.item_indices,
-                item.id.clone(),
-                item,
-            );
+            let index = insert_item(&mut self.items, &mut self.item_indices, item);
             if !self.system.loadout_known {
                 self.legacy_tools.push(index);
             }
@@ -272,12 +255,7 @@ impl ReconstructionState {
             true
         };
         if self.track_context {
-            let index = insert_item(
-                &mut self.items,
-                &mut self.item_indices,
-                item.id.clone(),
-                item,
-            );
+            let index = insert_item(&mut self.items, &mut self.item_indices, item);
             if contextual {
                 self.active.push(index);
             }
@@ -294,12 +272,7 @@ impl ReconstructionState {
             return;
         }
         item.metadata.insert("inherited".into(), "true".into());
-        let index = insert_item(
-            &mut self.items,
-            &mut self.item_indices,
-            item.id.clone(),
-            item,
-        );
+        let index = insert_item(&mut self.items, &mut self.item_indices, item);
         if assistant_response_is_contextual(stop_reason) {
             self.active.push(index);
         }
@@ -341,13 +314,8 @@ impl ReconstructionState {
         if entry.value.get("systemMessage").is_some() {
             self.apply_system(system_context::SystemUpdate::parse(entry, true), entry);
         }
-        let summary_id = item.id.clone();
-        let summary_index = insert_item(
-            &mut self.items,
-            &mut self.item_indices,
-            summary_id.clone(),
-            item,
-        );
+        let summary_id = item.id.to_string();
+        let summary_index = insert_item(&mut self.items, &mut self.item_indices, item);
         let (old, retained): (Vec<ItemIndex>, Vec<ItemIndex>) =
             self.active.iter().copied().partition(|index| {
                 let Some(boundary) = first_kept_position else {
@@ -361,7 +329,7 @@ impl ReconstructionState {
             });
         let source_item_ids = old
             .iter()
-            .map(|index| self.items[index.0].id.clone())
+            .map(|index| self.items[index.0].id.to_string())
             .collect();
         let retained_item_ids = self
             .global
@@ -369,7 +337,7 @@ impl ReconstructionState {
             .chain(&self.legacy_tools)
             .filter(|index| previous_globals.contains(index))
             .chain(retained.iter())
-            .map(|index| self.items[index.0].id.clone())
+            .map(|index| self.items[index.0].id.to_string())
             .collect();
         // The call that wrote the summary read a shortened form of the removed items (about
         // half their size, measured on local sessions) and Pi's summarising prompt.
@@ -379,7 +347,6 @@ impl ReconstructionState {
                 let input = insert_item(
                     &mut self.items,
                     &mut self.item_indices,
-                    input_id.clone(),
                     NormalizedContextItem::compaction_input(
                         input_id,
                         Some(record_id.clone()),

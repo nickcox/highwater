@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Opening long sessions uses less memory in the viewer.
+
 - The Turn section shows the prompt you typed, up to 640 characters, without text the harness added, for Copilot app, CLI and VS Code Copilot sessions.
 
 - API: added optional `turns[].promptIsTyped` to mark prompts that use typed text instead of the stored-message preview.

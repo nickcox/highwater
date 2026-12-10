@@ -280,7 +280,7 @@ impl<'a> Extraction<'a> {
                     continue;
                 };
                 terminal.push(NormalizedContextItem {
-                    id: format!("pi:{}:entry:{}", normalized.id, call.source_record_id),
+                    id: format!("pi:{}:entry:{}", normalized.id, call.source_record_id).into(),
                     kind: ContextItemKind::AssistantMessage,
                     label: String::new(),
                     source_record_id: Some(call.source_record_id.clone()),
@@ -302,7 +302,7 @@ impl<'a> Extraction<'a> {
         let item_index: HashMap<_, _> = items
             .iter()
             .enumerate()
-            .map(|(i, item)| (item.id.as_str(), i))
+            .map(|(i, item)| (item.id.as_ref(), i))
             .collect();
         let fingerprints: Vec<_> = items
             .iter()
@@ -488,7 +488,7 @@ impl<'a> Extraction<'a> {
                 .raw
                 .context_item_ids
                 .iter()
-                .filter_map(|id| item_index.get(id.as_str()).copied());
+                .filter_map(|id| item_index.get(id.as_ref()).copied());
             for i in response.into_iter().chain(context_indexes) {
                 if parity_items.insert((&call.raw.target, i)) {
                     self.parity(
@@ -724,7 +724,7 @@ impl<'a> Extraction<'a> {
                 growth.insert("duplicateContextItem");
                 delta = None;
             }
-            if let Some(&i) = index.get(id.as_str()) {
+            if let Some(&i) = index.get(id.as_ref()) {
                 let item = &items[i];
                 if position >= ids.len() - added.len()
                     && matches!(
@@ -798,7 +798,7 @@ impl<'a> Extraction<'a> {
         }
         // Fill the cache before borrowing its strings for the case rows.
         for id in ids.iter().filter(|_| ids.len() <= MAX_PARTS) {
-            if let Some(&i) = index.get(id.as_str()) {
+            if let Some(&i) = index.get(id.as_ref()) {
                 projected.entry((profile.id.clone(), i)).or_insert_with(|| {
                     if session.harness == Harness::Pi {
                         if let Some(visible) = assistant_without_reasoning(&items[i]) {
@@ -836,7 +836,7 @@ impl<'a> Extraction<'a> {
                 }
                 if !ids
                     .iter()
-                    .filter_map(|id| index.get(id.as_str()))
+                    .filter_map(|id| index.get(id.as_ref()))
                     .any(|&i| {
                         matches!(
                             items[i].payload,
@@ -862,7 +862,7 @@ impl<'a> Extraction<'a> {
         &self,
         session: Session<'_>,
         profile: &TokenizationProfile,
-        selected: &[String],
+        selected: &[std::sync::Arc<str>],
         mut exclusions: BTreeSet<Failure>,
         index: &HashMap<&str, usize>,
         items: &'b [NormalizedContextItem],
@@ -879,7 +879,7 @@ impl<'a> Extraction<'a> {
                     exclusions.insert("duplicateContextItem");
                     continue;
                 }
-                let Some(&i) = index.get(id.as_str()) else {
+                let Some(&i) = index.get(id.as_ref()) else {
                     continue;
                 };
                 if session.harness == Harness::Pi && derived(&items[i].payload) {
@@ -994,7 +994,7 @@ impl<'a> Extraction<'a> {
                 exclusions.insert("partTooLarge");
             } else {
                 let raw = NormalizedContextItem {
-                    id: String::new(),
+                    id: "".into(),
                     kind: item.kind,
                     label: String::new(),
                     source_record_id: None,
@@ -1201,7 +1201,7 @@ fn context_id(
     for id in &call.context_item_ids {
         hash.update(&(id.len() as u64).to_le_bytes());
         hash.update(id.as_bytes());
-        if let Some(&i) = indexes.get(id.as_str()) {
+        if let Some(&i) = indexes.get(id.as_ref()) {
             hash.update(fingerprints[i].as_bytes());
         } else {
             hash.update(&[0; 32]);

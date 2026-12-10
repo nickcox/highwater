@@ -609,7 +609,7 @@ fn compaction_reasoning_is_preserved_in_subsequent_context_and_token_turns() {
             .session
             .context_items
             .iter()
-            .find(|item| item.id == summary_id)
+            .find(|item| item.id.as_ref() == summary_id)
             .expect("terminal summary");
         assert_eq!(terminal_item.kind, ContextItemKind::CompactionSummary);
         assert!(terminal_item.presence.is_empty());
@@ -621,17 +621,19 @@ fn compaction_reasoning_is_preserved_in_subsequent_context_and_token_turns() {
             .session
             .context_items
             .iter()
-            .find(|item| item.id == summary_id)
+            .find(|item| item.id.as_ref() == summary_id)
             .expect("summary");
         assert_eq!(item.kind, ContextItemKind::CompactionSummary);
         let lifetime = item.lifetime().expect("compaction reasoning presence");
         assert_eq!((lifetime.first_call, lifetime.last_call), (2, 2));
         assert!(!replay.session.model_calls[0]
             .context_item_ids
-            .contains(&summary_id));
+            .iter()
+            .any(|id| id.as_ref() == summary_id));
         assert!(replay.session.model_calls[1]
             .context_item_ids
-            .contains(&summary_id));
+            .iter()
+            .any(|id| id.as_ref() == summary_id));
         assert_eq!(replay.session.compactions[0].summary_item_id, summary_id);
         assert!(
             matches!(&item.payload, TokenizationPayload::AssistantMessage { blocks, .. }
@@ -643,7 +645,7 @@ fn compaction_reasoning_is_preserved_in_subsequent_context_and_token_turns() {
         let before_item = before
             .context_items
             .iter()
-            .find(|item| item.id == summary_id)
+            .find(|item| item.id.as_ref() == summary_id)
             .expect("analyzed summary");
         let before_tokens = before_item.token_estimates[0]
             .tokens
@@ -669,7 +671,7 @@ fn compaction_reasoning_is_preserved_in_subsequent_context_and_token_turns() {
         let after_item = after
             .context_items
             .iter()
-            .find(|item| item.id == summary_id)
+            .find(|item| item.id.as_ref() == summary_id)
             .expect("expanded summary");
         assert!(
             after_item.token_estimates[0]

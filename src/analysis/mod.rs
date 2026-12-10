@@ -32,6 +32,7 @@ use reconciliation::{reconciliation_status, UsageCompleteness};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
+    sync::Arc,
     time::Instant,
 };
 use thiserror::Error;
@@ -108,7 +109,7 @@ fn derive_transition<'a>(
             .call
             .context_item_ids
             .iter()
-            .map(String::as_str)
+            .map(AsRef::as_ref)
             .collect::<Vec<_>>();
         return DerivedTransition {
             item_counts: TransitionItemCounts {
@@ -126,22 +127,22 @@ fn derive_transition<'a>(
         .call
         .context_item_ids
         .iter()
-        .filter(|id| !previous.context_membership.contains(id.as_str()))
-        .map(String::as_str)
+        .filter(|id| !previous.context_membership.contains(id.as_ref()))
+        .map(AsRef::as_ref)
         .collect::<Vec<_>>();
     let retained_ids = work
         .call
         .context_item_ids
         .iter()
-        .filter(|id| previous.context_membership.contains(id.as_str()))
-        .map(String::as_str)
+        .filter(|id| previous.context_membership.contains(id.as_ref()))
+        .map(AsRef::as_ref)
         .collect::<Vec<_>>();
     let dropped_ids = previous
         .call
         .context_item_ids
         .iter()
-        .filter(|id| !work.context_membership.contains(id.as_str()))
-        .map(String::as_str)
+        .filter(|id| !work.context_membership.contains(id.as_ref()))
+        .map(AsRef::as_ref)
         .collect::<Vec<_>>();
     let item_counts = TransitionItemCounts {
         added: added_ids.len(),
@@ -281,7 +282,7 @@ fn derive_calls(
             .context_item_ids
             .iter()
             .zip(&work.estimate_indexes)
-            .map(|(id, index)| (id.as_str(), registry.estimate_at(*index).tokens))
+            .map(|(id, index)| (id.as_ref(), registry.estimate_at(*index).tokens))
             .collect::<TokenMap>();
         // Transition and age metrics use every numeric estimate. System prompts
         // and tool definitions are always partial and present at every call, so
@@ -363,7 +364,7 @@ fn derive_calls(
             explanation_codes.push(DiagnosticCode::KnownFramingOverheadAvailable);
         }
         if !work.call.context_item_ids.iter().any(|id| {
-            item_lookup.get(id.as_str()).is_some_and(|item| {
+            item_lookup.get(id.as_ref()).is_some_and(|item| {
                 item.kind == ContextItemKind::System
                     // A frozen mid-conversation update can be estimable without
                     // establishing the missing historical instruction baseline.
@@ -380,7 +381,7 @@ fn derive_calls(
             explanation_codes.push(DiagnosticCode::MissingSystemPrompt);
         }
         let incomplete_tool_definitions = work.call.context_item_ids.iter().any(|id| {
-            item_lookup.get(id.as_str()).is_some_and(|item| {
+            item_lookup.get(id.as_ref()).is_some_and(|item| {
                 item.kind == ContextItemKind::ToolDefinition
                     && matches!(
                         item.payload,
@@ -394,7 +395,7 @@ fn derive_calls(
         if incomplete_tool_definitions
             || (!work.call.tool_loadout_known
                 && !work.call.context_item_ids.iter().any(|id| {
-                    item_lookup.get(id.as_str()).is_some_and(|item| {
+                    item_lookup.get(id.as_ref()).is_some_and(|item| {
                         item.kind == ContextItemKind::ToolDefinition
                             && !matches!(
                                 item.payload,
@@ -437,12 +438,12 @@ fn derive_calls(
             let previous = &works[position - 1].call.context_item_ids;
             let mut destination_tokens = metric_tokens.clone();
             for id in previous {
-                if !destination_tokens.contains_key(id.as_str()) {
-                    if let Some(estimate_index) = destination_estimates[position].get(id.as_str()) {
+                if !destination_tokens.contains_key(id.as_ref()) {
+                    if let Some(estimate_index) = destination_estimates[position].get(id.as_ref()) {
                         let estimate = registry.estimate_at(*estimate_index);
                         metrics_include_partial_estimates |= estimate.tokens.is_some()
                             && estimate.coverage != TokenCoverage::Complete;
-                        destination_tokens.insert(id.as_str(), estimate.tokens);
+                        destination_tokens.insert(id.as_ref(), estimate.tokens);
                     }
                 }
             }
@@ -511,7 +512,7 @@ fn derive_calls(
                 token_analysis,
                 context_indexes: item_positions(
                     &prepared.item_positions,
-                    work.call.context_item_ids.iter().map(String::as_str),
+                    work.call.context_item_ids.iter().map(AsRef::as_ref),
                 ),
                 added_indexes: item_positions(
                     &prepared.item_positions,
@@ -586,7 +587,7 @@ fn derive_items(
             .iter()
             .zip(&work.estimate_indexes)
         {
-            let accumulator = item_turns_by_id.entry(item_id.as_str()).or_default();
+            let accumulator = item_turns_by_id.entry(item_id.as_ref()).or_default();
             let estimate = registry.estimate_at(*estimate_index);
             if let Some(tokens) = estimate.tokens {
                 if let Some(total) = accumulator.token_turns {
@@ -612,7 +613,7 @@ fn derive_items(
     }
     for (item_index, item) in session.context_items.iter().enumerate() {
         let accumulator = item_turns_by_id
-            .get(item.id.as_str())
+            .get(item.id.as_ref())
             .copied()
             .unwrap_or_default();
         let covered_calls = accumulator.covered_calls;
@@ -666,7 +667,7 @@ fn derive_items(
             total_calls,
         };
         context_items.push(ContextItem {
-            id: item.id.clone(),
+            id: item.id.to_string(),
             kind: item.kind.as_str().into(),
             label: item.label.clone(),
             preview: Some(to_api_preview(&preview_payload(&item.payload))),
@@ -1088,7 +1089,7 @@ fn framing_overhead_if_applicable(
     items: &FxHashMap<&str, &NormalizedContextItem>,
 ) -> Option<u64> {
     let text_only = call.context_item_ids.iter().all(|item_id| {
-        let Some(item) = items.get(item_id.as_str()) else {
+        let Some(item) = items.get(item_id.as_ref()) else {
             return false;
         };
         match &item.payload {
@@ -1120,10 +1121,10 @@ fn sum_map_values(values: &TokenMap) -> Option<u64> {
     })
 }
 
-fn sum_ids(ids: &[String], values: &TokenMap) -> Option<u64> {
+fn sum_ids(ids: &[Arc<str>], values: &TokenMap) -> Option<u64> {
     ids.iter().try_fold(0_u64, |total, id| {
         total
-            .checked_add(values.get(id.as_str()).copied().flatten()?)
+            .checked_add(values.get(id.as_ref()).copied().flatten()?)
             .filter(|value| *value <= MAX_SAFE_JSON_INTEGER)
     })
 }

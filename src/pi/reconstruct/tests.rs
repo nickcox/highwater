@@ -722,7 +722,7 @@ fn compaction_preserves_retained_tail_and_starts_summary_exposure() {
     let summary = session
         .context_items
         .iter()
-        .find(|item| item.id == event.summary_item_id)
+        .find(|item| item.id.as_ref() == event.summary_item_id)
         .expect("summary");
     assert_eq!(
         summary.lifetime().map(|lifetime| lifetime.first_call),
@@ -744,7 +744,7 @@ fn terminal_compaction_summary_is_kept_without_fake_presence() {
     let summary = session
         .context_items
         .iter()
-        .find(|item| item.id == event.summary_item_id)
+        .find(|item| item.id.as_ref() == event.summary_item_id)
         .expect("summary");
     assert!(summary.presence.is_empty());
     assert_eq!(summary.lifetime(), None);

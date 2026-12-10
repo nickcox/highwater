@@ -348,7 +348,7 @@ fn copilot_readers_keep_full_typed_text_beside_the_rendered_message() {
         let turn = session
             .turns
             .iter()
-            .find(|turn| turn.prompt_item_id.as_ref() == Some(&item.id))
+            .find(|turn| turn.prompt_item_id.as_deref() == Some(item.id.as_ref()))
             .unwrap();
         assert_eq!(turn.prompt.as_deref(), Some(prompt.as_str()));
         assert!(turn.prompt_is_typed);

@@ -216,7 +216,7 @@ pub(super) fn fixed_overhead(
     let items: HashMap<&str, &ContextItem> = analysis
         .context_items
         .iter()
-        .map(|item| (item.id.as_str(), item))
+        .map(|item| (item.id.as_ref(), item))
         .collect();
     // The labels of harness messages each compaction removed, by the call after it.
     let mut removed: HashMap<usize, HashSet<&str>> = HashMap::new();

@@ -8,7 +8,10 @@ use super::{
 };
 use crate::domain::*;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap},
+    sync::Arc,
+};
 use thiserror::Error;
 
 mod modern;
@@ -174,7 +177,7 @@ impl State {
             metadata.insert("sourceRecordType".into(), kind.clone());
         }
         self.session.context_items.push(NormalizedContextItem {
-            id: item_id(&message.id, part, role),
+            id: item_id(&message.id, part, role).into(),
             kind,
             label: label.chars().take(160).collect(),
             source_record_id: Some(part.unwrap_or(&message.id).to_owned()),
@@ -195,7 +198,7 @@ impl State {
         });
     }
 
-    fn members(&mut self, at: Option<i64>, call_index: usize, input_end: usize) -> Vec<String> {
+    fn members(&mut self, at: Option<i64>, call_index: usize, input_end: usize) -> Vec<Arc<str>> {
         let mut result = Vec::with_capacity(input_end);
         for item in &self.active[..input_end] {
             let position = match item.pruned {
@@ -350,14 +353,14 @@ pub(crate) fn reconstruct(
     state
         .session
         .context_items
-        .retain(|item| !item.presence.is_empty() || summaries.contains(item.id.as_str()));
+        .retain(|item| !item.presence.is_empty() || summaries.contains(item.id.as_ref()));
     // Terminal overflow can retain a marker which never entered any request.
     // Keep it in source storage, not as a fabricated zero-presence context item.
     let exposed_ids = state
         .session
         .context_items
         .iter()
-        .map(|item| item.id.as_str())
+        .map(|item| item.id.as_ref())
         .collect::<BTreeSet<_>>();
     for event in &mut state.session.compactions {
         event
@@ -564,7 +567,7 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
                 prompt_item_id: user_items
                     .get(prompt.id.as_str())
                     .filter(|item| !item.presence.is_empty())
-                    .map(|item| item.id.clone()),
+                    .map(|item| item.id.to_string()),
                 duration_ms: end_at
                     .zip(message_time(prompt, "created"))
                     .and_then(|(end, start)| end.checked_sub(start))
@@ -1005,7 +1008,7 @@ fn assistant(
     };
     if successful_summary && state.track_context {
         let summary_index = output.ok_or(ReplayError::InvalidRecords)?;
-        let summary_id = state.session.context_items[summary_index].id.clone();
+        let summary_id = state.session.context_items[summary_index].id.to_string();
         let marker_positions = state
             .active
             .iter()
@@ -1020,12 +1023,13 @@ fn assistant(
             .collect::<BTreeSet<_>>();
         let marker_ids = marker_positions
             .iter()
-            .map(|position| state.session.context_items[*position].id.as_str())
+            .map(|position| state.session.context_items[*position].id.as_ref())
             .collect::<BTreeSet<_>>();
         let source_item_ids = summarized_ids
             .ok_or(ReplayError::InvalidRecords)?
             .into_iter()
-            .filter(|id| !marker_ids.contains(id.as_str()))
+            .filter(|id| !marker_ids.contains(id.as_ref()))
+            .map(|id| id.to_string())
             .collect::<Vec<_>>();
         state
             .active
@@ -1033,7 +1037,7 @@ fn assistant(
         let retained_item_ids = state
             .active
             .iter()
-            .map(|item| state.session.context_items[item.original].id.clone())
+            .map(|item| state.session.context_items[item.original].id.to_string())
             .collect();
         let id = item_id(&message.id, None, "compaction");
         for source in &source_item_ids {

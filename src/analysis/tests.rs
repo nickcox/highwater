@@ -211,7 +211,7 @@ fn session_token_turn_overflow_preserves_valid_items_but_not_a_partial_subtotal(
     let template = session.context_items[0].clone();
     for index in 1..=2 {
         let mut item = template.clone();
-        item.id = format!("item-{index}");
+        item.id = format!("item-{index}").into();
         item.payload = TokenizationPayload::UserMessage(MessageContent::text(format!(
             "distinct payload {index}"
         )));
@@ -375,7 +375,7 @@ fn transition_membership_preserves_context_order_and_metrics() {
         reported_usage: ReportedUsage::default(),
         stop_reason: None,
         timestamps: CallTimestamps::default(),
-        context_item_ids: ids.iter().map(|id| (*id).to_owned()).collect(),
+        context_item_ids: ids.iter().map(|&id| id.into()).collect(),
         tool_calls_after: vec![],
         compaction_before: None,
     };

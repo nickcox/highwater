@@ -565,7 +565,7 @@ fn a_compaction_keeps_the_last_messages_from_when_it_started() {
             session
                 .context_items
                 .iter()
-                .find(|item| item.id == *id)
+                .find(|item| item.id.as_ref() == id)
                 .map(|item| item.label.as_str())
                 .expect("retained item")
         })

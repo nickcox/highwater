@@ -200,7 +200,7 @@ fn modern_usage_only_calls_reasoning_tools_and_checkpoint_recent_are_not_lost() 
         .session
         .context_items
         .iter()
-        .find(|i| i.id == event.summary_item_id)
+        .find(|i| i.id.as_ref() == event.summary_item_id)
         .expect("checkpoint");
     assert!(
         matches!(&summary.payload, TokenizationPayload::CompactionSummary(text) if text.contains("<recent-context>\nSynthetic serialized recent exchange\n</recent-context>"))
@@ -402,7 +402,7 @@ fn terminal_checkpoint_has_no_fabricated_usage_exposure_or_lifetime() {
         .session
         .context_items
         .iter()
-        .find(|i| i.id == event.summary_item_id)
+        .find(|i| i.id.as_ref() == event.summary_item_id)
         .expect("terminal structural item");
     assert!(summary.presence.is_empty());
     assert!(summary.lifetime().is_none());

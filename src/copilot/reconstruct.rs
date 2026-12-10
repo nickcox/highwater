@@ -10,7 +10,10 @@ use crate::{
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::{
+    collections::{BTreeMap, BTreeSet, HashMap, HashSet},
+    sync::Arc,
+};
 
 pub(crate) struct Reconstruction {
     pub session: NormalizedSession,
@@ -181,7 +184,7 @@ struct State {
     model: Option<String>,
     version: Option<String>,
     items: Vec<NormalizedContextItem>,
-    item_indexes: HashMap<String, usize>,
+    item_indexes: HashMap<Arc<str>, usize>,
     /// Items in context for the next call, in order. System messages come first.
     active: Vec<usize>,
     calls: Vec<NormalizedModelCall>,
@@ -542,7 +545,7 @@ impl State {
                     .last()
                     .and_then(PromptRecord::turn_prompt);
                 self.user_turns.requests.push(UserTurn {
-                    item_id: user.id.clone(),
+                    item_id: user.id.to_string(),
                     prompt_is_typed: typed_prompt.is_some(),
                     prompt: typed_prompt
                         .or_else(|| crate::pi::reconstruct::user_message_line(&typed)),
@@ -972,7 +975,7 @@ impl State {
         let kept_end = end.max(systems) - sources.len();
         let retained_item_ids: Vec<String> = self.active[systems..kept_end]
             .iter()
-            .map(|index| self.items[*index].id.clone())
+            .map(|index| self.items[*index].id.to_string())
             .collect();
         let summary = text(data, "summaryContent").unwrap_or_default();
         let bytes = summary.len() as u64;
@@ -984,7 +987,7 @@ impl State {
             bytes,
         ));
         self.active.insert(systems, index);
-        let summary_item_id = self.items[index].id.clone();
+        let summary_item_id = self.items[index].id.to_string();
         let duration = data
             .pointer("/summarizerProgress/durationMs")
             .or_else(|| data.pointer("/compactionTokensUsed/duration"))
@@ -1025,7 +1028,7 @@ impl State {
             before_model_call: self.calls.len() + 1,
             source_item_ids: sources
                 .iter()
-                .map(|index| self.items[*index].id.clone())
+                .map(|index| self.items[*index].id.to_string())
                 .collect(),
             retained_item_ids,
             summary_item_id: summary_item_id.clone(),
@@ -1251,7 +1254,7 @@ fn item(
     bytes: u64,
 ) -> NormalizedContextItem {
     NormalizedContextItem {
-        id,
+        id: id.into(),
         kind,
         label,
         source_record_id: None,

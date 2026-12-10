@@ -1,20 +1,20 @@
 use super::metrics::*;
 use crate::domain::*;
 use rustc_hash::FxHashMap;
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, sync::Arc};
 
 fn calculate_transition(
-    added: &[String],
-    retained: &[String],
-    dropped: &[String],
-    previous: &[String],
-    current: &[String],
+    added: &[Arc<str>],
+    retained: &[Arc<str>],
+    dropped: &[Arc<str>],
+    previous: &[Arc<str>],
+    current: &[Arc<str>],
     tokens: &TokenMap,
 ) -> TransitionMetrics {
     super::metrics::calculate_transition(
-        &added.iter().map(String::as_str).collect::<Vec<_>>(),
-        &retained.iter().map(String::as_str).collect::<Vec<_>>(),
-        &dropped.iter().map(String::as_str).collect::<Vec<_>>(),
+        &added.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
+        &retained.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
+        &dropped.iter().map(AsRef::as_ref).collect::<Vec<_>>(),
         previous,
         current,
         tokens,

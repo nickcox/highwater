@@ -321,7 +321,7 @@ pub(super) fn tool_runs(
     let payloads: HashMap<&str, &TokenizationPayload> = normalized
         .context_items
         .iter()
-        .map(|item| (item.id.as_str(), &item.payload))
+        .map(|item| (item.id.as_ref(), &item.payload))
         .collect();
     analysis
         .context_items

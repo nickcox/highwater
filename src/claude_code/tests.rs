@@ -1071,7 +1071,7 @@ fn thinking_is_sized_by_reported_reasoning_for_the_model_that_produced_it() {
         .session
         .context_items
         .iter()
-        .find(|item| item.id == "claude-code:assistant:msg_s2_1")
+        .find(|item| item.id.as_ref() == "claude-code:assistant:msg_s2_1")
         .expect("response");
     assert!(matches!(
         response.payload,

@@ -4,7 +4,10 @@
 mod tests;
 
 use super::{source::CostBasis, Harness};
-use std::collections::{BTreeMap, HashSet};
+use std::{
+    collections::{BTreeMap, HashSet},
+    sync::Arc,
+};
 
 /// Largest integer that can be represented exactly by the TypeScript/JSON contract.
 pub(crate) const MAX_SAFE_JSON_INTEGER: u64 = 9_007_199_254_740_991;
@@ -42,11 +45,11 @@ impl NormalizedSession {
             .map(|compaction| compaction.summary_item_id.as_str())
             .collect();
         self.context_items
-            .retain(|item| !item.presence.is_empty() || summaries.contains(item.id.as_str()));
+            .retain(|item| !item.presence.is_empty() || summaries.contains(item.id.as_ref()));
         let shown: HashSet<&str> = self
             .context_items
             .iter()
-            .map(|item| item.id.as_str())
+            .map(|item| item.id.as_ref())
             .collect();
         self.compactions
             .retain(|compaction| shown.contains(compaction.summary_item_id.as_str()));
@@ -158,7 +161,7 @@ pub(crate) struct NormalizedModelCall {
     pub reported_usage: ReportedUsage,
     pub stop_reason: Option<String>,
     pub timestamps: CallTimestamps,
-    pub context_item_ids: Vec<String>,
+    pub context_item_ids: Vec<Arc<str>>,
     pub tool_calls_after: Vec<NormalizedToolCall>,
     pub compaction_before: Option<String>,
 }
@@ -249,7 +252,7 @@ pub(crate) enum ToolAction {
 
 #[derive(Debug, Clone)]
 pub(crate) struct NormalizedContextItem {
-    pub id: String,
+    pub id: Arc<str>,
     pub kind: ContextItemKind,
     pub label: String,
     pub source_record_id: Option<String>,
@@ -273,7 +276,7 @@ impl NormalizedContextItem {
         model: String,
     ) -> Self {
         Self {
-            id,
+            id: id.into(),
             kind: ContextItemKind::Thinking,
             label: format!("Thinking · {} reported tokens", grouped(tokens)),
             source_record_id,
@@ -302,7 +305,7 @@ impl NormalizedContextItem {
                 .saturating_add(usage.cache_write.unwrap_or(0))
         });
         Self {
-            id,
+            id: id.into(),
             kind: ContextItemKind::UnrecordedContext,
             label: "Compaction input · not recorded".into(),
             source_record_id,
