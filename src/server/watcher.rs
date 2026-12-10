@@ -62,54 +62,53 @@ fn start_target(
     signals: Arc<WatchSignals>,
     database: Option<PathBuf>,
 ) -> notify::Result<WatcherHandle> {
-    let recursive = database.is_none();
-    let root = root.to_path_buf();
-    let callback_root = root.clone();
-    let callback_signals = Arc::clone(&signals);
-    let disabled = Arc::new(AtomicBool::new(false));
-    let callback_disabled = Arc::clone(&disabled);
-    let watcher = notify::recommended_watcher(move |result: notify::Result<notify::Event>| {
-        if callback_disabled.load(Ordering::Acquire) {
+    let mode = if database.is_none() {
+        RecursiveMode::Recursive
+    } else {
+        RecursiveMode::NonRecursive
+    };
+    let mut watcher =
+        notify::recommended_watcher(event_handler(root.to_path_buf(), sender, signals, database))?;
+    watcher.watch(root, mode)?;
+    Ok(WatcherHandle { _watcher: watcher })
+}
+
+fn event_handler(
+    root: PathBuf,
+    sender: mpsc::Sender<WatchHint>,
+    signals: Arc<WatchSignals>,
+    database: Option<PathBuf>,
+) -> impl FnMut(notify::Result<notify::Event>) {
+    let mut disabled = false;
+    move |result| {
+        if disabled {
             return;
         }
-        let hint = match result {
-            Ok(event) => {
-                let relevant = match &database {
-                    Some(database) => relevant_database_event(&event, database),
-                    None => relevant_event(&event, &callback_root),
-                };
-                if !relevant {
-                    return;
-                }
-                callback_signals.received.fetch_add(1, Ordering::Relaxed);
-                WatchHint::Filesystem
-            }
+        let event = match result {
+            Ok(event) => event,
             Err(_) => {
-                callback_signals
-                    .watcher_failed
-                    .store(true, Ordering::Release);
-                callback_disabled.store(true, Ordering::Release);
-                callback_signals.wake.notify_one();
+                signals.watcher_failed.store(true, Ordering::Release);
+                disabled = true;
+                signals.wake.notify_one();
                 return;
             }
         };
-
-        if sender.try_send(hint).is_err() {
-            callback_signals.dropped.fetch_add(1, Ordering::Relaxed);
-            callback_signals.overflow.store(true, Ordering::Release);
-            callback_signals.wake.notify_one();
+        // A rescan can cover paths outside this watch's usual event filter.
+        let relevant = event.need_rescan()
+            || match &database {
+                Some(database) => relevant_database_event(&event, database),
+                None => relevant_event(&event, &root),
+            };
+        if !relevant {
+            return;
         }
-    })?;
-    let mut watcher = watcher;
-    watcher.watch(
-        &root,
-        if recursive {
-            RecursiveMode::Recursive
-        } else {
-            RecursiveMode::NonRecursive
-        },
-    )?;
-    Ok(WatcherHandle { _watcher: watcher })
+        signals.received.fetch_add(1, Ordering::Relaxed);
+        if sender.try_send(WatchHint::Filesystem).is_err() {
+            signals.dropped.fetch_add(1, Ordering::Relaxed);
+            signals.overflow.store(true, Ordering::Release);
+            signals.wake.notify_one();
+        }
+    }
 }
 
 fn relevant_event(event: &notify::Event, root: &PathBuf) -> bool {
@@ -170,6 +169,145 @@ fn relevant_database_event(event: &notify::Event, database: &Path) -> bool {
 mod tests {
     use super::*;
     use notify::event::AccessKind;
+    use std::{
+        fs::{self, OpenOptions},
+        io::Write,
+        sync::mpsc::{channel, Receiver},
+        time::{Duration, Instant},
+    };
+
+    fn wait_for_path(
+        events: &Receiver<notify::Result<notify::Event>>,
+        path: &Path,
+    ) -> notify::Event {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
+            let event = events
+                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
+                .unwrap_or_else(|err| panic!("no watcher event for {path:?}: {err}"))
+                .expect("watcher callback failed");
+            if event.paths.iter().any(|event_path| event_path == path)
+                && !matches!(event.kind, EventKind::Access(_))
+            {
+                return event;
+            }
+        }
+    }
+
+    #[test]
+    fn native_recursive_watch_reports_new_appended_and_renamed_sessions() {
+        // A worktree-local directory lets the same test register a relative root
+        // without changing the process's current directory.
+        let directory = tempfile::tempdir_in(std::env::current_dir().unwrap()).unwrap();
+        let absolute = directory.path().canonicalize().unwrap();
+        let relative = Path::new(absolute.file_name().unwrap());
+        for root in [absolute.as_path(), relative] {
+            let root = root.join(if root.is_absolute() {
+                "absolute"
+            } else {
+                "relative"
+            });
+            let nested = root.join("nested");
+            fs::create_dir_all(&nested).unwrap();
+            let (send, events) = channel();
+            let mut watcher = notify::recommended_watcher(send).unwrap();
+            watcher.watch(&root, RecursiveMode::Recursive).unwrap();
+
+            let session = nested.join("session.jsonl");
+            fs::write(&session, "{}\n").unwrap();
+            assert!(relevant_event(&wait_for_path(&events, &session), &root));
+
+            let renamed = root.join("renamed");
+            fs::rename(&nested, &renamed).unwrap();
+            assert!(relevant_event(&wait_for_path(&events, &renamed), &root));
+
+            let session = renamed.join("session.jsonl");
+            OpenOptions::new()
+                .append(true)
+                .open(&session)
+                .unwrap()
+                .write_all(b"{}\n")
+                .unwrap();
+            assert!(relevant_event(&wait_for_path(&events, &session), &root));
+        }
+    }
+
+    #[test]
+    fn native_database_watch_reports_sqlite_database_and_wal_writes() {
+        for name in ["opencode.db", "agent-traces.db"] {
+            let directory = tempfile::tempdir().unwrap();
+            let root = directory.path().canonicalize().unwrap();
+            let database = root.join(name);
+            let wal = root.join(format!("{name}-wal"));
+            let connection = rusqlite::Connection::open(&database).unwrap();
+            connection
+                .execute_batch("CREATE TABLE session (id INTEGER);")
+                .unwrap();
+            drop(connection);
+            let (send, events) = channel();
+            let mut watcher = notify::recommended_watcher(send).unwrap();
+            watcher.watch(&root, RecursiveMode::NonRecursive).unwrap();
+
+            rusqlite::Connection::open(&database)
+                .unwrap()
+                .execute_batch("INSERT INTO session VALUES (1);")
+                .unwrap();
+            assert!(relevant_database_event(
+                &wait_for_path(&events, &database),
+                &database
+            ));
+
+            drop(watcher);
+            let connection = rusqlite::Connection::open(&database).unwrap();
+            connection
+                .execute_batch("PRAGMA journal_mode=WAL; INSERT INTO session VALUES (2);")
+                .unwrap();
+            let wal_len = fs::metadata(&wal).unwrap().len();
+            let (send, events) = channel();
+            let mut watcher = notify::recommended_watcher(send).unwrap();
+            watcher.watch(&root, RecursiveMode::NonRecursive).unwrap();
+            rusqlite::Connection::open(&database)
+                .unwrap()
+                .execute_batch("INSERT INTO session VALUES (3);")
+                .unwrap();
+            assert!(fs::metadata(&wal).unwrap().len() > wal_len);
+            assert!(relevant_database_event(
+                &wait_for_path(&events, &wal),
+                &database
+            ));
+        }
+    }
+
+    #[test]
+    fn native_watch_returns_error_for_missing_root() {
+        let directory = tempfile::tempdir().unwrap();
+        let (sender, _) = mpsc::channel(1);
+        assert!(start(&directory.path().join("missing"), sender, Arc::default()).is_err());
+    }
+
+    #[tokio::test]
+    async fn rescan_bypasses_filters_and_callback_error_degrades_the_watch() {
+        let root = PathBuf::from("sessions");
+        for database in [None, Some(root.join("opencode.db"))] {
+            let signals = Arc::new(WatchSignals::default());
+            let (send, mut hints) = mpsc::channel(1);
+            let mut handle = event_handler(root.clone(), send, Arc::clone(&signals), database);
+            let event = notify::Event::new(EventKind::Other).add_path(PathBuf::from("outside"));
+            handle(Ok(event.clone()));
+            assert!(hints.try_recv().is_err());
+            let rescan = event.set_flag(notify::event::Flag::Rescan);
+            handle(Ok(rescan.clone()));
+            assert!(matches!(hints.try_recv(), Ok(WatchHint::Filesystem)));
+
+            handle(Err(notify::Error::generic("controlled callback failure")));
+            assert!(signals.watcher_failed.load(Ordering::Acquire));
+            tokio::time::timeout(Duration::from_secs(1), signals.wake.notified())
+                .await
+                .expect("watcher failure did not wake the scan worker");
+            handle(Ok(rescan));
+            assert!(hints.try_recv().is_err());
+        }
+    }
 
     #[test]
     fn ignores_access_events_and_unrelated_files() {

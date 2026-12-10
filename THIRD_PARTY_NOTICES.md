@@ -7602,7 +7602,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### notify 8.2.2
+### notify 9.0.0
 
 ```text
 Creative Commons CC0 1.0 Universal
@@ -8249,7 +8249,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### ryu 1.0.23
+### ryu 1.0.23, xxhash-rust 0.8.21
 
 ```text
 Boost Software License - Version 1.0 - August 17th, 2003

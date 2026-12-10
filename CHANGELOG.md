@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The viewer refreshes when the filesystem watcher reports missed changes for a parent folder, even if the report does not name a session file.
+
 - Untitled sessions show the project folder name even when their working directory was recorded on Windows and viewed on macOS or Linux.
 
 - OpenCode sessions stored in the newer layout now show estimated turn details, turn navigation and River turn marks. `highwater report` uses these turns to group calls without splitting them at injected messages.
