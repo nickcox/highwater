@@ -22,7 +22,7 @@ Install Highwater from the bb marketplace with `bb plugin install highwater`, or
 
 ## Context summary
 
-Above the composer, the summary shows a coloured bar beside bb's current context-window percentage. Each segment is sized by its share of estimated input tokens in the latest recorded model call and uses the matching Context River colour. Hover over the summary or focus it with the keyboard to see each item type’s percentage share and token count. When the latest call has no usable token estimates, the summary shows just the usage percentage.
+Above the composer, the summary shows a coloured bar beside bb's current context-window percentage. Each segment is sized by its share of estimated input tokens in the latest recorded model call and uses the matching Context River colour. Hover over the summary or focus it with the keyboard to see each item type’s percentage share and token count. When the latest call has no usable token estimates, the summary shows only the usage percentage.
 
 In the wider thread card, the Context row shows the label, the same coloured bar when estimates are available, and bb's current usage on one line. Its tooltip shows the usage, model calls and compactions when present. Both layouts indicate when usage is unavailable.
 
