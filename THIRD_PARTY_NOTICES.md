@@ -7472,7 +7472,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### libsqlite3-sys 0.36.0, rusqlite 0.38.0
+### libsqlite3-sys 0.37.0, rusqlite 0.39.0
 
 ```text
 Copyright (c) 2014 The rusqlite developers

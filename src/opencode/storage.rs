@@ -713,7 +713,7 @@ fn invalid_prompt_data(error: &StorageError) -> bool {
         | StorageError::Database(
             rusqlite::Error::FromSqlConversionFailure(..)
             | rusqlite::Error::InvalidColumnType(..)
-            | rusqlite::Error::Utf8Error(_),
+            | rusqlite::Error::Utf8Error(..),
         ) => true,
         // SQLite's JSON functions report malformed input as plain SQLITE_ERROR.
         StorageError::Database(rusqlite::Error::SqliteFailure(code, Some(message))) => {
