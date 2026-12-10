@@ -17,7 +17,6 @@ const copilotTraceNotes = {
 } as const;
 
 export function copilotTraceNotice(analysis: SessionAnalysis) {
-  if (analysis.session.source !== 'vscode-copilot') return null;
   const codes = analysis.reconstruction?.explanationCodes ?? [];
   for (const code of [
     'traceRecordsUnreadable',

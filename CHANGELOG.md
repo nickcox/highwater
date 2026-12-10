@@ -4,6 +4,8 @@
 
 - In OpenCode sessions, items with equal totals can appear in a different order in cumulative Composition.
 
+- API: analysis responses now report whether the reader supplies recorded cost components and, where supported, what its per-call timing measures.
+
 - The viewer refreshes when the filesystem watcher reports missed changes for a parent folder, even if the report does not name a session file.
 
 - Untitled sessions show the project folder name even when their working directory was recorded on Windows and viewed on macOS or Linux.

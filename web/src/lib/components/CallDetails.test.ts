@@ -501,7 +501,7 @@ describe('CallDetails change lists', () => {
   });
 
   // Analyses from Highwater 0.5.6 and earlier do not say whether a duration is estimated.
-  it('labels Pi turn elapsed time as estimated from the transcript', async () => {
+  it('does not guess the timing provenance for a legacy Pi turn', async () => {
     const analysis = testAnalysis();
     analysis.session.source = 'pi';
     analysis.turns = [
@@ -516,9 +516,10 @@ describe('CallDetails change lists', () => {
     ];
     const indexed = indexTestAnalysis(analysis);
     render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });
-    expect(screen.getByRole('region', { name: 'Turn' })).toHaveTextContent('≈ 2 s');
+    expect(screen.getByRole('region', { name: 'Turn' })).toHaveTextContent('2 s');
+    expect(screen.getByRole('region', { name: 'Turn' })).not.toHaveTextContent('≈');
     await fireEvent.click(screen.getByRole('button', { name: 'What turn elapsed time measures' }));
-    expect(screen.getByText(/Estimated from the user message/)).toBeVisible();
+    expect(screen.getByText('Whole-turn elapsed time, including tool work.')).toBeVisible();
   });
 
   it('shows a single call’s turn position without a bar', () => {
@@ -540,8 +541,12 @@ describe('CallDetails change lists', () => {
     expect(turn.querySelector('.track')).toBeNull();
   });
 
-  it('shows missing timing as unavailable instead of zero', () => {
-    const { container } = renderCall([], []);
+  it('shows missing timing as unavailable instead of zero when the reader can supply it', () => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    indexed.analysis.session.callTimingBasis = 'pi-message-timestamps';
+    const { container } = render(CallDetails, {
+      props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true },
+    });
     const label = screen.getByText('Response time (approx.)');
     expect(label.nextElementSibling).toHaveTextContent('Unavailable');
     expect(screen.getByText('Effective output rate').nextElementSibling).toHaveTextContent(
@@ -550,9 +555,9 @@ describe('CallDetails change lists', () => {
     expect(container.querySelector('.essential-metrics')).not.toHaveTextContent('0 tok/s');
   });
 
-  it('shows one Not recorded timing row for Claude Code, which never records timing', () => {
+  it('shows one neutral timing row when a legacy response has no timing facts', () => {
     const indexed = indexTestAnalysis(testAnalysis());
-    indexed.analysis.session.source = 'claude-code';
+    indexed.analysis.session.source = 'vscode-copilot';
     const call = indexed.analysis.modelCalls[0];
     render(CallDetails, { props: { call, indexed, pinned: true } });
     expect(screen.getByText('Timing').nextElementSibling).toHaveTextContent('Not recorded');
@@ -561,7 +566,7 @@ describe('CallDetails change lists', () => {
 
   it('labels a missing VS Code Copilot trace without assuming it expired', () => {
     const indexed = indexTestAnalysis(testAnalysis());
-    indexed.analysis.session.source = 'vscode-copilot';
+    indexed.analysis.session.callTimingBasis = 'vscode-copilot-trace-spans';
     const call = indexed.analysis.modelCalls[0];
     const view = render(CallDetails, { props: { call, indexed, pinned: true } });
     const timing = screen.getByText('Timing').nextElementSibling;
@@ -832,8 +837,7 @@ describe('CallDetails cost', () => {
 describe('CallDetails for VS Code Copilot', () => {
   it('notes a retried call and leaves out cost components Copilot does not record', () => {
     const analysis = testAnalysis();
-    analysis.session.source = 'vscode-copilot';
-    analysis.reconstruction = { status: 'partial', explanationCodes: ['unrecordedHarnessCalls'] };
+    analysis.session.recordsCostComponents = false;
     analysis.modelCalls[0].retried = true;
     const indexed = indexTestAnalysis(analysis);
     render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });

@@ -4,7 +4,6 @@
   import ThreadMentionText from './ThreadMentionText.svelte';
   import { sessionCost, sessionCostCoverage } from '../cost-assessment';
   import { recordedCoverageNote } from '../recorded-usage';
-  import { isPiSource } from '../cost-basis';
   import type { IndexedAnalysis, RecordedTurn } from '../types';
   import { responseDuration } from './call-timing';
   import InfoPopover from './InfoPopover.svelte';
@@ -77,17 +76,17 @@
   const timingId = $props.id();
   let position = $derived(callIndex - turn.firstCall + 1);
   let positionPercent = $derived(count > 1 ? ((position - 1) / (count - 1)) * 100 : 0);
-  let estimatedElapsed = $derived(
-    turn.durationEstimated ?? isPiSource(indexed.analysis.session.source),
-  );
+  let estimatedElapsed = $derived(turn.durationEstimated === true);
   let timingNote = $derived(
     unfinished
       ? 'From the user message to the latest recorded entry in this turn, including tool work.'
       : estimatedElapsed
         ? 'Estimated from the user message and final assistant response timestamps, including tool work.'
-        : indexed.analysis.session.source === 'vscode-copilot'
-          ? 'From the saved request and completion timestamps, including tool work.'
-          : 'Whole-turn time reported by the harness, including tool work.',
+        : turn.durationEstimated === undefined
+          ? 'Whole-turn elapsed time, including tool work.'
+          : indexed.analysis.session.source === 'vscode-copilot'
+            ? 'From the saved request and completion timestamps, including tool work.'
+            : 'Whole-turn time reported by the harness, including tool work.',
   );
   const statuses = {
     completed: 'Completed',

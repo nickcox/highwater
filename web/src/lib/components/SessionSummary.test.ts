@@ -110,7 +110,6 @@ describe('SessionSummary', () => {
     ['traceRecordsUnreadable', 'Could not read the Copilot trace database', true],
   ])('shows a visible session notice for %s', (code, title, warning) => {
     const analysis = testAnalysis();
-    analysis.session.source = 'vscode-copilot';
     analysis.reconstruction = { status: 'partial', explanationCodes: [code] };
     const { container } = render(SessionSummary, {
       props: { indexed: indexTestAnalysis(analysis) },
@@ -120,6 +119,18 @@ describe('SessionSummary', () => {
     expect(notice).toHaveTextContent(/timing and detailed token usage are unavailable/i);
     expect(notice).not.toHaveTextContent(/expired|gone/i);
     expect(notice?.classList.contains('unreadable')).toBe(warning);
+  });
+
+  it.each([true, false, undefined])('uses the cost-component fact %s for diagnostics', (fact) => {
+    const analysis = testAnalysis();
+    analysis.session.source = 'vscode-copilot';
+    analysis.session.recordsCostComponents = fact;
+    const { container } = render(SessionSummary, {
+      props: { indexed: indexTestAnalysis(analysis) },
+    });
+    const diagnostics = container.querySelector('.diagnostics');
+    if (fact === false) expect(diagnostics).not.toHaveTextContent('component coverage');
+    else expect(diagnostics).toHaveTextContent('component coverage');
   });
 
   it('has no own-total row when the harness recorded none', () => {

@@ -6,7 +6,7 @@
   import { estimateSummary } from '../estimate-quality';
   import { copilotTraceNotice } from '../reconstruction';
   import InfoPopover from './InfoPopover.svelte';
-  import { describeCostBasis, isPiSource } from '../cost-basis';
+  import { describeCostBasis } from '../cost-basis';
   import { recordedCoverageNote } from '../recorded-usage';
   import {
     formatCostSubtotal,
@@ -79,6 +79,9 @@
   let estimates = $derived(estimateSummary(indexed));
   let traceNotice = $derived(copilotTraceNotice(analysis));
   let costCopy = $derived(describeCostBasis(economics.costBasis, session.source));
+  let cacheWritesNotRetained = $derived(
+    analysis.modelCalls.some((call) => call.economics.cacheWriteStatus === 'notRetainedByPi'),
+  );
   // Framing-based reconciliation only applies to text-only routes; otherwise
   // summarise the approximate comparison the River draws instead.
   let hasReconciliation = $derived(session.reconciliationComparableCalls > 0);
@@ -304,7 +307,7 @@
               {formatInteger(economics.usageCompleteness.unsupported)} unsupported
             </dd>
           </div>
-          {#if !['claude-code', 'codex', 'copilot', 'vscode-copilot'].includes(session.source)}
+          {#if session.recordsCostComponents !== false}
             <div>
               <dt>
                 {costCopy.label} component coverage (complete / partial / missing / unsupported)
@@ -317,13 +320,12 @@
               </dd>
             </div>
           {/if}
-          {#if isPiSource(session.source)}
+          {#if cacheWritesNotRetained}
             <div>
               <dt>Cache-write limits</dt>
               <dd>
-                Anthropic writes are aggregated across TTLs. Copilot Responses uses separately
-                recorded writes; older direct OpenAI adapter zeros do not establish measured zero
-                writes. See each call's audited policy.
+                Some calls do not retain cache-write detail. A recorded zero for those calls is not
+                a measured zero. See each call's audited policy.
               </dd>
             </div>
           {/if}

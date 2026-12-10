@@ -728,7 +728,9 @@
               {#if visualizationView === 'river'}
                 <ChartHelp
                   isVisible={visualizationView === 'river'}
-                  source={indexed.analysis.session.source}
+                  hasSystemOrTools={indexed.analysis.contextItems.some(
+                    (item) => item.kind === 'system' || item.kind === 'toolDefinition',
+                  )}
                 />
               {/if}
             </div>

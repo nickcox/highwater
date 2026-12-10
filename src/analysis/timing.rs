@@ -21,12 +21,10 @@ pub(super) fn call_timing(call: &NormalizedModelCall, harness: Harness) -> CallT
         recorded_at_ms: valid_instant(call.timestamps.recorded_at_ms),
         ..CallTiming::default()
     };
-    let recorded_basis = match harness {
-        Harness::Copilot => Some("copilot-usage-duration"),
-        Harness::VsCodeCopilot => Some("vscode-copilot-trace-spans"),
-        _ => None,
+    let Some(basis) = harness.call_timing_basis() else {
+        return timing;
     };
-    if let Some(basis) = recorded_basis {
+    if basis != "pi-message-timestamps" {
         if let Some(ms) = duration(&timing) {
             timing.duration_ms = Some(ms);
             timing.basis = Some(basis);
@@ -34,22 +32,20 @@ pub(super) fn call_timing(call: &NormalizedModelCall, harness: Harness) -> CallT
         }
         return timing;
     }
-    if harness != Harness::Pi
-        || !matches!(
-            call.target.api.as_deref(),
-            Some(
-                "openai-codex-responses"
-                    | "openai-responses"
-                    | "openai-completions"
-                    | "anthropic-messages"
-                    | "google-generative-ai"
-                    | "google-vertex"
-                    | "azure-openai-responses"
-                    | "bedrock-converse-stream"
-                    | "pi-messages"
-            )
+    if !matches!(
+        call.target.api.as_deref(),
+        Some(
+            "openai-codex-responses"
+                | "openai-responses"
+                | "openai-completions"
+                | "anthropic-messages"
+                | "google-generative-ai"
+                | "google-vertex"
+                | "azure-openai-responses"
+                | "bedrock-converse-stream"
+                | "pi-messages"
         )
-    {
+    ) {
         return timing;
     }
     if !matches!(
@@ -60,7 +56,7 @@ pub(super) fn call_timing(call: &NormalizedModelCall, harness: Harness) -> CallT
     }
     if let Some(ms) = duration(&timing) {
         timing.duration_ms = Some(ms);
-        timing.basis = Some("pi-message-timestamps");
+        timing.basis = Some(basis);
         if matches!(
             call.stop_reason.as_deref(),
             Some("stop" | "toolUse" | "length")

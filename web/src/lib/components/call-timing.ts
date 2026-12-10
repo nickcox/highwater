@@ -1,24 +1,20 @@
+import type { CallTiming } from '../types';
+
 const RATE = 'The rate is reported output, including reasoning, over that time.';
 
-/** What a call's response time measures, for the source that recorded it. */
-export function timingExplanation(source: string, traced = false): string {
-  switch (source) {
-    case 'claude-code':
-      return 'Claude Code does not record when a request started, so the response time and output rate are unavailable.';
-    case 'codex':
-      return 'Codex does not record when a request started, so the response time and output rate are unavailable.';
-    case 'vscode-copilot':
-      return traced
-        ? `From Copilot sending the request to the end of the response, as its trace records show. ${RATE}`
-        : 'Response time and output rate require timing from the Copilot trace, not the chat session file.';
-    case 'copilot':
+/** What a call's response time measures, if available. */
+export function timingExplanation(basis: CallTiming['basis'], needsTrace: boolean): string {
+  switch (basis) {
+    case 'vscode-copilot-trace-spans':
+      return `From Copilot sending the request to the end of the response, as its trace records show. ${RATE}`;
+    case 'copilot-usage-duration':
       return `From Copilot sending the request to the end of the response, as its usage record reports. ${RATE}`;
-    case 'pi':
+    case 'pi-message-timestamps':
       return `From Pi starting the response to recording it, including waiting and retries. ${RATE}`;
-    case 'opencode':
-      return `From OpenCode creating the response to completing it, including waiting and retries. ${RATE}`;
     default:
-      return `From the recorded start of the response to its end, including waiting and retries. ${RATE}`;
+      return needsTrace
+        ? 'Response time and output rate require timing from the Copilot trace, not the chat session file.'
+        : 'Response time and output rate are unavailable for this call.';
   }
 }
 

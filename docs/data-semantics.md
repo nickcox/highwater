@@ -95,6 +95,8 @@ Band heights and Composition use each item's local token estimate, not provider 
 
 ### Timing
 
+The optional `session.callTimingBasis` is the basis the reader can supply: `pi-message-timestamps`, `copilot-usage-duration`, or `vscode-copilot-trace-spans`. It does not mean a particular call has a recorded start or a usable duration. Use that call's own `timing.basis` and timing values. If the session field is absent, the response does not declare a reader timing basis.
+
 Each `modelCalls[].timing` keeps `startedAtMs` (when Pi created the assistant message) and `recordedAtMs` (when the entry was saved) as UTC epoch milliseconds, or `null`. Each is kept if valid, even for unknown or custom APIs, and a malformed timestamp becomes `null` without rejecting the session.
 
 For Pi's built-in APIs that Highwater has checked, a positive interval between the two gives `durationMs`, with the basis `pi-message-timestamps`. It is the elapsed time the client saw, including waiting, retries and any extension processing, not generation time alone and not the tool calls that followed. A successful response with reported output also gets `effectiveOutputTokensPerSecond = output × 1000 / durationMs`; output already includes reasoning, so it is not added twice. Failed or aborted responses, missing output, missing, reversed or zero intervals, and APIs whose timing has not been checked get no rate. Highwater does not work out gaps between messages, time to first token or streaming timing. The call inspector shows the approximate elapsed time and output rate; the absolute times are kept but not shown yet.
@@ -131,7 +133,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (11), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (12), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -151,6 +153,8 @@ Analysis output version 10 adds `turns` for modern OpenCode sessions. Calls, con
 
 Analysis output version 11 sorts OpenCode's `contextItems` by first call and then by ID, like other readers, and updates the item indexes in model calls. Turn ranges, costs and catalogue figures are unchanged.
 
+Analysis output version 12 adds `session.recordsCostComponents` and, where supported, `session.callTimingBasis`. Schema version 1, existing analysis fields and the session catalogue are unchanged.
+
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps billed cost and API-equivalent cost apart. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 
 | Billing | Situation | Kind | Amount |
@@ -165,7 +169,7 @@ Each model call has a `costAssessment`, and the session has a `costSummary` that
 - **Prices** come from `data/prices/prices.json`, generated from models.dev's git history plus amendments, including corrections converted from wakamex/model-prices; see [data/prices/README.md](../data/prices/README.md). Each rate records when it started and how that date is known: documented, first seen on a pricing page, or the date of a models.dev commit, which can be days after the provider's change. A call before a model's first listed price uses that first price. Highwater never downloads prices.
 - **The calculation** is uncached input, cache reads, cache writes and output, each times its rate, using whichever long-prompt tier applies. A missing cache rate falls back to the input rate, and one-hour cache writes cost twice the input rate. Output must include reasoning exactly once. When that can't be established for a call (see [OpenCode usage](sources/opencode.md#usage-and-cost)), the amount is a range from output alone to output plus reasoning, shown when the ends differ by at least 1%.
 - **Pi's own figure** for subscription calls is kept in `recordedByHarness` but not used as the amount, so Pi and OpenCode calls are priced the same way. Pi recorded its figure at the time of the call with its own rates, which can differ: for example, for GPT-5.6 Sol calls after OpenAI's price cut on 21 August 2026.
-- `reportedCostTotal` and `reportedCostCoverage` summarise the costs the harness recorded.
+- `reportedCostTotal` and `reportedCostCoverage` summarise the costs the harness recorded. The optional `session.recordsCostComponents` says whether the reader supplies a breakdown of recorded cost into components, regardless of whether any particular call has one. `false` does not rule out a recorded total. Older analyses omit this field.
 
 ## Cache and cost policies
 

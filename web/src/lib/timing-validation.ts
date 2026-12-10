@@ -1,4 +1,4 @@
-import type { ModelCall } from './types';
+import type { ModelCall, SessionSummary } from './types';
 import { AnalysisValidationError } from './analysis-validation';
 
 const PI_TIMING_APIS = new Set([
@@ -13,8 +13,10 @@ const PI_TIMING_APIS = new Set([
   'pi-messages',
 ]);
 
-export function assertCallTiming(call: ModelCall, source: string): void {
-  const piSource = source === 'pi';
+export function assertCallTiming(
+  call: ModelCall,
+  readerBasis: SessionSummary['callTimingBasis'],
+): void {
   const timing = call.timing;
   const fail = () => {
     throw new AnalysisValidationError(`Call ${call.index} has invalid response timing`);
@@ -32,6 +34,7 @@ export function assertCallTiming(call: ModelCall, source: string): void {
     if (rate !== null || basis !== null) fail();
     return;
   }
+  if (readerBasis !== undefined && basis !== readerBasis) fail();
   const output = call.usage.output;
   if (output !== null && (!Number.isSafeInteger(output) || output < 0)) fail();
   const assertRate = (expected: number | null) => {
@@ -49,7 +52,6 @@ export function assertCallTiming(call: ModelCall, source: string): void {
   // the request to the end of the response.
   if (basis === 'vscode-copilot-trace-spans' || basis === 'copilot-usage-duration') {
     if (
-      source !== (basis === 'vscode-copilot-trace-spans' ? 'vscode-copilot' : 'copilot') ||
       !Number.isSafeInteger(durationMs) ||
       durationMs <= 0 ||
       timing.startedAtMs === null ||
@@ -64,7 +66,6 @@ export function assertCallTiming(call: ModelCall, source: string): void {
     !Number.isSafeInteger(durationMs) ||
     durationMs <= 0 ||
     basis !== 'pi-message-timestamps' ||
-    !piSource ||
     !PI_TIMING_APIS.has(call.api ?? '') ||
     !['stop', 'toolUse', 'length', 'error', 'aborted'].includes(call.stopReason ?? '') ||
     timing.startedAtMs === null ||

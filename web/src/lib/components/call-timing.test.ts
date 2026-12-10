@@ -16,12 +16,11 @@ describe('call timing presentation', () => {
     expect(effectiveOutputRate(0.0001)).toBe('<0.01 tok/s');
     expect(effectiveOutputRate(50)).toBe('50 tok/s');
   });
-  it('explains timing in terms of what each source records', () => {
-    expect(timingExplanation('claude-code')).toMatch(/does not record when a request started/);
-    expect(timingExplanation('pi')).toMatch(/^From Pi starting the response/);
-    expect(timingExplanation('opencode')).toMatch(/^From OpenCode creating the response/);
-    expect(timingExplanation('future-harness')).toMatch(/^From the recorded start/);
-    for (const source of ['claude-code', 'pi', 'opencode', 'future-harness'])
-      expect(timingExplanation(source).length).toBeLessThan(160);
+  it('explains the timing basis and uses neutral wording when it is missing', () => {
+    expect(timingExplanation('pi-message-timestamps', false)).toMatch(/^From Pi starting/);
+    expect(timingExplanation('copilot-usage-duration', false)).toMatch(/usage record/);
+    expect(timingExplanation('vscode-copilot-trace-spans', false)).toMatch(/trace records/);
+    expect(timingExplanation(null, true)).toMatch(/require timing from the Copilot trace/);
+    expect(timingExplanation(null, false)).toMatch(/unavailable for this call/);
   });
 });

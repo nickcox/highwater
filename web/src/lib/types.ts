@@ -383,6 +383,10 @@ export interface RecordedCallCoverage {
 export interface SessionSummary {
   id: string;
   source: string;
+  /** Whether the reader supplies recorded cost components, not just a total. */
+  recordsCostComponents?: boolean;
+  /** The basis the reader can supply, even when an individual call has no duration. */
+  callTimingBasis?: NonNullable<CallTiming['basis']>;
   title: string | null;
   workingDirectory: string | null;
   reportedPromptTokens: number | null;

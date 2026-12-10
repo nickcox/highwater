@@ -63,6 +63,16 @@ impl Harness {
         }
     }
 
+    /// The basis Highwater uses when this reader supplies usable per-call timing.
+    pub(crate) fn call_timing_basis(self) -> Option<&'static str> {
+        match self {
+            Self::Pi => Some("pi-message-timestamps"),
+            Self::Copilot => Some("copilot-usage-duration"),
+            Self::VsCodeCopilot => Some("vscode-copilot-trace-spans"),
+            _ => None,
+        }
+    }
+
     /// Does not record all of a request's content (the system prompt and tool definitions,
     /// for example), so analysis adds an item for it, sized from the reported input.
     pub(crate) fn estimates_unrecorded_context(self) -> bool {

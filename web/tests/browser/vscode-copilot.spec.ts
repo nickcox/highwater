@@ -40,6 +40,8 @@ test('integrated VS Code Copilot catalogue, trace records, cost and timing', asy
   await page.getByRole('combobox', { name: 'Harness' }).selectOption('vscode-copilot');
   await chooseSession(page, agent.id);
   expect(analysis.session.source).toBe('vscode-copilot');
+  expect(analysis.session.recordsCostComponents).toBe(false);
+  expect(analysis.session.callTimingBasis).toBe('vscode-copilot-trace-spans');
   expect(analysis.modelCalls).toHaveLength(3);
   // The first request's two calls have trace records; the second request's call does not.
   expect(analysis.modelCalls[0].timing.basis).toBe('vscode-copilot-trace-spans');

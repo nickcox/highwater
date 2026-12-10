@@ -1203,7 +1203,7 @@ test('call timing follows each pinned response with qualified rates and explicit
 }) => {
   test.skip(integrated, 'Uses controlled per-response clock pairs.');
   const analysis = testAnalysis();
-  analysis.session.source = 'pi';
+  analysis.session.callTimingBasis = 'pi-message-timestamps';
   const first = analysis.modelCalls[0];
   first.api = 'openai-codex-responses';
   first.timing = {
@@ -1232,7 +1232,7 @@ test('call timing follows each pinned response with qualified rates and explicit
   await expect(metrics.getByText('2 s', { exact: true })).toBeVisible();
   await expect(metrics.getByText('1 tok/s', { exact: true })).toHaveAttribute(
     'title',
-    timingExplanation('pi'),
+    timingExplanation('pi-message-timestamps', false),
   );
   await next.click();
   await expect(metrics.getByText('1 s', { exact: true })).toBeVisible();

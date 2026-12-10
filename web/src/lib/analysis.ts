@@ -140,7 +140,7 @@ function validateEnvelope(input: SessionAnalysis): void {
     }
   }
   assertEconomicsSummary(input.economics, input.modelCalls);
-  input.modelCalls.forEach((call) => assertCallTiming(call, input.session.source));
+  input.modelCalls.forEach((call) => assertCallTiming(call, input.session.callTimingBasis));
   input.modelCalls.forEach(assertCostAssessment);
   assertCostSummary(input.session.costSummary);
   if (

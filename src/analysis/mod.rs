@@ -48,7 +48,7 @@ pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 // Bump this when serialized analysis output can change without a schema change.
-pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 11;
+pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 12;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AnalysisConfig {
@@ -900,6 +900,8 @@ fn assemble_analysis(
         session: SessionSummary {
             id: session.id.clone(),
             source: session.source.kind,
+            records_cost_components: !session.source.kind.records_usage_only(),
+            call_timing_basis: session.source.kind.call_timing_basis(),
             title: session.title.clone(),
             working_directory: session.working_directory.clone(),
             reported_prompt_tokens: subtotals.prompt,

@@ -103,14 +103,14 @@
       (turn) => call && turn.firstCall <= call.index && call.index <= turn.lastCall,
     ),
   );
+  let readerTimingBasis = $derived(indexed.analysis.session.callTimingBasis);
   let traceUnavailable = $derived(
-    indexed.analysis.session.source === 'vscode-copilot' && call?.timing.startedAtMs == null,
+    readerTimingBasis === 'vscode-copilot-trace-spans' && call?.timing.startedAtMs == null,
   );
-  // Claude Code and Codex lack request starts. VS Code Copilot timing comes from traces.
-  let timingRecorded = $derived(
-    indexed.analysis.session.source === 'vscode-copilot'
-      ? call?.timing.durationMs != null
-      : !['claude-code', 'codex'].includes(indexed.analysis.session.source),
+  let showTimingMetrics = $derived(
+    call?.timing.durationMs != null ||
+      readerTimingBasis === 'pi-message-timestamps' ||
+      readerTimingBasis === 'copilot-usage-duration',
   );
 
   let economicsExplanationCodes = $derived(call?.economics.explanationCodes ?? []);
@@ -130,7 +130,7 @@
   );
   let costAssessment = $derived(call?.costAssessment ?? null);
   let costRate = $derived(costAssessment ? costRateLine(costAssessment) : null);
-  let timingText = $derived(timingExplanation(indexed.analysis.session.source, timingRecorded));
+  let timingText = $derived(timingExplanation(call?.timing.basis ?? null, traceUnavailable));
   let costRecorded = $derived(
     costAssessment ? recordedByHarnessLine(costAssessment, indexed.analysis.session.source) : null,
   );
@@ -316,7 +316,7 @@
           </dd>
         </div>
       {/if}
-      {#if timingRecorded}
+      {#if showTimingMetrics}
         <div>
           <dt>Response time (approx.)</dt>
           <dd title={timingText} aria-describedby={`${contributionId}-timing`}>
@@ -345,7 +345,7 @@
         </div>
       {/if}
     </dl>
-    {#if timingRecorded}<span class="timing-explanation" id={`${contributionId}-timing`}>
+    {#if showTimingMetrics}<span class="timing-explanation" id={`${contributionId}-timing`}>
         {timingText}
       </span>{/if}
 
@@ -491,9 +491,7 @@
           <dt>{inputShareLabel(call.economics.policyId)}</dt>
           <dd>{freshRatioValue()}</dd>
         </div>
-        <!-- Claude Code and Codex record no cost, and Copilot only a total, so these rows would
-             only ever say Unknown. -->
-        {#if !['claude-code', 'codex', 'copilot', 'vscode-copilot'].includes(indexed.analysis.session.source)}
+        {#if indexed.analysis.session.recordsCostComponents !== false}
           <div>
             <dt>{costCopy.label} component completeness</dt>
             <dd>{call.economics.costCompleteness}</dd>

@@ -2,11 +2,10 @@
   import { tick, untrack } from 'svelte';
   let {
     isVisible = true,
-    source,
+    hasSystemOrTools,
   }: {
     isVisible?: boolean;
-    /** The session's source; the System and tools section is about Pi sessions only. */
-    source: string;
+    hasSystemOrTools: boolean;
   } = $props();
 
   let container: HTMLDivElement | null = null;
@@ -19,9 +18,9 @@
   $effect(() => {
     if (!isVisible) untrack(() => close(false));
   });
-  // Place the popover when it opens and when its content changes with the source.
+  // Place the popover when it opens and when its content changes.
   $effect(() => {
-    void source;
+    void hasSystemOrTools;
     placePopover();
   });
 
@@ -134,13 +133,13 @@
       <li>Use Find in lifespans from Composition to open and focus a selected item's row.</li>
       <li>Escape closes this help first, then clears the selected item, the pin, and Fit all.</li>
     </ul>
-    {#if source === 'pi'}
+    {#if hasSystemOrTools}
       <h4>System and tools</h4>
       <p>
-        Recorded Pi instructions and tool declarations are replayed into per-call revisions. Their
-        token sizes estimate logical context, not exact provider wire framing. Older logs may lack
-        this material; missing does not mean zero. Provider-reported input and cost remain
-        independent totals.
+        System instructions and tool declarations can change between calls. Their token sizes
+        estimate context, not the exact size of the request sent to the provider. Logs may omit this
+        material; missing does not mean zero. Provider-reported input and cost remain independent
+        totals.
       </p>
     {/if}
     <p>

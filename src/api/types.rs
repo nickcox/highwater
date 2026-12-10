@@ -78,6 +78,9 @@ pub(crate) struct ReconstructionCoverage {
 pub(crate) struct SessionSummary {
     pub id: String,
     pub source: Harness,
+    pub records_cost_components: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub call_timing_basis: Option<&'static str>,
     pub title: Option<String>,
     pub working_directory: Option<String>,
     pub reported_prompt_tokens: Option<u64>,

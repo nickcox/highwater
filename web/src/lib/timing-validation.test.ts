@@ -5,7 +5,7 @@ import { testAnalysis } from './context-river/test-data';
 
 function timed() {
   const analysis = testAnalysis();
-  analysis.session.source = 'pi';
+  analysis.session.callTimingBasis = 'pi-message-timestamps';
   const call = analysis.modelCalls[0];
   call.api = 'openai-codex-responses';
   call.timing = {
@@ -20,7 +20,7 @@ function timed() {
 
 function copilotTimed() {
   const analysis = timed();
-  analysis.session.source = 'vscode-copilot';
+  analysis.session.callTimingBasis = 'vscode-copilot-trace-spans';
   analysis.reconstruction = { status: 'partial', explanationCodes: ['unrecordedHarnessCalls'] };
   const call = analysis.modelCalls[0];
   call.api = 'anthropic-messages';
@@ -35,10 +35,10 @@ describe('VS Code Copilot trace span timing', () => {
     analysis.modelCalls[0].stopReason = null;
     expect(indexTestAnalysis(analysis).analysis.modelCalls[0].timing.durationMs).toBe(2000);
   });
-  it.each(['other-source', 'mismatch', 'wrong-rate'])('rejects %s', (kind) => {
+  it.each(['other-reader-basis', 'mismatch', 'wrong-rate'])('rejects %s', (kind) => {
     const analysis = copilotTimed();
     const call = analysis.modelCalls[0];
-    if (kind === 'other-source') analysis.session.source = 'pi';
+    if (kind === 'other-reader-basis') analysis.session.callTimingBasis = 'pi-message-timestamps';
     if (kind === 'mismatch') call.timing.recordedAtMs! += 1;
     if (kind === 'wrong-rate') call.timing.effectiveOutputTokensPerSecond = 100;
     expect(() => indexTestAnalysis(analysis)).toThrow(AnalysisValidationError);
@@ -46,8 +46,9 @@ describe('VS Code Copilot trace span timing', () => {
 });
 
 describe('call timing boundary validation', () => {
-  it('accepts usable and independently retained unknown-source instants without repairing data', () => {
+  it('accepts usable intervals and standalone instants without a reader timing fact', () => {
     const analysis = timed();
+    delete analysis.session.callTimingBasis;
     const before = JSON.stringify(analysis);
     expect(indexTestAnalysis(analysis).analysis.modelCalls[0].timing.durationMs).toBe(2000);
     expect(JSON.stringify(analysis)).toBe(before);
@@ -65,7 +66,7 @@ describe('call timing boundary validation', () => {
     'nonpositive',
     'mismatch',
     'unsupported-api',
-    'unsupported-source',
+    'other-reader-basis',
     'invalid-basis',
     'negative-rate',
     'nonfinite-rate',
@@ -80,7 +81,7 @@ describe('call timing boundary validation', () => {
     if (kind === 'nonpositive') call.timing.durationMs = 0;
     if (kind === 'mismatch') call.timing.recordedAtMs! += 1;
     if (kind === 'unsupported-api') call.api = 'custom-api';
-    if (kind === 'unsupported-source') analysis.session.source = 'other';
+    if (kind === 'other-reader-basis') analysis.session.callTimingBasis = 'copilot-usage-duration';
     if (kind === 'invalid-basis') call.timing.basis = 'unknown' as never;
     if (kind === 'negative-rate') call.timing.effectiveOutputTokensPerSecond = -1;
     if (kind === 'nonfinite-rate') call.timing.effectiveOutputTokensPerSecond = Infinity;
