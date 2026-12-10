@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { indexTestAnalysis } from '../testing/wire-analysis';
+import { reactiveTestProps } from '../testing/reactive-props.svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { compositionScenario } from '../testing/composition-scenarios';
 import { sessionScenario } from '../testing/session-scenarios';
@@ -33,11 +34,14 @@ describe('CallComposition', () => {
     const get = vi.spyOn(cache, 'get');
     vi.spyOn(composition, 'createCompositionProjectionCache').mockReturnValue(cache);
     const layout = vi.spyOn(composition, 'layoutCompositionTreemap');
-    const initial = props({ indexed: indexTestAnalysis(compositionScenario(20)) });
-    const view = render(CallComposition, { props: initial });
+    const input = reactiveTestProps({
+      ...props({ indexed: indexTestAnalysis(compositionScenario(20)) }),
+      selectedItemId: null as string | null,
+    });
+    render(CallComposition, { props: input.props });
     const projectionCalls = get.mock.calls.length;
     const layoutCalls = layout.mock.calls.length;
-    await view.rerender({ selectedItemId: 'composition-item-000' });
+    await input.update({ selectedItemId: 'composition-item-000' });
     await fireEvent.click(screen.getByRole('button', { name: 'List' }));
     expect(get).toHaveBeenCalledTimes(projectionCalls);
     expect(layout).toHaveBeenCalledTimes(layoutCalls);

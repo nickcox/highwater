@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { indexTestAnalysis } from '../testing/wire-analysis';
+import { reactiveTestProps } from '../testing/reactive-props.svelte';
+import type { ComponentProps } from 'svelte';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetInteraction } from '../state/interaction';
 import { defaultPresentationPreferences } from '../state/presentation-preferences';
@@ -357,26 +359,29 @@ describe('ContextRiver continuous viewport integration', () => {
     const geometry = vi.spyOn(layout, 'layoutContextRiver');
     const columns = vi.spyOn(layout, 'layoutCallColumns');
     const indexed = longAnalysis(160);
-    const view = render(ContextRiver, {
-      props: { indexed, ...resetInteraction(), ...callbacks() },
+    const input = reactiveTestProps<ComponentProps<typeof ContextRiver>>({
+      indexed,
+      ...resetInteraction(),
+      ...callbacks(),
     });
+    const view = render(ContextRiver, { props: input.props });
     const initialGeometry = geometry.mock.calls.length;
     const initialColumns = columns.mock.calls.length;
-    await view.rerender({
+    await input.update({
       hoveredCallIndex: 2,
       hoveredItemId: indexed.analysis.contextItems[0].id,
     });
-    await view.rerender({
+    await input.update({
       selectedItemId: indexed.analysis.contextItems[0].id,
       pinnedCallIndex: 2,
     });
     expect(geometry.mock.calls.length - initialGeometry).toBe(0);
     expect(columns.mock.calls.length - initialColumns).toBe(0);
-    await view.rerender({ navigationCommand: { id: 1, kind: 'zoom-in' } });
+    await input.update({ navigationCommand: { id: 1, kind: 'zoom-in' } });
     expect(geometry.mock.calls.length - initialGeometry).toBe(0);
     riverClientWidth = 200;
     await fireEvent(window, new Event('resize'));
-    await view.rerender({ navigationCommand: { id: 2, kind: 'fit' } });
+    await input.update({ navigationCommand: { id: 2, kind: 'fit' } });
     await waitFor(() =>
       expect(view.container.querySelector('svg')?.getAttribute('width')).toBe('200'),
     );
@@ -389,8 +394,8 @@ describe('ContextRiver continuous viewport integration', () => {
     // Scroll work runs in the next animation frame.
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(geometry.mock.calls.length - beforePan).toBe(0);
-    await view.rerender({ isVisible: false });
-    await view.rerender({ selectedItemId: null, hoveredCallIndex: null });
+    await input.update({ isVisible: false });
+    await input.update({ selectedItemId: null, hoveredCallIndex: null });
     expect(geometry.mock.calls.length - beforePan).toBe(0);
     geometry.mockRestore();
     columns.mockRestore();
@@ -398,18 +403,21 @@ describe('ContextRiver continuous viewport integration', () => {
   it('ensures stepped calls are visible without changing spacing or rebuilding geometry', async () => {
     const geometry = vi.spyOn(layout, 'layoutContextRiver');
     const handlers = callbacks();
-    const view = render(ContextRiver, {
-      props: { indexed: longAnalysis(160), ...resetInteraction(), ...handlers },
+    const input = reactiveTestProps<ComponentProps<typeof ContextRiver>>({
+      indexed: longAnalysis(160),
+      ...resetInteraction(),
+      ...handlers,
     });
-    await view.rerender({ navigationCommand: { id: 1, kind: 'zoom-in' } });
+    const view = render(ContextRiver, { props: input.props });
+    await input.update({ navigationCommand: { id: 1, kind: 'zoom-in' } });
     const host = view.container.querySelector('.river-scroll') as HTMLElement;
     const width = view.container.querySelector('svg')!.getAttribute('width');
     const scroll = host.scrollLeft;
     const centre = handlers.onViewportChange.mock.lastCall![0].centerCallIndex!;
     const count = geometry.mock.calls.length;
-    await view.rerender({ navigationCommand: { id: 2, kind: 'ensure-call', callIndex: centre } });
+    await input.update({ navigationCommand: { id: 2, kind: 'ensure-call', callIndex: centre } });
     expect(host.scrollLeft).toBe(scroll);
-    await view.rerender({ navigationCommand: { id: 3, kind: 'ensure-call', callIndex: 160 } });
+    await input.update({ navigationCommand: { id: 3, kind: 'ensure-call', callIndex: 160 } });
     expect(host.scrollLeft).toBeGreaterThan(scroll);
     expect(view.container.querySelector('svg')!.getAttribute('width')).toBe(width);
     expect(geometry.mock.calls.length).toBe(count);
@@ -418,19 +426,22 @@ describe('ContextRiver continuous viewport integration', () => {
 
   it('rebuilds stacks for analysis and grouping changes but not for the visible-calls scale', async () => {
     const geometry = vi.spyOn(layout, 'layoutContextRiver');
-    const view = render(ContextRiver, {
-      props: { indexed: longAnalysis(160), ...resetInteraction(), ...callbacks() },
+    const input = reactiveTestProps<ComponentProps<typeof ContextRiver>>({
+      indexed: longAnalysis(160),
+      ...resetInteraction(),
+      ...callbacks(),
     });
+    render(ContextRiver, { props: input.props });
     const settings = defaultPresentationPreferences();
     let previous = geometry.mock.calls.length;
     settings.river.display = 'itemTypes';
-    await view.rerender({ preferences: structuredClone(settings) });
+    await input.update({ preferences: structuredClone(settings) });
     expect(geometry.mock.calls.length).toBeGreaterThan(previous);
     previous = geometry.mock.calls.length;
     settings.river.verticalScale = 'visible';
-    await view.rerender({ preferences: structuredClone(settings) });
+    await input.update({ preferences: structuredClone(settings) });
     expect(geometry.mock.calls.length).toBe(previous);
-    await view.rerender({ indexed: longAnalysis(161) });
+    await input.update({ indexed: longAnalysis(161) });
     expect(geometry.mock.calls.length).toBeGreaterThan(previous);
     geometry.mockRestore();
   });
@@ -605,11 +616,12 @@ describe('ContextRiver continuous viewport integration', () => {
   });
 
   it('keeps explicit track choices across same-session data replacement and distinguishes tiny costs from zero', async () => {
-    const indexed = economicsAnalysis();
-    const handlers = callbacks();
-    const view = render(ContextRiver, {
-      props: { indexed, ...resetInteraction(), ...handlers },
+    const input = reactiveTestProps<ComponentProps<typeof ContextRiver>>({
+      indexed: economicsAnalysis(),
+      ...resetInteraction(),
+      ...callbacks(),
     });
+    const view = render(ContextRiver, { props: input.props });
     await fireEvent.click(view.getByRole('button', { name: 'Cache & cost' }));
     await waitFor(() =>
       expect(view.container.querySelector('.economics-track-svg')).not.toBeNull(),
@@ -622,11 +634,7 @@ describe('ContextRiver continuous viewport integration', () => {
       '<$0.0001',
     );
 
-    await view.rerender({
-      indexed: economicsAnalysis(),
-      ...resetInteraction(),
-      ...handlers,
-    });
+    await input.update({ indexed: economicsAnalysis() });
     expect(view.getByRole('button', { name: 'Cost' })).toHaveAttribute('aria-pressed', 'true');
     expect(view.container.querySelector('.economics-track-svg')).not.toBeNull();
 
