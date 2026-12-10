@@ -978,11 +978,11 @@ fn opencode_search_replaces_committed_prompts_and_refreshes_on_restart() {
     modern.execute_batch(
         r#"UPDATE session_message SET data = json_set(data, '$.skills', json('[{"text":"inlineskillexcluded"}]')) WHERE id = 'msg_user';
         INSERT INTO session_message VALUES
-          ('record_skill', 'ses_modern', 'skill', 7, 60, 60, '{"text":"skillexcluded"}'),
-          ('record_cwd', 'ses_modern', 'location-switched', 8, 60, 60, '{"location":{"directory":"directoryexcluded"}}'),
-          ('record_shell', 'ses_modern', 'shell', 9, 60, 60, '{"command":"shellexcluded","output":{"output":"shellexcluded"}}'),
-          ('record_bb', 'ses_modern', 'user', 10, 60, 60, '{"text":"[bb system]\nmodernbbexcluded"}'),
-          ('record_user', 'ses_modern', 'user', 11, 60, 60, '{"text":"modernlater"}');"#,
+          ('record_skill', 'ses_modern', 'skill', 8, 60, 60, '{"text":"skillexcluded"}'),
+          ('record_cwd', 'ses_modern', 'location-switched', 9, 60, 60, '{"location":{"directory":"directoryexcluded"}}'),
+          ('record_shell', 'ses_modern', 'shell', 10, 60, 60, '{"command":"shellexcluded","output":{"output":"shellexcluded"}}'),
+          ('record_bb', 'ses_modern', 'user', 11, 60, 60, '{"text":"[bb system]\nmodernbbexcluded"}'),
+          ('record_user', 'ses_modern', 'user', 12, 60, 60, '{"text":"modernlater"}');"#,
     ).unwrap();
     let start = || {
         fixture.start(

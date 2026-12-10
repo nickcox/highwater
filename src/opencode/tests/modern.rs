@@ -3,7 +3,7 @@ use crate::{
     analysis::{analyze, AnalysisConfig, TokenizationPolicy},
     domain::{
         AssistantContentBlock, ContextItemKind, Limitation, OutputReasoningRelationship,
-        TokenizationPayload,
+        TokenizationPayload, TurnStatus,
     },
     opencode::{
         replay::{reconstruct, ReplayError, ReplayResult},
@@ -113,6 +113,157 @@ fn native_sequence_and_inline_payloads_are_preserved_without_private_tables() {
     assert!(snapshot.messages[2].parts.is_empty());
     assert_eq!(snapshot.messages[2].data["content"][0]["type"], "reasoning");
     assert!(!format!("{snapshot:?}").contains("synthetic-secret"));
+}
+
+#[test]
+fn native_turn_ends_at_idle_and_uses_sequence_for_ownership() {
+    let f = ModernFixture::new();
+    f.record("msg_unanswered", 10, "user", json!({"text":"Next request"}));
+    f.record("msg_no_call", 11, "idle", json!({"outcome":"failed"}));
+    f.append_assistant(assistant(json!([])));
+    let r = f.replay().expect("native turns");
+    validate(&r);
+    assert_eq!(r.session.model_calls.len(), 4);
+    let [turn] = r.session.turns.as_slice() else {
+        panic!("one turn")
+    };
+    assert_eq!((turn.first_call, turn.last_call), (1, 3));
+    assert_eq!(turn.status, Some(TurnStatus::Completed));
+    assert_eq!(turn.duration_ms, Some(5));
+    assert!(turn.duration_estimated);
+    assert!(!turn.combined_calls);
+    let user = r
+        .session
+        .context_items
+        .iter()
+        .find(|item| item.metadata["sourceMessageId"] == "msg_user")
+        .unwrap();
+    assert_eq!(turn.prompt_item_id.as_deref(), Some(user.id.as_ref()));
+}
+
+#[test]
+fn only_a_usable_idle_outcome_can_end_a_tool_request() {
+    let f = ModernFixture::new();
+    let mut reply = assistant(json!([{
+        "type":"tool", "id":"pending", "name":"read", "state":{"status":"running","input":{}},
+        "time":{"created":105}
+    }]));
+    reply["finish"] = json!("stop");
+    f.update("msg_after", reply);
+    for (outcome, idle_at, expected, duration) in [
+        ("unknown", 110, TurnStatus::Unfinished, Some(15)),
+        ("failed", 110, TurnStatus::Failed, Some(20)),
+        ("interrupted", 110, TurnStatus::Interrupted, Some(20)),
+        ("succeeded", 104, TurnStatus::Completed, None),
+    ] {
+        f.update(
+            "msg_idle_fixture",
+            json!({"outcome":outcome,"time":{"created":idle_at}}),
+        );
+        let r = f.replay().expect("tool request");
+        let [turn] = r.session.turns.as_slice() else {
+            panic!("one turn")
+        };
+        assert_eq!(turn.status, Some(expected));
+        assert_eq!(turn.duration_ms, duration);
+    }
+}
+
+#[test]
+fn injected_records_and_interior_aggregates_keep_their_request() {
+    let f = ModernFixture::new();
+    f.writer.execute_batch("DELETE FROM session_message WHERE id='msg_idle_fixture'; UPDATE session_message SET data=json_set(data, '$.cost', 0.05) WHERE id='msg_checkpoint'").unwrap();
+    f.record("msg_skill", 10, "skill", json!({"text":"Injected skill"}));
+    f.record("msg_shell", 11, "shell", json!({"command":"pwd"}));
+    f.record(
+        "msg_tail",
+        12,
+        "compaction",
+        json!({"status":"running","reason":"auto","cost":0.06,"time":{"created":120}}),
+    );
+    let r = f.replay().expect("aggregate turns");
+    validate(&r);
+    assert_eq!(r.session.model_calls.len(), 5);
+    let [turn] = r.session.turns.as_slice() else {
+        panic!("one turn")
+    };
+    assert_eq!((turn.first_call, turn.last_call), (1, 4));
+    assert_eq!(turn.status, Some(TurnStatus::Unfinished));
+    assert_eq!(turn.duration_ms, Some(30));
+    assert!(turn.combined_calls);
+
+    f.record(
+        "msg_idle_after_tail",
+        13,
+        "idle",
+        json!({"outcome":"succeeded","time":{"created":125}}),
+    );
+    let r = f.replay().expect("idle after trailing compaction");
+    let [turn] = r.session.turns.as_slice() else {
+        panic!("one turn")
+    };
+    assert_eq!((turn.first_call, turn.last_call), (1, 4));
+    assert_eq!(turn.status, Some(TurnStatus::Completed));
+    assert_eq!(turn.duration_ms, Some(35));
+}
+
+#[test]
+fn manual_compaction_keeps_the_completed_turn_before_it() {
+    let f = ModernFixture::new();
+    f.writer
+        .execute_batch("DELETE FROM session_message WHERE id='msg_idle_fixture'")
+        .unwrap();
+    f.record(
+        "msg_manual",
+        10,
+        "compaction",
+        json!({"status":"running","reason":"manual","cost":0.06,"time":{"created":120}}),
+    );
+    f.record("msg_new", 11, "user", json!({"text":"Next request"}));
+    let mut reply = assistant(json!([]));
+    reply["finish"] = json!("stop");
+    f.append_assistant(reply);
+    let r = f.replay().expect("manual compaction after a reply");
+    validate(&r);
+    assert_eq!(r.session.model_calls.len(), 5);
+    let [first, second] = r.session.turns.as_slice() else {
+        panic!("two turns")
+    };
+    assert_eq!((first.first_call, first.last_call), (1, 3));
+    assert_eq!(first.status, Some(TurnStatus::Completed));
+    assert!(!first.combined_calls);
+    assert_eq!((second.first_call, second.last_call), (5, 5));
+}
+
+#[test]
+fn failed_tools_do_not_finish_earlier_requests() {
+    let f = ModernFixture::new();
+    f.writer
+        .execute_batch("DELETE FROM session_message WHERE id='msg_idle_fixture'")
+        .unwrap();
+    let mut reply = assistant(json!([{
+        "type":"tool", "id":"failed", "name":"read",
+        "state":{"status":"error","input":{},"error":{"type":"tool.execution","message":"Synthetic failure"}}
+    }]));
+    reply["finish"] = json!("stop");
+    f.update("msg_after", reply);
+    f.record(
+        "msg_new",
+        10,
+        "user",
+        json!({"text":"Later request","time":{"created":110}}),
+    );
+    let mut reply = assistant(json!([]));
+    reply["error"] = json!({"type":"aborted","message":"Synthetic abort"});
+    reply["time"] = json!({"created":115,"completed":114});
+    f.append_assistant(reply);
+    let r = f.replay().expect("next request");
+    let [turn] = r.session.turns.as_slice() else {
+        panic!("one turn")
+    };
+    assert_eq!((turn.first_call, turn.last_call), (4, 4));
+    assert_eq!(turn.status, Some(TurnStatus::Interrupted));
+    assert_eq!(turn.duration_ms, None);
 }
 
 #[test]
@@ -249,6 +400,7 @@ fn modern_record_takes_its_accounting_from_the_matching_legacy_step_total() {
             [],
         )
         .expect("legacy copy");
+    f.writer.execute_batch("DELETE FROM session_message WHERE id='msg_idle_fixture'; UPDATE session_v2 SET version='1.4.0'").unwrap();
     let step = |id: &str, total: u64, output: u64| {
         f.writer
             .execute(
@@ -263,6 +415,15 @@ fn modern_record_takes_its_accounting_from_the_matching_legacy_step_total() {
     };
     let call = |f: &ModernFixture| {
         let result = f.replay().expect("replay");
+        let [turn] = result.session.turns.as_slice() else {
+            panic!("one migrated turn")
+        };
+        assert_eq!((turn.first_call, turn.last_call), (1, 3));
+        assert_eq!(turn.status, Some(TurnStatus::Completed));
+        assert_eq!(
+            turn.duration_ms, None,
+            "the completion precedes the prompt's timestamp"
+        );
         assert_eq!(
             load_session(&f.path, "ses_modern", None)
                 .expect("snapshot")

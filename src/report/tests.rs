@@ -584,6 +584,45 @@ fn legacy_opencode_report_keeps_automatic_compaction_with_its_request() {
 }
 
 #[test]
+fn modern_opencode_report_keeps_injected_context_in_the_request() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("opencode.db");
+    let writer = rusqlite::Connection::open(&database).unwrap();
+    writer
+        .execute_batch(include_str!("../../fixtures/opencode/modern-schema.sql"))
+        .unwrap();
+    writer
+        .execute_batch(include_str!("../../fixtures/opencode/modern.sql"))
+        .unwrap();
+    writer.execute_batch(r#"
+        UPDATE session_message SET seq=seq+10 WHERE seq>=3;
+        INSERT INTO session_message VALUES
+            ('msg_shell', 'ses_modern', 'shell', 3, 25, 25, '{"command":"pwd"}'),
+            ('msg_new', 'ses_modern', 'user', 18, 100, 100, '{"text":"Next request","time":{"created":100}}'),
+            ('msg_reply', 'ses_modern', 'assistant', 19, 103, 105, '{"model":{"providerID":"openai","id":"gpt-4.1"},"finish":"stop","time":{"created":103,"completed":105},"content":[]}');
+    "#).unwrap();
+    let locator = crate::source::SessionLocator::OpenCode {
+        database,
+        native_id: "ses_modern".into(),
+    };
+    let (_, mut analysis) = analyse(&locator, CONFIG).unwrap();
+    let turns = super::build::report_turns(&analysis);
+    assert_eq!(
+        turns
+            .iter()
+            .map(|turn| (turn.first_call, turn.last_call))
+            .collect::<Vec<_>>(),
+        [(1, 3), (4, 4)]
+    );
+    assert!(turns
+        .iter()
+        .all(|turn| turn.starter == "user" && turn.recorded.is_some()));
+    assert_eq!(user_turns(&analysis), [1, 1, 1, 2]);
+    analysis.turns.clear();
+    assert_eq!(user_turns(&analysis), [1, 2, 2, 3]);
+}
+
+#[test]
 fn copilot_counts_linked_queued_prompts_at_their_own_turn() {
     let empty = tempfile::tempdir().unwrap();
     let session = discover_sessions(SourceArgs {

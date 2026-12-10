@@ -14,7 +14,7 @@ fn opencode_counts_the_calls_the_replay_counts() {
         include_str!("../../fixtures/opencode/modern-schema.sql"),
         include_str!("../../fixtures/opencode/modern.sql"),
         // A compaction with recorded usage is a call; one without is not.
-        "INSERT INTO session_message VALUES ('msg_usage_compaction', 'ses_modern', 'compaction', 7, 70, 75,
+        "INSERT INTO session_message VALUES ('msg_usage_compaction', 'ses_modern', 'compaction', 8, 70, 75,
             '{\"status\":\"failed\",\"reason\":\"auto\",\"time\":{\"created\":70},\"cost\":0.01,\"tokens\":{\"input\":900,\"output\":1,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}');",
     ] {
         writer.execute_batch(script).unwrap();

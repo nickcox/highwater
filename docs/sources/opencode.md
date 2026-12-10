@@ -22,7 +22,7 @@ OpenCode discovery reads the first prompt from the session database. The loaded 
 
 ## Reading sessions
 
-Modern `synthetic` and `skill` messages remain user-message items with `sentBy: harness` and `turnStarter: injectedContext`. Modern sessions do not yet have viewer turns. In legacy records, synthetic-only text and generated compaction requests are marked `sentBy: harness` and do not start turns. User-written text and attachments can start a turn when assistant records link back to them.
+Modern `synthetic` and `skill` messages remain user-message items with `sentBy: harness` and `turnStarter: injectedContext`. In legacy records, synthetic-only text and generated compaction requests are marked `sentBy: harness` and do not start turns. User-written text and attachments can start a turn when assistant records link back to them.
 
 - **Layouts.** Highwater reads the legacy `session`, `message` and `part` tables and the modern `session_v2` and `session_message` tables, including databases with only the modern ones. Modern records are read in their own `seq` order. When a database has both layouts, each session is read from one of them, never a mix of the two. The experimental context and input tables are not supported.
 - **Duplicate sessions.** When both layouts hold the same session, a legacy row that is strictly newer wins; otherwise the modern one does. If the modern session has no messages, the legacy one is used only when their timestamps are equal and it has messages. A newer, empty modern session never brings back older legacy content. This is a rule based on recency, not proof of which version OpenCode last wrote.
@@ -36,6 +36,12 @@ Modern `synthetic` and `skill` messages remain user-message items with `sentBy: 
 Each assistant record links to its parent user message. Highwater shows a turn when those links establish a single contiguous call range and the final assistant record shows a normal stop without tool calls, an error or an explicit abort. The last turn can also appear as **No end recorded**. Duration is estimated from the original prompt, using the assistant's completion time for a recognised end or the last attributable activity for an unfinished turn. Missing or invalid times do not produce a duration.
 
 An automatic summary can be part of a turn, including at its start. When a synthetic continuation immediately follows the summary, calls linked to that continuation belong to the same request. A prompt copied after an overflow is treated as a separate prompt. The summary itself does not end the turn. Manual compactions, trailing summaries and calls that cannot be assigned unambiguously stay outside viewer turns.
+
+## Viewer turns in modern sessions
+
+Modern assistant records do not link to a parent prompt. Highwater uses `seq` to group calls after a user message with text, attachments or agent mentions, rather than sorting by time. Injected context, shell results and working directory changes do not start turns. An `idle` record with a recognised outcome closes the current range. A range without an assistant call is discarded, and calls after the marker and before the next prompt are outside any turn. The marker records an execution outcome, not a model finish; OpenCode can include several steered prompts in one execution, but Highwater starts a separate range for each user prompt.
+
+Without a recognised `idle` outcome, a final normal stop without tools, an error or an explicit abort can end the range. Earlier ranges without an end are omitted. The last range can show **No end recorded**. Highwater estimates duration from the prompt to the idle marker or the assistant's completion time. For an unfinished range it uses the latest attributable activity. Manual compaction stays outside the turn and leaves its outcome unchanged. An automatic compaction aggregate inside a turn counts as combined calls; trailing aggregates stay outside the turn. Automatic compaction after the final assistant clears the outcome. Unless a recognised `idle` record follows before the next prompt, an earlier turn is omitted and the last turn shows **No end recorded**.
 
 ## Coverage
 
@@ -71,6 +77,7 @@ The rules above were checked against OpenCode's source at these versions:
 - [v1.4.0 `index.ts`](https://github.com/anomalyco/opencode/blob/v1.4.0/packages/opencode/src/session/index.ts) and [v1.2.24 `index.ts`](https://github.com/anomalyco/opencode/blob/v1.2.24/packages/opencode/src/session/index.ts): `getUsage` normalisation and cost.
 - [v1.4.0 `processor.ts`](https://github.com/anomalyco/opencode/blob/v1.4.0/packages/opencode/src/session/processor.ts): step usage against assistant totals. The processor records usage and cost on both the assistant message and the step-finish part, so summing both would count them twice.
 - [v1.4.0 `prompt.ts`](https://github.com/anomalyco/opencode/blob/v1.4.0/packages/opencode/src/session/prompt.ts): context filtering, system instructions assembled at request time, and plugin transforms.
+- [v2.0.20 `message-updater.ts`](https://github.com/anomalyco/opencode/blob/v2.0.20/packages/core/src/session/message-updater.ts#L142-L147) and [session message schema](https://github.com/anomalyco/opencode/blob/v2.0.20/packages/schema/src/session-message.ts#L283-L293): idle markers record execution success, failure or interruption other than shutdown.
 
 Pruning sets `state.time.compacted` on a tool part without deleting its stored output; `toModelMessages` then sends `[Old tool result content cleared]` in its place. Calls before and after pruning therefore see different versions of the same tool result.
 

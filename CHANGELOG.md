@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- OpenCode sessions stored in the newer layout now show estimated turn details, turn navigation and River turn marks. `highwater report` uses these turns to group calls without splitting them at injected messages.
+
 - Fixed a hang that stopped the session table updating its figures and prevented VS Code Copilot sessions from opening when Highwater read many of them at once.
 
 - Opening long sessions uses less memory in the viewer.

@@ -3,6 +3,131 @@
 //! output/reasoning overlap, so v2 layout alone never selects a usage policy.
 use super::*;
 
+pub(super) fn turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<RecordedTurn> {
+    let items: HashMap<_, _> = session
+        .context_items
+        .iter()
+        .filter(|item| item.metadata["sourceRecordType"] == "user")
+        .map(|item| (item.metadata["sourceMessageId"].as_str(), item))
+        .collect();
+    let mut calls = session.model_calls.iter().peekable();
+    let mut turns = Vec::new();
+    let mut active = None::<(&MessageRecord, TurnRange)>;
+    let mut finish = |(prompt, range): (&MessageRecord, TurnRange), allow_unfinished| {
+        let preview = prompt.data["text"]
+            .as_str()
+            .and_then(crate::pi::reconstruct::user_message_line);
+        if let Some(mut turn) = range.finish(
+            prompt,
+            preview,
+            items.get(prompt.id.as_str()).copied(),
+            allow_unfinished,
+        ) {
+            turn.combined_calls = session.model_calls[turn.first_call - 1..turn.last_call]
+                .iter()
+                .any(|call| call.stop_reason.as_deref() == Some("compaction-aggregate"));
+            turns.push(turn);
+        }
+    };
+    for message in messages {
+        let call = calls.next_if(|call| call.source_record_id == message.id);
+        let kind = message.native_kind.as_deref();
+        let compaction = kind == Some("compaction");
+        if compaction && message.data["reason"] != "auto" {
+            continue;
+        }
+        if kind == Some("user")
+            && (message.data["text"]
+                .as_str()
+                .is_some_and(|text| !text.is_empty())
+                || ["files", "agents"].into_iter().any(|key| {
+                    message.data[key]
+                        .as_array()
+                        .is_some_and(|parts| !parts.is_empty())
+                }))
+        {
+            if let Some(turn) = active.take() {
+                finish(turn, false);
+            }
+            active = Some((message, TurnRange::default()));
+        }
+        let Some((_, range)) = &mut active else {
+            continue;
+        };
+        if let Some(call) = call {
+            range.observe(
+                call.index,
+                message,
+                compaction,
+                turn_status(message),
+                activity_at(message),
+            );
+            continue;
+        }
+        match kind {
+            Some("compaction") => {
+                range.status = None;
+                range.latest_at = range.latest_at.max(activity_at(message));
+            }
+            Some("idle") => {
+                // v2.0.20 projects execution outcomes, not individual step finishes.
+                let status = match message.data["outcome"].as_str() {
+                    Some("succeeded") => TurnStatus::Completed,
+                    Some("failed") => TurnStatus::Failed,
+                    Some("interrupted") => TurnStatus::Interrupted,
+                    _ => continue,
+                };
+                range.status = Some(status);
+                range.end_at = message_time(message, "created")
+                    .filter(|end| range.latest_at.is_none_or(|latest| *end >= latest));
+                finish(active.take().unwrap(), false);
+            }
+            _ => {}
+        }
+    }
+    if let Some(turn) = active {
+        finish(turn, true);
+    }
+    turns
+}
+
+fn tool_parts(message: &MessageRecord) -> impl Iterator<Item = &Value> {
+    message.data["content"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|part| part["type"] == "tool")
+}
+
+fn turn_status(message: &MessageRecord) -> Option<TurnStatus> {
+    let finish = message.data["finish"].as_str();
+    match message.data["error"]["type"].as_str() {
+        Some("aborted") => Some(TurnStatus::Interrupted),
+        Some(kind) if !kind.is_empty() => Some(TurnStatus::Failed),
+        _ if finish == Some("error") => Some(TurnStatus::Failed),
+        _ if finish == Some("stop")
+            && message.data["error"].is_null()
+            && tool_parts(message).next().is_none() =>
+        {
+            Some(TurnStatus::Completed)
+        }
+        _ => None,
+    }
+}
+
+fn activity_at(message: &MessageRecord) -> Option<i64> {
+    ["created", "streamed", "completed"]
+        .into_iter()
+        .filter_map(|key| message_time(message, key))
+        .chain(tool_parts(message).flat_map(|part| {
+            let time = &part["time"];
+            [instant(time.get("created")), instant(time.get("completed"))]
+                .into_iter()
+                .flatten()
+        }))
+        .max()
+}
+
 pub(super) fn replay(
     state: &mut State,
     message: &MessageRecord,

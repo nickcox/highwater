@@ -339,6 +339,8 @@ pub(crate) fn reconstruct(
     }
     if snapshot.generation == Generation::Legacy {
         state.session.turns = legacy_turns(&snapshot.messages, &state.session);
+    } else {
+        state.session.turns = modern::turns(&snapshot.messages, &state.session);
     }
     // The current normalized contract describes input-context items, not all
     // output transcript records. Like Pi, discard output/revisions never reused
@@ -387,7 +389,7 @@ pub(crate) fn reconstruct(
 }
 
 #[derive(Default)]
-struct LegacyTurnRange {
+struct TurnRange {
     first_call: usize,
     last_call: usize,
     last_owned_call: usize,
@@ -397,13 +399,30 @@ struct LegacyTurnRange {
     latest_at: Option<i64>,
 }
 
-impl LegacyTurnRange {
-    fn observe(&mut self, call: usize, message: &MessageRecord, summary: bool) {
+impl TurnRange {
+    fn observe_legacy(&mut self, call: usize, message: &MessageRecord, summary: bool) {
+        self.observe(
+            call,
+            message,
+            summary,
+            legacy_turn_status(message),
+            legacy_activity_at(message),
+        );
+    }
+
+    fn observe(
+        &mut self,
+        call: usize,
+        message: &MessageRecord,
+        summary: bool,
+        status: Option<TurnStatus>,
+        activity_at: Option<i64>,
+    ) {
         if self.last_owned_call != 0 && self.last_owned_call + 1 != call {
             self.disjoint = true;
         }
         self.last_owned_call = call;
-        self.latest_at = self.latest_at.max(legacy_activity_at(message));
+        self.latest_at = self.latest_at.max(activity_at);
         if self.first_call == 0 {
             self.first_call = call;
         }
@@ -412,10 +431,45 @@ impl LegacyTurnRange {
             self.status = None;
         } else {
             self.last_call = call;
-            self.status = legacy_turn_status(message);
+            self.status = status;
             self.end_at = message_time(message, "completed")
                 .filter(|end| message_time(message, "created").is_none_or(|start| *end >= start));
         }
+    }
+
+    fn finish(
+        self,
+        prompt: &MessageRecord,
+        preview: Option<String>,
+        item: Option<&NormalizedContextItem>,
+        allow_unfinished: bool,
+    ) -> Option<RecordedTurn> {
+        if self.last_call == 0 || self.disjoint {
+            return None;
+        }
+        let (status, end_at) = match self.status {
+            Some(status) => (status, self.end_at),
+            None if allow_unfinished => (TurnStatus::Unfinished, self.latest_at),
+            None => return None,
+        };
+        Some(RecordedTurn {
+            prompt_is_typed: false,
+            starter: None,
+            first_call: self.first_call,
+            last_call: self.last_call,
+            prompt: preview,
+            prompt_item_id: item
+                .filter(|item| !item.presence.is_empty())
+                .map(|item| item.id.to_string()),
+            duration_ms: end_at
+                .zip(message_time(prompt, "created"))
+                .and_then(|(end, start)| end.checked_sub(start))
+                .and_then(|elapsed| u64::try_from(elapsed).ok())
+                .and_then(turn_duration_ms),
+            duration_estimated: true,
+            status: Some(status),
+            combined_calls: false,
+        })
     }
 }
 
@@ -471,7 +525,7 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
         .map(|item| (item.metadata["sourceMessageId"].as_str(), item))
         .collect();
     let mut owners = HashMap::new();
-    let mut ranges = BTreeMap::<usize, LegacyTurnRange>::new();
+    let mut ranges = BTreeMap::<usize, TurnRange>::new();
     let mut latest_prompt = None;
     let mut latest_user = None;
     let mut continuation = None;
@@ -523,7 +577,7 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
             ranges
                 .entry(owner)
                 .or_default()
-                .observe(call, message, true);
+                .observe_legacy(call, message, true);
             if legacy_turn_status(message) == Some(TurnStatus::Completed) {
                 continuation = Some(owner);
             }
@@ -531,23 +585,14 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
             ranges
                 .entry(owner)
                 .or_default()
-                .observe(call, message, false);
+                .observe_legacy(call, message, false);
         }
     }
     let mut turns: Vec<_> = ranges
         .into_iter()
         .filter_map(|(owner, range)| {
-            if range.last_call == 0 || range.disjoint {
-                return None;
-            }
+            let allow_unfinished = Some(owner) == latest_prompt && range.last_owned_call == call;
             let prompt = &messages[owner];
-            let (status, end_at) = match range.status {
-                Some(status) => (status, range.end_at),
-                None if Some(owner) == latest_prompt && range.last_owned_call == call => {
-                    (TurnStatus::Unfinished, range.latest_at)
-                }
-                None => return None,
-            };
             let preview = prompt
                 .parts
                 .iter()
@@ -558,25 +603,12 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
                 })
                 .filter_map(|part| part.data["text"].as_str())
                 .find_map(crate::pi::reconstruct::user_message_line);
-            Some(RecordedTurn {
-                prompt_is_typed: false,
-                starter: None,
-                first_call: range.first_call,
-                last_call: range.last_call,
-                prompt: preview,
-                prompt_item_id: user_items
-                    .get(prompt.id.as_str())
-                    .filter(|item| !item.presence.is_empty())
-                    .map(|item| item.id.to_string()),
-                duration_ms: end_at
-                    .zip(message_time(prompt, "created"))
-                    .and_then(|(end, start)| end.checked_sub(start))
-                    .and_then(|elapsed| u64::try_from(elapsed).ok())
-                    .and_then(turn_duration_ms),
-                duration_estimated: true,
-                status: Some(status),
-                combined_calls: false,
-            })
+            range.finish(
+                prompt,
+                preview,
+                user_items.get(prompt.id.as_str()).copied(),
+                allow_unfinished,
+            )
         })
         .collect();
     turns.sort_unstable_by_key(|turn| turn.first_call);
