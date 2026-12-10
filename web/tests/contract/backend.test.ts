@@ -13,7 +13,7 @@ const manifest = JSON.parse(readFileSync(join(directory, 'manifest.json'), 'utf8
   cases: { name: string; file: string }[];
   rejections: { name: string; category: string }[];
 };
-if (manifest.cases.length !== 137) throw new Error('Incomplete live Rust contract export.');
+if (manifest.cases.length !== 138) throw new Error('Incomplete live Rust contract export.');
 
 function rawOutput(name: string): WireSessionAnalysis {
   const entry = manifest.cases.find((entry) => entry.name === name);
@@ -81,6 +81,11 @@ describe('live production Rust -> indexAnalysis contract', () => {
           expect(call.usage.outputReasoningRelationship).toBe('includesReasoning');
       }
     }
+  });
+  it('indexes a session with no reported reconstruction limitations', () => {
+    const analysis = output('no-reconstruction-limitations');
+    expect(analysis.session.source).toBe('codex');
+    expect(analysis.reconstruction).toBeUndefined();
   });
   it('indexes SQLite OpenCode replay with explicit coverage and independent source cost', () => {
     const analysis = output('opencode-sqlite-auto');

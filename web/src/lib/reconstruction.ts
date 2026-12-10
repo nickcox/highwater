@@ -76,12 +76,9 @@ export const reconstructionLimitLabels: Record<string, string> = {
     'A compaction marker named a later or missing record as its predecessor; the conversation was continued from the record before the marker.',
 };
 
-/** Sources whose analyses must always carry a reconstruction coverage notice. */
-const PARTIAL_SOURCES = new Set(['opencode', 'claude-code', 'codex', 'copilot', 'vscode-copilot']);
-
 export function assertReconstruction(analysis: SessionAnalysis): void {
   const coverage = analysis.reconstruction;
-  if (coverage === undefined && !PARTIAL_SOURCES.has(analysis.session.source)) return;
+  if (coverage === undefined) return;
   if (
     !coverage ||
     coverage.status !== 'partial' ||
@@ -95,7 +92,5 @@ export function assertReconstruction(analysis: SessionAnalysis): void {
     ) ||
     new Set(coverage.explanationCodes).size !== coverage.explanationCodes.length
   )
-    throw new AnalysisValidationError(
-      'Analysis has invalid or missing source reconstruction coverage',
-    );
+    throw new AnalysisValidationError('Analysis has invalid source reconstruction coverage');
 }

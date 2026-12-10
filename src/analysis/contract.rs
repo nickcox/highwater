@@ -807,7 +807,6 @@ fn export_live_contract() {
         };
         let mut analysis = analyze(session, config(TokenizationPolicy::Off)).expect("cost case");
         if harness == Harness::OpenCode {
-            // Every OpenCode response carries its reconstruction limits.
             crate::source::add_reconstruction(
                 &mut analysis,
                 Some([crate::domain::Limitation::MissingHistoricalSystemPrompt].into()),
@@ -815,6 +814,12 @@ fn export_live_contract() {
         }
         cases.push((name.into(), analysis));
     }
+
+    let mut session = fake_session();
+    session.source.kind = Harness::Codex;
+    let mut analysis = analyze(session, config(TokenizationPolicy::Off)).expect("no limitations");
+    crate::source::add_reconstruction(&mut analysis, Some(Default::default()));
+    cases.push(("no-reconstruction-limitations".into(), analysis));
 
     let export = std::env::var_os("HIGHWATER_CONTRACT_DIR").map(PathBuf::from);
     if let Some(directory) = &export {
@@ -847,7 +852,7 @@ fn export_live_contract() {
         }
         manifest.push(serde_json::json!({ "name": name, "file": file }));
     }
-    assert_eq!(manifest.len(), 137);
+    assert_eq!(manifest.len(), 138);
     if let Some(directory) = export {
         let manifest = serde_json::json!({ "schemaVersion": ANALYSIS_SCHEMA_VERSION, "outputVersion": ANALYSIS_OUTPUT_VERSION,
             "cases": manifest, "rejections": [

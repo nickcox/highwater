@@ -90,7 +90,7 @@ Band heights and Composition use each item's local token estimate, not provider 
 - Session totals (`reportedPromptTokens`, `reportedCompletionTokens`, `reportedReasoningTokens`, `reportedCostTotal`) add up the calls that recorded a value. `reportedUsageCoverage` and `reportedCostCoverage` count the calls that recorded one, the failed attempts, and the other calls with nothing recorded, and the summary shows this whenever some are missing.
 - The call inspector shows **Recorded output** (`usage.recordedOutput`) and, when present, **Recorded reasoning** (`usage.reasoning`) as the source recorded them, and `usage.outputReasoningRelationship` says whether one includes the other. The details are in the usage disclosure rather than a warning. `usage.output` and `reportedCompletionTokens` stay the normalised completion totals, with reasoning counted exactly once when that is known, and costs, running totals and output rates use them.
 - Coverage figures tell apart a recorded zero, a partial figure and an unavailable one. A summary written at the very end of a session can be selected but has no exposure.
-- OpenCode, Claude Code and VS Code Copilot responses include `reconstruction: {status: "partial", explanationCodes: [...]}`, listing what the source does not record; Pi responses leave it out.
+- When a reader reports reconstruction limitations, the response includes `reconstruction: {status: "partial", explanationCodes: [...]}`. If the reader reports no limitations, the response omits `reconstruction` without claiming the reconstruction is complete.
 - Known request framing is an approximation for text-only chat routes, not the exact provider serialisation or billing.
 
 ### Timing

@@ -105,7 +105,7 @@ pub(crate) struct LoadStats {
 pub(crate) struct LoadedSession {
     pub normalized: NormalizedSession,
     pub stats: LoadStats,
-    /// None for Pi; other sources report partial coverage even with no limitations.
+    /// Limitations reported by the reader, if it provides them.
     pub limitations: Option<BTreeSet<Limitation>>,
 }
 
@@ -243,19 +243,20 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
     }
 }
 
-/// Sets the analysis's reconstruction coverage: none for Pi (`None`), and partial, with the
-/// limitations as explanation codes, for every other source, even when it has none.
+/// Reports partial reconstruction only when the reader found limitations.
 pub(crate) fn add_reconstruction(
     analysis: &mut crate::api::Analysis,
     limitations: Option<BTreeSet<Limitation>>,
 ) {
-    analysis.reconstruction = limitations.map(|limitations| crate::api::ReconstructionCoverage {
-        status: "partial",
-        explanation_codes: limitations
-            .into_iter()
-            .map(|code| code.as_str().to_owned())
-            .collect(),
-    });
+    analysis.reconstruction = limitations
+        .filter(|limitations| !limitations.is_empty())
+        .map(|limitations| crate::api::ReconstructionCoverage {
+            status: "partial",
+            explanation_codes: limitations
+                .into_iter()
+                .map(|code| code.as_str().to_owned())
+                .collect(),
+        });
 }
 
 /// Analyses an OpenCode replay and adds its limitations as reconstruction coverage.
