@@ -55,7 +55,7 @@ OpenCode records optional token counters and a total cost for each call, and Hig
 
 Whether a step's output includes its reasoning is decided from the step's stored `total`, which OpenCode takes from the provider and which counts reasoning once. Up to v1.3.x, output included reasoning (total = input + output + cache); from v1.4.0, reasoning is stored separately (total = input + output + reasoning + cache). Modern records have no `total`, so a modern record uses the legacy step-finish copy with the same message ID, when the part is under 64 KiB and all its counters match. The database layout and the session's creation version are never used to decide this. When a step's total fits neither rule, or it has none, its output stays unavailable.
 
-The recorded cost is kept as it is; the [cost assessment](../data-semantics.md#cost-assessment) adds estimates and API-equivalent costs separately. OpenCode sessions have no cost components, cache figures or per-call durations, and the recorded cost is not presented as what was billed.
+The recorded cost is kept as it is; the [cost assessment](../data-semantics.md#cost-assessment) adds estimates and API-equivalent costs separately. OpenCode sessions have no cost components, cache figures or per-call durations.
 
 ## Freshness and limits
 
