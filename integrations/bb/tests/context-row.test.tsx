@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, waitFor } from '@testing-library/react';
 import { loadPluginApp, renderSlot } from '@get-bb/plugin-sdk/testing/app';
 import app from '../app';
-import { ContextSegment, formatTokens, useContextSegmentVisible } from '../app/ContextRow';
+import { formatTokens } from '../app/ContextRow';
 import type { ContextComposition, ThreadState } from '../state';
 import { skippableTimers } from './helpers';
 
@@ -52,11 +52,14 @@ async function mount(
   settings?: { showContextSummary: boolean },
 ) {
   const captured = await loadPluginApp(app);
-  expect(captured.threadContextCardRows).toHaveLength(1);
-  expect(captured.threadContextSegments).toHaveLength(1);
+  expect(captured.threadContextItems).toHaveLength(1);
+  expect(captured.threadContextCardRows).toHaveLength(0);
+  expect(captured.threadContextSegments).toHaveLength(0);
+  const [{ banner, card }] = captured.threadContextItems;
+  expect(card?.kind).toBe('row');
+  const { summary: Summary, useVisible } = banner!;
   const options = {
     pluginId: 'highwater-row-test',
-    threadContextKind: kind,
     realtimeConnectionState: 'connected' as const,
     experimental_panel: { openTab: () => true },
     settings,
@@ -64,13 +67,20 @@ async function mount(
   const props = { threadId, projectId: 'proj_test', environment: null };
   const slot =
     kind === 'card'
-      ? renderSlot(captured.threadContextCardRows[0], props, options)
+      ? renderSlot(card!, props, options)
       : renderSlot(
           {
-            component: ({ threadId }: { threadId: string }) =>
-              useContextSegmentVisible({ threadId }) ? (
-                <ContextSegment threadId={threadId} />
-              ) : null,
+            component: (input: typeof props) =>
+              useVisible?.(input) === false ? null : (
+                <Summary
+                  {...input}
+                  segments={[{ key: 'highwater-row-test/context', pluginId: 'highwater-row-test' }]}
+                  isExpanded={false}
+                  onToggle={() => {}}
+                  toggleRef={() => {}}
+                  collapseRef={() => {}}
+                />
+              ),
           },
           props,
           options,
@@ -181,20 +191,6 @@ describe('Context row and segment', () => {
       expect(slot.container.querySelector('[data-context-composition]')).toBeNull();
     },
   );
-  it('does not render or fetch a redundant segment while bb shows the card', async () => {
-    const fetcher = vi.fn<typeof fetch>();
-    vi.stubGlobal('fetch', fetcher);
-    const captured = await loadPluginApp(app);
-    const slot = renderSlot(
-      { component: ContextSegment },
-      { threadId: `thr_row${++serial}` },
-      { threadContextKind: 'card' },
-    );
-    slots.push(slot);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    expect(slot.container.textContent).toBe('');
-    expect(fetcher).not.toHaveBeenCalled();
-  });
   it.each(['unsupportedAgent', 'noSession'] as const)(
     'shows nothing for %s in either layout',
     async (state) => {

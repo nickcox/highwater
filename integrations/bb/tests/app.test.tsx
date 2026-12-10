@@ -204,7 +204,7 @@ describe('Context tab', () => {
     vi.stubGlobal('fetch', fetcher);
     const captured = await loadPluginApp(app);
     const row = renderSlot(
-      captured.threadContextCardRows[0],
+      captured.threadContextItems[0].card!,
       { threadId, projectId: 'proj_test', environment: null },
       { pluginId: 'highwater-test' },
     );

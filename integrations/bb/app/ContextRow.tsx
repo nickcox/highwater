@@ -2,7 +2,6 @@ import {
   experimental_ThreadContextCardRow as CardRow,
   experimental_Icon as Icon,
   experimental_useAppPanel,
-  experimental_useThreadContextKind,
   useSettings,
 } from '@get-bb/plugin-sdk/app';
 import { Button } from '../components/ui/button';
@@ -125,15 +124,11 @@ function useShowContextSummary(): boolean {
   return !isLoading && values?.showContextSummary !== false;
 }
 export function useContextSegmentVisible({ threadId }: { threadId: string }): boolean {
-  const kind = experimental_useThreadContextKind();
-  const showSummary = useShowContextSummary();
-  const enabled = kind === 'banner' && showSummary;
+  const enabled = useShowContextSummary();
   const { snapshot } = useThreadAnalysis(threadId, enabled, 'summary');
   const state = snapshot.summaryState?.state;
   return enabled && state !== 'unsupportedAgent' && state !== 'noSession';
 }
 export function ContextSegment({ threadId }: { threadId: string }) {
-  const kind = experimental_useThreadContextKind();
-  const showSummary = useShowContextSummary();
-  return kind === 'banner' && showSummary ? <ContextContent threadId={threadId} compact /> : null;
+  return <ContextContent threadId={threadId} compact />;
 }

@@ -8,6 +8,8 @@
 
 - Untitled sessions show the project folder name even when their working directory was recorded on Windows and viewed on macOS or Linux.
 
+- The Highwater plugin now requires bb 0.51 or later to show the context summary in the right place for each thread layout.
+
 - OpenCode sessions stored in the newer layout now show estimated turn details, turn navigation and River turn marks. `highwater report` uses these turns to group calls without splitting them at injected messages.
 
 - Fixed a hang that stopped the session table updating its figures and prevented VS Code Copilot sessions from opening when Highwater read many of them at once.
