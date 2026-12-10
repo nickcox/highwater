@@ -21,23 +21,11 @@ pub(crate) struct ModelCalls {
 
 impl SessionCalls {
     pub(crate) fn of(calls: &[NormalizedModelCall]) -> Self {
-        Self::from_calls(calls.iter().map(|call| {
-            (
-                call.target.model.as_deref(),
-                crate::analysis::reported_prompt_tokens(&call.reported_usage).0,
-            )
-        }))
-    }
-
-    /// Each call's model and recorded input.
-    pub(crate) fn from_calls<'a>(
-        calls: impl IntoIterator<Item = (Option<&'a str>, Option<u64>)>,
-    ) -> Self {
-        let mut count = 0;
         let mut peak_input = None;
         let mut models = std::collections::HashMap::<&str, u64>::new();
-        for (model, input) in calls {
-            count += 1;
+        for call in calls {
+            let input = crate::analysis::reported_prompt_tokens(&call.reported_usage).0;
+            let model = call.target.model.as_deref();
             peak_input = peak_input.max(input);
             // Claude Code records an API error as a call with the model `<synthetic>`.
             if let Some(model) = model.filter(|model| !model.is_empty() && *model != "<synthetic>")
@@ -54,7 +42,7 @@ impl SessionCalls {
             .collect();
         models.sort_by(|a, b| b.calls.cmp(&a.calls).then_with(|| a.model.cmp(&b.model)));
         Self {
-            count,
+            count: calls.len() as u64,
             peak_input,
             models,
         }

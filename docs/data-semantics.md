@@ -58,7 +58,7 @@ Each source has its own reader, described on its own page:
 ```
 
 - `total` counts catalogue sessions eligible for indexing, excluding OpenCode child sessions.
-- `indexed` counts eligible sessions with a current index entry, including sessions with no typed text and sessions whose prompt read failed. A failed read adds an empty entry.
+- `indexed` counts eligible sessions with a current index entry, including sessions with no typed text and sessions whose prompt read failed. A failed read can add an empty entry. If a whole OpenCode database read fails, only sessions without an existing entry get an empty one.
 - `results` contains at most 200 entries in ascending BM25 score order. Each `id` is a catalogue reference. `snippet` contains plain text with U+E000 and U+E001 around matches and `…` where text was cut.
 
 A missing or whitespace-only query, or a query over 64 words or 1,000 characters, returns HTTP 400. The index removes the two highlight marker characters from stored prompt text. When prompt search is disabled or the server cannot create an in-memory fallback, the endpoint returns HTTP 404. It uses the same local host and origin checks as the other API routes.

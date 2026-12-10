@@ -12,7 +12,7 @@ use std::{
 use tokio::sync::Mutex;
 
 // Bump when the rules for extracting typed text change.
-pub(super) const RULES_VERSION: u32 = 2;
+pub(super) const RULES_VERSION: u32 = 3;
 // One transaction, so a reader never sees `prompt_entries` without `prompts`.
 pub(super) const SCHEMA: &str = "
     BEGIN;

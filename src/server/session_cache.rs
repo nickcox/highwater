@@ -495,6 +495,7 @@ impl Cache {
         &self,
         database: &Path,
         prompts: &[(String, String)],
+        retry: bool,
     ) -> Result<()> {
         let source = prompt_index::database_key(database);
         let prompts: Vec<_> = prompts
@@ -522,15 +523,19 @@ impl Cache {
             let matches = previous
                 .remove(reference)
                 .is_some_and(|(_, identity, version)| {
-                    version == prompt_index::RULES_VERSION
-                        && identity.as_deref() == Some(hash.as_bytes())
+                    retry
+                        || (version == prompt_index::RULES_VERSION
+                            && identity.as_deref() == Some(hash.as_bytes()))
                 });
             if !matches {
                 prompt_index::store(&tx, reference, &source, hash.as_bytes(), text)?;
             }
         }
-        for (rowid, _, _) in previous.into_values() {
-            prompt_index::remove(&tx, rowid)?;
+        // A failed read supplies empty text, not evidence that a prompt was removed.
+        if !retry {
+            for (rowid, _, _) in previous.into_values() {
+                prompt_index::remove(&tx, rowid)?;
+            }
         }
         tx.commit()?;
         Ok(())

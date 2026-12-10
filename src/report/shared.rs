@@ -108,8 +108,6 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
             // Copilot and OpenCode link the initiating message, which an earlier call
             // can read. Other sources can link different items: Claude Code links command
             // output, and Codex can link a bb message read with the prompt.
-            // Other harnesses can link an item that is not the typed prompt: Claude Code
-            // links command output, and Codex can link a bb message read with the prompt.
             let user = if let Some(id) = linked.filter(|_| copilot || opencode) {
                 messages
                     .iter()

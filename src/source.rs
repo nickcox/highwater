@@ -106,7 +106,7 @@ pub(crate) struct LoadedSession {
     pub normalized: NormalizedSession,
     pub stats: LoadStats,
     /// Limitations reported by the reader, if it provides them.
-    pub limitations: Option<BTreeSet<Limitation>>,
+    pub limitations: BTreeSet<Limitation>,
 }
 
 #[derive(Debug, Error)]
@@ -153,7 +153,7 @@ pub(crate) fn load(
                     records,
                     selected_records: records,
                 },
-                limitations: Some(reconstructed.limitations),
+                limitations: reconstructed.limitations,
             })
         }
     }
@@ -193,7 +193,7 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
                     records: stats.entries,
                     selected_records: stats.selected_entries,
                 },
-                limitations: None,
+                limitations: BTreeSet::new(),
             })
         }
         FileReader::ClaudeCode(kind) => {
@@ -204,7 +204,7 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
                     records: loaded.records,
                     selected_records: loaded.selected_records,
                 },
-                limitations: Some(loaded.limitations),
+                limitations: loaded.limitations,
             })
         }
         FileReader::VsCodeCopilot => {
@@ -215,7 +215,7 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
                     records: loaded.records,
                     selected_records: loaded.records,
                 },
-                limitations: Some(loaded.limitations),
+                limitations: loaded.limitations,
             })
         }
         FileReader::Codex => {
@@ -226,7 +226,7 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
                     records: loaded.records,
                     selected_records: loaded.records,
                 },
-                limitations: Some(loaded.limitations),
+                limitations: loaded.limitations,
             })
         }
         FileReader::Copilot => {
@@ -237,7 +237,7 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
                     records: loaded.records,
                     selected_records: loaded.records,
                 },
-                limitations: Some(loaded.limitations),
+                limitations: loaded.limitations,
             })
         }
     }
@@ -246,11 +246,10 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
 /// Reports partial reconstruction only when the reader found limitations.
 pub(crate) fn add_reconstruction(
     analysis: &mut crate::api::Analysis,
-    limitations: Option<BTreeSet<Limitation>>,
+    limitations: BTreeSet<Limitation>,
 ) {
-    analysis.reconstruction = limitations
-        .filter(|limitations| !limitations.is_empty())
-        .map(|limitations| crate::api::ReconstructionCoverage {
+    analysis.reconstruction =
+        (!limitations.is_empty()).then(|| crate::api::ReconstructionCoverage {
             status: "partial",
             explanation_codes: limitations
                 .into_iter()
@@ -265,7 +264,7 @@ pub(crate) fn analyze_reconstructed(
     config: crate::analysis::AnalysisConfig,
 ) -> Result<crate::api::Analysis, crate::analysis::AnalysisError> {
     let mut analysis = crate::analysis::analyze(reconstructed.session, config)?;
-    add_reconstruction(&mut analysis, Some(reconstructed.limitations));
+    add_reconstruction(&mut analysis, reconstructed.limitations);
     Ok(analysis)
 }
 
@@ -309,6 +308,6 @@ mod tests {
                 .collect::<Vec<_>>()
         );
         assert!(loaded.stats.records >= loaded.stats.selected_records);
-        assert!(loaded.limitations.is_none());
+        assert!(loaded.limitations.is_empty());
     }
 }

@@ -809,7 +809,7 @@ fn export_live_contract() {
         if harness == Harness::OpenCode {
             crate::source::add_reconstruction(
                 &mut analysis,
-                Some([crate::domain::Limitation::MissingHistoricalSystemPrompt].into()),
+                [crate::domain::Limitation::MissingHistoricalSystemPrompt].into(),
             );
         }
         cases.push((name.into(), analysis));
@@ -818,7 +818,7 @@ fn export_live_contract() {
     let mut session = fake_session();
     session.source.kind = Harness::Codex;
     let mut analysis = analyze(session, config(TokenizationPolicy::Off)).expect("no limitations");
-    crate::source::add_reconstruction(&mut analysis, Some(Default::default()));
+    crate::source::add_reconstruction(&mut analysis, Default::default());
     cases.push(("no-reconstruction-limitations".into(), analysis));
 
     let export = std::env::var_os("HIGHWATER_CONTRACT_DIR").map(PathBuf::from);

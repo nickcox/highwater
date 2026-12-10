@@ -212,7 +212,7 @@ fn traced_round(call: &TraceCall) -> Round<'_> {
 /// The US dollar value of a Copilot credit. A credit's dollar value is not recorded; at
 /// $0.01, the credits Copilot recorded for Claude calls equal their price at the
 /// `github-copilot` rates in the price table exactly.
-pub(super) const CREDIT_USD: f64 = 0.01;
+const CREDIT_USD: f64 = 0.01;
 
 fn request_credits(request: &Value) -> Option<f64> {
     request

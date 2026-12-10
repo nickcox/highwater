@@ -285,6 +285,10 @@ fn harness_metadata_uses_the_original_message_and_injections_do_not_start_turns(
             "user.message",
             json!({"content":"Instruction", "source":"skill-synthetic", "delivery":"idle", "interactionId":"injected"}),
         ),
+        (
+            "user.message",
+            json!({"content":"Agent instruction", "source":"agent-synthetic"}),
+        ),
         ("assistant.turn_start", json!({"interactionId":"injected"})),
         ("session.usage_record", turn_usage()),
         ("assistant.message", json!({"content":"Answer"})),
@@ -305,14 +309,43 @@ fn harness_metadata_uses_the_original_message_and_injections_do_not_start_turns(
         .iter()
         .filter(|item| item.kind == ContextItemKind::UserMessage)
         .collect();
-    for (item, starter) in users
-        .iter()
-        .zip(["bbSystem", "injectedContext", "injectedContext"])
-    {
+    for (item, starter) in users.iter().zip([
+        "bbSystem",
+        "injectedContext",
+        "injectedContext",
+        "injectedContext",
+    ]) {
         assert_eq!(item.metadata["sentBy"], "harness");
         assert_eq!(item.metadata["turnStarter"], starter);
     }
-    assert!(!users[3].metadata.contains_key("sentBy"));
+    assert!(!users[4].metadata.contains_key("sentBy"));
+    assert_eq!(
+        crate::domain::prompt::typed_prompts(&session).collect::<Vec<_>>(),
+        ["Typed"]
+    );
+}
+
+#[test]
+fn listing_skips_injected_messages_before_the_first_typed_prompt() {
+    let (_directory, file) = temporary_session(&[
+        line(
+            "user.message",
+            r#"{"content":"Continue","isAutopilotContinuation":true}"#,
+        ),
+        line(
+            "user.message",
+            r#"{"content":"Instruction","source":"skill-synthetic"}"#,
+        ),
+        line(
+            "user.message",
+            r#"{"content":"Agent instruction","source":"agent-synthetic"}"#,
+        ),
+        line("user.message", r#"{"content":"Typed"}"#),
+    ]);
+    assert_eq!(
+        read_listing(&file).unwrap().first_prompt.as_deref(),
+        Some("Typed")
+    );
 }
 
 #[test]

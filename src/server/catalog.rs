@@ -30,7 +30,7 @@ pub(super) struct CatalogSnapshot {
     pub(super) total_keys: Arc<HashMap<SessionLocator, TotalKey>>,
     /// An entry means the worker checked this stamp; its missing figures were not found.
     pub(super) totals: Arc<HashMap<TotalKey, SessionTotals>>,
-    /// Figures for a growing file, separate from results for the exact stamp.
+    /// Figures kept while a growing file or a newer database revision is read.
     pub(super) previous_totals: Arc<HashMap<SessionLocator, SessionTotals>>,
 }
 
@@ -133,7 +133,7 @@ impl SessionCatalog {
         previous.retain(|locator, _| {
             keys.get(locator)
                 .zip(old_keys.get(locator))
-                .is_some_and(|(key, old)| key == old || key.grew_since(old))
+                .is_some_and(|(key, old)| key == old || key.supersedes(old))
         });
         let mut carried = Vec::new();
         Arc::make_mut(&mut snapshot.totals).retain(|key, figures| {
@@ -141,7 +141,7 @@ impl SessionCatalog {
             if current == Some(key) {
                 return true;
             }
-            if figures.calls.is_some() && current.is_some_and(|current| current.grew_since(key)) {
+            if figures.calls.is_some() && current.is_some_and(|current| current.supersedes(key)) {
                 carried.push((key.locator().clone(), figures.clone()));
             }
             false
@@ -233,7 +233,7 @@ impl SessionCatalog {
                     current.push((key, figures));
                 }
             } else if figures.calls.is_some()
-                && (listed == &key || listed.grew_since(&key))
+                && (listed == &key || listed.supersedes(&key))
                 && !snapshot.totals.contains_key(listed)
                 && snapshot.previous_totals.get(key.locator()) != Some(&figures)
             {

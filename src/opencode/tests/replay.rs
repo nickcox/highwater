@@ -1192,7 +1192,6 @@ fn source_neutral_loader_preserves_replay_limitations() {
     // The fixture's stored total shows output excludes reasoning.
     assert!(!loaded
         .limitations
-        .expect("OpenCode reconstruction limitations")
         .contains(&Limitation::UnknownOutputAccounting));
     assert_eq!(
         loaded.normalized.model_calls[0].reported_usage.output,

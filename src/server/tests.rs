@@ -56,6 +56,122 @@ fn fixture_session_with_locator(
     }
 }
 
+#[test]
+fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
+    use super::totals::{SessionTotals, TotalKey};
+    use crate::session_totals::SessionCalls;
+
+    let mut session = opencode_session("session");
+    let key = TotalKey::of(&session).unwrap();
+    let catalog = SessionCatalog::new("test".into(), vec![session.clone()], true);
+    let figures = |count| SessionTotals {
+        calls: Some(SessionCalls {
+            count,
+            peak_input: None,
+            models: Vec::new(),
+        }),
+        cost: None,
+    };
+    catalog
+        .install_totals(vec![(key, figures(1), true)])
+        .unwrap();
+    for revision in [2, 3] {
+        session.source_revision = Some(revision);
+        catalog.install(vec![session.clone()], true).unwrap();
+        let snapshot = catalog.snapshot().unwrap();
+        assert!(snapshot.totals.is_empty());
+        assert_eq!(
+            snapshot.figures(&TotalKey::of(&session).unwrap()),
+            Some(&figures(1))
+        );
+    }
+    let current = TotalKey::of(&session).unwrap();
+    catalog
+        .install_totals(vec![(current.clone(), figures(2), true)])
+        .unwrap();
+    let snapshot = catalog.snapshot().unwrap();
+    assert!(snapshot.previous_totals.is_empty());
+    assert_eq!(snapshot.figures(&current), Some(&figures(2)));
+
+    session.source_revision = Some(4);
+    session.opencode_prompt.as_mut().unwrap().instance += 1;
+    catalog.install(vec![session.clone()], true).unwrap();
+    assert!(catalog
+        .snapshot()
+        .unwrap()
+        .figures(&TotalKey::of(&session).unwrap())
+        .is_none());
+}
+
+#[test]
+fn failed_opencode_prompt_batch_preserves_indexed_text() {
+    let sessions = [opencode_session("session"), opencode_session("new")];
+    let database = FsPath::new("synthetic.db");
+    let index = prompt_index::Index::default();
+    let cache = session_cache::Cache::in_memory(&index).unwrap();
+    cache
+        .replace_database(
+            database,
+            &[("session".into(), "synthetic prompt".into())],
+            false,
+        )
+        .unwrap();
+    cache
+        .replace_database(
+            database,
+            &[
+                ("session".into(), String::new()),
+                ("new".into(), String::new()),
+            ],
+            true,
+        )
+        .unwrap();
+    let found = search_json(&index, &sessions, "synthetic");
+    assert_eq!(found["indexed"], 2);
+    assert_eq!(found["results"].as_array().unwrap().len(), 1);
+    assert_eq!(found["results"][0]["id"], "session");
+
+    cache
+        .replace_database(database, &[("new".into(), "synthetic retry".into())], false)
+        .unwrap();
+    let found = search_json(&index, &sessions, "synthetic");
+    assert_eq!(found["indexed"], 1);
+    assert_eq!(found["results"].as_array().unwrap().len(), 1);
+    assert_eq!(found["results"][0]["id"], "new");
+}
+
+pub(super) fn search_json(
+    index: &prompt_index::Index,
+    sessions: &[SessionFile],
+    query: &str,
+) -> serde_json::Value {
+    serde_json::to_value(
+        prompt_index::search(index, sessions, query)
+            .unwrap()
+            .unwrap(),
+    )
+    .unwrap()
+}
+
+pub(super) fn opencode_session(id: &str) -> SessionFile {
+    let mut session = fixture_session_with_locator(
+        crate::source::SessionLocator::OpenCode {
+            database: "synthetic.db".into(),
+            native_id: id.into(),
+        },
+        String::new(),
+        id.into(),
+    );
+    session.byte_size = None;
+    session.source_revision = Some(1);
+    session.opencode_prompt = Some(opencode_prompts::PromptState {
+        instance: 1,
+        first_listed: 1,
+        read: false,
+    });
+    session
+}
+
 fn request(file_name: &str) -> axum::http::Request<axum::body::Body> {
     axum::http::Request::builder()
         .uri(format!("/api/sessions/{file_name}/analysis"))

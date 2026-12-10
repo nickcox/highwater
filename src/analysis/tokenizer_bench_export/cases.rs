@@ -245,7 +245,6 @@ impl<'a> Extraction<'a> {
         let limitations: Vec<_> = loaded
             .limitations
             .iter()
-            .flatten()
             .map(|code| code.as_str())
             .collect();
         let selected_records: Vec<_> = normalized

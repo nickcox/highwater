@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Copilot app and CLI exclude injected messages from prompt search and first-prompt labels. OpenCode keeps the last session figures while refreshing them and preserves indexed prompts if a database read fails.
+
 - `highwater report` counts recorded OpenCode turns as user-started when compaction leaves no prompt item, or when an earlier call already read the linked prompt.
 
 - Building Highwater from source now requires Rust 1.97 or later.

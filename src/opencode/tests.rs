@@ -216,6 +216,23 @@ fn figures_match_full_load_for_every_opencode_fixture() {
         for id in ids {
             assert!(assert_same_figures(&database, &id).is_some(), "{name}");
         }
+        if name == "modern.sql" {
+            // A compaction with recorded usage is a call; one without is not.
+            writer.execute_batch(r#"INSERT INTO session_message VALUES
+                ('msg_usage_compaction', 'ses_modern', 'compaction', 8, 70, 75,
+                '{"status":"failed","reason":"auto","time":{"created":70},"cost":0.01,"tokens":{"input":900,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}');"#).unwrap();
+            assert_eq!(assert_same_figures(&database, "ses_modern"), Some(4));
+            let calls = load_calls(&database, "ses_modern").unwrap();
+            let figures = crate::session_totals::SessionCalls::of(&calls);
+            assert_eq!(figures.peak_input, Some(900));
+            assert_eq!(
+                figures.models,
+                [crate::session_totals::ModelCalls {
+                    model: "gpt-4.1".into(),
+                    calls: 3,
+                }]
+            );
+        }
     }
 }
 

@@ -9,8 +9,24 @@ pub(crate) use reconstruct::Reconstruction as Loaded;
 #[cfg(test)]
 mod tests;
 
-use crate::domain::SourceError;
+use crate::domain::{
+    prompt::{PromptExclusion, PromptRecord},
+    SourceError,
+};
+use serde_json::Value;
 use std::{fs, path::Path};
+
+fn prompt_record(data: &Value) -> PromptRecord {
+    let source = data["source"].as_str().unwrap_or_default();
+    if data["isAutopilotContinuation"].as_bool() == Some(true)
+        || source.starts_with("skill-")
+        || source.starts_with("agent-")
+    {
+        PromptRecord::Excluded(PromptExclusion::Harness)
+    } else {
+        PromptRecord::message(data["content"].as_str().unwrap_or_default())
+    }
+}
 
 /// Synchronous; intended for a bounded blocking worker. Never writes.
 ///

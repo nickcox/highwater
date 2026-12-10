@@ -466,26 +466,51 @@ fn reader_uses_stored_figures_and_takes_over_after_writer_exits() {
 }
 
 #[test]
+fn session_cache_options_conflict_in_flags_and_environment() {
+    let fixture = Fixture::new();
+    let path = fixture.cache.to_str().unwrap();
+    // If argument validation regresses, the occupied port makes the server exit.
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port().to_string();
+    for (flags, settings) in [
+        (
+            vec!["--session-cache", path, "--no-session-cache"],
+            vec![(NO_SESSION_CACHE, "0")],
+        ),
+        (
+            vec!["serve"],
+            vec![(SESSION_CACHE, path), (NO_SESSION_CACHE, "true")],
+        ),
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_highwater"))
+            .args(flags)
+            .args(["--port", &port, "--session-root"])
+            .arg(&fixture.root)
+            .env("HOME", &fixture.home)
+            .env_remove(SESSION_CACHE)
+            .envs(settings)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2));
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains("--session-cache cannot be used with --no-session-cache"),
+            "{error}"
+        );
+    }
+    assert!(!fixture.cache.parent().unwrap().exists());
+}
+
+#[test]
 fn disabling_cache_keeps_figures_and_creates_no_files() {
     let fixture = Fixture::new();
     let path = fixture.cache.to_str().unwrap();
     let default_disabled = fixture.start(&["--no-session-cache"], &[]);
     wait_for(|| default_disabled.session()["calls"].is_object());
     assert!(!fixture.default_cache_dir().exists());
-    for (flags, settings) in [
-        (
-            vec!["--no-session-cache", "--session-cache", path],
-            vec![(NO_SESSION_CACHE, "0")],
-        ),
-        (
-            vec![],
-            vec![(NO_SESSION_CACHE, "true"), (SESSION_CACHE, path)],
-        ),
-    ] {
-        let server = fixture.start(&flags, &settings);
-        wait_for(|| server.session()["calls"].is_object());
-        assert!(!fixture.cache.parent().unwrap().exists());
-    }
+    let env_disabled = fixture.start(&[], &[(NO_SESSION_CACHE, "true")]);
+    wait_for(|| env_disabled.session()["calls"].is_object());
+    assert!(!fixture.default_cache_dir().exists());
     let server = fixture.start(&[], &[(NO_SESSION_CACHE, "OFF"), (SESSION_CACHE, path)]);
     wait_for(|| server.session()["calls"].is_object());
     assert_eq!(cached_rows(&fixture.cache), 1);
@@ -1299,15 +1324,17 @@ fn opencode_search_refreshes_for_database_replacement_and_deletion() {
         serde_json::json!([])
     );
     let db = Connection::open(&fixture.cache).unwrap();
-    wait_for(|| {
-        db.query_row(
+    let rows: u32 = db
+        .query_row(
             "SELECT count(*) FROM prompt_entries WHERE source <> ''",
             [],
-            |row| row.get::<_, u32>(0),
+            |row| row.get(0),
         )
-        .unwrap()
-            == 0
-    });
+        .unwrap();
+    assert_eq!(
+        rows, 1,
+        "the deleted database's rows stay until the next run"
+    );
 }
 
 #[test]

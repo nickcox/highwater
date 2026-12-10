@@ -4,7 +4,7 @@
 use crate::{
     claude_code::reconstruct::assistant_label,
     domain::{
-        prompt::{bb_message_starter, PromptRecord},
+        prompt::{bb_message_starter, PromptExclusion, PromptRecord},
         *,
     },
     pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
@@ -470,11 +470,13 @@ impl State {
     /// The model is sent `transformedContent` (the message with the date and any attached
     /// context); the label uses the text the user typed.
     fn apply_user(&mut self, line: usize, data: &Value, at: Option<i64>) {
-        let typed = text(data, "content").unwrap_or_default();
-        self.prompt_records.push(PromptRecord::message(&typed));
+        let prompt = super::prompt_record(data);
+        let injected = matches!(prompt, PromptRecord::Excluded(PromptExclusion::Harness));
+        self.prompt_records.push(prompt);
         if !self.track_context {
             return;
         }
+        let typed = text(data, "content").unwrap_or_default();
         let sent = text(data, "transformedContent").unwrap_or_else(|| typed.clone());
         let mut content = MessageContent::text(sent);
         for attachment in data
@@ -507,13 +509,6 @@ impl State {
         let label = crate::pi::reconstruct::user_message_line(&typed)
             .map_or_else(|| "User message".into(), |line| format!("User · {line}"));
         let bytes = data.to_string().len() as u64;
-        let source = data
-            .get("source")
-            .and_then(Value::as_str)
-            .unwrap_or_default();
-        let injected = data.get("isAutopilotContinuation").and_then(Value::as_bool) == Some(true)
-            || source.starts_with("skill-")
-            || source.starts_with("agent-");
         let starter = injected
             .then_some("injectedContext")
             .or_else(|| bb_message_starter(&typed));

@@ -58,6 +58,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(Command::Show(args)) => return report::show(args),
         Some(Command::Skill(args)) => return report::skill(args),
     };
+    // Clap treats a false environment value as present when checking argument conflicts.
+    if serve.no_session_cache && serve.session_cache.is_some() {
+        clap::Error::raw(
+            clap::error::ErrorKind::ArgumentConflict,
+            "--session-cache cannot be used with --no-session-cache",
+        )
+        .exit();
+    }
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?

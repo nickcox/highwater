@@ -1,63 +1,38 @@
 use super::*;
+use crate::domain::{ModelTarget, ReportedUsage};
 
-fn file() -> tempfile::NamedTempFile {
-    tempfile::NamedTempFile::new().unwrap()
-}
-
-#[test]
-fn opencode_counts_the_calls_the_replay_counts() {
-    let db = file();
-    let writer = rusqlite::Connection::open(db.path()).unwrap();
-    for script in [
-        include_str!("../../fixtures/opencode/legacy-schema.sql"),
-        include_str!("../../fixtures/opencode/simple.sql"),
-        include_str!("../../fixtures/opencode/modern-schema.sql"),
-        include_str!("../../fixtures/opencode/modern.sql"),
-        // A compaction with recorded usage is a call; one without is not.
-        "INSERT INTO session_message VALUES ('msg_usage_compaction', 'ses_modern', 'compaction', 8, 70, 75,
-            '{\"status\":\"failed\",\"reason\":\"auto\",\"time\":{\"created\":70},\"cost\":0.01,\"tokens\":{\"input\":900,\"output\":1,\"reasoning\":0,\"cache\":{\"read\":0,\"write\":0}}}');",
-    ] {
-        writer.execute_batch(script).unwrap();
+fn call(model: Option<&str>, input_total: Option<u64>) -> NormalizedModelCall {
+    NormalizedModelCall {
+        tool_loadout_known: false,
+        retried: false,
+        index: 0,
+        source_record_id: String::new(),
+        target: ModelTarget {
+            model: model.map(str::to_owned),
+            ..Default::default()
+        },
+        reported_usage: ReportedUsage {
+            input_total,
+            ..Default::default()
+        },
+        stop_reason: None,
+        timestamps: Default::default(),
+        context_item_ids: Vec::new(),
+        tool_calls_after: Vec::new(),
+        compaction_before: None,
     }
-    for id in ["ses_synthetic", "ses_modern"] {
-        let calls = crate::opencode::storage::load_calls(db.path(), id).unwrap();
-        let replayed = crate::source::load(
-            &crate::source::SessionLocator::OpenCode {
-                database: db.path().into(),
-                native_id: id.into(),
-            },
-            None,
-        )
-        .unwrap();
-        assert_eq!(
-            SessionCalls::of(&calls),
-            SessionCalls::of(&replayed.normalized.model_calls),
-            "{id}"
-        );
-    }
-    let modern =
-        SessionCalls::of(&crate::opencode::storage::load_calls(db.path(), "ses_modern").unwrap());
-    assert_eq!(modern.count, 4);
-    assert_eq!(modern.peak_input, Some(900));
-    assert_eq!(
-        modern.models,
-        [ModelCalls {
-            model: "gpt-4.1".into(),
-            calls: 3
-        }]
-    );
 }
 
 #[test]
 fn call_figures_leave_out_placeholder_models_and_incomplete_inputs() {
-    let calls = SessionCalls::from_calls([
-        (Some("small"), Some(10)),
-        (Some("<synthetic>"), None),
-        (Some("large"), Some(300)),
-        (Some("small"), None),
-        (None, Some(20)),
-        (Some("large"), Some(200)),
-        (Some("other"), Some(5)),
+    let calls = SessionCalls::of(&[
+        call(Some("small"), Some(10)),
+        call(Some("<synthetic>"), None),
+        call(Some("large"), Some(300)),
+        call(Some("small"), None),
+        call(None, Some(20)),
+        call(Some("large"), Some(200)),
+        call(Some("other"), Some(5)),
     ]);
     assert_eq!(calls.count, 7);
     assert_eq!(calls.peak_input, Some(300));
@@ -70,7 +45,7 @@ fn call_figures_leave_out_placeholder_models_and_incomplete_inputs() {
         [("large", 2), ("small", 2), ("other", 1)]
     );
     assert_eq!(
-        serde_json::to_value(SessionCalls::from_calls([(Some("m"), None)])).unwrap(),
+        serde_json::to_value(SessionCalls::of(&[call(Some("m"), None)])).unwrap(),
         serde_json::json!({"count": 1, "peakInput": null, "models": [{"model": "m", "calls": 1}]})
     );
 }

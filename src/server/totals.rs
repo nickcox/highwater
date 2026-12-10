@@ -59,6 +59,7 @@ pub(super) struct TotalKey {
     size: Option<u64>,
     modified: Option<u128>,
     database_revision: Option<u64>,
+    database_instance: Option<u64>,
     started_ms: Option<i64>,
 }
 
@@ -72,6 +73,7 @@ impl TotalKey {
             size: session.byte_size,
             modified: session.modified_nanos,
             database_revision: session.source_revision,
+            database_instance: session.opencode_prompt.map(|state| state.instance),
             started_ms: session.started_at.map(|time| time.timestamp_millis()),
         })
     }
@@ -80,13 +82,20 @@ impl TotalKey {
         &self.locator
     }
 
-    pub(super) fn grew_since(&self, prior: &Self) -> bool {
+    pub(super) fn supersedes(&self, prior: &Self) -> bool {
         self.locator == prior.locator
             && self.started_ms == prior.started_ms
-            && self
-                .size
-                .zip(prior.size)
-                .is_some_and(|(size, old)| size > old)
+            && match (self.size, prior.size) {
+                (Some(size), Some(old)) => size > old,
+                (None, None) => {
+                    self.database_instance == prior.database_instance
+                        && self
+                            .database_revision
+                            .zip(prior.database_revision)
+                            .is_some_and(|(revision, old)| revision > old)
+                }
+                _ => false,
+            }
     }
 
     fn read(
@@ -279,7 +288,7 @@ struct IndexedDatabase {
 struct Worker {
     cache: Option<Cache>,
     sessions: Option<Arc<[SessionFile]>>,
-    complete: bool,
+    pruned: bool,
     all_checked: bool,
     refresh_at: Option<Instant>,
     identities: HashMap<TotalKey, Option<Identity>>,
@@ -339,8 +348,6 @@ impl Worker {
             .sessions
             .as_ref()
             .is_none_or(|sessions| !Arc::ptr_eq(sessions, &snapshot.sessions));
-        let completeness_changed = self.complete != snapshot.complete;
-        self.complete = snapshot.complete;
         let mut lookups = Vec::new();
         if changed {
             self.all_checked = false;
@@ -388,10 +395,8 @@ impl Worker {
                 .cache_operation(|cache| cache.file_prompts())
                 .unwrap_or_default();
         }
-        if snapshot.complete
-            && self.cache.as_ref().is_some_and(Cache::is_writer)
-            && (changed || completeness_changed || took_over)
-        {
+        if !self.pruned && snapshot.complete && self.cache.as_ref().is_some_and(Cache::is_writer) {
+            self.pruned = true;
             let references: HashSet<_> = snapshot
                 .sessions
                 .iter()
@@ -534,8 +539,9 @@ impl Worker {
             if cancelled.load(Ordering::Acquire) {
                 break;
             }
-            let stored =
-                self.cache_operation(|cache| cache.replace_database(database, &batch.prompts));
+            let stored = self.cache_operation(|cache| {
+                cache.replace_database(database, &batch.prompts, batch.retry)
+            });
             if stored.is_none() {
                 break;
             }
@@ -850,6 +856,91 @@ mod tests {
     const PI_LOG: &str = include_str!("../../fixtures/pi/copilot-economics.jsonl");
 
     #[test]
+    fn cache_prunes_only_on_the_first_complete_scan_as_writer() {
+        use super::super::{
+            sources::SourceSet,
+            tests::{opencode_session, search_json},
+        };
+
+        let directory = tempfile::tempdir().unwrap();
+        let sources = SourceSet {
+            pi_roots: vec![],
+            databases: vec![],
+            claude_roots: vec![],
+            vscode_user_dirs: vec![],
+            codex_homes: vec![],
+            copilot_homes: vec![],
+        };
+        let index = Index::default();
+        let open = || {
+            let location =
+                Location::new(&sources, Some(directory.path().join("cache.db"))).unwrap();
+            Cache::open(location, Some(&index)).unwrap()
+        };
+        let mut cache = open();
+        assert!(cache.try_writer().unwrap().is_some());
+        let mut session = opencode_session("session");
+        let added = opencode_session("added");
+        let orphan = opencode_session("orphan");
+        cache
+            .replace_database(
+                Path::new("synthetic.db"),
+                &[
+                    (session.id.clone(), "synthetic prompt".into()),
+                    (orphan.id.clone(), "stale prompt".into()),
+                ],
+                false,
+            )
+            .unwrap();
+        let mut writer = Worker {
+            cache: Some(cache),
+            ..Worker::default()
+        };
+        let mut reader = Worker {
+            cache: Some(open()),
+            ..Worker::default()
+        };
+        let catalog = SessionCatalog::new("test".into(), vec![session.clone()], false);
+        let indexed = || {
+            search_json(
+                &index,
+                &[opencode_session("session"), orphan.clone()],
+                "prompt",
+            )["indexed"]
+                .as_u64()
+                .unwrap()
+        };
+        writer.refresh(&catalog.snapshot().unwrap());
+        assert_eq!(indexed(), 2);
+        catalog.install(vec![session.clone()], true).unwrap();
+        writer.refresh(&catalog.snapshot().unwrap());
+        assert_eq!(indexed(), 1);
+
+        session.source_revision = Some(2);
+        for sessions in [
+            vec![session.clone()],
+            vec![session, added.clone()],
+            vec![added.clone()],
+        ] {
+            catalog.install(sessions, true).unwrap();
+            writer.refresh(&catalog.snapshot().unwrap());
+            assert_eq!(indexed(), 1);
+        }
+        reader.refresh(&catalog.snapshot().unwrap());
+        assert!(!reader.cache.as_ref().unwrap().is_writer());
+        drop(writer);
+
+        catalog.install(vec![added.clone()], false).unwrap();
+        reader.refresh_at = None;
+        reader.refresh(&catalog.snapshot().unwrap());
+        assert!(reader.cache.as_ref().unwrap().is_writer());
+        assert_eq!(indexed(), 1);
+        catalog.install(vec![added], true).unwrap();
+        reader.refresh(&catalog.snapshot().unwrap());
+        assert_eq!(indexed(), 0);
+    }
+
+    #[test]
     fn a_raced_read_publishes_only_complete_records_and_is_not_cached() {
         let temporary = tempfile::tempdir().unwrap();
         let source = temporary.path().join("source");
@@ -967,6 +1058,7 @@ mod tests {
             size: Some(stamp.byte_size),
             modified: stamp.modified_nanos,
             database_revision: None,
+            database_instance: None,
             started_ms: None,
         };
         let mut appended_in_hook = false;
@@ -1102,6 +1194,7 @@ mod tests {
             size: Some(stamp.byte_size),
             modified: stamp.modified_nanos,
             database_revision: None,
+            database_instance: None,
             started_ms: None,
         };
         let ReadResult::Current(read) = key.read(true, None, || {}) else {
@@ -1168,6 +1261,7 @@ mod tests {
                 size: Some(stamp.byte_size),
                 modified: stamp.modified_nanos,
                 database_revision: None,
+                database_instance: None,
                 started_ms: None,
             };
             let ReadResult::Current(read) = key.read(false, None, || {}) else {
