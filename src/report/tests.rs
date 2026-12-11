@@ -1584,6 +1584,42 @@ fn report_text_shows_small_partial_costs_and_ranges() {
 }
 
 #[test]
+fn report_text_groups_counts_and_uses_singular_turns_calls_and_kind_labels() {
+    use super::types::{KindTotal, StarterTotal};
+    let mut report = report_of(report_with_usage(&[Default::default()]));
+    report.scope.kind = "directory";
+    report.scope.directory = Some("example".into());
+    let session = &mut report.sessions[0];
+    session.cost_by_input = serde_json::json!({"medianUncached": 9357, "largestUncached": 20122});
+    session.turns_by_starter.insert(
+        "user".into(),
+        StarterTotal {
+            turns: 1,
+            calls: 1,
+            usd: None,
+        },
+    );
+    session.context_by_kind = vec![KindTotal {
+        kind: "toolResult".into(),
+        items: 1,
+        token_turns: 100,
+        share: 1.0,
+        estimated_cost: None,
+    }];
+    let text = report_text(&report);
+    assert!(text.contains("median/max uncached 9,357/20,122 tokens"));
+    assert!(text.contains("Turns by starter: user: 1 turn, 1 call,"));
+    assert!(text.contains("Context, by tokens sent: Tool result 100%"));
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(
+        json["sessions"][0]["contextByKind"][0]["kind"],
+        "toolResult"
+    );
+    report.sessions.clear();
+    assert!(report_text(&report).contains("Use --all to include sessions from every directory."));
+}
+
+#[test]
 fn report_complete_usage_and_text_average_have_explicit_coverage() {
     use crate::domain::ReportedUsage;
     let report = report_with_usage(&[ReportedUsage {

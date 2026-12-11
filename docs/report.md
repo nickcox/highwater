@@ -21,7 +21,7 @@ highwater skill install [--agent agents|claude-code] [--project | --dir PATH] [-
 
 **Speed.** A release build reports on 10 sessions in about two seconds, most of it spent finding the sessions. A debug build, such as `cargo run`, is about 15 times slower.
 
-**Show.** `show` prints the item's label and its text as Highwater counts it, cut at about `--max-tokens` tokens (default 4,000, at four characters a token). Tool results include the producing tool's name and arguments (cut to 500 characters) before the result, when recorded. `--lines A..B` selects a one-based inclusive line range; `--grep PATTERN` selects lines matching a regular expression, with `--around N` lines either side. Selected lines show their original line numbers, followed by `:` for range lines and grep matches, or a space for grep context lines. A `--` line separates non-adjacent groups. Overlapping matches include each line only once. Grep output ends with the number of matching lines out of the item's total lines, or an explicit no-match message; this summary is printed even when output is cut. These two selectors cannot be combined. The token limit still applies to the selected text, including line numbers and group separators. `--offset N` skips characters in that formatted text, not bytes; the cut message gives the next offset to use with the other options unchanged. Items measured from reported usage, such as the Unrecorded request context, have no text.
+**Show.** `session show` prints the item's label and its text as Highwater counts it, cut at about `--max-tokens` tokens (default 4,000, at four characters a token). Tool results include the producing tool's name and arguments (cut to 500 characters) before the result, when recorded. `--lines A..B` selects a one-based inclusive line range; `--grep PATTERN` selects lines matching a regular expression, with `--around N` lines either side. Selected lines show their original line numbers, followed by `:` for range lines and grep matches, or a space for grep context lines. A `--` line separates non-adjacent groups. Overlapping matches include each line only once. Grep output ends with the number of matching lines out of the item's total lines, or an explicit no-match message; this summary is printed even when output is cut. These two selectors cannot be combined. The token limit still applies to the selected text, including line numbers and group separators. `--offset N` skips characters in that formatted text, not bytes; the cut message gives the next offset to use with the other options unchanged. Items measured from reported usage, such as the Unrecorded request context, have no text.
 
 **Skill.** `skill install` writes `token-efficiency/SKILL.md` into a skills folder:
 
@@ -32,7 +32,7 @@ highwater skill install [--agent agents|claude-code] [--project | --dir PATH] [-
 
 `<repository>` is the top folder of the current git working tree, or the current folder when it is not in one. `--dir PATH` installs into `PATH` instead. The skill only works where Highwater is installed, so a project's copy is useful only to collaborators who have it. A different file already installed is kept unless `--force` is given, since it may have been edited.
 
-**Session list.** `highwater session list` lists the 20 most recently updated top-level sessions in the report scope, without opening them. Use `--search TEXT` to match every word, ignoring case, against titles, directories, prompts, branches and references. Search runs before `--last N`; a matching child includes its parent. `--children` includes child rows, and `--json` gives catalogue fields and the number of remaining top-level sessions. Text times use local time; JSON times use UTC. `--harness` reads only that harness's sources. Use `report` for costs and call counts.
+**Session list.** `highwater session list` lists the 20 most recently updated top-level sessions in the report scope, without opening them. Use `--search TEXT` to match every word, ignoring case, against titles, directories, first prompts, branches and references. Unlike the viewer, this command does not search later prompts. Search runs before `--last N`; a matching child includes its parent. `--children` includes child rows, and `--json` gives catalogue fields and the number of remaining top-level sessions. Text times use local time; JSON times use UTC. `--harness` reads only that harness's sources. Use `report` for costs and call counts.
 
 **Session turns.** `highwater session turns SESSION` lists one row per report turn. Use `--sort order|cost|calls` (default `order`), `--limit N` (default 30), `--offset N` and `--json`. Like `report`, it accepts `--tokenization`.
 
@@ -43,7 +43,7 @@ highwater session turns SESSION --sort cost
 highwater session turns SESSION --offset 30
 ```
 
-`highwater session show` replaces `highwater show`; the old spelling remains a hidden alias with the same behaviour. Both session commands restrict discovery to the harness in the session reference.
+`session turns` and `session show` restrict discovery to the harness in the session reference.
 
 ## Costs
 
@@ -78,7 +78,7 @@ Each session has:
 
 | Field | What it holds |
 | --- | --- |
-| `ref`, `harness`, `title`, `workingDirectory`, `parent`, `childSessions`, `startedAt`, `updatedAt` | What the session is. `ref` is the reference used in view links and by `show`. |
+| `ref`, `harness`, `title`, `workingDirectory`, `parent`, `childSessions`, `startedAt`, `updatedAt` | What the session is. `ref` is the reference used in view links and by `session show`. |
 | `models`, `calls`, `turns`, `userTurns`, `compactions`, `averageContextTokens`, `peakContextTokens` | Its size. `turns` counts all turns and `userTurns` counts turns the user started; the average covers calls with complete recorded prompt totals only. |
 | `compactionCalls` | The calls that wrote compaction summaries, where the harness records them: `calls` and `usd`, the low end of their cost. They are also counted in `calls` and `cost`. Text output gives their cost beside the number of compactions. |
 | `tokens` | Recorded subtotals: `prompt` (total input), `freshInput` (neither read from nor written to the cache), `cacheRead`, `cacheWrite`, `output` (including reasoning exactly once when known) and `reasoning`. Each has matching counts under `coverage`. |

@@ -359,7 +359,7 @@ impl FindingCost {
     }
 }
 
-/// An item a finding is about, for `highwater show`.
+/// An item a finding is about, for `highwater session show`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ItemRef {

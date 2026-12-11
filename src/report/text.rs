@@ -33,6 +33,9 @@ pub(super) fn write(out: &mut impl Write, report: &Report) -> io::Result<()> {
         _ => {}
     }
     writeln!(out, "{heading}")?;
+    if report.sessions.is_empty() && report.skipped.is_empty() && report.scope.kind == "directory" {
+        writeln!(out, "Use --all to include sessions from every directory.")?;
+    }
     writeln!(
         out,
         "Amounts are in USD. For calls covered by a subscription, the estimate uses API rates, not the subscription price."
@@ -65,6 +68,13 @@ fn json_usd(value: &serde_json::Value) -> String {
         .unwrap_or_else(|| "unknown cost".into())
 }
 
+fn json_count(value: &serde_json::Value) -> String {
+    value
+        .as_u64()
+        .map(grouped)
+        .unwrap_or_else(|| "unknown".into())
+}
+
 fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()> {
     let date = session
         .updated_at
@@ -93,9 +103,9 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         let prompt = session.tokens.coverage.prompt;
         let coverage = if prompt.missing_calls > 0 {
             format!(
-                " ({} of {} calls recorded)",
-                prompt.recorded_calls,
-                prompt.recorded_calls + prompt.missing_calls
+                " ({} of {} recorded)",
+                grouped(prompt.recorded_calls as u64),
+                plural(prompt.recorded_calls + prompt.missing_calls, "call")
             )
         } else {
             String::new()
@@ -108,7 +118,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
     if let Some(peak) = session.peak_context_tokens {
         facts.push(format!("peak {}", grouped(peak)));
     }
-    if session.user_turns > 1 {
+    if session.user_turns > 0 {
         facts.push(plural(session.user_turns, "user turn"));
     }
     if session.compactions > 0 {
@@ -125,16 +135,16 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
     writeln!(out, "  {}", facts.join(" · "))?;
     let input = &session.cost_by_input;
     writeln!(out, "  Input cost: uncached {} · reads {} · writes {} · output {} · median/max uncached {}/{} tokens",
-        json_usd(&input["uncached"]["usd"]), json_usd(&input["cacheRead"]["usd"]), json_usd(&input["cacheWrite"]["usd"]), json_usd(&input["output"]["usd"]), input["medianUncached"], input["largestUncached"])?;
+        json_usd(&input["uncached"]["usd"]), json_usd(&input["cacheRead"]["usd"]), json_usd(&input["cacheWrite"]["usd"]), json_usd(&input["output"]["usd"]), json_count(&input["medianUncached"]), json_count(&input["largestUncached"]))?;
     let bands: Vec<_> = session
         .cost_by_context_size
         .iter()
         .filter(|b| b.calls > 0)
         .map(|b| {
             format!(
-                "{}: {} calls {}",
+                "{}: {} {}",
                 b.prompt,
-                b.calls,
+                plural(b.calls, "call"),
                 b.usd.map(usd).unwrap_or_else(|| "unknown cost".into())
             )
         })
@@ -156,9 +166,9 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .iter()
         .map(|(starter, total)| {
             format!(
-                "{starter}: {} turns, {} calls, {}",
-                total.turns,
-                total.calls,
+                "{starter}: {}, {}, {}",
+                plural(total.turns, "turn"),
+                plural(total.calls, "call"),
                 total.usd.map(usd).unwrap_or_else(|| "unknown cost".into())
             )
         })
@@ -168,11 +178,15 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .expensive_turns
         .iter()
         .map(|turn| {
+            let first = json_count(&turn["firstCall"]);
+            let calls = if turn["firstCall"] == turn["lastCall"] {
+                format!("call {first}")
+            } else {
+                format!("calls {first}–{}", json_count(&turn["lastCall"]))
+            };
             format!(
-                "t{} (calls {}–{}, {}, {})",
-                turn["turn"],
-                turn["firstCall"],
-                turn["lastCall"],
+                "t{} ({calls}, {}, {})",
+                json_count(&turn["turn"]),
                 json_usd(&turn["usd"]),
                 turn["starter"].as_str().unwrap_or("")
             )
@@ -192,7 +206,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .context_by_kind
         .iter()
         .take(KIND_LIMIT)
-        .map(|kind| format!("{} {:.0}%", kind.kind, kind.share * 100.0))
+        .map(|kind| format!("{} {:.0}%", kind_label(&kind.kind), kind.share * 100.0))
         .collect();
     writeln!(out, "  Context, by tokens sent: {}", kinds.join(", "))?;
     let carried = &session.carried_context;
@@ -275,11 +289,29 @@ fn write_finding(out: &mut impl Write, finding: &Finding, session: Option<&str>)
         let reference = session.or(item.reference.as_deref()).unwrap_or("");
         writeln!(
             out,
-            "            highwater show {reference} '{}'",
+            "            highwater session show {reference} '{}'",
             item.item_id
         )?;
     }
     Ok(())
+}
+
+// The viewer's singular labels in web/src/lib/kind-labels.ts. The report keeps the JSON names.
+fn kind_label(kind: &str) -> &str {
+    match kind {
+        "system" => "System",
+        "toolDefinition" => "Tool definition",
+        "userMessage" => "User message",
+        "assistantMessage" => "Assistant message",
+        "toolResult" => "Tool result",
+        "compactionSummary" => "Compaction summary",
+        "customMessage" => "Agent-added context",
+        "branchSummary" => "Branch summary",
+        "thinking" => "Thinking",
+        "unrecordedContext" => "Unrecorded request context",
+        "other" => "Other",
+        _ => kind,
+    }
 }
 
 fn cost(cost: &FindingCost) -> String {

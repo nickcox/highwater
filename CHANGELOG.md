@@ -8,6 +8,8 @@
 
 - Live update and unfinished turn messages are clearer. Long paths in item lists keep their file names visible, and the inspector prompts wrap without a stray separator.
 
+- CLI help explains how to start the viewer and what the session cache stores. Text reports use the viewer's context item names and point to `highwater session show`; the old `highwater show` command is removed.
+
 - Text reports show cost ranges and amounts below one cent, and say how many calls have no price.
 
 - Start-up errors name the option and affected path or port. If Highwater finds no sessions, the terminal and viewer list the locations checked.

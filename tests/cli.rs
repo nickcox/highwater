@@ -69,6 +69,61 @@ fn occupied_port_is_reported_before_discovery() {
     assert!(output.stdout.is_empty());
 }
 
+#[test]
+fn invalid_report_harness_and_date_explain_valid_inputs() {
+    let home = tempfile::tempdir().unwrap();
+    let harness = cli(home.path())
+        .args(["report", "--harness", "claude"])
+        .output()
+        .unwrap();
+    assert!(!harness.status.success());
+    assert_eq!(
+        String::from_utf8_lossy(&harness.stderr).trim_end(),
+        "--harness claude: unknown harness. Choose from pi, opencode, claude-code, codex, copilot, vscode-copilot."
+    );
+    let since = cli(home.path())
+        .args(["report", "--since", "2026/01/01"])
+        .output()
+        .unwrap();
+    assert!(!since.status.success());
+    let stderr = String::from_utf8_lossy(&since.stderr);
+    assert!(stderr.contains("2026/01/01"));
+    assert!(stderr.contains("--since"));
+    assert!(stderr.contains("expected YYYY-MM-DD"));
+}
+
+#[test]
+fn command_help_names_the_viewer_options_and_uses_session_show() {
+    let home = tempfile::tempdir().unwrap();
+    let help = |args: &[&str]| {
+        let output = cli(home.path()).args(args).arg("--help").output().unwrap();
+        assert!(output.status.success());
+        String::from_utf8(output.stdout).unwrap()
+    };
+    assert!(help(&[]).contains("highwater serve --help"));
+    let serve = help(&["serve"]);
+    for text in [
+        "--port",
+        "auto, strict, heuristic or off",
+        "typed prompts for search",
+        "turn off prompt search",
+        "--pi-root",
+    ] {
+        assert!(serve.contains(text), "Missing {text}");
+    }
+    assert!(!serve.contains("--perf-diagnostics"));
+    assert!(!serve.contains("--session-root"));
+    assert!(help(&["session", "list"]).contains("first prompt"));
+    assert!(help(&["session", "turns"]).contains("most model calls"));
+    assert!(!cli(home.path())
+        .args(["show", "--help"])
+        .output()
+        .unwrap()
+        .status
+        .success());
+    assert!(help(&["session", "show"]).contains("context item's text"));
+}
+
 fn listed_harnesses(home: &Path, args: &[&str], root: &Path) -> Vec<String> {
     let output = cli(home)
         .env(

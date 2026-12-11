@@ -1,4 +1,4 @@
-//! `highwater report`, `show` and `skill`: a summary of where sessions spent tokens, for an
+//! `highwater report`, `session` and `skill`: a summary of where sessions spent tokens, for an
 //! agent skill (or a person) to suggest ways to use fewer. See docs/report.md.
 
 mod build;
@@ -45,20 +45,26 @@ const REPORT_SCHEMA_VERSION: u32 = 2;
 
 #[derive(Args, Debug)]
 pub(crate) struct ScopeArgs {
-    /// Report on sessions from every directory.
+    /// Include sessions from every directory.
     #[arg(long, conflicts_with = "dir")]
     all: bool,
-    /// Report on sessions run in this directory's git repository, including its other
-    /// worktrees, or in this directory when it is not in one. Defaults to the current
-    /// directory.
+    /// Include sessions from this directory's git repository and its other worktrees,
+    /// or from this directory if it is not in a repository. Defaults to the current directory.
     #[arg(long)]
     dir: Option<PathBuf>,
     /// Only sessions updated on or after this date (YYYY-MM-DD, UTC).
-    #[arg(long)]
+    #[arg(long, value_name = "YYYY-MM-DD", value_parser = parse_date)]
     since: Option<NaiveDate>,
     /// Only sessions from this harness: pi, opencode, claude-code, codex, copilot or vscode-copilot.
     #[arg(long)]
     harness: Option<String>,
+}
+
+fn parse_date(value: &str) -> Result<NaiveDate, &'static str> {
+    NaiveDate::parse_from_str(value, "%Y-%m-%d")
+        .ok()
+        .filter(|date| value.len() == 10 && date.to_string() == value)
+        .ok_or("expected YYYY-MM-DD (for example, 2026-01-01)")
 }
 
 #[derive(Args, Debug)]
@@ -75,6 +81,7 @@ pub(crate) struct ReportArgs {
     /// Write the report as JSON, for an agent to read, instead of text.
     #[arg(long)]
     json: bool,
+    /// How to estimate token counts: auto, strict, heuristic or off.
     #[arg(long, value_enum, default_value_t = TokenizationArg::Auto)]
     tokenization: TokenizationArg,
     /// Findings listed for each pattern: the most expensive over all the sessions, and
@@ -86,7 +93,7 @@ pub(crate) struct ReportArgs {
 }
 
 #[derive(Args, Debug)]
-pub(crate) struct ShowArgs {
+struct ShowArgs {
     /// The session's reference.
     session: String,
     /// The item's ID, as a report's finding gives it.
@@ -398,7 +405,7 @@ fn analyse(locator: &SessionLocator, config: AnalysisConfig) -> Analysed {
     Ok((normalized, analysis))
 }
 
-pub(crate) fn show(args: ShowArgs) -> Result<(), Error> {
+fn show(args: ShowArgs) -> Result<(), Error> {
     let sessions = crate::server::discover_session_sources(args.sources.clone(), &args.session)?;
     let session = sessions
         .iter()

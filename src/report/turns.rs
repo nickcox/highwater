@@ -31,6 +31,7 @@ enum Sort {
 struct TurnsArgs {
     /// The session's reference, including its harness prefix.
     session: String,
+    /// Sort by session order, highest estimated cost or most model calls.
     #[arg(long, value_enum, default_value_t = Sort::Order)]
     sort: Sort,
     /// Maximum number of turns to print.
@@ -42,6 +43,7 @@ struct TurnsArgs {
     /// Write structured JSON instead of a table.
     #[arg(long)]
     json: bool,
+    /// How to estimate token counts: auto, strict, heuristic or off.
     #[arg(long, value_enum, default_value_t = TokenizationArg::Auto)]
     tokenization: TokenizationArg,
     #[command(flatten)]
@@ -162,18 +164,21 @@ fn clipped(text: &str, width: usize) -> String {
     }
 }
 
-fn footer(total: usize, offset: usize, shown: usize) -> String {
+fn footer(total: usize, offset: usize, shown: usize) -> Option<String> {
     let next = offset.saturating_add(shown);
     let later = total.saturating_sub(next);
     if later > 0 {
-        format!("[{later} more turns: --offset {next}, or --sort cost]")
+        Some(format!(
+            "[{}: --offset {next}, or --sort cost]",
+            text::plural(later, "more turn")
+        ))
     } else if offset > 0 && total > 0 {
-        format!(
-            "[{} earlier turns: --offset 0, or --sort cost]",
-            offset.min(total)
-        )
+        Some(format!(
+            "[{}: --offset 0, or --sort cost]",
+            text::plural(offset.min(total), "earlier turn")
+        ))
     } else {
-        "[0 more turns]".into()
+        None
     }
 }
 
@@ -225,13 +230,13 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
             .unwrap_or_else(|| "? (unknown cost)".into());
         writeln!(
             out,
-            "{} · {} calls · {} turns ({} by the user) · {} · {} compactions",
+            "{} · {} · {} ({} by the user) · {} · {}",
             args.session,
-            analysis.model_calls.len(),
-            total,
-            user_turns,
+            text::plural(analysis.model_calls.len(), "call"),
+            text::plural(total, "turn"),
+            crate::domain::grouped(user_turns as u64),
             cost,
-            analysis.compactions.len()
+            text::plural(analysis.compactions.len(), "compaction")
         )?;
         writeln!(
             out,
@@ -271,7 +276,9 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
                 prompt
             )?;
         }
-        writeln!(out, "{}", footer(total, args.offset, selected.len()))?;
+        if let Some(footer) = footer(total, args.offset, selected.len()) {
+            writeln!(out, "{footer}")?;
+        }
     }
     Ok(())
 }
@@ -302,18 +309,26 @@ mod tests {
     #[test]
     fn footer_counts_only_later_turns_unless_at_the_end() {
         assert_eq!(
-            footer(31, 9, 5),
-            "[17 more turns: --offset 14, or --sort cost]"
+            footer(31, 9, 5).as_deref(),
+            Some("[17 more turns: --offset 14, or --sort cost]")
         );
         assert_eq!(
-            footer(31, 30, 1),
-            "[30 earlier turns: --offset 0, or --sort cost]"
+            footer(31, 30, 1).as_deref(),
+            Some("[30 earlier turns: --offset 0, or --sort cost]")
         );
         assert_eq!(
-            footer(31, 100, 0),
-            "[31 earlier turns: --offset 0, or --sort cost]"
+            footer(31, 100, 0).as_deref(),
+            Some("[31 earlier turns: --offset 0, or --sort cost]")
         );
-        assert_eq!(footer(31, 0, 31), "[0 more turns]");
-        assert_eq!(footer(0, 0, 0), "[0 more turns]");
+        assert_eq!(
+            footer(2, 0, 1).as_deref(),
+            Some("[1 more turn: --offset 1, or --sort cost]")
+        );
+        assert_eq!(
+            footer(2, 1, 1).as_deref(),
+            Some("[1 earlier turn: --offset 0, or --sort cost]")
+        );
+        assert_eq!(footer(31, 0, 31), None);
+        assert_eq!(footer(0, 0, 0), None);
     }
 }

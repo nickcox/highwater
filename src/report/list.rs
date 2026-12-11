@@ -10,7 +10,8 @@ pub(super) struct ListArgs {
     /// Maximum number of top-level sessions to list.
     #[arg(long, default_value_t = 20)]
     last: usize,
-    /// Match every word against the session's catalogue text, ignoring case.
+    /// Match every word against the title, directory, first prompt, branch or reference,
+    /// ignoring case. Does not search later prompts.
     #[arg(long)]
     search: Option<String>,
     /// Include child sessions under their parent.
@@ -142,6 +143,16 @@ fn rows<'a>(
     (rows, more)
 }
 
+fn prompt_preview(prompt: &str) -> String {
+    let prompt = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
+    let mut chars = prompt.chars();
+    let mut clipped: String = chars.by_ref().take(100).collect();
+    if chars.next().is_some() && !clipped.ends_with('…') {
+        clipped.push('…');
+    }
+    clipped
+}
+
 fn write_text(
     out: &mut impl Write,
     rows: &[Row<'_>],
@@ -207,29 +218,36 @@ fn write_text(
             writeln!(out, "{indent}  {}", details.join(" · "))?;
         }
         if let Some(prompt) = row.first_prompt {
-            let prompt = prompt.split_whitespace().collect::<Vec<_>>().join(" ");
-            let clipped: String = prompt.chars().take(100).collect();
-            writeln!(
-                out,
-                "{indent}  {clipped}{}",
-                if prompt.chars().count() > 100 {
-                    "…"
-                } else {
-                    ""
-                }
-            )?;
+            writeln!(out, "{indent}  {}", prompt_preview(prompt))?;
         }
     }
     if more == 0 {
         writeln!(out, "[0 more sessions]")
     } else {
-        writeln!(out, "[{more} more sessions: --last {}]", last + more)
+        writeln!(
+            out,
+            "[{}: --last {}]",
+            text::plural(more, "more session"),
+            last + more
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prompt_preview_does_not_add_a_second_ellipsis() {
+        let prefix = "x".repeat(99);
+        assert_eq!(
+            prompt_preview(&format!("{prefix}…more")),
+            format!("{prefix}…")
+        );
+        let plain = "x".repeat(100);
+        assert_eq!(prompt_preview(&format!("{plain}more")), format!("{plain}…"));
+        assert_eq!(prompt_preview("Short\n  prompt…"), "Short prompt…");
+    }
 
     #[test]
     fn search_matches_catalogue_words_and_children_remain_in_scope() {
