@@ -91,7 +91,7 @@ pub(super) struct ReportTurn<'a> {
     pub last_call: usize,
     pub starter: &'a str,
     pub prompt: Option<&'a str>,
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub recorded: Option<&'a crate::domain::RecordedTurn>,
 }
 
@@ -201,6 +201,7 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
                 } else {
                     None
                 },
+                #[cfg(test)]
                 recorded: recorded.map(|turn| &turn.turn),
             }
         })

@@ -3,6 +3,10 @@
 
 use super::{
     distinct, findings,
+    shared::{
+        cache_lifetime_ms, call_prices, compaction_call_ids, inherited, item_costs, report_turns,
+        tool_runs, turn_summaries, user_turns, ItemCost, CARRIED_AFTER_TURNS,
+    },
     types::{
         CarriedContext, CompactionCalls, FamilyTotal, FindingCost, FixedOverhead, FixedPart,
         KindTotal, Reconstruction, SessionCost, SessionReport, Thresholds, TokenStats, TokenTotals,
@@ -17,8 +21,6 @@ use crate::{
     server::SessionFile,
 };
 use std::collections::{BTreeMap, HashMap, HashSet};
-
-pub(super) use super::shared::*;
 
 pub(super) fn session_report(
     session: &SessionFile,
@@ -160,11 +162,7 @@ fn context_by_kind(analysis: &Analysis, costs: &[ItemCost]) -> Vec<KindTotal> {
             kind: kind.to_owned(),
             items,
             token_turns: cost.token_turns,
-            share: if total == 0 {
-                0.0
-            } else {
-                cost.token_turns as f64 / total as f64
-            },
+            share: cost.token_turns as f64 / total as f64,
             estimated_cost: cost.usd,
         })
         .collect();

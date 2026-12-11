@@ -2,8 +2,7 @@
 //! change is left to the reader. See docs/report.md.
 
 use super::{
-    build::{has_output_limit, ItemCost, LIMITABLE_FAMILIES},
-    shared::pause_ms,
+    shared::{has_output_limit, inherited, pause_ms, ItemCost, LIMITABLE_FAMILIES},
     text::plural,
     types::{CarriedContext, Finding, FindingCost, ItemRef, SessionReport, Thresholds, ToolRun},
 };
@@ -371,7 +370,7 @@ fn large_long_lived_results(
         .zip(costs)
         .filter(|(item, cost)| {
             item.kind == "toolResult"
-                && !super::build::inherited(item)
+                && !inherited(item)
                 && cost.tokens.unwrap_or(0) >= thresholds.large_result_tokens
                 && cost.present_calls >= thresholds.long_lived_calls
         })

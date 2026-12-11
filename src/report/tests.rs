@@ -1,12 +1,13 @@
 use super::{
     analyse, analyse_groups,
-    build::{
-        call_prices, command_family, command_key, fixed_overhead, has_output_limit, item_costs,
-        report_turns, session_report, turn_summaries, ItemCost, Paths,
-    },
+    build::{fixed_overhead, session_report},
     findings::keep_top,
     repository::repository_of,
     select,
+    shared::{
+        call_prices, command_family, command_key, has_output_limit, inherited, item_costs,
+        report_turns, turn_summaries, ItemCost, Paths,
+    },
     skill::install,
     types::{Finding, FindingCost, FixedOverhead, FixedPart, Thresholds, ToolRun},
     ReportArgs,
@@ -552,7 +553,7 @@ fn messages_inside_a_recorded_turn_do_not_split_it() {
         combined_calls: false,
     }
     .into()];
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0].recorded.unwrap().duration_ms, Some(123));
     assert_eq!(turns[0].prompt, Some("request"));
@@ -576,20 +577,20 @@ fn legacy_opencode_report_keeps_automatic_compaction_with_its_request() {
         native_id: "ses_synthetic".into(),
     };
     let (_, mut analysis) = analyse(&locator, CONFIG).expect("legacy analysis");
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(turns.len(), 1);
     assert_eq!((turns[0].first_call, turns[0].last_call), (1, 4));
     assert_eq!(turns[0].starter, "user");
     assert_eq!(user_turns(&analysis), [1, 1, 1, 1]);
     analysis.turns.clear();
-    assert!(super::build::report_turns(&analysis).len() > 1);
+    assert!(report_turns(&analysis).len() > 1);
 
     writer.execute_batch(r#"
         INSERT INTO message VALUES ('msg_new', 'ses_synthetic', 37, 37, '{"role":"user","time":{"created":37}}');
         INSERT INTO part VALUES ('prt_new', 'msg_new', 'ses_synthetic', 37, 37, '{"type":"text","text":"Next request"}');
     "#).expect("insert a prompt before compaction");
     let (_, analysis) = analyse(&locator, CONFIG).expect("legacy analysis");
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(turns.len(), 2);
     assert_eq!((turns[1].first_call, turns[1].last_call), (3, 4));
     assert_eq!(turns[1].starter, "user");
@@ -630,7 +631,7 @@ fn modern_opencode_report_counts_prompt_compacted_before_the_first_reply() {
         item.metadata.get("sourceMessageId").map(String::as_str) != Some("msg_new")
     }));
 
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(turns.len(), 2);
     assert_eq!((turns[1].first_call, turns[1].last_call), (3, 4));
     assert_eq!(turns[1].starter, "user");
@@ -638,7 +639,7 @@ fn modern_opencode_report_counts_prompt_compacted_before_the_first_reply() {
     assert_eq!(user_turns(&analysis), [1, 1, 2, 2]);
 
     analysis.turns[1].turn.prompt = None;
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(turns[1].starter, "user");
     assert_eq!(turns[1].prompt, None);
 }
@@ -660,7 +661,7 @@ fn legacy_opencode_report_counts_linked_queued_prompt_at_its_own_turn() {
         native_id: "ses_synthetic".into(),
     };
     let (_, mut analysis) = analyse(&locator, CONFIG).unwrap();
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(turns.len(), 2);
     assert_eq!((turns[1].first_call, turns[1].last_call), (3, 4));
     assert_eq!(turns[1].starter, "user");
@@ -703,7 +704,7 @@ fn modern_opencode_report_keeps_injected_context_in_the_request() {
         native_id: "ses_modern".into(),
     };
     let (_, mut analysis) = analyse(&locator, CONFIG).unwrap();
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(
         turns
             .iter()
@@ -750,7 +751,7 @@ fn copilot_counts_linked_queued_prompts_at_their_own_turn() {
         .metadata
         .insert("delivery".into(), "steering".into());
     analysis.context_items.push(steering);
-    let turns = super::build::report_turns(&analysis);
+    let turns = report_turns(&analysis);
     assert_eq!(turns.len(), 2);
     assert_eq!(turns[1].first_call, 5);
     assert_eq!(turns[1].starter, "user");
@@ -762,7 +763,7 @@ fn copilot_counts_linked_queued_prompts_at_their_own_turn() {
 fn turns_cover_every_call_and_harness_messages_do_not_count_as_user_turns() {
     for session in fixture_sessions() {
         let (_, mut analysis) = analyse(session.source_locator(), CONFIG).unwrap();
-        let turns = super::build::report_turns(&analysis);
+        let turns = report_turns(&analysis);
         let calls: Vec<_> = turns
             .iter()
             .flat_map(|turn| turn.first_call..=turn.last_call)
@@ -778,7 +779,7 @@ fn turns_cover_every_call_and_harness_messages_do_not_count_as_user_turns() {
         assert!(user_turns(&analysis).iter().all(|count| *count == 0));
         analysis.turns.clear();
         for item in &mut analysis.context_items {
-            if item.kind == "userMessage" && !super::build::inherited(item) {
+            if item.kind == "userMessage" && !inherited(item) {
                 if let Some(range) = item.presence.first_mut() {
                     range.start_call = 1;
                 }
@@ -786,7 +787,7 @@ fn turns_cover_every_call_and_harness_messages_do_not_count_as_user_turns() {
         }
         // Multiple messages at one call cannot create multiple turns. Calls from
         // unfinished requests remain covered even without a recorded turn.
-        let turns = super::build::report_turns(&analysis);
+        let turns = report_turns(&analysis);
         assert_eq!(turns.len(), usize::from(!analysis.model_calls.is_empty()));
     }
 }
@@ -2185,7 +2186,7 @@ fn bb_system_turn_is_not_a_user_turn() {
         }
         let mut first = true;
         for item in &mut analysis.context_items {
-            if item.kind != "userMessage" || super::build::inherited(item) {
+            if item.kind != "userMessage" || inherited(item) {
                 continue;
             }
             if first {
