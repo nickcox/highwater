@@ -165,7 +165,11 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
     writeln!(
         out,
         "  Recorded input: {} · cache rewrites: {} ({} after expiry), {}",
-        bands.join(" · "),
+        if bands.is_empty() {
+            "unknown".into()
+        } else {
+            bands.join(" · ")
+        },
         session.cache_rewrites.calls,
         session.cache_rewrites.after_expiry,
         session
@@ -180,7 +184,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .map(|(starter, total)| {
             format!(
                 "{}: {}, {}, {}",
-                starter_label(starter),
+                report_starter_label(starter),
                 plural(total.turns, "turn"),
                 plural(total.calls, "call"),
                 total.usd.map(usd).unwrap_or_else(|| "unknown cost".into())
@@ -205,7 +209,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
                     .filter(|v| v.is_finite())
                     .map(usd)
                     .unwrap_or_else(|| "unknown cost".into()),
-                starter_label(&turn.starter)
+                report_starter_label(&turn.starter)
             )
         })
         .collect();
@@ -374,6 +378,16 @@ fn fixed_overhead_summary(finding: &Finding) -> String {
         ),
         json_count(&facts["sessions"])
     )
+}
+
+fn report_starter_label(starter: &str) -> &str {
+    match starter {
+        "bbSystem" => "bb system message",
+        "bbWorkflow" => "bb workflow",
+        "guardianReview" => "guardian review",
+        "injectedContext" => "agent-added context",
+        _ => starter_label(starter),
+    }
 }
 
 pub(super) fn starter_label(starter: &str) -> &str {

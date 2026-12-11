@@ -1704,13 +1704,15 @@ fn report_text_keeps_calculated_peak_and_uses_compact_units() {
     let text = report_text(&report_of(unrecorded));
     assert!(text.contains("peak context 8"), "{text}");
     assert!(!text.contains("average recorded input"));
+    assert!(text.contains("Recorded input: unknown · cache rewrites:"));
 }
 
 #[test]
 fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
     use super::types::StarterTotal;
     let mut session = report_with_usage(&[Default::default()]);
-    for starter in ["harness", "agentMessage"] {
+    let starters = ["harness", "agentMessage", "bbSystem"];
+    for starter in starters {
         session.turns_by_starter.insert(
             starter.into(),
             StarterTotal {
@@ -1720,7 +1722,7 @@ fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
             },
         );
     }
-    session.expensive_turns = ["harness", "agentMessage"]
+    session.expensive_turns = starters
         .into_iter()
         .enumerate()
         .map(|(i, starter)| super::types::TurnSummary {
@@ -1738,7 +1740,10 @@ fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
     assert!(text.contains("message from another bb thread: 1 turn"));
     assert!(text.contains("t1 (call 1, $0.04, agent)"));
     assert!(text.contains("t2 (call 2, $0.04, message from another bb thread)"));
+    assert!(text.contains("bb system message: 1 turn"));
+    assert!(text.contains("t3 (call 3, $0.04, bb system message)"));
     assert!(!text.contains("harness"));
+    assert!(!text.contains("bbSystem"));
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(
         json["sessions"][0]["expensiveTurns"][0]["starter"],
@@ -1747,6 +1752,10 @@ fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
     assert_eq!(
         json["sessions"][0]["expensiveTurns"][1]["starter"],
         "agentMessage"
+    );
+    assert_eq!(
+        json["sessions"][0]["expensiveTurns"][2]["starter"],
+        "bbSystem"
     );
 }
 
