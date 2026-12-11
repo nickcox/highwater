@@ -7834,7 +7834,7 @@ function Bh(e, t) {
 }
 var Vh = "A range because the harness did not record whether its output count already includes reasoning tokens.", Hh = "Adds the costs of calls shown in the session. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost.";
 function Uh(e, t) {
-	return e?.amount == null ? "Unknown" : `${e.value}${t ? " (partial)" : ""}`;
+	return e?.amount == null ? "Unknown" : `${e.value}${t ? " (Partial)" : ""}`;
 }
 function Wh(e) {
 	let t = e.filter((e) => e.calls > 0), n = (e) => t.length && t.every((t) => t[e] !== null) ? t.reduce((t, n) => t + n[e], 0) : null;
