@@ -193,7 +193,7 @@
         type="button"
         onclick={() => onInspectCall(firstIncludedCall.index)}
       >
-        Inspect first included call · {firstIncludedCall.index}
+        Go to first appearance · {firstIncludedCall.index}
       </button>{/if}
     {#if selectedEstimate && (selectedEstimate.coverage !== 'complete' || selectedEstimate.method === 'characterHeuristic')}<p
         class="presence-note"

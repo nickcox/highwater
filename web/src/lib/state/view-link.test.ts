@@ -47,14 +47,14 @@ describe('bounded unversioned v1 view links', () => {
       expect(parseViewLink(hash).notice).not.toBe('');
   });
   it('uses the supplied saved display default unless a valid URL value overrides it', () => {
-    expect(parseViewLink('#session=x').state?.display).toBe('items');
+    expect(parseViewLink('#session=x').state?.display).toBe('itemTypes');
     expect(parseViewLink('#session=x', 'itemTypes').state?.display).toBe('itemTypes');
     expect(parseViewLink('#session=x&display=items', 'itemTypes').state?.display).toBe('items');
     expect(parseViewLink('#session=x&display=bad', 'itemTypes').state?.display).toBe('itemTypes');
     expect(parseViewLink('#session=x&display=items').state?.display).toBe('items');
     expect(parseViewLink('#session=x&display=itemTypes').state?.display).toBe('itemTypes');
     const invalid = parseViewLink('#session=x&display=bad');
-    expect(invalid.state?.display).toBe('items');
+    expect(invalid.state?.display).toBe('itemTypes');
     expect(invalid.notice).not.toBe('');
     expect(parseViewLink('#session=x&display=items&display=itemTypes').state).toBeNull();
     expect(viewLinkSignature(state, 0)).not.toBe(

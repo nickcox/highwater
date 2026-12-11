@@ -23,28 +23,28 @@ describe('ItemDetails presence feedback', () => {
         onInspectCall,
       },
     });
-    expect(screen.queryByRole('button', { name: /Inspect first included call/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Go to first appearance/ })).toBeNull();
     await view.rerender({ pinnedCallIndex: 2, callIndex: 2 });
-    await fireEvent.click(screen.getByRole('button', { name: 'Inspect first included call · 1' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Go to first appearance · 1' }));
     expect(onInspectCall).toHaveBeenLastCalledWith(1);
     await view.rerender({ pinnedCallIndex: 4, callIndex: 4 });
     expect(
-      screen.getByRole('button', { name: 'Inspect first included call · 1' }),
+      screen.getByRole('button', { name: 'Go to first appearance · 1' }),
     ).toBeInTheDocument();
     await view.rerender({ pinnedCallIndex: null, callIndex: null });
     expect(
-      screen.getByRole('button', { name: 'Inspect first included call · 1' }),
+      screen.getByRole('button', { name: 'Go to first appearance · 1' }),
     ).toBeInTheDocument();
     await view.rerender({ item: indexed.itemById.get('retained')! });
-    await fireEvent.click(screen.getByRole('button', { name: 'Inspect first included call · 2' }));
+    await fireEvent.click(screen.getByRole('button', { name: 'Go to first appearance · 2' }));
     expect(onInspectCall).toHaveBeenLastCalledWith(2);
     await view.rerender({ pinnedCallIndex: 2 });
-    expect(screen.queryByRole('button', { name: /Inspect first included call/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Go to first appearance/ })).toBeNull();
     await view.rerender({
       item: { ...indexed.itemById.get('summary')!, presence: [] },
       pinnedCallIndex: null,
     });
-    expect(screen.queryByRole('button', { name: /Inspect first included call/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Go to first appearance/ })).toBeNull();
   });
   it('omits the bulk-collapse action and preserves manually chosen sections across panel reopening', async () => {
     const indexed = indexTestAnalysis(testAnalysis());

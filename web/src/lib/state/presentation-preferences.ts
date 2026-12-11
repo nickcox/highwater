@@ -15,7 +15,7 @@ export const PRESENTATION_KEY = 'highwater.presentation.v1';
 export function defaultPresentationPreferences(): PresentationPreferences {
   return {
     version: 1,
-    river: { verticalScale: 'session', display: 'items' },
+    river: { verticalScale: 'session', display: 'itemTypes' },
     economics: { expanded: false, lastMode: 'cache', cacheView: 'tokens' },
   };
 }

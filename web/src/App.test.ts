@@ -171,6 +171,12 @@ async function renderLoaded() {
   return result;
 }
 
+async function renderLoadedInItems() {
+  const result = await renderLoaded();
+  await fireEvent.click(await screen.findByRole('button', { name: 'Items', exact: true }));
+  return result;
+}
+
 async function expandLifespans(): Promise<void> {
   const disclosure = document.querySelector('.lifespan-disclosure') as HTMLDetailsElement | null;
   if (disclosure && !disclosure.open) {
@@ -291,15 +297,24 @@ function deferred<T>(): {
 }
 
 describe('view links', () => {
+  it('defaults to Item types without a saved preference or explicit display', async () => {
+    await renderLoaded();
+    expect(await screen.findByRole('button', { name: 'Item types' })).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    expect(localStorage.getItem('highwater.presentation.v1')).toBeNull();
+  });
+
   it('uses the stored grouping when a link has no display parameter', async () => {
     const preferences = defaultPresentationPreferences();
-    preferences.river.display = 'itemTypes';
+    preferences.river.display = 'items';
     localStorage.setItem('highwater.presentation.v1', JSON.stringify(preferences));
     const writes = vi.spyOn(localStorage, 'setItem');
     window.history.replaceState(null, '', '/#session=one');
     await renderLoaded();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Item types' })).toHaveAttribute(
+      expect(screen.getByRole('button', { name: 'Items', exact: true })).toHaveAttribute(
         'aria-pressed',
         'true',
       ),
@@ -501,7 +516,7 @@ describe('Context River interactions', () => {
   it('changes chart colours without invalidating geometry or losing the investigation', async () => {
     const geometry = vi.spyOn(riverLayout, 'layoutContextRiver');
     try {
-      await renderLoaded();
+      await renderLoadedInItems();
       const river = screen.getByRole('application', { name: 'Context River' });
       const item = within(river).getByRole('button', { name: 'bash: npm test' });
       await fireEvent.click(item);
@@ -594,7 +609,10 @@ describe('Context River interactions', () => {
     const trigger = screen.getByRole('button', { name: 'Chart help' });
     await fireEvent.click(trigger);
     expect(trigger).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getByRole('group', { name: 'Chart help' })).toBeVisible();
+    const help = screen.getByRole('group', { name: 'Chart help' });
+    expect(help).toBeVisible();
+    expect(help).toHaveTextContent(/First call and Latest call to jump to either end/);
+    expect(help).toHaveTextContent(/Previous turn and Next turn.*move between recognised turns/);
     expect(screen.getByText(/modifier-wheel zoom/)).toBeInTheDocument();
     expect(
       screen.queryByText(/Token-turns count an item's estimated tokens/),
@@ -607,7 +625,7 @@ describe('Context River interactions', () => {
   });
 
   it('shows a styled context-item inspector on hover without changing the persistent panel', async () => {
-    await renderLoaded();
+    await renderLoadedInItems();
     const ribbon = screen.getByRole('button', { name: 'bash: npm test' });
     await fireEvent.pointerEnter(ribbon);
     expect(screen.getByRole('region', { name: 'Context item bash: npm test' })).toBeInTheDocument();
@@ -624,7 +642,7 @@ describe('Context River interactions', () => {
         expandedTruncated: false,
       };
     };
-    const { container } = await renderLoaded();
+    const { container } = await renderLoadedInItems();
     await fireEvent.click(screen.getByRole('button', { name: 'bash: npm test' }));
     expect(
       screen.getByText('bash: npm test', { selector: '.item-details h3' }),
@@ -654,7 +672,7 @@ describe('Context River interactions', () => {
   });
 
   it('keeps call and item inspectors compact until diagnostic disclosures are opened', async () => {
-    const { container } = await renderLoaded();
+    const { container } = await renderLoadedInItems();
     await fireEvent.click(screen.getByRole('button', { name: 'Pin model call 1' }));
 
     const callDetails = container.querySelector('.call-details')!;
@@ -696,7 +714,7 @@ describe('Context River interactions', () => {
   });
 
   it('highlights only the selected ribbon and its direct compaction successor', async () => {
-    const { container } = await renderLoaded();
+    const { container } = await renderLoadedInItems();
     await expandLifespans();
     await fireEvent.click(screen.getByRole('button', { name: 'bash: npm test' }));
     expect(screen.getByText('Selected item')).toBeInTheDocument();
@@ -710,7 +728,7 @@ describe('Context River interactions', () => {
   });
 
   it('does not highlight a compaction summary’s sibling sources as one selection group', async () => {
-    const { container } = await renderLoaded();
+    const { container } = await renderLoadedInItems();
     await expandLifespans();
     await fireEvent.click(screen.getByRole('button', { name: 'Compaction summary' }));
 
@@ -856,7 +874,7 @@ describe('Context River interactions', () => {
   });
 
   it('dismisses each inspector from its outer panel header without clearing the other', async () => {
-    const { container } = await renderLoaded();
+    const { container } = await renderLoadedInItems();
     await fireEvent.click(screen.getByRole('button', { name: 'bash: npm test' }));
     const itemClose = screen.getByRole('button', { name: 'Close context item' });
     const callClose = screen.getByRole('button', { name: 'Close pinned call' });
@@ -874,7 +892,7 @@ describe('Context River interactions', () => {
   });
 
   it('empty-space click preserves item selection while pinning a call', async () => {
-    const { container } = await renderLoaded();
+    const { container } = await renderLoadedInItems();
     await fireEvent.click(screen.getByRole('button', { name: 'bash: npm test' }));
     await fireEvent.click(container.querySelector('.plot-background')!, { clientX: 300 });
     expect(screen.getByText('Selected item')).toBeInTheDocument();
@@ -882,7 +900,7 @@ describe('Context River interactions', () => {
   });
 
   it('Reset clears selected item and pinned call', async () => {
-    await renderLoaded();
+    await renderLoadedInItems();
     await fireEvent.click(screen.getByRole('button', { name: 'bash: npm test' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Pin model call 2' }));
     await fireEvent.click(
@@ -917,7 +935,7 @@ describe('Context River interactions', () => {
       else Reflect.deleteProperty(HTMLElement.prototype, 'scrollWidth');
     };
 
-    await renderLoaded();
+    await renderLoadedInItems();
     await fireEvent.click(screen.getByRole('button', { name: 'bash: npm test' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Pin model call 2' }));
     await fireEvent.click(screen.getByRole('button', { name: 'Zoom in' }));
@@ -1019,13 +1037,13 @@ describe('Context River interactions', () => {
   });
 
   it('renders transcript labels as text rather than HTML', async () => {
-    const { container } = await renderLoaded();
+    const { container } = await renderLoadedInItems();
     expect(screen.getAllByText('<img src=x onerror=alert(1)>').length).toBeGreaterThan(0);
     expect(container.querySelector('img')).not.toBeInTheDocument();
   });
 
   it('supports keyboard item selection and staged Escape reset', async () => {
-    await renderLoaded();
+    await renderLoadedInItems();
     const ribbon = screen.getByRole('button', { name: 'bash: npm test' });
     ribbon.focus();
     await fireEvent.keyDown(ribbon, { key: 'Enter' });
@@ -1042,7 +1060,7 @@ describe('Context River interactions', () => {
   });
 
   it('does not let a focused SVG Escape clear selection and pin together', async () => {
-    await renderLoaded();
+    await renderLoadedInItems();
     await fireEvent.click(screen.getByRole('button', { name: 'Pin model call 2' }));
     const ribbon = screen.getByRole('button', { name: 'bash: npm test' });
     await fireEvent.click(ribbon);
@@ -1158,7 +1176,7 @@ describe('analysis cache freshness', () => {
         return oneRequests === 1 ? analysisResponse('one', '"one"') : pending.promise;
       }),
     );
-    await renderLoaded();
+    await renderLoadedInItems();
     await chooseSession('two');
     await waitFor(() =>
       expect(screen.getByRole('application', { name: 'Context River' })).toBeInTheDocument(),

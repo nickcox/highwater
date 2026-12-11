@@ -1353,13 +1353,13 @@
   function selectRibbon(event: MouseEvent, itemId: string): void {
     if (consumeSuppressedClick(event)) return;
     event.stopPropagation();
-    selectRibbonItem(itemId);
+    selectRibbonItem(itemId, event.detail > 0 ? pointerCallAtX(event.clientX, true) : null);
   }
 
-  function selectRibbonItem(itemId: string): void {
+  function selectRibbonItem(itemId: string, pointerCallIndex: number | null = null): void {
     onSelectItem(itemId);
-    const firstCall = indexed.itemById.get(itemId)?.presence[0]?.startCall;
-    if (firstCall !== undefined && indexed.callByIndex.has(firstCall)) onPinCall(firstCall);
+    const call = pointerCallIndex ?? indexed.itemById.get(itemId)?.presence[0]?.startCall;
+    if (call !== undefined && indexed.callByIndex.has(call)) onPinCall(call);
   }
 
   function activateGroup(event: MouseEvent, kind: ContextItemKind, memberIds: string[]): void {

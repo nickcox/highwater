@@ -28,7 +28,7 @@ export function isViewLinkFragment(hash: string): boolean {
 
 export function parseViewLink(
   hash: string,
-  defaultDisplay: ViewLinkState['display'] = 'items',
+  defaultDisplay: ViewLinkState['display'] = 'itemTypes',
 ): { state: ViewLinkState | null; notice: string } {
   if (!isViewLinkFragment(hash)) return { state: null, notice: '' };
   const invalid = {

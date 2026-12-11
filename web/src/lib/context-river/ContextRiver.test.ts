@@ -19,7 +19,14 @@ function economicsTrackButton(container: HTMLElement, name: string): HTMLButtonE
   return button;
 }
 
+const itemsPreferences = () => {
+  const preferences = defaultPresentationPreferences();
+  preferences.river.display = 'items';
+  return preferences;
+};
+
 const callbacks = () => ({
+  preferences: itemsPreferences(),
   onViewportChange: vi.fn<(status: RiverViewportStatus) => void>(),
   onSelectionVisibility: vi.fn<(status: { itemId: string; visible: boolean } | null) => void>(),
   onHoverCall: vi.fn<(index: number | null) => void>(),
@@ -883,7 +890,7 @@ describe('ContextRiver continuous viewport integration', () => {
     expect(view.getByRole('button', { name: 'Pin model call 261' })).toBeInTheDocument();
   });
 
-  it('pointer and keyboard ribbon activation pin the first included call, not the pointer call', async () => {
+  it('pins the pointer call on click and the first appearance on keyboard activation', async () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const handlers = callbacks();
     const view = render(ContextRiver, {
@@ -894,14 +901,14 @@ describe('ContextRiver continuous viewport integration', () => {
         expect.objectContaining({ ready: true }),
       ),
     );
-    const ribbon = view.getByRole('button', { name: 'bash: npm test' });
+    const ribbon = view.getByRole('button', { name: 'retained tail' });
     await fireEvent.click(ribbon, { detail: 1, clientX: 280, clientY: 200 });
-    expect(handlers.onSelectItem).toHaveBeenLastCalledWith('a');
-    expect(handlers.onPinCall).toHaveBeenLastCalledWith(1);
+    expect(handlers.onSelectItem).toHaveBeenLastCalledWith('retained');
+    expect(handlers.onPinCall).toHaveBeenLastCalledWith(4);
     for (const key of ['Enter', ' ']) {
       await fireEvent.keyDown(ribbon, { key });
-      expect(handlers.onSelectItem).toHaveBeenLastCalledWith('a');
-      expect(handlers.onPinCall).toHaveBeenLastCalledWith(1);
+      expect(handlers.onSelectItem).toHaveBeenLastCalledWith('retained');
+      expect(handlers.onPinCall).toHaveBeenLastCalledWith(2);
     }
     expect(handlers.onPinCall).toHaveBeenCalledTimes(3);
     await fireEvent.click(view.getByRole('button', { name: 'retained tail' }), { clientX: 280 });

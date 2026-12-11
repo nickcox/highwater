@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The Context River starts in **Item types**. In **Items**, clicking a band pins the call you clicked; **Go to first appearance** pins the first call that included the item. Chart help now names the call and turn buttons.
+
 - Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
 - Updated SQLite to fix a security issue when reading a session database that another user can modify, and updated the JSON parser to fix a crash while reading a session.

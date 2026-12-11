@@ -375,6 +375,8 @@ test('mocked app loads a session, selects an item, and navigates the chart', asy
   await page.goto('/');
   await assertLoaded(page);
   await expect(page.getByTestId('live-status')).toHaveText('Live updates: live');
+  await expect(page.getByRole('button', { name: 'Item types' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
 
   const screenshotDirectory = process.env.HIGHWATER_BASELINE_SCREENSHOTS;
   if (screenshotDirectory) {
@@ -426,7 +428,7 @@ test('mocked app loads a session, selects an item, and navigates the chart', asy
   expect(pageErrors).toEqual([]);
 });
 
-test('River ribbon activation pins first inclusion and explicit call inspection preserves the item', async ({
+test('River ribbon clicks pin the pointer call and first appearance preserves the item', async ({
   page,
 }) => {
   test.skip(integrated, 'Uses deterministic mocked API responses.');
@@ -434,15 +436,17 @@ test('River ribbon activation pins first inclusion and explicit call inspection 
   await page.goto('/');
   await assertLoaded(page);
   const river = page.getByRole('application', { name: 'Context River' });
-  const item = river.getByRole('button', { name: 'bash: npm test', exact: true });
-  await page.getByRole('button', { name: 'Pin model call 4', exact: true }).click();
-  await item.click();
-  await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
-  await page.getByRole('button', { name: 'Pin model call 4', exact: true }).click();
-  await expect(item).toHaveAttribute('aria-pressed', 'true');
-  await item.press('Enter');
-  await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   const laterItem = river.getByRole('button', { name: 'retained tail', exact: true });
+  await laterItem.click();
+  await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
+  await expect(page).toHaveURL(/(?=.*\bpin=3\b)(?=.*\bitem=retained\b)/);
+  await page.getByRole('button', { name: 'Go to first appearance · 2', exact: true }).click();
+  await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
+  await expect(laterItem).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Pin model call 4', exact: true }).click();
+  await laterItem.press('Enter');
+  await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   await laterItem.press('Space');
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   await expect(laterItem).toHaveAttribute('aria-pressed', 'true');
@@ -474,7 +478,7 @@ test('treemap selection offers first inclusion even when the item is present at 
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   await page
     .locator('.item-details')
-    .getByRole('button', { name: 'Inspect first included call · 1', exact: true })
+    .getByRole('button', { name: 'Go to first appearance · 1', exact: true })
     .click();
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
   await expect(tile).toHaveAttribute('aria-selected', 'true');
@@ -483,7 +487,7 @@ test('treemap selection offers first inclusion even when the item is present at 
     'true',
   );
   await expect(
-    page.locator('.item-details').getByRole('button', { name: /Inspect first included call/ }),
+    page.locator('.item-details').getByRole('button', { name: /Go to first appearance/ }),
   ).toHaveCount(0);
 });
 
@@ -3172,7 +3176,7 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
   await page.setViewportSize({ width: 1440, height: 1000 });
   const inspectFirst = page
     .locator('.item-details')
-    .getByRole('button', { name: 'Inspect first included call · 1', exact: true });
+    .getByRole('button', { name: 'Go to first appearance · 1', exact: true });
   await expect(inspectFirst).toHaveCount(0);
   await page.getByRole('button', { name: 'Pin model call 2', exact: true }).click();
   await expect(inspectFirst).toBeVisible();

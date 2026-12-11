@@ -125,9 +125,10 @@
       <li>Use pinch or modifier-wheel zoom; ordinary page scrolling remains available.</li>
       <li>
         Type a call number between the call buttons and press Enter to pin it without changing zoom.
-        Use « and » to pin the first and latest calls. Use ⇤ and ⇥, Shift+← / Shift+→ or H / L to
-        move between recognised turns. Previous turn goes to the current turn’s start first. Drag an
-        area to zoom to a range.
+        Use <strong>Previous call</strong> and <strong>Next call</strong> to step one call at a time,
+        or <strong>First call</strong> and <strong>Latest call</strong> to jump to either end.
+        Use <strong>Previous turn</strong> and <strong>Next turn</strong>, Shift+← / Shift+→ or H / L
+        to move between recognised turns. Previous turn goes to the current turn’s start first.
       </li>
       <li>The lifespan list spans the full session; filter or search it to locate an item.</li>
       <li>Use Find in lifespans from Composition to open and focus a selected item's row.</li>
