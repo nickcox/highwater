@@ -52,8 +52,7 @@
   let lastReadHash = typeof window === 'undefined' ? '' : window.location.hash;
   let lastUrlSignature = '';
   let replaceNextUrl = false;
-  let rangeUrlTimer: number | null = null;
-  let scheduledRangeUrl: { hash: string; signature: string } | null = null;
+  let scheduledRangeUrl: { timer: number; hash: string; signature: string } | null = null;
   let viewRestoreQueued = false;
   let restoringView = false;
 
@@ -111,6 +110,18 @@
     };
   });
 
+  function defaultView(session: string, display: ViewLinkState['display']): ViewLinkState {
+    return {
+      session,
+      view: 'river',
+      display,
+      scope: 'cumulative',
+      range: null,
+      pin: null,
+      item: null,
+    };
+  }
+
   function readViewUrl(): void {
     if (lastReadHash === window.location.hash) return;
     lastReadHash = window.location.hash;
@@ -124,15 +135,7 @@
     pendingViewLink =
       parsed.state ??
       ($sessionController.selectedSessionId
-        ? {
-            session: $sessionController.selectedSessionId,
-            view: 'river',
-            display: storedDisplay,
-            scope: 'cumulative',
-            range: null,
-            pin: null,
-            item: null,
-          }
+        ? defaultView($sessionController.selectedSessionId, storedDisplay)
         : null);
     if (
       pendingViewLink &&
@@ -163,15 +166,10 @@
         pendingViewLink = null;
         return;
       }
-      requested = {
-        session: snapshot.selectedSessionId,
-        view: 'river',
-        display: readPresentationPreferences().river.display,
-        scope: 'cumulative',
-        range: null,
-        pin: null,
-        item: null,
-      };
+      requested = defaultView(
+        snapshot.selectedSessionId,
+        readPresentationPreferences().river.display,
+      );
     }
     if (snapshot.selectedSessionId !== requested.session || !snapshot.indexed) return;
     // Waits for the River to mount, so the linked range is applied at the River's size.
@@ -193,8 +191,7 @@
   }
 
   function cancelRangeUrl(): void {
-    if (rangeUrlTimer !== null) window.clearTimeout(rangeUrlTimer);
-    rangeUrlTimer = null;
+    if (scheduledRangeUrl) window.clearTimeout(scheduledRangeUrl.timer);
     scheduledRangeUrl = null;
   }
 
@@ -227,12 +224,12 @@
     if (!replaceNextUrl && lastUrlSignature !== '' && signature === lastUrlSignature) {
       if (scheduledRangeUrl?.hash === hash) return;
       cancelRangeUrl();
-      scheduledRangeUrl = { hash, signature };
-      rangeUrlTimer = window.setTimeout(() => {
+      const timer = window.setTimeout(() => {
         const scheduled = scheduledRangeUrl;
         cancelRangeUrl();
         if (urlMounted && scheduled) commitViewUrl(scheduled.hash, scheduled.signature, false);
       }, 400);
+      scheduledRangeUrl = { timer, hash, signature };
       return;
     }
     const previous = scheduledRangeUrl;
