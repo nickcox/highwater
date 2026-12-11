@@ -1,4 +1,3 @@
-/** Shared errors/checks; these checks do not claim exhaustive runtime JSON validation. */
 export class AnalysisValidationError extends Error {
   constructor(message: string) {
     super(message);

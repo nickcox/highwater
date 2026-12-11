@@ -19,8 +19,6 @@ const isAmount = (value: unknown): value is number =>
 const isCount = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 
-/** A call's cost assessment must say what it is and agree with itself: only unknown
- * costs lack an amount, and only a range has a high end above the amount. */
 export function assertCostAssessment(call: ModelCall): void {
   const cost: CostAssessment | undefined = call.costAssessment;
   const fail = (reason: string): never => {
@@ -84,8 +82,6 @@ function assertSubtotal(subtotal: CostSubtotal | undefined, description: string)
   if (!isAmount(low) || !isAmount(high) || high < low) fail();
 }
 
-/** Like the other session subtotals, the cost summary is checked for internal
- * consistency; each call's assessment is checked separately. */
 export function assertCostSummary(summary: CostSummary | undefined): void {
   if (!summary) throw new AnalysisValidationError('Session has no cost summary');
   assertSubtotal(summary.billed, 'billed');

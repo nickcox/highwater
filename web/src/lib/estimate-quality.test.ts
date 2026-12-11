@@ -8,7 +8,6 @@ function indexed(): IndexedAnalysis {
   return indexTestAnalysis(testAnalysis());
 }
 
-/** A session whose estimates were compared with the reported input on 12 calls. */
 function reconciled(medianShare: number): IndexedAnalysis {
   const value = indexed();
   value.analysis.session.reconciliationComparableCalls = 12;

@@ -34,7 +34,6 @@ async function open(
   await expect(
     page.locator('#embed').getByRole('application', { name: 'Context River' }),
   ).toBeVisible();
-  // With a call section, following pins the latest call, so only earlier calls can be stepped to.
   await expect(
     page
       .locator('#embed')
@@ -105,7 +104,6 @@ test('built module uses its container and theme without changing the host page o
   await expect(group).toBeFocused();
   await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   await app.getByRole('button', { name: 'Clear selected item and pinned call' }).click();
-  // In the compact view this button is inside the closed Zoom menu.
   await expect(app.locator('button[aria-label="Fit all calls"]')).toBeDisabled();
   await app.getByRole('application', { name: 'Context River' }).focus();
   await page.evaluate(() =>
@@ -263,7 +261,6 @@ test('the panel order shows the latest call first and follows new calls until an
   await expect(heading).toHaveText('Latest call');
   const pressed = await follow.evaluate((el) => getComputedStyle(el).backgroundColor);
 
-  // Selecting it again stops following and keeps the pinned call.
   await follow.click();
   await expect(follow).toHaveAttribute('aria-pressed', 'false');
   expect(await follow.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe(pressed);
@@ -276,7 +273,6 @@ test('the panel order shows the latest call first and follows new calls until an
   await follow.click();
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
 
-  // While following, clearing removes only the selected item.
   const clearItem = app.getByRole('button', { name: 'Clear selected item', exact: true });
   await expect(clearItem).toBeDisabled();
   const largest = app.locator('.call-overview ol button').first();
@@ -294,7 +290,6 @@ test('the panel order shows the latest call first and follows new calls until an
   await page.keyboard.press('Escape');
   await expect(app.locator('#pinned-call-summary')).toHaveText(`Pinned call ${last}`);
 
-  // Without following, clearing removes the pinned call too, and new calls do not pin one.
   await follow.click();
   await app.getByRole('button', { name: 'Clear selected item and pinned call' }).click();
   await expect(app.locator('#pinned-call-summary')).toHaveCount(0);
@@ -377,7 +372,6 @@ test('the compact density shows the full River navigation from a narrower width'
       .getByRole('button', { name, exact: true })
       .evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
-  // Without Copy link, the title and actions fit together even in this narrow panel.
   await setWidth(400);
   const header = app.locator('.river-panel .panel-head');
   await expect(header.getByRole('button', { name: 'Copy view link' })).toHaveCount(0);
@@ -392,7 +386,6 @@ test('the compact density shows the full River navigation from a narrower width'
   // The session view is 24px narrower than the embed: 506px uses the menu.
   await setWidth(530);
   await expect(fitAll).toBeHidden();
-  // At 536px each row fits; the standard density would still use the menu.
   await setWidth(560);
   await expect(fitAll).toBeVisible();
   expect(await rowTop('Latest call')).toBe(await rowTop('Fit all calls'));
@@ -457,8 +450,6 @@ test('a narrow panel keeps view controls visible and puts zoom controls in a men
     .evaluate((el) => el.getBoundingClientRect().top);
   expect(chartTop).toBeLessThan(900);
 
-  // The navigation waits until its controls and the scale and display toggles each fit on one
-  // row. The chart header switches labels based on the width inside the chart panel.
   await page.setViewportSize({ width: 700, height: 900 });
   await app.evaluate((el) => {
     el.style.width = '575px';
@@ -486,7 +477,6 @@ test('a narrow panel keeps view controls visible and puts zoom controls in a men
     useInnerText: true,
   });
   await page.setViewportSize({ width: 900, height: 900 });
-  // The summary and the call overview's lists change together.
   await app.evaluate((el) => {
     el.style.width = '790px';
   });
@@ -547,7 +537,6 @@ test('the compact bb panel uses smaller controls, List view, a lifespans filter 
     el.style.width = '420px';
   });
 
-  // Following a long session shows its recent calls, not the whole session.
   const long = sessionScenario('longSession');
   await page.evaluate(
     (analysis) => window.highwaterHarness.replace(analysis),
@@ -661,7 +650,6 @@ test('legends stay in view while a zoomed chart is scrolled to recent calls', as
     toWireAnalysis(long),
   );
   const scroller = app.locator('.river-scroll');
-  // Following a long session zooms to its recent calls, scrolled to the right.
   await expect.poll(() => scroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
   const inView = async (selector: string) => {
     const area = (await scroller.boundingBox())!;

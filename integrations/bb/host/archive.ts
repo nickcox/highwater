@@ -8,7 +8,7 @@ export const ARCHIVE_LIMIT = 32 * 1024 * 1024;
 export const EXPANDED_LIMIT = 128 * 1024 * 1024;
 export type ArchiveFormat = 'tar.gz' | 'zip';
 
-/** Read only expected release members. Never extract archive paths onto the filesystem. */
+/** Never extract archive paths onto the filesystem. */
 export async function readReleaseArchive(
   bytes: Buffer,
   format: ArchiveFormat,

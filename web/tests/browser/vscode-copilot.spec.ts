@@ -21,7 +21,6 @@ test('integrated VS Code Copilot catalogue, trace records, cost and timing', asy
   await page.goto('/');
   const sessions: Listed[] = (await (await page.request.get('/api/sessions')).json()).sessions;
   const copilot = sessions.filter((session) => session.harness === 'vscode-copilot');
-  // The empty session is not offered.
   expect(copilot.map((session) => session.displayName).sort()).toEqual([
     'Fix the failing parser test',
     'Summarise the service',
@@ -31,8 +30,7 @@ test('integrated VS Code Copilot catalogue, trace records, cost and timing', asy
   const agent = copilot.find((session) => session.displayName === 'Fix the failing parser test')!;
   expect(agent.workingDirectory).toBe('/home/dev/my project');
 
-  // The page may already have opened any of these sessions on load, which makes the browser's own
-  // request for it a 304 with no body, so read each analysis with a separate request.
+  // The browser may already have loaded a session and get a bodyless 304. Fetch separately for assertions.
   const response = await page.request.get(`/api/sessions/${agent.id}/analysis`);
   expect(response.status()).toBe(200);
   const analysis = await response.json();
@@ -43,7 +41,6 @@ test('integrated VS Code Copilot catalogue, trace records, cost and timing', asy
   expect(analysis.session.recordsCostComponents).toBe(false);
   expect(analysis.session.callTimingBasis).toBe('vscode-copilot-trace-spans');
   expect(analysis.modelCalls).toHaveLength(3);
-  // The first request's two calls have trace records; the second request's call does not.
   expect(analysis.modelCalls[0].timing.basis).toBe('vscode-copilot-trace-spans');
   expect(analysis.modelCalls[2].timing.basis).toBeNull();
   expect(analysis.contextItems.some((item: { kind: string }) => item.kind === 'system')).toBe(true);
@@ -61,7 +58,6 @@ test('integrated VS Code Copilot catalogue, trace records, cost and timing', asy
   await page.getByRole('button', { name: 'Pin model call 3', exact: true }).press('Enter');
   await expect(details).toContainText('Trace unavailable');
 
-  // A Claude call through Copilot, with cache reads and writes.
   const remote = copilot.find((session) => session.displayName === 'Summarise the service')!;
   const remoteAnalysis = await (
     await page.request.get(`/api/sessions/${remote.id}/analysis`)

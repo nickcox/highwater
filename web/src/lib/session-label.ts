@@ -16,7 +16,6 @@ const otherYear = new Intl.DateTimeFormat(undefined, {
 });
 const sizeFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits: 1 });
 
-/** Local date and time, with the year only when it is not the current year. */
 export function formatSessionTime(iso: string | null, now = new Date()): string | null {
   if (!iso) return null;
   const date = new Date(iso);
@@ -42,9 +41,7 @@ export function pickerTitle(s: SessionListItem): string {
   });
 }
 
-/** Labels for the session button. Each shows the session's last-changed time,
- * which is what the list is sorted by. Identical labels get the file name (or
- * reference) appended so every session can be told apart. */
+/** Use the sort time in the label and append file names if needed to distinguish sessions. */
 export function sessionLabels(
   sessions: readonly SessionListItem[],
   showHarness: boolean,
@@ -81,7 +78,6 @@ export function sessionLabels(
   );
 }
 
-/** One line describing the selected session in more detail than its label. */
 export function sessionDetailLine(session: SessionListItem, now = new Date()): string {
   return [
     formatSessionTime(session.startedAt, now) &&

@@ -2,7 +2,6 @@ import type { CallTiming } from '../types';
 
 const RATE = 'The rate is reported output, including reasoning, over that time.';
 
-/** What a call's response time measures, if available. */
 export function timingExplanation(basis: CallTiming['basis'], needsTrace: boolean): string {
   switch (basis) {
     case 'vscode-copilot-trace-spans':

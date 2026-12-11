@@ -103,7 +103,6 @@ for (const width of [320, 500, 1280]) {
       await page.getByRole('combobox', { name: 'Sort by' }).selectOption('calls');
       await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('calls');
     } else {
-      // The sort buttons must be in the tab order, not just clickable.
       await table.focus();
       await page.keyboard.press('Tab');
       const title = table.getByRole('button', { name: /^Title/ });

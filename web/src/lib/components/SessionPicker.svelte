@@ -59,9 +59,7 @@
     lastSaved = next;
     try {
       localStorage.setItem(storageKey, next);
-    } catch {
-      /* Storage can be unavailable. */
-    }
+    } catch {}
   });
   let unique = $derived([...new Map(sessions.map((s) => [s.id, s])).values()]);
   let selected = $derived(unique.find((s) => s.id === selectedId));

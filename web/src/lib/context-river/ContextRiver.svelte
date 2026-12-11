@@ -197,8 +197,6 @@
   let groupBreakdownReturnElement: HTMLElement | SVGElement | null = null;
   const groupFocus = createOverlayFocus();
   const economicsInspectFocus = createOverlayFocus();
-  /** The item type under the pointer, shown in a card beside it. `x` and `y` are relative to
-   * the chart; `flip` puts the card on the pointer's left near the right edge. */
   let hoveredGroup = $state.raw<{
     kind: ContextItemKind;
     total: number;
@@ -216,7 +214,6 @@
   } | null>(null);
   /** Null means Fit all; otherwise this is the CSS-pixel distance between adjacent calls. */
   let callSpacing = $state<number | null>(null);
-  // Keep an explicit range fitted through responsive reflow; other navigation clears it.
   let requestedRange = $state<RequestedRange | null>(null);
   let pendingRangeResize = $state<RequestedRange | null>(null);
   let lastPositionSignature = '';
@@ -309,8 +306,7 @@
       selectionViewportScrollLeft - measuredChartOffsetX + observedWidth,
     ),
   );
-  // The ribbons are always laid out at the session scale, so panning never rebuilds them.
-  // "Visible calls" stretches the drawing vertically about the plot's bottom edge instead.
+  // Lay out at session scale so panning does not rebuild ribbons for the visible scale.
   let canonicalRiver = $derived(
     layoutContextRiver(
       indexed,
@@ -414,10 +410,7 @@
       const first = river.columns.findIndex((column) => column.callIndex === turn.firstCall);
       const last = river.columns.findIndex((column) => column.callIndex === turn.lastCall);
       if (first < 0 || last < 0) return [];
-      // The tick is on the turn's first call, under its label. The band under the axis runs
-      // from that tick to the call after the turn, where the next turn's tick would be. The last
-      // call is at the plot's right edge, so a band ending there extends into the right margin
-      // by half a call, which keeps a one-call turn visible.
+      // Extend the final turn into the right margin so a one-call turn at the edge remains visible.
       const start = river.columns[first].x;
       const end = river.columns[last].x;
       const right =
@@ -465,7 +458,6 @@
     }),
   );
   let columnByCall = $derived(new Map(river.columns.map((column) => [column.callIndex, column])));
-  // Individual-item ribbons only; grouped Item types bands have no item emphasis.
   let ribbonByItemId = $derived(
     new Map(
       river.ribbons
@@ -514,9 +506,7 @@
             ({ connector }) =>
               connector.fromItemId === focusedItemId ||
               connector.toItemId === focusedItemId ||
-              // A summary highlights all the flows that lead to it.
               (connector.kind !== 'kept' && connector.summaryItemId === focusedItemId) ||
-              // A removed item highlights the flow from the compaction's input as well as its own.
               (connector.kind === 'input' &&
                 (indexed.compactionBySourceId.get(focusedItemId!) ?? []).some(
                   (compaction) => compaction.id === connector.compactionId,
@@ -591,16 +581,12 @@
     untrack(visibilityChanged);
   });
 
-  // Before the DOM takes new call positions or a new width, remember which call is in view so
-  // the view can be moved back to it afterwards. The values read first are the ones that move
-  // the columns; the rest is read without tracking.
+  // Track only values that move the columns; capture the old anchor before those changes reach the DOM.
   $effect.pre(() => {
     void [positionSignature, observedWidth, callSpacing, requestedRange];
     untrack(captureAnchorBeforeUpdate);
   });
 
-  // After the DOM update: apply pending scroll adjustments and navigation, then publish the
-  // viewport. The values read first are everything that can move the chart or is waiting for it.
   $effect(() => {
     void [
       navigationCommand,
@@ -799,7 +785,6 @@
   function currentStatus(): RiverViewportStatus {
     const clientWidth = measuredClientWidth();
     const ready = hasObservedWidth || clientWidth > 0;
-    // Every caller has just measured the offset in syncScaleViewportMetrics.
     const contentOffsetX = measuredChartOffsetX;
     const range = ready
       ? visibleCallRange(viewportColumns, host.scrollLeft, clientWidth, contentOffsetX)
@@ -1296,7 +1281,6 @@
   }
 
   function refreshEconomicsOverlay(): void {
-    // Only an open breakdown is positioned against the page, so other scrolls need no update.
     if (!economicsEventBreakdown) return;
     economicsBreakdownStyle = positionEconomicsBreakdown();
     if (host && !economicsAnchorVisible(host, economicsEventBreakdown))
@@ -1311,8 +1295,6 @@
     economicsTrackComponent?.closeEventBreakdown(returnFocus);
   }
 
-  /** Selects the summary of the compaction before `callIndex`, whose details show the
-   * compaction. */
   function inspectCompaction(callIndex: number): void {
     const compaction = indexed.analysis.compactions.find(
       (event) => event.beforeModelCall === callIndex,
@@ -1413,8 +1395,6 @@
     }
   }
 
-  /** Up/Down move to the item above or below at the pinned call (or the ribbon's
-   * first call); Home/End move to the bottom and top of that call's stack. */
   function moveRibbonFocus(
     event: KeyboardEvent,
     ribbon: ContextRiverLayout['ribbons'][number],
@@ -1471,7 +1451,6 @@
     }
   }
 
-  /** Thinner than a pixel as drawn, after the "Visible calls" stretch. */
   function isSubpixel(ribbon: ContextRiverLayout['ribbons'][number]): boolean {
     return ribbon.thinnest * verticalStretch < 1;
   }
@@ -1540,10 +1519,7 @@
 </div>
 <div class="chart-frame" style:--plot-left={`${margin.left}px`}>
   <div class="chart-plot" bind:this={chartPlot}>
-    <!-- The axis overlay covers only the plot. While the chart is scrolled, this also covers the
-         left margin above and below it, so compaction markers, turn ticks and call labels are
-         hidden at the axis like the ribbons. At the start it is left out, because the first call's
-         label and marks extend left of the axis. -->
+    <!-- Leave the left margin uncovered at the start so it does not clip the first call's label and marks. -->
     {#if isScrolled}
       <div class="vertical-axis-margin-cover" style:height={`${height}px`}></div>
     {/if}
@@ -1599,8 +1575,6 @@
           ? 'Token geometry is unavailable; ribbon regions are structural placeholders, not measured token widths.'
           : ''}
       </span>
-      <!-- Leaving the chart only clears the hover crosshair; keyboard users work with the River
-           container above. -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="river-canvas"
@@ -1822,7 +1796,6 @@
                     else selectFromKeyboard(event, ribbon.itemId);
                   }}
                 >
-                  <!-- An item type's details follow the pointer in a card instead. -->
                   {#if !isGroup}<title>{ribbonLabel}</title>{/if}
                 </path>
               </g>
@@ -1851,7 +1824,6 @@
         <!-- Marks that change on hover, pin or selection live in a separate layer so
            the ribbon SVG above is rasterised once instead of on every pointer move. -->
         <svg class="river-overlay" viewBox={`0 0 ${width} ${height}`} {width} {height}>
-          <!-- The pinned call's turn is shaded under the axis, behind its ticks and call labels. -->
           {#if pinnedTurnRegion}
             <rect
               class="turn-shading"
@@ -1870,7 +1842,6 @@
               y2={height - margin.bottom + 6}
             />
           {/each}
-          <!-- Call labels move with the pin, so they are drawn here and stay clickable. -->
           {#each river.columns as column, position (column.callIndex)}
             {#if callLabelPositions.has(position)}
               <g
@@ -1964,8 +1935,6 @@
               height={river.innerHeight}
             />
           {/if}
-          <!-- The pinned call's turn edges continue the band's edges up through the River. The
-               end edge is left out when it is past the last call. -->
           {#if pinnedTurnRegion}
             {#each [pinnedTurnRegion.start, pinnedTurnRegion.right] as x, index (index)}
               {#if x <= width - margin.right}<line
@@ -2147,8 +2116,6 @@
     max-width: 100%;
     container: river-chart / inline-size;
   }
-  /* The legends sit in the chart's horizontal scroller; sticky, like the Cache & cost header,
-     they stay in view while a zoomed chart is scrolled, starting where the plot does. */
   .group-type-legend {
     position: sticky;
     left: 0;
@@ -2455,8 +2422,7 @@
     opacity: 0.4;
     pointer-events: none;
   }
-  /* Drawn over the 0.4 base merge: about 0.5 combined when the summary is
-     focused, about 0.8 when the focused item is one of its sources. */
+  /* This overlays a 0.4 base merge, giving about 0.5 combined opacity for the summary and 0.8 for a source. */
   .compaction-merge-emphasis {
     opacity: 0.15;
   }

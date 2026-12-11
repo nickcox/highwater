@@ -2,10 +2,8 @@ import type { ContextItem, SessionAnalysis } from './types';
 import { itemVersions } from './item-versions';
 
 export interface ItemOrder {
-  /** Item IDs from the bottom of the stack to the top. */
   orderedItemIds: string[];
-  /** For an item that takes the place of an earlier one, that earlier item's ID. The two are
-   * never in the same call, and the later item keeps the earlier one's place and colour. */
+  /** The two items never appear in the same call, so they can share a place and colour. */
   takesPlaceOf: Map<string, string>;
 }
 
@@ -35,7 +33,6 @@ export function stableItemOrder(
     takesPlaceOf.set(id, previousId!);
   };
 
-  // A new version of a system prompt or tool definition takes the place of the one it replaced.
   const versions = [...itemVersions(analysis.contextItems)].sort(
     ([, left], [, right]) => left.number - right.number,
   );
@@ -48,9 +45,7 @@ export function stableItemOrder(
     .sort((left, right) => left.firstModelCall - right.firstModelCall);
   for (const [index, item] of unrecorded.entries()) takePlace(item.id, unrecorded[index - 1]?.id);
 
-  // After a compaction a harness can send the same attachments again (such as Claude Code's
-  // environment and skill listing). Each one takes the place of the earliest attachment with the
-  // same label that the compaction removed, so a label sent several times is matched in order.
+  // Claude Code can resend attachments after compaction. Match repeated labels in removal order.
   const itemById = new Map(analysis.contextItems.map((item) => [item.id, item]));
   const byRank = (left: ContextItem, right: ContextItem) =>
     (ranks.get(left.id) ?? 0) - (ranks.get(right.id) ?? 0) || left.id.localeCompare(right.id);
@@ -69,8 +64,7 @@ export function stableItemOrder(
     }
   }
 
-  // Compactions are sorted, so a summary from an earlier event can itself anchor
-  // a later summary. A median rank keeps replacement summaries near their sources.
+  // An earlier compaction summary can anchor a later one. A median keeps it near its sources.
   for (const compaction of analysis.compactions) {
     const sourceRanks = compaction.sourceItemIds
       .map((id) => ranks.get(id))

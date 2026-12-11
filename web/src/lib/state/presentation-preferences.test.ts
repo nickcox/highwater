@@ -78,7 +78,6 @@ describe('host starting values', () => {
     expect(parsePresentationPreferences(null, base).river.verticalScale).toBe('visible');
     const stored = JSON.stringify({ version: 1, river: { verticalScale: 'session' } });
     expect(parsePresentationPreferences(stored, base).river.verticalScale).toBe('session');
-    // The starting values are copied, not shared.
     parsePresentationPreferences(null, base).river.verticalScale = 'session';
     expect(base.river.verticalScale).toBe('visible');
   });

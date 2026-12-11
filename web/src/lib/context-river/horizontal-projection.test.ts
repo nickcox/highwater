@@ -16,14 +16,12 @@ const options: RiverLayoutOptions = {
 describe('canonical horizontal River projection', () => {
   it('matches native call, ribbon, singleton, compaction and lineage coordinates at every width', () => {
     const withFirstBoundary = testAnalysis();
-    // Includes a capped first boundary in addition to the existing interior compaction.
     withFirstBoundary.compactions.push({
       ...withFirstBoundary.compactions[0],
       id: 'first',
       beforeModelCall: 1,
       summaryItemId: 'gap',
     });
-    // Flows that end before the compaction's own call, and a marker on that call.
     for (const [groupByKind, analysis] of [
       [false, withFirstBoundary],
       [true, withFirstBoundary],

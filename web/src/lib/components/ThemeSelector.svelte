@@ -98,8 +98,6 @@
     opacity: 0;
     cursor: pointer;
   }
-  /* Icons at the height of the session menus beside them; each choice keeps its name for
-     screen readers and in its tooltip. */
   .theme-toggle .choice {
     display: flex;
     align-items: center;

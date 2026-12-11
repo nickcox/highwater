@@ -19,12 +19,8 @@ export function projectCallColumns(
   }));
 }
 
-/**
- * Retain canonical paths and stack geometry. SVG applies the affine X transform;
- * only pixel-capped singleton/boundary endpoints and small lineage paths need repair.
- * Ordinary paths cost O(calls + ribbons + connectors), not O(item-call appearances).
- * Exceptional pixel-capped endpoints regenerate only their own affected ribbon.
- * Returned ribbon points/paths remain in canonical coordinates (including repairs).
+/** SVG scales canonical paths without revisiting their points. Pixel-capped endpoints and
+ * lineage paths need repair because a uniform transform cannot preserve their screen sizes.
  */
 export function projectRiverHorizontally(
   source: ContextRiverLayout,

@@ -11,20 +11,16 @@ export interface VisibleCallRange {
 
 export interface RiverViewportStatus extends VisibleCallRange {
   ready: boolean;
-  /** True only when the complete session is fitted into the viewport. */
   isFitAll: boolean;
-  /** Horizontal scale relative to Fit all. */
   zoomFactor: number;
   canZoomIn: boolean;
   canZoomOut: boolean;
   totalCallCount: number;
-  /** Nearest real call to the measured viewport centre. */
   centerCallIndex?: number | null;
 }
 
 export type RiverNavigationCommand =
   | { id: number; kind: 'latest' }
-  /** The latest calls that fit at `minCallSpacing` pixels each, or the whole session if all fit. */
   | { id: number; kind: 'recent'; minCallSpacing: number }
   | { id: number; kind: 'fit' }
   | { id: number; kind: 'zoom-in' }
@@ -66,7 +62,6 @@ export function stepTurnTarget(
   return [...turns].reverse().find((turn) => turn.firstCall < reference)?.firstCall ?? null;
 }
 
-/** Scroll only enough to place the target within a 15% inset; never change spacing. */
 export function comfortableCallScroll(
   x: number,
   scrollLeft: number,
@@ -91,7 +86,6 @@ export interface ViewportAnchor {
   nextCallIndex?: number;
   nextSourceRecordId?: string | null;
   fractionToNext?: number;
-  /** Call-column distance from the viewport's left edge, in CSS pixels. */
   offsetFromViewportLeft: number;
 }
 

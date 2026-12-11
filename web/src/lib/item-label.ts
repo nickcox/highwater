@@ -70,7 +70,6 @@ export function filenameLabelParts(label: string): { leading: string; filename: 
   return { leading: label.slice(0, -filename.length), filename };
 }
 
-/** Precompute concise labels for one accepted item set in time proportional to path segments. */
 export function conciseLifespanLabels(
   items: readonly (LabelFields & Pick<ContextItem, 'id'>)[],
 ): Map<string, string> {

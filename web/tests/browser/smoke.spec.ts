@@ -413,10 +413,8 @@ test('mocked app loads a session, selects an item, and navigates the chart', asy
     await captureBaselineState(page, screenshotDirectory, 'desktop-session-details-expanded');
     await page.setViewportSize({ width: 390, height: 844 });
     await captureBaselineState(page, screenshotDirectory, 'narrow-selected-pinned');
-    // Back to desktop width, where Zoom in is not inside the Zoom menu.
     await page.setViewportSize({ width: 1280, height: 900 });
   }
-  // Selection never dims other ribbons; they keep their normal fill opacity.
   const otherRibbon = page.locator('.ribbon-group:not(.selected)').first();
   await expect
     .poll(() => otherRibbon.evaluate((element) => getComputedStyle(element).opacity))
@@ -585,7 +583,6 @@ test('cumulative Composition, Find in lifespans, and collapsed dense browsing st
   const collapsedHeight = await page.evaluate(() => document.documentElement.scrollHeight);
   expect(collapsedHeight).toBeLessThan(5000);
   await summary.click();
-  // Long lists render a page of rows at a time.
   await expect(page.locator('.lifespan-panel .row')).toHaveCount(50);
   await expect(page.locator('.more-rows')).toContainText('Showing 50 of 1,100 items');
   expect(
@@ -631,7 +628,6 @@ test('cumulative Composition, Find in lifespans, and collapsed dense browsing st
   await expect(resetAndFind).toBeFocused();
   await resetAndFind.click();
   await expect(selectedRow).toBeFocused();
-  // Finding an item extends the rendered page far enough to include it.
   expect(await page.locator('.lifespan-panel .row').count()).toBeGreaterThan(50);
 
   await page.getByRole('tab', { name: 'Composition' }).click();
@@ -1046,7 +1042,6 @@ test('River display grouping follows the URL, reload and Back/Forward with saved
     'aria-pressed',
     'true',
   );
-  // Explicitly store Item types, then drop URL state: use the saved preference.
   await page.getByRole('button', { name: 'Item types', exact: true }).click();
   await expect(page).toHaveURL(/display=itemTypes(?:&|$)/);
   await page.goto('/#session=browser-smoke');
@@ -1191,7 +1186,6 @@ test('compaction sources blend into the actual summary without interactive or re
     .locator('.ribbon')
     .getAttribute('fill');
   await expect(gradient.locator('stop').last()).toHaveAttribute('stop-color', summaryFill!);
-  // Emphasis is drawn over the unchanged base merge in the overlay layer.
   await expect(page.locator('.compaction-merge-emphasis')).toHaveCount(0);
   await page.getByRole('button', { name: 'bash: npm test', exact: true }).click();
   const emphasis = page.locator('.river-overlay .compaction-merge-emphasis.emphasized');
@@ -1273,7 +1267,6 @@ test('compact call buttons and arrow/vim shortcuts step safely without stealing 
   const right = (await next.boundingBox())!;
   expect(left.width).toBe(right.width);
   expect(left.height).toBe(right.height);
-  // The icons are centred in their buttons whatever the font.
   for (const [button, box] of [
     [previous, left],
     [next, right],
@@ -1429,7 +1422,6 @@ test('unpinned stepping uses the measured viewport centre and nudges off-screen 
   await expect(page.locator('#pinned-call-summary')).toHaveText(`Pinned call ${centre}`);
   expect(await host.evaluate((node) => node.scrollLeft)).toBeCloseTo(scroll, 0);
   await expect(page.locator('.zoom-level')).toHaveText(zoom!);
-  // Make the pinned call off-screen without changing it, then step from the pin.
   await host.evaluate((node) => {
     node.scrollLeft = 0;
     node.dispatchEvent(new Event('scroll'));
@@ -1459,7 +1451,6 @@ test('lifespan pointer positions pin calls while labels and keyboard preserve th
   const row = page.locator('[data-lifespan-item-id="a"]');
   await row.locator('.track').scrollIntoViewIfNeeded();
   const track = (await row.locator('.track').boundingBox())!;
-  // Call 2 lies one third of the way along the four-call axis.
   await page.mouse.click(track.x + track.width / 3, track.y + track.height / 2);
   await expect(page.locator('#selected-item-summary')).toHaveText('bash: npm test');
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
@@ -2139,8 +2130,6 @@ test('the Context River header uses short labels and wraps the actions only when
       ].map((selector) => document.querySelector(selector)!.getBoundingClientRect().top),
     );
   const header = page.locator('.river-panel .panel-head');
-  // Below 1050px Item details joins the header. The action buttons stay together even
-  // when the group moves below the title and help button.
   for (const [width, label, wraps] of [
     [1040, 'Copy view link', false],
     [690, 'Copy view link', false],
@@ -2227,7 +2216,6 @@ test('navigation controls keep their slot when the visible-range status changes'
   expect(Math.abs(controlsAfterHelp!.y - controlsBeforeHelp!.y)).toBeLessThan(1);
   await helpTrigger.click();
   await page.setViewportSize({ width: 390, height: 844 });
-  // A narrow view keeps zoom and Fit all in the Zoom menu, which stays open while zooming.
   await page.locator('summary', { hasText: 'Zoom' }).click();
   await page.getByRole('button', { name: 'Fit all calls' }).click();
   await expect(page.locator('.zoom-level')).toHaveText('1.0×');
@@ -3167,7 +3155,6 @@ test('quiet defaults, explicit preferences, staged Escape and inspector remount 
     'aria-pressed',
     'true',
   );
-  // Navigation restores from the fragment, not from presentation storage.
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
   await expect(page.locator('#selected-item-summary')).toBeVisible();
   expect(
@@ -3207,8 +3194,7 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
       width,
       height: width === 1440 ? 1000 : width === 390 ? 844 : 900,
     });
-    // A phone-width view puts the zoom controls in the Zoom menu; waiting for the menu also waits
-    // for the narrow layout, which is applied in the frame after a resize.
+    // Wait for the Zoom menu because the layout updates in the frame after a resize.
     const narrow = width <= 400;
     if (narrow) {
       await expect(page.locator('summary', { hasText: 'Zoom' })).toBeVisible();
@@ -3222,7 +3208,6 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
       true,
     );
     if (width === 1440) {
-      // The theme control has its own header row; keep the content below the header compact.
       const header = (await page.locator('.titlebar').boundingBox())!;
       const plot = (await page.locator('.river-scroll .river-plot').boundingBox())!;
       expect(plot.y - header.y - header.height).toBeLessThan(320);
@@ -3237,8 +3222,6 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'bash: npm test', exact: true }).click();
   await page.getByRole('button', { name: 'Pin model call 1', exact: true }).click();
-  // The inspector is narrow even when the page is wide. Moving it below the River
-  // gives the same metric grid enough space for two columns.
   const metrics = page.locator('.call-details .essential-metrics');
   await expect(metrics).toHaveCSS('grid-template-columns', /^\S+$/);
   await page.setViewportSize({ width: 800, height: 1000 });

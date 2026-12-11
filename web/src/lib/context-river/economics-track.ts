@@ -81,14 +81,10 @@ export interface CachePresentationMetadata {
 
 export interface CostTrackPoint {
   callIndex: number;
-  /** How the cost was found; `apiEquivalent` points are drawn apart from billed ones. */
   kind: CostKind;
   status: CostMarkStatus;
-  /** The assessed amount, or the low end of a range. */
   total: number | null;
-  /** The high end of a range. */
   high: number | null;
-  /** Component completeness of a cost the harness recorded. */
   componentStatus: string;
 }
 
@@ -117,7 +113,6 @@ const CATEGORY_ORDER: CacheSegmentKind[] = [
   'nonRead',
 ];
 
-/** For example "Cache-read share dropped from 50.0% on call 1 to 0.0% on call 2". */
 export function cacheShareChangeLabel(change: CacheRatioDiscontinuity, callIndex: number): string {
   return `Cache-read share ${change.direction === 'drop' ? 'dropped' : 'rose'} from ${formatRatioPercent(change.previousRatio)} on call ${change.previousCallIndex} to ${formatRatioPercent(change.currentRatio)} on call ${callIndex}`;
 }
@@ -372,7 +367,6 @@ function projectCostCall(call: ModelCall): CostTrackPoint {
       high: assessed.amountHigh,
     };
   }
-  // No cost could be assessed; recorded components without a total are still partial data.
   const costs = call.cost;
   const hasComponents = costs
     ? [costs.input, costs.output, costs.cacheRead, costs.cacheWrite].some((value) => value !== null)

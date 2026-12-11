@@ -26,7 +26,6 @@ const browserStorage: StorageAccess = () =>
 const object = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
-/** Stored values override `base`, which a host can use to choose different starting values. */
 export function parsePresentationPreferences(
   raw: string | null,
   base: PresentationPreferences = defaultPresentationPreferences(),
@@ -54,9 +53,7 @@ export function parsePresentationPreferences(
       if (value.economics.cacheView === 'tokens' || value.economics.cacheView === 'share')
         result.economics.cacheView = value.economics.cacheView;
     }
-  } catch {
-    // Malformed or inaccessible storage never prevents an investigation.
-  }
+  } catch {}
   return result;
 }
 

@@ -1,10 +1,7 @@
 import type { ContextItem } from './types';
 
-/** Where an item sits among the versions of something a request carries only one of. */
 export interface ItemVersion {
-  /** The first version's item ID. */
   firstId: string;
-  /** 1 for the first version. */
   number: number;
   count: number;
   previousId: string | null;
@@ -23,10 +20,7 @@ function versionSlot(item: ContextItem): string | null {
   return null;
 }
 
-/**
- * Links each item to the item it replaced and the item that replaced it. A place is left out
- * when two of its items are in the same call, because they are then not one replacing another.
- */
+/** If two items for a place appear in the same call, neither can be a replacement for the other. */
 export function itemVersions(items: readonly ContextItem[]): Map<string, ItemVersion> {
   const itemsBySlot = new Map<string, ContextItem[]>();
   for (const item of items) {
@@ -62,7 +56,6 @@ export function itemVersions(items: readonly ContextItem[]): Map<string, ItemVer
   return versions;
 }
 
-/** Every version of the item's system prompt or tool definition, first to last. */
 export function versionChain(
   itemById: ReadonlyMap<string, ContextItem>,
   versionByItemId: ReadonlyMap<string, ItemVersion>,
@@ -83,11 +76,7 @@ function toolNames(items: readonly ContextItem[]): string[] {
   return [...new Set(items.map((item) => item.metadata.toolName ?? item.label))].sort();
 }
 
-/**
- * What changed alongside a new system prompt version, from the tool definitions that start or end
- * at the same call. A new version is only recorded when the prompt's content changes, so with no
- * tool changes the prompt's own text changed.
- */
+/** A new version without tool changes means the prompt text itself changed. */
 export function systemPromptChange(
   items: readonly ContextItem[],
   versionByItemId: ReadonlyMap<string, ItemVersion>,

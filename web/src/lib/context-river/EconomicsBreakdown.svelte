@@ -18,7 +18,6 @@
     onClose: () => void;
     onZoom: () => void;
     onInspect: (callIndex: number) => void;
-    /** Opens the details of the compaction before this call. */
     onInspectCompaction?: (callIndex: number) => void;
   } = $props();
 

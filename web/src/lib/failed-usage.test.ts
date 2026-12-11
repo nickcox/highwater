@@ -36,7 +36,6 @@ describe('failed-attempt usage evidence', () => {
     expect(indexed.analysis.modelCalls[4].reportedPromptTokens).toBe(0);
     expect(indexed.analysis.modelCalls[4].usage.recordedOutput).toBe(0);
     expect(indexed.analysis.modelCalls[5].reportedPromptTokens).toBe(200);
-    // Session subtotals keep recorded calls and count failed attempts separately.
     expect(indexed.analysis.session.reportedCostTotal).toBeCloseTo(0.0471, 10);
     expect(indexed.analysis.session.reportedCostCoverage).toEqual({
       recordedCalls: 4,

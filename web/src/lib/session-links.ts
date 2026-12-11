@@ -1,7 +1,6 @@
 import type { SessionListItem } from './api/client';
 import type { ContextItem } from './types';
 
-/** The child session a tool call started, from its result's metadata. */
 export function childSessionOf(item: ContextItem): string | null {
   return item.metadata.childSession || null;
 }
@@ -14,7 +13,6 @@ export function sessionHref(session: string, fromChild: string | null = null): s
   return `#${params}`;
 }
 
-/** The sessions a session started, in list order. */
 export function childSessions(
   sessions: readonly SessionListItem[],
   parentId: string,
@@ -22,10 +20,7 @@ export function childSessions(
   return sessions.filter((session) => session.parentReference === parentId);
 }
 
-/**
- * Each session followed by its child sessions, depth first, keeping list order among siblings.
- * A child session whose parent is not in the list is placed at the top level.
- */
+/** A child whose parent is absent still appears as a top-level entry. */
 export function sessionTree(
   sessions: readonly SessionListItem[],
 ): { session: SessionListItem; depth: number }[] {
@@ -56,7 +51,6 @@ export function sessionTree(
   return tree;
 }
 
-/** The entries that match, with the sessions they descend from, so a match keeps its context. */
 export function withAncestors<T extends { session: SessionListItem }>(
   entries: readonly T[],
   matches: (session: SessionListItem, entry: T) => boolean,

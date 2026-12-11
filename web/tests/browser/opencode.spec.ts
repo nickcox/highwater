@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-// These tests change the shared fixture the server reads, so they run one at a time.
+// Run serially because these tests change the fixture that the same server reads.
 test.describe.configure({ mode: 'default' });
 
 test.use({ baseURL: process.env.HIGHWATER_OPENCODE_URL });
@@ -90,7 +90,6 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   expect(analysis.session.source).toBe('opencode');
   expect(analysis.reconstruction.status).toBe('partial');
   await expect(page.locator('.estimate-level')).toBeVisible();
-  // The summary shows one cost, or Unknown when no call has one.
   const costSummary = analysis.session.costSummary;
   await expect(page.locator('.cost-metric')).toContainText(
     costSummary.billed.calls + costSummary.apiEquivalent.calls > 0 ? 'Cost' : 'Unknown',
@@ -114,7 +113,6 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   );
   await chooseSession(page, original);
   await expect(picker).toHaveAttribute('data-session-id', original);
-  // The new session's history entry is written once its analysis loads.
   await expect(page).toHaveURL(new RegExp(`session=${original}&`));
   await page.goBack();
   await expect(picker).toHaveAttribute('data-session-id', openCode.id);

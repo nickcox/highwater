@@ -38,7 +38,6 @@ describe('SessionSummary', () => {
     expect(groups[0]).toHaveTextContent('Cache-read share');
     expect(groups[1]).toHaveTextContent('Session metadata');
     expect(groups[1]).not.toHaveTextContent('Source');
-    // The estimator's own figures sit in one closed Diagnostics section.
     const diagnostics = details.querySelector('details.diagnostics') as HTMLDetailsElement;
     expect(diagnostics.open).toBe(false);
     expect(diagnostics).toHaveTextContent('Tokenizer methods');

@@ -121,7 +121,6 @@ describe('CallDetails transition metrics', () => {
     call.tokenAnalysis.metricsIncludePartialEstimates = true;
     render(CallDetails, { props: { call, indexed, pinned: true } });
     expect(screen.getByText('Retained tokens').nextElementSibling).toHaveTextContent('≈ 40');
-    // Churn and reuse were ratios of the token counts above, and ≈ already marks the estimates.
     expect(screen.queryByText('Calculated churn')).toBeNull();
     expect(screen.queryByText('Estimate basis')).toBeNull();
   });
@@ -782,7 +781,6 @@ describe('CallDetails cost', () => {
     const call = indexed.analysis.modelCalls[1];
     call.costAssessment = cost;
     render(CallDetails, { props: { call, indexed, pinned: true } });
-    // The value and its label, without the explanation behind the "i" button.
     const value = screen.getByText('Cost').nextElementSibling!.cloneNode(true) as HTMLElement;
     value.querySelector('.info')?.remove();
     return value;
@@ -796,7 +794,6 @@ describe('CallDetails cost', () => {
     expect(explanation).not.toBeVisible();
     await fireEvent.click(trigger);
     await tick();
-    // Placed on the first open, not only on later ones.
     expect(explanation.getAttribute('style')).toMatch(/left:\s*\d+px;\s*top:\s*\d+px/);
     expect(explanation).toBeVisible();
     expect(trigger).toHaveAttribute('aria-expanded', 'true');

@@ -247,10 +247,8 @@ for (const width of [390, 850, 1100, 1280, 1440]) {
     const right = (box: { x: number; width: number }) => box.x + box.width;
     const bottom = (box: { y: number; height: number }) => box.y + box.height;
     const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
-    // The theme icons end at the header's right edge, on the title's row.
     expect(Math.abs(right(toggle!) - (width - (width <= 850 ? 16 : 26)))).toBeLessThanOrEqual(2);
     expect(Math.abs(middle(toggle!) - middle(heading!))).toBeLessThanOrEqual(6);
-    // The picker has its own row below the title and uses the header's full content width.
     expect(sessionPicker!.y).toBeGreaterThanOrEqual(bottom(heading!));
     expect(Math.abs(sessionPicker!.x - heading!.x)).toBeLessThanOrEqual(2);
     expect(sessionPicker!.width).toBeCloseTo(width - (width <= 850 ? 32 : 52), 0);

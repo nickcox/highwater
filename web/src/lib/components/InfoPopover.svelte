@@ -1,6 +1,4 @@
 <script lang="ts">
-  // A small "i" button beside a value that opens an explanation next to it. It closes on
-  // Escape, on a second click, or on a click anywhere else.
   import { tick, type Snippet } from 'svelte';
 
   let { id, label, children }: { id: string; label: string; children?: Snippet } = $props();
@@ -12,8 +10,7 @@
   // Invisible until placed, so it never shows at the browser's default position.
   let placed = $state(false);
 
-  /** Below the button, or above it when there is no room below, within the window. The
-   * width comes from the stylesheet, so the height measured here is the final one. */
+  /** The stylesheet fixes the width, so the measured height will not change on placement. */
   function place(): void {
     if (!expanded || !trigger || !popover) return;
     const margin = 12;

@@ -16,7 +16,6 @@ export type AnalysisLoader = (
   etag: string | null,
 ) => Promise<AnalysisFetchResult>;
 
-/** One embedded session, without catalogue discovery, polling or page navigation. */
 export function createAnalysisController(loadAnalysis: AnalysisLoader) {
   let snapshot: AnalysisSnapshot = {
     indexed: null,

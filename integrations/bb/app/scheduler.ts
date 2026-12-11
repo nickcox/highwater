@@ -2,7 +2,6 @@ export interface RefreshResult {
   sessionNotFound?: boolean;
 }
 
-/** One request cycle at a time; signals received during work remain pending. */
 export class RefreshScheduler {
   private active = false;
   private running = false;

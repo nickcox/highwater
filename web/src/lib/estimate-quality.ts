@@ -6,18 +6,13 @@ import { formatInteger, formatMetric, formatPercent } from './context-river/form
 
 export type EstimateLevel = 'good' | 'partial' | 'rough' | 'unavailable';
 
-/** How far the River's token estimates can be trusted, for one indicator and its "Why?" note. */
 export interface EstimateSummary {
   level: EstimateLevel;
-  /** For example "Estimates: good". */
   label: string;
-  /** The main evidence for the level. */
   lead: string;
-  /** Everything else that affects the estimates in this session, in plain language. */
   reasons: string[];
 }
 
-/** Median gap between the River's totals and the reported input, as a share of the input. */
 const GOOD_GAP = 0.02;
 const PARTIAL_GAP = 0.1;
 
@@ -54,8 +49,7 @@ function gapEvidence(indexed: IndexedAnalysis): { share: number; lead: string } 
   };
 }
 
-/** Call explanations that apply to every call: they describe the session, so the estimate-quality
- * note gives them once and each call's inspector leaves them out. */
+/** The session note gives these explanations once, so inspectors do not repeat them on every call. */
 export function sessionWideExplanationCodes(analysis: SessionAnalysis): Set<string> {
   const [first, ...rest] = analysis.modelCalls;
   if (!first || rest.length === 0) return new Set();
@@ -66,7 +60,6 @@ export function sessionWideExplanationCodes(analysis: SessionAnalysis): Set<stri
   );
 }
 
-/** Session-wide explanations another reason in the note already covers. */
 function coveredElsewhere(code: string, analysis: SessionAnalysis): boolean {
   if (code === 'heuristicTokenizer' || code === 'estimatedProviderSerialization') return true;
   if (code === 'knownFramingOverheadAvailable') return true;

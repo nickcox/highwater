@@ -106,7 +106,6 @@ const cumulativeFields = {
   cumulativeReportedUsageCompleteness: 'partial' as const,
 };
 
-/** A recorded cost when the call recorded one above zero, otherwise unknown. */
 export function recordedCostAssessment(total: number | null | undefined): CostAssessment {
   const recorded = total !== null && total !== undefined && total > 0;
   return {
@@ -120,7 +119,6 @@ export function recordedCostAssessment(total: number | null | undefined): CostAs
   };
 }
 
-/** An assessment of a given kind and amount, for tests that need one directly. */
 export function costAssessmentOf(
   kind: CostAssessment['kind'],
   amount: number | null,
@@ -148,7 +146,6 @@ export function costAssessmentOf(
   };
 }
 
-/** The session cost summary that matches these calls' assessments. */
 export function costSummaryFor(calls: ModelCall[]): CostSummary {
   const subtotal = (kinds: string[]) => {
     const amounts = calls
@@ -455,11 +452,7 @@ export function testAnalysis(): SessionAnalysis {
   };
 }
 
-/**
- * `testAnalysis` with a compaction call as Pi records it: call 3 is the compaction's own call,
- * whose context is only the compaction's input, and the summary starts at call 4. Item `a` is
- * removed and `retained` is kept, so both have their last call before the compaction at call 2.
- */
+/** Pi's compaction call reads only its input, so removed and kept items end before it. */
 export function compactionCallAnalysis(): SessionAnalysis {
   const analysis = testAnalysis();
   const [first, second, afterCompaction, last] = analysis.modelCalls;

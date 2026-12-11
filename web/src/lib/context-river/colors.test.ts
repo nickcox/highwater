@@ -8,7 +8,6 @@ import {
 } from './colors';
 import { ITEM_COLOR_SLOT_COUNT, paletteList, palettes } from '../theme/palettes';
 
-/** Calls as stacks from the bottom up; an item first appears at the first call that lists it. */
 function slotsFor(calls: string[][], takesPlaceOf = new Map<string, string>()) {
   const orderedItemIds: string[] = [];
   const firstModelCall = new Map<string, number>();

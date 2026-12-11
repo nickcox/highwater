@@ -3,7 +3,7 @@ import { chooseSession } from './session-picker';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-// These tests change the shared fixture the server reads, so they run one at a time.
+// Run serially because these tests change the fixture that the same server reads.
 test.describe.configure({ mode: 'default' });
 
 test.use({ baseURL: process.env.HIGHWATER_CLAUDE_CODE_URL });
@@ -60,12 +60,10 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   expect(analysis.session.source).toBe('claude-code');
   expect(analysis.modelCalls).toHaveLength(4);
   expect(analysis.compactions).toHaveLength(1);
-  // The reconstruction limits are listed in the estimate-quality note.
   const coverage = page.locator('#estimate-quality-note');
   await expect(coverage).toContainText("The agent's own model calls");
   await expect(coverage).toContainText('Some compaction records have no request usage');
   await expect(page.locator('.cost-metric')).toContainText('Cost');
-  // No billed/subscription split under the tile; its note explains how the cost is worked out.
   await expect(page.locator('.cost-metric .metric-note')).not.toContainText([
     'covered by a subscription',
   ]);

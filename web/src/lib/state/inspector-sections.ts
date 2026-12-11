@@ -1,4 +1,3 @@
-// Fixed per-session section choices, independent of selected identities and panel lifetime.
 export function inspectorSections() {
   return {
     preview: false,

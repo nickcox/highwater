@@ -15,7 +15,6 @@ function labelsOverlap(first: CallLabelColumn, second: CallLabelColumn): boolean
   return Math.abs(first.x - second.x) < minimumLabelGap(first, second);
 }
 
-/** Pick spaced call labels, giving pinned and endpoint labels priority over regular ticks. */
 export function nonOverlappingCallLabelPositions(
   columns: readonly CallLabelColumn[],
   targetSpacing: number,
@@ -114,10 +113,7 @@ export function nonOverlappingCallLabelPositions(
   return visible;
 }
 
-/**
- * Whether the turn-start ticks between `left` and `right` are all at least `minimumGap` apart.
- * Ticks are shown together or not at all, so a missing tick never hides a turn among visible ones.
- */
+/** Draw visible turn ticks together or not at all, so a missing tick never hides one turn among others. */
 export function turnTicksFit(
   starts: readonly number[],
   left: number,

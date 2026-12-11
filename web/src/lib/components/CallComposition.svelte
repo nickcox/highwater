@@ -91,7 +91,6 @@
       ? rankedItems.filter((item) => visibleItemIds.has(item.id))
       : rankedItems,
   );
-  // Keep the active option on an item that is listed.
   $effect.pre(() => {
     if (navigationItems.length > 0 && !navigationItems.some((item) => item.id === activeItemId)) {
       activeItemId = navigationItems[0].id;
@@ -173,7 +172,6 @@
     return `composition-tile-clip-${scope}-${pinnedCallIndex ?? 'whole'}-${index}`;
   }
 
-  /** An item's method is null when its contributions used several methods. */
   function methodLabel(method: string | null): string {
     return estimateMethodLabel(method, 'Mixed or unavailable estimate method');
   }
@@ -463,7 +461,6 @@
           {projection.unmeasuredItemCount === 1 ? 'item' : 'items'} without an estimate
         </span>{/if}
     </div>
-    <!-- How the estimates were made and exactly how many there are, for checking the estimator. -->
     <details class="coverage-details">
       <summary>Diagnostics</summary>
       <p>Tokenizer: {methodDescription}</p>
@@ -575,8 +572,7 @@
             <g class="kind-group" aria-label={`${group.label} group`}>
               <title>{group.label}</title>
               <rect x={group.x} y={group.y} width={group.width} height={group.height} />
-              <!-- The outline and label ignore the pointer, so this rectangle over the header
-                   shows the title, which gives the full name of a label that is cut short. -->
+              <!-- The outline and label ignore pointer events, so the rectangle supplies the tooltip for truncated labels. -->
               <rect
                 class="header-hover"
                 x={group.x}

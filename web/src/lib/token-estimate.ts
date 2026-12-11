@@ -7,9 +7,7 @@ const CLAUDE_GENERATIONS: Record<string, string> = {
   'ctok-claude-v5': 'Claude Opus 5 and later, Sonnet 5.5, Haiku 5.5 and Fable 5.1 and later',
 };
 
-/** Where a tokenizer that the provider does not publish came from, or null for other
- * profiles. Claude counts come from ctok's reconstruction of each tokenizer generation, and
- * Gemini counts from the Gemma 4 vocabulary. */
+/** Claude counts use ctok's reconstructed tokenizers; Gemini uses the Gemma 4 vocabulary. */
 export function tokenizerNote(
   profile: Pick<TokenizationProfileSummary, 'tokenizerFamily' | 'rule'> | null | undefined,
 ): string | null {
@@ -33,7 +31,6 @@ const METHOD_LABELS: Readonly<Partial<Record<TokenizationMethod, string>>> = {
   reportedUsage: 'From reported usage',
 };
 
-/** How a token estimate was made. `unavailable` is shown when the method is missing or unknown. */
 export function estimateMethodLabel(
   method: string | null | undefined,
   unavailable = 'Unavailable estimate method',

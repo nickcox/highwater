@@ -17,7 +17,6 @@ function addToMap<K, V>(map: Map<K, V[]>, key: K, value: V): void {
   else map.set(key, [value]);
 }
 
-/** Validation and returned indexes share the same lookup structures. */
 export function validateAndIndexAnalysis(analysis: SessionAnalysis): IndexedAnalysis {
   assertUnique(
     analysis.contextItems.map((item) => item.id),

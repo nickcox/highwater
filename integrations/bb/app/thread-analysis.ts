@@ -90,7 +90,6 @@ export class ThreadAnalysis {
         (outcome) => outcome && 'state' in outcome && outcome.state.state !== 'error',
       );
       if (resolution && 'state' in resolution) {
-        // A completed clear or missing identity invalidates both representations.
         Object.assign(patch, {
           analysis: null,
           summary: null,
@@ -236,7 +235,6 @@ export class ThreadAnalysis {
     this.snapshot = { ...this.snapshot, ...patch };
     for (const listener of [...this.listeners.keys(), ...this.observers]) listener();
   }
-  /** The view consumes the shared response; its Retry requests work through the scheduler too. */
   async read(
     signal: AbortSignal,
     etag: string | null,

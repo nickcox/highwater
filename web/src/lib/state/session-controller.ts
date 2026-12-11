@@ -227,7 +227,6 @@ export function createSessionController(
     try {
       const result = await dependencies.fetchSessions(controller.signal, requestEtag);
       if (isDisposed() || controller.signal.aborted || listRequest !== request) return;
-      // Serialized list ownership, cancellation and identity checks guard publication.
       const previousAppliedRevision = appliedRevision;
       const generationChanged = adoptGeneration(result.generation, result.revision);
       const revisionChanged =

@@ -22,16 +22,13 @@ export interface SessionListItem {
   harness?: KnownAgent;
   parentReference?: string | null;
   forkedFromReference?: string;
-  /** A Claude Code subagent's type, such as `statusline-setup`. */
   subagentType?: string;
-  /** Absent before a lookup, or when figures are off; null if no total is available. */
+  /** Absent before lookup or when disabled; null if no total was available. */
   total?: { kind: 'estimate'; summary: CostTotals } | null;
-  /** The calls the session summary counts. Absent before a lookup; null if not available. */
+  /** Absent before lookup or when disabled; null if no figures were available. */
   calls?: {
     count: number;
-    /** The largest recorded input of one call. */
     peakInput: number | null;
-    /** Most calls first. */
     models: { model: string; calls: number }[];
   } | null;
 }

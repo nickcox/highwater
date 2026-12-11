@@ -143,7 +143,6 @@
     {#if $controller.error}<button type="button" onclick={() => controller.refresh()}>
         Retry
       </button>{/if}
-    <!-- Native shadow slot for the host's optional header content. -->
     <svelte:element this={'slot'} name="header-end" />
   </header>
   {#if $controller.error}

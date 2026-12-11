@@ -72,9 +72,7 @@ export function restore(raw: string | null): SessionBrowserState {
       ['asc', 'desc'].includes(value.sort?.direction)
     )
       state.sort = value.sort;
-  } catch {
-    /* Invalid saved preferences use defaults. */
-  }
+  } catch {}
   return state;
 }
 export function projectOf(s: Session): string | null {
@@ -179,7 +177,6 @@ export function projects(sessions: Session[]) {
     (a, b) => b.changed - a.changed || a.project.localeCompare(b.project),
   );
 }
-/** Each model with the number of sessions that used it, most sessions first. */
 export function models(sessions: Session[]) {
   const counts = new Map<string, number>();
   for (const s of sessions)
@@ -357,7 +354,6 @@ export function browserEntries(
         ? 0
         : typeof av === 'string'
           ? av.localeCompare(String(bv)) ||
-            // Sessions on the same model are ordered by their number of calls.
             (state.sort.key === 'model'
               ? (figures.get(a.id)?.calls?.count ?? 0) - (figures.get(b.id)?.calls?.count ?? 0)
               : 0)

@@ -1,6 +1,5 @@
 import type { ContextItem, PresenceRange } from '../types';
 
-/** Resolve the full-session ordinal axis, clamped to real calls in this segment. */
 export function nearestLifespanCall(
   callIndices: readonly number[],
   range: PresenceRange,
@@ -64,7 +63,6 @@ export function sizeEstimateTokens(item: ContextItem, profileId: string | null):
   return item.tokenEstimates.find((estimate) => estimate.profileId === profileId)?.tokens ?? null;
 }
 
-/** Token-turn exposure across every version shown on one row; null when none is known. */
 export function rowTokenTurns(versions: readonly ContextItem[]): number | null {
   const known = versions
     .map(tokenTurnExposure)
@@ -76,11 +74,6 @@ export function rowPresenceCount(versions: readonly ContextItem[]): number {
   return versions.reduce((total, version) => total + presenceCount(version), 0);
 }
 
-/**
- * Sorts rows by their first item. A row also shows that item's later versions, given by
- * `versionsOf`: its exposure and calls present are summed over them, and its size is the
- * latest version's.
- */
 export function sortLifespans(
   items: readonly ContextItem[],
   mode: LifespanSortMode = 'tokenTurns',

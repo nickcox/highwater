@@ -365,7 +365,6 @@ describe('binary provisioning', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
     await p.get(null);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    // An explicit filename must never be mistaken for the automatic-provisioning choice.
     if (process.platform !== 'win32')
       expect(await p.status('<managed>')).toEqual({ state: 'missing' });
   });

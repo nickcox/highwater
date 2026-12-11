@@ -60,11 +60,9 @@
     copyDisabled?: boolean;
     keyboardScope?: 'window' | 'root';
     keyboardOwner?: HTMLElement;
-    /** Called when the user changes the pinned call, including clearing it. */
     onPin?: () => void;
     /** The order of the view's sections; the order is fixed for the life of the view. */
     sections?: readonly SectionId[];
-    /** Whether the host is following the latest call, which the call section names. */
     following?: boolean;
     /** The embed's density, which sets the width the full River navigation needs. */
     density?: 'standard' | 'compact';
@@ -116,17 +114,14 @@
   let riverSelectionVisibility = $state.raw<{ itemId: string; visible: boolean } | null>(null);
   let hoverCardHost = $state<HTMLDivElement | null>(null);
   let hoverCardPosition = $state.raw<{ left: number; top: number } | null>(null);
-  // A view that has not been measured keeps the full controls. Each layout takes 20px
-  // more to leave than to enter so a scrollbar cannot switch it back.
+  // Use different thresholds in each direction so a scrollbar cannot switch the layout back.
   let compact = $state(false);
   let compactNavigation = $state(false);
   let compactSummary = $state(false);
   function measureWidth(width: number): void {
     const next = width > 0 && (compact ? width <= 540 : width <= 520);
     if (next !== compact) compact = next;
-    // The scale and display toggles need one row of about 540px at the standard density and
-    // 500px at the compact density. Below that they would wrap, so the navigation keeps its
-    // menu until then. The full navigation fits in less, because its range text is hidden first.
+    // Scale and display need one row. Navigation fits at a smaller width because it hides the range first.
     const navigationLimit = density === 'compact' ? 510 : 540;
     compactNavigation =
       width > 0 && (compactNavigation ? width <= navigationLimit + 20 : width <= navigationLimit);
@@ -242,7 +237,6 @@
           (!navigationCommand || settledUrlCommandId === navigationCommand.id)),
     };
   });
-  // A session without model calls has no River to navigate.
   $effect.pre(() => {
     if (
       indexed?.analysis.modelCalls.length === 0 &&
@@ -255,9 +249,7 @@
       resetViewportStatus();
     }
   });
-  // When an update removes the focused element (for example a closed inspector panel), focus
-  // moves to the nearest summary heading or the view tab, not the page. The values read first are
-  // the state that can remove focused content.
+  // Read state that can remove focus before the DOM changes, then restore focus inside the workspace.
   $effect.pre(() => {
     void [interaction, visualizationView, indexed, pinnedCall, selectedItem, riverSessionId];
     previousFocus = domRoot(appRoot).activeElement;
@@ -296,7 +288,6 @@
       typeof ResizeObserver === 'undefined'
         ? null
         : new ResizeObserver(([entry]) => {
-            // Change the layout after this observation, not during it.
             const width = entry.contentRect.width;
             requestAnimationFrame(() => {
               if (!disposed) measureWidth(width);
@@ -333,13 +324,11 @@
     return true;
   }
 
-  /** Show the latest call, and pin it when the view has a call section to show it in. */
   export function followLatest(): void {
     const latest = callIndices[callIndices.length - 1] as number | undefined;
     if (latest !== undefined && orderedSections.includes('call')) {
       interaction = { ...interaction, pinnedCallIndex: latest };
       compositionEndpointNotice = '';
-      // Beside a live thread, recent calls matter most: show those at a readable width.
       urlNavigationRevision += 1;
       navigationCommand = { id: ++navigationCommandId, kind: 'recent', minCallSpacing: 4 };
       return;
@@ -665,7 +654,6 @@
       document.querySelectorAll('main').length === 1;
     const owner = keyboardOwner ?? appRoot;
     if (!bodyTarget && !owner?.contains(target)) return;
-    // Single-letter shortcuts are active only while the workspace has focus.
     if (['h', 'l', 'H', 'L'].includes(event.key) && bodyTarget) return;
     if (
       target.closest(
@@ -993,7 +981,6 @@
   }
   .panel-head {
     display: flex;
-    /* Move the actions below the title only when both groups cannot fit on one row. */
     flex-wrap: wrap;
     justify-content: space-between;
     gap: 8px 16px;
@@ -1029,8 +1016,6 @@
   :global(.selected-item-summary) {
     scroll-margin: 16px;
   }
-  /* Sections follow their order in one column. A wide view with a selection places them with the
-     positions from wideSectionPlacement, which put the details in a second column. */
   .exploration-grid {
     display: grid;
     min-width: 0;
@@ -1136,7 +1121,6 @@
       display: inline-block;
     }
   }
-  /* Chart help switches to its short label at the same width as the action buttons. */
   .panel-head :global(.short-label) {
     display: none;
   }

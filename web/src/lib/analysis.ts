@@ -34,8 +34,6 @@ function normalizedKind(kind: string): ContextItemKind {
 
 export const ANALYSIS_SCHEMA_VERSION = 1;
 
-/** Replace per-call item positions with the IDs they refer to. The arrays
- * reference the existing `item.id` strings, so this adds no string copies. */
 function resolveItemPositions(input: WireSessionAnalysis): SessionAnalysis {
   const ids = input.contextItems.map((item) => item.id);
   const resolve = (indexes: unknown, callIndex: number, field: string): string[] => {
@@ -188,10 +186,6 @@ function normalizeAnalysis(input: SessionAnalysis): SessionAnalysis {
   };
 }
 
-/** Types describe the supported envelope, not proof of a fully validated JSON shape.
- * Preserve the existing scalar and relationship checks; broader boundary validation
- * is a separate semantic change, not a consequence of this extraction.
- */
 export function indexAnalysis(input: WireSessionAnalysis): IndexedAnalysis {
   if (import.meta.env.DEV && typeof performance !== 'undefined')
     performance.mark('highwater-index-start');

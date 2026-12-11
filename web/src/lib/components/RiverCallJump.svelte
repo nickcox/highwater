@@ -9,14 +9,12 @@
     message = $bindable(''),
   }: {
     callIndices: number[];
-    /** The pinned call, shown when nothing has been typed. */
     current?: number | null;
     ready?: boolean;
     showLabel?: boolean;
     onJumpToCall: (index: number) => void;
     message?: string;
   } = $props();
-  // What has been typed since the last jump. Null shows the current call.
   let draft: string | null = $state(null);
   let disabled = $derived(!ready || callIndices.length === 0);
   let first = $derived(callIndices[0] ?? 1);

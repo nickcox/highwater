@@ -61,7 +61,6 @@ describe('layoutContextRiver', () => {
   });
 
   it('matches a smaller Y domain when the session layout is stretched about the plot bottom', () => {
-    // ContextRiver draws "Visible calls" this way instead of laying the River out again.
     const indexed = indexTestAnalysis(testAnalysis());
     const sessionScale = layoutContextRiver(indexed, options);
     const visibleDomain = 45;
@@ -128,10 +127,8 @@ describe('layoutContextRiver', () => {
     const connector = (from: string, to: string) =>
       layout.lineageConnectors.find((c) => c.fromItemId === from && c.toItemId === to)!;
 
-    // The marker is on the compaction's own call.
     expect(layout.compactions[0]).toMatchObject({ ownCall: 3, x: x(3) });
 
-    // The removed item ends at call 2 and flows into the input, which starts halfway to call 3.
     const source = ribbon('a');
     expect(source.points[source.points.length - 1]!.x).toBe(x(2));
     const input = ribbon('input');
@@ -146,7 +143,6 @@ describe('layoutContextRiver', () => {
       summaryY1: input.points[0]!.y1,
     });
 
-    // The input flows into the summary, which starts halfway to call 4.
     const summary = ribbon('summary');
     expect(summary.points[0]!.x).toBe(boundary(4));
     expect(connector('input', 'summary')).toMatchObject({
@@ -156,7 +152,6 @@ describe('layoutContextRiver', () => {
       targetBeforeModelCall: 4,
     });
 
-    // The kept item flows across the compaction call into its own next range.
     const keptBefore = ribbon('retained', 0);
     const keptAfter = ribbon('retained', 1);
     expect(keptBefore.points.map((point) => point.x)).toEqual([keptBefore.points[0]!.x, x(2)]);

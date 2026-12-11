@@ -156,7 +156,6 @@ export interface CallTokenAnalysis {
   reuse: number | null;
   additionShare: number | null;
   removalShare: number | null;
-  /** Token-based transition and age metrics include partial item estimates. */
   metricsIncludePartialEstimates: boolean;
   age: CallAgeMetrics;
 }
@@ -205,8 +204,7 @@ export interface ModelCall {
   costAssessment: CostAssessment;
 }
 
-/** How a call's cost was found. `apiEquivalent` is what a subscription call would
- * have cost at the lab's API rate: it is not a charge and is never added to billed cost. */
+/** API-equivalent costs price subscription calls at API rates; they are not billed charges. */
 export type CostKind = 'recorded' | 'estimated' | 'apiEquivalent' | 'free' | 'unknown';
 
 export type CostClassificationRule =
@@ -232,9 +230,7 @@ export interface CostRate {
 
 export interface CostAssessment {
   kind: CostKind;
-  /** The low end when the amount is a range. */
   amount: number | null;
-  /** Set only when the amount is a range. */
   amountHigh: number | null;
   recordedByHarness: number | null;
   billingMode: 'perToken' | 'subscription' | null;
@@ -249,7 +245,6 @@ export interface CostSubtotal {
 }
 
 export interface CostTotals {
-  /** Recorded, estimated and free calls. */
   billed: CostSubtotal;
   apiEquivalent: CostSubtotal;
   unknownCalls: number;
@@ -337,10 +332,8 @@ export interface CompactionEvent {
   details: CompactionDetails;
 }
 
-/** What the harness recorded about a compaction. Counts are the harness's own figures. */
 export interface CompactionDetails {
   trigger: 'automatic' | 'manual' | null;
-  /** A manual compaction's focus text. */
   instructions: string | null;
   rule:
     | 'keptFromEntry'
@@ -353,7 +346,6 @@ export interface CompactionDetails {
     | null;
   /** For a compaction that ran in the background: the first call made after it started. */
   startedBeforeModelCall: number | null;
-  /** The compaction's own model call. */
   summaryCall: number | null;
   durationMs: number | null;
   messagesBefore: number | null;
@@ -372,8 +364,7 @@ export interface LineageEdge {
   kind: 'frameworkCompaction';
 }
 
-/** Calls included in a session subtotal. Failed attempts are counted
- * separately because their default-zero counters are not measurements. */
+/** Failed attempts are counted separately because their default-zero counters are not measurements. */
 export interface RecordedCallCoverage {
   recordedCalls: number;
   failedAttemptCalls: number;
@@ -383,7 +374,6 @@ export interface RecordedCallCoverage {
 export interface SessionSummary {
   id: string;
   source: string;
-  /** Whether the reader supplies recorded cost components, not just a total. */
   recordsCostComponents?: boolean;
   /** The basis the reader can supply, even when an individual call has no duration. */
   callTimingBasis?: NonNullable<CallTiming['basis']>;
@@ -392,11 +382,9 @@ export interface SessionSummary {
   reportedPromptTokens: number | null;
   reportedCompletionTokens: number | null;
   reportedReasoningTokens: number | null;
-  /** Subtotal over calls with a recorded cost; see `reportedCostCoverage`. */
   reportedCostTotal: number | null;
   reportedCostCoverage: RecordedCallCoverage;
   reportedUsageCompleteness: UsageCompleteness;
-  /** Prompt-token coverage of the session usage subtotals. */
   reportedUsageCoverage: RecordedCallCoverage;
   calculatedTokenTurns: number | null;
   calculatedTokenTurnsCoverage: CoverageSummary;
@@ -434,8 +422,7 @@ export interface RecordedTurn {
   /** The prompt uses typed text rather than the stored-message preview. */
   promptIsTyped?: boolean;
   durationMs: number | null;
-  /** Estimated from the prompt's and final reply's timestamps. Absent from analyses by
-   * Highwater 0.5.6 and earlier, where only Pi's durations were estimated. */
+  /** Absent from analyses by Highwater 0.5.6 and earlier, where only Pi's durations were estimated. */
   durationEstimated?: boolean;
   status: 'completed' | 'failed' | 'interrupted' | 'unfinished' | null;
   combinedCalls: boolean;
@@ -465,7 +452,6 @@ export interface WireModelCall extends Omit<ModelCall, CallItemIdFields> {
   droppedItemIndexes: number[];
 }
 
-/** The analysis response as sent by the server; `indexAnalysis` resolves it. */
 export interface WireSessionAnalysis extends Omit<SessionAnalysis, 'modelCalls'> {
   modelCalls: WireModelCall[];
 }
@@ -476,7 +462,6 @@ export interface IndexedAnalysis {
   itemEstimateByProfile: Map<string, Map<string, ContextItemTokenEstimate>>;
   contextSetByCall: Map<number, Set<string>>;
   orderedItemIdsByCall: Map<number, string[]>;
-  /** Stable palette slots in Items view (see `assignItemColorSlots`). */
   itemColorSlotById: Map<string, number>;
   callByIndex: Map<number, ModelCall>;
   outgoingLineage: Map<string, LineageEdge[]>;
@@ -485,7 +470,6 @@ export interface IndexedAnalysis {
   compactionsBySummaryId: Map<string, CompactionEvent[]>;
   compactionBySourceId: Map<string, CompactionEvent[]>;
   compactionsByRetainedId: Map<string, CompactionEvent[]>;
-  /** System prompts and tool definitions that replaced, or were replaced by, another version. */
   versionByItemId: Map<string, ItemVersion>;
 }
 

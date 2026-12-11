@@ -1,6 +1,5 @@
 import { tick } from 'svelte';
 
-/** A per-owner ticket invalidates pending focus work on close, replacement or disposal. */
 export function createOverlayFocus(afterUpdate: () => Promise<unknown> = tick) {
   let revision = 0;
   let disposed = false;

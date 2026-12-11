@@ -35,7 +35,7 @@
     typeof window === 'undefined' ? '' : window.location.hash,
     storedPresentation.river.display,
   );
-  // Resolve grouping before the first geometry build; URL state wins over storage.
+  // A linked display mode must be available before the first geometry build.
   let presentation = $state.raw<PresentationPreferences>({
     ...storedPresentation,
     river: {
@@ -172,7 +172,7 @@
       );
     }
     if (snapshot.selectedSessionId !== requested.session || !snapshot.indexed) return;
-    // Waits for the River to mount, so the linked range is applied at the River's size.
+    // The linked range needs the measured River width.
     if (!viewState?.riverReady) return;
     const validated = validateViewLink(requested, snapshot.indexed);
     if (validated.notice)
@@ -182,8 +182,7 @@
     const request = pendingViewLink;
     restoringView = true;
     lastUrlSignature = viewLinkSignature(state, viewState?.navigationRevision ?? 0);
-    // The view publishes its restored state during the next Svelte update. Keep URL writes
-    // paused until then, so Back/Forward cannot push the previous view into history.
+    // Pause URL writes until the restored view publishes, or Back/Forward could republish the old view.
     void tick().then(() => {
       if (pendingViewLink === request) pendingViewLink = null;
       restoringView = false;
@@ -219,8 +218,7 @@
       lastUrlSignature !== '' &&
       signature !== lastUrlSignature &&
       hash !== window.location.hash;
-    // Debounce continuous range movement, avoiding browser history API rate limits.
-    // Copy uses the current measured state, even while this address update is queued.
+    // Browsers rate-limit history writes, so wait for continuous range movement to settle.
     if (!replaceNextUrl && lastUrlSignature !== '' && signature === lastUrlSignature) {
       if (scheduledRangeUrl?.hash === hash) return;
       cancelRangeUrl();
@@ -241,7 +239,7 @@
   async function copyViewLink(): Promise<void> {
     if (!linkedView || pendingViewLink) return;
     const url = new URL(window.location.href);
-    // Query parameters are not app navigation; never copy URL credentials/tokens.
+    // Copying the full address could expose credentials or access tokens.
     url.username = '';
     url.password = '';
     url.search = '';
@@ -290,7 +288,6 @@
         Highwater
       </h1>
       <div class="title-status">
-        <!-- Refresh sits at the end of the status line, so it does not add a row to the header. -->
         <div class="status-row">
           <p class="live-status">
             <span data-testid="live-status">
@@ -400,9 +397,6 @@
     margin: 0 auto;
     padding: 26px;
   }
-  /* The title with the theme icons at the right, the session picker on its own row below, and
-     the status line describing the chosen session under the picker. The title block's children
-     are placed in the header grid directly. */
   .titlebar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;

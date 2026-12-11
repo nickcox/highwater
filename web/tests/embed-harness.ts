@@ -19,11 +19,8 @@ declare global {
     highwaterPayload: WireSessionAnalysis;
     highwaterThreadLabels?: Record<string, string>;
     highwaterOpenedThreads?: string[];
-    /** Optional section order for the first view. */
     highwaterSections?: SectionId[];
-    /** Optional density for the first view. */
     highwaterDensity?: 'standard' | 'compact';
-    /** Optional starting vertical scale for the first view. */
     highwaterVerticalScale?: 'session' | 'visible';
     highwaterHarness: EmbedHarness;
   }

@@ -1,7 +1,6 @@
 import { testAnalysis } from '../context-river/test-data';
 import type { ContextItem, ContextItemKind, ModelCall, SessionAnalysis } from '../types';
 
-/** The items in each call of the versioned session. */
 const CALL_ITEMS = [
   ['s1', 'read', 'user'],
   ['s2', 'read', 'web1', 'fetch', 'check', 'user'],
@@ -21,10 +20,6 @@ const ITEMS: [string, ContextItemKind, string, number, Record<string, string>][]
   ['user', 'userMessage', 'Start the review', 5, {}],
 ];
 
-/**
- * Four calls in which the system prompt has three versions: tools are added at call 2, and at
- * call 4 the web_search definition changes and the fetch tool is removed.
- */
 export function versionScenario(): SessionAnalysis {
   const base = testAnalysis();
   const template = base.modelCalls[0]!;

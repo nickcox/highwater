@@ -163,7 +163,6 @@ export class HighwaterProcess {
       }
       const binary = override ?? (await this.provisioner.get(this.lifetime.signal));
       const found = await this.probe(binary);
-      // An explicit override may be any version; the Context tab says when it differs from the pin.
       if (!override && found !== expected)
         throw new Error(`Cached Highwater reports ${found}, not pinned version ${expected}.`);
       if (this.closed) throw new Error('The Highwater host has been disposed.');
@@ -197,7 +196,6 @@ export class HighwaterProcess {
       } catch {
         continue;
       }
-      // Check the first executable in PATH order, as a normal command lookup would.
       try {
         const found = await this.probe(binary);
         this.lifetime.signal.throwIfAborted();
@@ -227,8 +225,7 @@ export class HighwaterProcess {
           env: this.env,
           windowsHide: true,
           timeout: this.options.probeTimeoutMs ?? 5000,
-          // A read-only version probe needs no graceful server shutdown. Hard-kill it on
-          // timeout, excess output or disposal so an ignored SIGTERM cannot orphan it.
+          // Hard-kill the read-only probe so an ignored SIGTERM cannot leave it running.
           killSignal: 'SIGKILL',
           maxBuffer: 16 * 1024,
         },
@@ -250,8 +247,7 @@ export class HighwaterProcess {
           resolve(match[1]);
         },
       );
-      // execFile's AbortSignal handling can use SIGTERM independently of killSignal.
-      // Kill the read-only probe explicitly and let its exit settle the pending operation.
+      // execFile can send SIGTERM on abort regardless of killSignal. Wait for the probe to exit.
       const abort = () => {
         child.kill('SIGKILL');
       };

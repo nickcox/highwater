@@ -68,7 +68,6 @@ interface CompositionProjectionBase {
   scopeCallCount: number;
   items: CallCompositionItem[];
   groups: CallCompositionGroup[];
-  /** Retained legacy property name; UI terminology is estimated item tokens. */
   measuredTokenTotal: number | null;
   measuredItemCount: number;
   unmeasuredItemCount: number;
@@ -282,7 +281,6 @@ function finishProjection(
   };
 }
 
-/** Build a point-in-time projection using only the inspected call's applicable item estimates. */
 export function projectCallComposition(
   indexed: IndexedAnalysis,
   callIndex: number,
@@ -379,7 +377,6 @@ interface ItemAccumulator {
   explanationCodes: Set<string>;
 }
 
-/** Aggregate exact present-item estimates once per call through the inclusive ordered endpoint. */
 export function projectCumulativeComposition(
   indexed: IndexedAnalysis,
   endpointCallIndex: number | null = null,
@@ -522,7 +519,6 @@ export interface CompositionProjectionCache {
   ): CompositionProjection | null;
 }
 
-/** At most two entries: latest endpoint per scope for the current immutable analysis identity. */
 export function createCompositionProjectionCache(): CompositionProjectionCache {
   let currentAnalysis: IndexedAnalysis | null = null;
   const projections = new Map<
@@ -552,7 +548,6 @@ export function createCompositionProjectionCache(): CompositionProjectionCache {
   };
 }
 
-/** Clip/truncate a label conservatively for a tile or group-header width. */
 export function fitCompositionLabel(label: string, width: number, fontSize = 10): string {
   const usableWidth = width - 12;
   const maxCharacters = Math.floor(usableWidth / (fontSize * 0.62));
@@ -575,7 +570,7 @@ export function fitCompositionLabel(label: string, width: number, fontSize = 10)
   return `${label.slice(0, start)}…${end > 0 ? label.slice(-end) : ''}`;
 }
 
-/** Deterministic squarified tiling; group header/gutters reduce usable area, so area is approximate. */
+/** Tile area is approximate because group headers and gutters take up space. */
 export function layoutCompositionTreemap(
   projection: CompositionProjection,
   width: number,

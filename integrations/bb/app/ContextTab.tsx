@@ -35,7 +35,6 @@ export function ContextTab({ threadId }: { threadId: string }) {
       resolveThreadLabels: (ids, signal) => fetchThreadLabels(pluginId, ids, signal),
       openThread: (id) => navigate.toThread(id, { split: true }),
       density: 'compact',
-      // Following shows recent calls, so scale the River to them.
       defaultVerticalScale: 'visible',
       loadAnalysis: async (signal, etag) => {
         try {
@@ -105,8 +104,7 @@ export function ContextTab({ threadId }: { threadId: string }) {
           />
         </>
       )}
-      {/* Fills the rest of the panel, so Highwater's background reaches the bottom of the panel
-          when the content is shorter. */}
+      {/* Extend Highwater's background to the bottom even when its content is shorter than the panel. */}
       <div ref={target} hidden={!hasAnalysis} className="shrink-0 grow bg-transparent">
         {hasAnalysis && versions}
       </div>

@@ -12,7 +12,6 @@ import { palettes } from './lib/theme/palettes';
 import type { ContextItemKind } from './lib/types';
 
 export type { SectionId };
-/** Section orders for `sections`: `standard` matches the standalone viewer. */
 export const sectionPresets = { standard: STANDARD_SECTIONS, panel: PANEL_SECTIONS };
 
 export function contextItemPresentation(kind: ContextItemKind, mode: 'light' | 'dark') {
@@ -27,12 +26,9 @@ export interface HighwaterEmbedOptions {
   openThread?: (threadId: string) => void;
   preferencesKey: string;
   theme: 'light' | 'dark';
-  /** The River's vertical scale until the user chooses one; defaults to `session`. */
   defaultVerticalScale?: 'session' | 'visible';
-  /** `compact` uses smaller text, controls and gaps, to sit inside a dense host such as bb. */
   density?: 'standard' | 'compact';
-  /** The order of the view's sections, fixed for this mount; defaults to `sectionPresets.standard`.
-   * With a `call` section, following the latest call also selects it. */
+  /** Fixed for this mount. With a call section, following the latest call also selects it. */
   sections?: readonly SectionId[];
 }
 export interface HighwaterEmbed {

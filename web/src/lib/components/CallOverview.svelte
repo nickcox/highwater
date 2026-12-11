@@ -26,7 +26,6 @@
     indexed: IndexedAnalysis;
     call: ModelCall | null;
     following?: boolean;
-    /** Show the two lists side by side; the session view decides this with the summary. */
     twoColumns?: boolean;
     onSelectItem?: (id: string) => void;
     onViewDetails?: () => void;

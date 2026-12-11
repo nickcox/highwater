@@ -26,7 +26,6 @@ const COUNTS = [
   'conversationTokensAfter',
 ] as const;
 
-/** Details for a compaction the harness recorded nothing more about. */
 export function emptyCompactionDetails(): CompactionDetails {
   return {
     trigger: null,
@@ -46,8 +45,6 @@ export function emptyCompactionDetails(): CompactionDetails {
   };
 }
 
-/** Checks the details the server sends with a compaction: known codes, safe counts, a start
- * no later than the call the compaction is applied before, and a summary call that exists. */
 export function assertCompactionDetails(
   compaction: CompactionEvent,
   callIndexes: ReadonlySet<number>,
@@ -75,14 +72,11 @@ export function assertCompactionDetails(
     fail('an unknown summary call');
 }
 
-/** One row of the compaction panel. */
 export interface CompactionRow {
   label: string;
   value: string;
 }
 
-/** What the compaction panel shows: one sentence on how the harness decided what to keep,
- * rows of what it recorded, and its own call, if recorded. */
 export interface CompactionPanel {
   rule: string | null;
   rows: CompactionRow[];
@@ -92,8 +86,7 @@ export interface CompactionPanel {
 const plural = (count: number, one: string, many: string) =>
   `${formatInteger(count)} ${count === 1 ? one : many}`;
 
-/** The rule as a sentence, with the numbers filled in. `retained` is how many of Highwater's
- * items the compaction kept. */
+/** The agent's message counts and Highwater's retained item count measure different things. */
 export function compactionRuleSentence(compaction: CompactionEvent, source: string): string | null {
   const harness = agentName(source);
   const details = compaction.details;
@@ -124,7 +117,6 @@ export function compactionRuleSentence(compaction: CompactionEvent, source: stri
   }
 }
 
-/** The panel for a compaction, from its details and the session's calls. */
 export function compactionPanel(
   compaction: CompactionEvent,
   source: string,

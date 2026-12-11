@@ -26,7 +26,6 @@
     onZoomIn: () => void;
     onZoomOut: () => void;
     isVisible?: boolean;
-    /** One row: the call controls, with the view controls in a menu. */
     compact?: boolean;
   } = $props();
   let jumpMessage = $state('');
@@ -39,11 +38,7 @@
   let next = $derived(
     viewport.ready ? stepCallTarget(callIndices, pinnedCallIndex, viewport, 1) : null,
   );
-  // Each icon is an SVG path in a 16 × 16 box. Text glyphs such as « and ‹ sit at different
-  // heights in different fonts, so they could not be centred in the buttons.
-  // The first and latest buttons use an arrow ending at a bar, which media players and chess
-  // move lists use for going to the start or end. The turn buttons use double chevrons, which
-  // media players use for a step bigger than one.
+  // Different fonts place chevron glyphs at different heights, so use paths to centre the icons.
   const icons = {
     first: 'M2.5 3.5v9M4 8h9.5M8 4 4 8l4 4',
     previousTurn: 'M8 3.5 3.5 8 8 12.5M12.5 3.5 8 8l4.5 4.5',
@@ -52,7 +47,6 @@
     nextTurn: 'M8 3.5 12.5 8 8 12.5M3.5 3.5 8 8l-4.5 4.5',
     latest: 'M13.5 3.5v9M12 8H2.5M8 4l4 4-4 4',
   };
-  // Each button pins its target call, and is disabled when there is none to pin.
   let steps = $derived([
     {
       label: 'First call',
@@ -99,11 +93,8 @@
     steps.map((step) => !viewport.ready || !isVisible || step.target === null),
   );
   const stepButtons: HTMLButtonElement[] = [];
-  // A focused button that becomes disabled leaves focus on the page, where the single-letter
-  // h and l shortcuts do nothing. Moving focus to another call button keeps them working at
-  // the first and last calls: the other button in the same direction if it is still enabled,
-  // otherwise one in the opposite direction. The focused button is checked before the buttons
-  // update, and the other one is focused after, once it is enabled.
+  // Disabling a focused button drops focus to the page and breaks the h and l shortcuts.
+  // Read focus before the buttons update, then move it to one that remains enabled.
   $effect.pre(() => {
     // Read before any early return, so the effect runs again whenever a button changes.
     const disabled = stepDisabled;
@@ -305,8 +296,7 @@
   .viewport-navigation:not(.compact) {
     container-type: inline-size;
   }
-  /* The x-axis labels show the visible calls too, so the range is dropped before it would push
-     the zoom controls onto a second row. 620px fits sessions of up to 9,999 calls. */
+  /* The axis still shows the visible calls. The inline range fits up to 9,999 calls at 620px. */
   @container (max-width: 620px) {
     .range-block {
       display: none;

@@ -25,7 +25,6 @@
     cacheView: CacheViewMode;
     cachePresentation: ReturnType<typeof projectCachePresentation>;
     costCopy: ReturnType<typeof describeCostBasis>;
-    /** Some calls are covered by a subscription and drawn as API-equivalent costs. */
     hasApiEquivalentCost?: boolean;
     onModeChange: (mode: EconomicsTrackMode) => void;
     onCacheViewChange: (view: CacheViewMode) => void;
@@ -35,8 +34,7 @@
   } = $props();
 </script>
 
-<!-- Stops pointer and click events reaching the River's drag-to-zoom gestures;
-     the controls inside are ordinary buttons. -->
+<!-- The controls must not start the River's drag-to-zoom gesture. -->
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
 <div
   class="economics-track-header"
@@ -135,7 +133,6 @@
           </div>
         {/if}
       </div>
-      <!-- What the event symbols and data-quality marks mean, and in Cost mode, the cost marks. -->
       <details class="economics-legend">
         <summary class="disclosure">Key</summary>
         <div class="track-legend-group" aria-label="Events">
@@ -222,7 +219,6 @@
     color: var(--secondary);
     cursor: pointer;
   }
-  /* Matches the River's legend: 12px text, with each group's title leading its items. */
   .track-legend-groups {
     display: flex;
     flex-wrap: wrap;

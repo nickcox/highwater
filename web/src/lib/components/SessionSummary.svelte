@@ -35,7 +35,6 @@
     indexed: IndexedAnalysis;
     sessionId?: string | null;
     sessions?: readonly SessionListItem[];
-    /** The four main figures on one line. */
     compact?: boolean;
   } = $props();
 
@@ -162,7 +161,6 @@
   {/if}
 
   <div class="session-status">
-    <!-- One indicator for how far the token estimates can be trusted; its note explains why. -->
     <div class={`estimate-level ${estimates.level}`}>
       {estimates.label}<InfoPopover
         id="estimate-quality-note"
@@ -294,7 +292,6 @@
           </dl>
         </section>
       </div>
-      <!-- How the estimates and usage figures were worked out, for checking the estimator. -->
       <details class="diagnostics">
         <summary class="disclosure">Diagnostics</summary>
         <dl>
@@ -509,7 +506,6 @@
     font-size: var(--text-sm);
     font-weight: normal;
   }
-  /* Keep status and trigger inline; the full-width body clears both in either state. */
   .session-status {
     margin-top: 8px;
   }

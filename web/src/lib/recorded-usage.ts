@@ -32,7 +32,6 @@ export function recordedResponseMetrics(usage: Usage): { label: string; value: s
   return metrics;
 }
 
-/** Explain which calls a session subtotal includes, or null when it covers every call. */
 export function recordedCoverageNote(coverage: RecordedCallCoverage): string | null {
   const { recordedCalls, failedAttemptCalls, missingCalls } = coverage;
   const totalCalls = recordedCalls + failedAttemptCalls + missingCalls;

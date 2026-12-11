@@ -36,7 +36,6 @@ class TestStorage implements Storage {
   }
 }
 
-// A new, empty storage for each test, so saved settings never carry into the next test.
 beforeEach(() => {
   for (const target of new Set([globalThis, window]))
     Object.defineProperty(target, 'localStorage', {

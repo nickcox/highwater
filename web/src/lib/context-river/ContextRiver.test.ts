@@ -42,8 +42,6 @@ const scrollWidthDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.protot
 const rectDescriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'getBoundingClientRect');
 let riverClientWidth = 300;
 
-/** The chart's SVG, where pointer input lands in a browser. The River ignores presses, clicks and
- * hovers that start elsewhere in its container, such as on the legends below the chart. */
 function chart(host: Element): Element {
   return host.querySelector('.river-plot')!;
 }
@@ -273,7 +271,6 @@ describe('ContextRiver keyboard focus', () => {
       view.container.querySelector('.call-target[tabindex="0"]')?.getAttribute('aria-label'),
     ).toBe('Pin model call 1');
 
-    // At call 1 the stack is a (bottom) then gap (top).
     const order = indexed.orderedItemIdsByCall.get(1)!;
     const ribbonFor = (itemId: string) =>
       [...view.container.querySelectorAll<SVGElement>('.ribbon-hit')].find((element) =>
@@ -306,13 +303,10 @@ describe('ContextRiver compaction flows', () => {
       );
     expect(view.container.querySelectorAll('.compaction-merge')).toHaveLength(3);
 
-    // The summary: the removed item's flow into the input, and the input's flow into it.
     await view.rerender({ selectedItemId: 'summary' });
     expect(highlighted()).toEqual(['light', 'light']);
-    // The removed item: its own flow, and lightly the flow from the input to the summary.
     await view.rerender({ selectedItemId: 'a' });
     expect(highlighted()).toEqual(['emphasized', 'light']);
-    // The kept item: only its own flow across the compaction call.
     await view.rerender({ selectedItemId: 'retained' });
     expect(highlighted()).toEqual(['emphasized']);
   });
@@ -332,7 +326,6 @@ describe('ContextRiver continuous viewport integration', () => {
     const legend = view.getByRole('group', { name: 'Input reference legend' });
     expect(legend).toHaveTextContent('Unreconciled input');
     expect(legend).toHaveTextContent('Call 1');
-    // The legend's only control is the note explaining unreconciled input.
     expect(
       [...legend.querySelectorAll('button')].map((button) => button.getAttribute('aria-label')),
     ).toEqual(['About unreconciled input']);
@@ -398,7 +391,6 @@ describe('ContextRiver continuous viewport integration', () => {
     const host = view.container.querySelector('.river-scroll') as HTMLDivElement;
     host.scrollLeft = 50;
     await fireEvent.scroll(host);
-    // Scroll work runs in the next animation frame.
     await new Promise((resolve) => requestAnimationFrame(resolve));
     expect(geometry.mock.calls.length - beforePan).toBe(0);
     await input.update({ isVisible: false });
@@ -1253,7 +1245,6 @@ describe('ContextRiver continuous viewport integration', () => {
       ),
     );
     expect(view.getByRole('img', { name: /visible call markers/ })).toBeInTheDocument();
-    // The paths stay at the session scale; the group is stretched vertically instead.
     expect(
       view.container.querySelector('.ribbon-hit[aria-label="retained tail"]')?.getAttribute('d'),
     ).toBe(sessionPath);
@@ -1327,13 +1318,11 @@ describe('ContextRiver continuous viewport integration', () => {
     expect(handlers.onEmptyClick).not.toHaveBeenCalled();
     expect(handlers.onPinCall).not.toHaveBeenCalled();
     expect(view.container.querySelector('.zoom-selection')).toBeNull();
-    // With no call hovered or pinned, the comparison line shows a hint rather than disappearing.
     expect(view.container.querySelector('.input-comparison-readout')).toHaveTextContent(
       'Hover or pin a call to compare its estimated and reported input.',
     );
     expect(info).toHaveAttribute('aria-expanded', 'true');
 
-    // The same input on the chart still hovers and pins the call under the pointer.
     const host = view.container.querySelector('.river-scroll') as HTMLDivElement;
     await firePointer(chart(host), 'pointermove', pointer);
     expect(handlers.onHoverCall).toHaveBeenLastCalledWith(expect.any(Number));
@@ -1675,8 +1664,6 @@ describe('River turn marks', () => {
       props: { indexed: indexTestAnalysis(analysis), pinnedCallIndex: 1, ...callbacks() },
     });
     expect(view.container.querySelectorAll('.turn-boundary')).toHaveLength(2);
-    // Each tick is under its turn's first call label, and the band runs from the pinned turn's
-    // tick to the next turn's tick.
     const labelX = (call: number) =>
       Number(view.container.querySelector(`[data-call-index="${call}"] text`)!.getAttribute('x'));
     const ticks = [...view.container.querySelectorAll('.turn-boundary')];
@@ -1695,7 +1682,6 @@ describe('River turn marks', () => {
     await view.rerender({ pinnedCallIndex: 3 });
     expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(1);
     expect(view.container.querySelector('.turn-shading')!.getAttribute('x')).not.toBe(firstX);
-    // The last turn's end is past the last call, so only its start edge is drawn.
     expect(view.container.querySelectorAll('.turn-edge')).toHaveLength(1);
     await view.rerender({ pinnedCallIndex: null });
     expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(0);
@@ -1798,7 +1784,6 @@ describe('River vertical axis', () => {
     const scrollTo = async (scrollLeft: number) => {
       host.scrollLeft = scrollLeft;
       await fireEvent.scroll(host);
-      // Scroll work runs in the next animation frame.
       await new Promise((resolve) => requestAnimationFrame(resolve));
     };
     await scrollTo(0);

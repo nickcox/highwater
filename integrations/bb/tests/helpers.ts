@@ -6,11 +6,7 @@ import manifest from '../package.json';
 
 export const expectedVersion = manifest.version;
 
-/**
- * Fake timers that still follow real time, so `waitFor` works, and a function that moves
- * them on by the refresh scheduler's two-second gap instead of waiting for it. The gap
- * itself is tested in scheduler.test.ts. Call `vi.useRealTimers()` after each test.
- */
+/** Keep real time advancing so waitFor works while tests advance the refresh gap manually. */
 export function skippableTimers(): (ms?: number) => Promise<void> {
   vi.useFakeTimers({
     shouldAdvanceTime: true,

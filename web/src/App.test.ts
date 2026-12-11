@@ -333,7 +333,6 @@ describe('view links', () => {
     expect(JSON.parse(localStorage.getItem('highwater.presentation.v1')!).river.display).toBe(
       'itemTypes',
     );
-    // A later history target with no display uses storage, not the transient URL override.
     window.history.pushState(null, '', '/#session=one');
     window.dispatchEvent(new PopStateEvent('popstate'));
     await waitFor(() =>
@@ -688,7 +687,6 @@ describe('Context River interactions', () => {
     await fireEvent.click(
       screen.getByText('Token estimates', { selector: '.call-details summary' }),
     );
-    // It applies to every call, so the estimate-quality note gives it once instead.
     expect(callDetails.querySelector('.token-diagnostics')).not.toHaveTextContent(
       'Provider usage is incomplete',
     );

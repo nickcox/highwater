@@ -47,7 +47,6 @@
     onSelectItem: (id: string, callIndex?: number) => void;
     onHoverItem: (id: string | null, event?: PointerEvent) => void;
     findRequest?: { requestId: number; itemId: string } | null;
-    /** Put the search, kind, sort and scope controls in one menu. */
     compact?: boolean;
   } = $props();
 
@@ -65,8 +64,7 @@
     'userMessage',
   ];
   const SEARCH_LIMIT = 120;
-  // Rendering every row of a long session adds tens of thousands of elements;
-  // show matching rows a page at a time.
+  // Long sessions would add tens of thousands of elements without paging.
   const ROW_PAGE_SIZE = 50;
 
   let searchText = $state('');
@@ -102,7 +100,6 @@
   let pinnedCallItemIds = $derived(
     pinnedCallIndex === null ? null : (indexed.contextSetByCall.get(pinnedCallIndex) ?? null),
   );
-  // Later versions of a system prompt or tool definition share their first version's row.
   let firstVersions = $derived(
     allItems.filter((item) => (indexed.versionByItemId.get(item.id)?.number ?? 1) === 1),
   );
@@ -169,9 +166,7 @@
       filtersActive &&
       !visibleItems.some((item) => rowContains(item, selectedItemId)),
   );
-  // Effects come after the derived values they read: a pre-update effect runs as soon as it is
-  // declared.
-  // Filters that no longer apply to this session or pin fall back to their defaults.
+  // Declare pre-update effects after the values they read; they can run immediately.
   $effect.pre(() => {
     if (selectedKind !== 'all' && !availableKinds.includes(selectedKind)) selectedKind = 'all';
   });
@@ -187,7 +182,6 @@
   $effect.pre(() => {
     if (scope === 'all' && pinnedCallIndex !== null) scopeStatus = '';
   });
-  // A new filter or sort starts again from the first page.
   $effect.pre(() => {
     void [searchNeedle, selectedKind, scope, sortMode];
     rowLimit = ROW_PAGE_SIZE;
@@ -235,7 +229,6 @@
     else onSelectItem(id, callIndex);
   }
 
-  /** A segment that meets another version of the same item runs to the boundary between them. */
   function segmentStyle(
     range: PresenceRange,
     color: string,
@@ -273,12 +266,10 @@
     return versionsOf(item).some((version) => version.id === id);
   }
 
-  /** The row that shows the item: its first version's. */
   function rowItemId(id: string): string {
     return indexed.versionByItemId.get(id)?.firstId ?? id;
   }
 
-  /** Presence across every version on the row, joining ranges where one version follows another. */
   function rowPresence(item: ContextItem): PresenceRange[] {
     const ranges: PresenceRange[] = [];
     for (const range of versionsOf(item).flatMap((version) => version.presence)) {
@@ -986,7 +977,6 @@
     border-radius: 4px;
     cursor: pointer;
   }
-  /* Versions that follow on directly meet without a rounded gap. */
   .segment.replaced-after {
     border-top-right-radius: 0;
     border-bottom-right-radius: 0;
@@ -1010,7 +1000,6 @@
   .boundary {
     top: 0;
   }
-  /* Where a new version of a system prompt or tool definition starts; matches the River's mark. */
   .version-mark {
     position: absolute;
     z-index: 3;
@@ -1109,7 +1098,6 @@
       'scope'
       'reset';
   }
-  /* In a narrow panel, show each label above a full-width bar. */
   @container lifespans (max-width: 470px) {
     .axis-row,
     .row {
@@ -1121,7 +1109,7 @@
     .row .label {
       min-width: 0;
     }
-    /* Two lines at most; the full label is the row's tooltip and in the item details. */
+    /* The row tooltip and item details still show the full label. */
     .row .item-label {
       display: -webkit-box;
       -webkit-box-orient: vertical;

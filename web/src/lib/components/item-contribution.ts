@@ -71,7 +71,6 @@ export function itemContributions(
   );
 }
 
-/** Order item IDs by estimated tokens, largest first; unknown sizes last, otherwise stable. */
 export function largestFirst(
   ids: readonly string[],
   items: ReadonlyMap<string, { tokens: number | null }>,

@@ -114,7 +114,6 @@ describe('reported input comparison', () => {
     );
     expect(runs).toHaveLength(2);
 
-    // The compaction's own call (3) contains only its input, so it is a run of its own.
     const { indexed, columns } = fixture(compactionCallAnalysis());
     expect(inputReferenceBreaks(indexed)).toEqual(new Set([3, 4]));
     const comparisons = inputComparisons(indexed, columns);
@@ -189,7 +188,6 @@ describe('session input comparison summary', () => {
   it('summarises the same per-call comparison the River draws', () => {
     const { indexed } = fixture();
     const [first, second, third, fourth] = indexed.analysis.modelCalls;
-    // Gaps of 100 tokens on each call, except one estimate above reported input.
     fourth.reportedPromptTokens = fourth.tokenAnalysis.calculatedVisibleTokens! - 5;
     const shares = [first, second, third].map((call) => 100 / call.reportedPromptTokens!);
     shares.push(0);

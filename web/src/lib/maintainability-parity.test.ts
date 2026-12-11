@@ -20,9 +20,7 @@ const scenarios: SessionScenario[] = [
   'multipleToolsMissingMetadata',
 ];
 
-// Pinned digests of each scenario's indexed analysis and Composition projections, so a change
-// that alters any of them fails here. When one changes on purpose, update it and say why in the
-// commit message.
+// If a digest changes on purpose, explain which indexed value or projection changed in the commit.
 const scenarioDigests: Record<SessionScenario, string> = {
   empty: '98bfa2def8ee32669759601137f72d95b75276eeb61e6e31a9f964b708baa961',
   singleCall: '4e5dad70a7210601ead610f288d33806e3bbffe9d3117207aae2970434870b8e',
@@ -53,7 +51,6 @@ const fixtures = [
   },
 ];
 
-// Capture values and iteration order of every consumer-facing index, not just the envelope.
 function serialize(
   value: unknown,
   modelCalls?: ReadonlySet<SessionAnalysis['modelCalls'][number]>,
@@ -74,11 +71,10 @@ function serialize(
 
 function updateParityHash(input: SessionAnalysis, hash: Hash): void {
   const indexed = indexTestAnalysis(input);
-  // Compare the new stable slots in the original Dark-colour representation. This keeps the
-  // pinned digests checking that assignment, index order and geometry have not changed.
+  // Use Dark palette colours for the hashes that predate palette slots.
   const legacyIndexed = Object.fromEntries(
     Object.entries(indexed).flatMap(([key, value]): [string, unknown][] => {
-      // Keep checking the old summary lookup against the pinned hash as well as the full lists.
+      // Include the derived summary lookup so hashes still check its value and order.
       if (key === 'compactionsBySummaryId') {
         return [
           [

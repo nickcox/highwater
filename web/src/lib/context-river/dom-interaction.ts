@@ -1,7 +1,6 @@
 import { domRoot } from '../dom-root';
 import type { GesturePointer } from './gestures';
 
-/** DOM ownership only. Gesture/navigation decisions and mutable view state remain in River. */
 export interface RiverDomHandlers {
   onScroll(): void;
   onDocumentScroll(): void;
@@ -81,7 +80,5 @@ export function capturePointer(host: HTMLElement, pointerId: number): void {
 export function releasePointer(host: HTMLElement, pointerId: number): void {
   try {
     if (host.hasPointerCapture?.(pointerId)) host.releasePointerCapture(pointerId);
-  } catch {
-    /* Capture may already have been released. */
-  }
+  } catch {}
 }

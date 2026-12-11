@@ -133,7 +133,6 @@
     return displayItemLabel(indexed.itemById.get(id), id);
   }
 
-  /** The version's size at the first call it appears in. */
   function versionTokens(other: ContextItem): number | null {
     const profileId = indexed.callByIndex.get(other.firstModelCall)?.tokenizationProfileId ?? '';
     return indexed.itemEstimateByProfile.get(other.id)?.get(profileId)?.tokens ?? null;

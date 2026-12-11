@@ -12,7 +12,6 @@
     direction?: 'rise' | 'drop';
     size?: number;
     label?: string;
-    /** Chart callers set this so the glyph is positioned in the parent SVG. */
     svg?: boolean;
     x?: number;
     y?: number;

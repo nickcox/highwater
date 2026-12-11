@@ -13,9 +13,7 @@ import type {
   VersionMarkLayout,
 } from './types';
 
-/** How a compaction's flows run in the River. */
 interface CompactionFlow {
-  /** The last call with the items the compaction removed. */
   sourceCall: number;
   /**
    * The compaction's input, when the compaction's own call contains only that item. The
@@ -57,11 +55,8 @@ export function pathFor(points: readonly RibbonPoint[], linear: boolean): string
   );
 }
 
-/**
- * Drops each point whose neighbours on both sides have the same edges as it, so a long-lived
- * item does not add a path command for every call. The drawn shape is unchanged: both curves
- * draw a flat segment as a straight line, and the monotone curve gives a point next to a flat
- * segment a horizontal tangent whether or not the flat run's interior points are present.
+/** Both curves draw a flat run the same way without its interior points. The monotone curve
+ * still gives the neighbouring point a horizontal tangent.
  */
 export function withoutFlatInteriors(points: readonly RibbonPoint[]): readonly RibbonPoint[] {
   if (points.length < 3) return points;
@@ -375,8 +370,6 @@ export function layoutContextRiver(
         const sourceCompaction = (indexed.compactionBySourceId.get(item.id) ?? []).find(
           (compaction) => flows.get(compaction.id)?.sourceCall === range.endCall,
         );
-        // A removed item flows into the compaction's input when it has one, otherwise into
-        // the summary.
         const mergeInto = sourceCompaction
           ? (flows.get(sourceCompaction.id)?.input ?? {
               itemId: sourceCompaction.summaryItemId,
@@ -384,7 +377,6 @@ export function layoutContextRiver(
             })
           : undefined;
         const mergeTarget = mergeInto && geometry.get(mergeInto.itemId)?.get(mergeInto.callIndex);
-        // Preserve existing historical interpolation; only replace the end cap.
         if (mergeTarget) touchesCompaction = true;
         if (mergeInto && !mergeTarget) {
           const last = points[points.length - 1];
@@ -404,8 +396,6 @@ export function layoutContextRiver(
         const summaryCompaction = (indexed.compactionsBySummaryId.get(item.id) ?? []).find(
           (compaction) => compaction.beforeModelCall === range.startCall,
         );
-        // A summary, a compaction's input, or a kept item after a compaction call that did not
-        // contain it starts where the flows into it end.
         const flowsEndBefore =
           summaryCompaction?.beforeModelCall ??
           (inputCallByItemId.get(item.id) === range.startCall ||
@@ -424,9 +414,7 @@ export function layoutContextRiver(
           ];
           touchesCompaction = true;
         }
-        // A version that is replaced at the next call runs on to the new version's first point,
-        // so the two read as one ribbon that changes there. Only the system prompt is marked
-        // where it changes: tool definitions are too thin for a mark to be told apart.
+        // Tool definitions are too thin to distinguish a version mark, so mark only system prompts.
         const nextId = indexed.versionByItemId.get(item.id)?.nextId;
         const replacement =
           nextId &&
@@ -519,8 +507,6 @@ export function layoutContextRiver(
           ?.get(compaction.beforeModelCall);
         if (!summaryPoint) return [];
         const flow = flows.get(compaction.id)!;
-        // The removed items flow into the compaction's input when it has one, and the input
-        // flows into the summary. `compactionFlow` checked that the input has geometry.
         const input = flow.input && {
           ...flow.input,
           point: geometry.get(flow.input.itemId)!.get(flow.input.callIndex)!,

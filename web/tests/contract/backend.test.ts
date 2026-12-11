@@ -22,8 +22,7 @@ function rawOutput(name: string): WireSessionAnalysis {
   return JSON.parse(readFileSync(join(directory!, entry.file), 'utf8'));
 }
 
-/** Index a live export and prove indexing only resolved item positions: converting
- * the result back to the wire format must reproduce the export exactly. */
+/** Converting an indexed live export back to the wire format must preserve its values. */
 function output(name: string): SessionAnalysis {
   const raw = rawOutput(name);
   const before = JSON.stringify(raw);

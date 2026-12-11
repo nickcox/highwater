@@ -52,7 +52,6 @@
     onMarkClick: (event: MouseEvent, index: number) => void;
     onReadoutChange?: (readout: string) => void;
     onEventBreakdownChange?: (breakdown: EconomicsEventBreakdown | null) => void;
-    /** Whether the chart is scrolled away from its start. */
     scrolled?: boolean;
   } = $props();
   const eventFocus = createOverlayFocus();
@@ -72,9 +71,7 @@
     point: CacheTrackPoint;
     x: number;
     segments: CacheSegmentGeometry[];
-    /** The label after "Call N"; the template inserts " · pinned" when it applies. */
     labelDetail: string;
-    /** Bars with usage data say when they are the pinned call. */
     showsPin: boolean;
   }
 
@@ -82,7 +79,6 @@
     point: CostTrackPoint;
     x: number;
     y: number;
-    /** The top of a range, when the cost is one. */
     yHigh: number | null;
     ariaLabel: string;
   }
@@ -93,8 +89,6 @@
     label: string;
   }
 
-  /** The calls a background compaction ran over, from where it started to where it was
-   * applied. */
   interface CompactionSpan {
     callIndex: number;
     startX: number;
@@ -114,7 +108,6 @@
   }
   type TrackEventCluster = EconomicsEventCluster<TrackEvent>;
 
-  // The event lane below the bars is one marker row high (46px).
   let trackHeight = $derived(mode === 'cost' ? 190 : 262);
   let eventHeaderTop = $derived(mode === 'cost' ? 116 : 188);
   const eventHeaderHeight = 16;
@@ -398,7 +391,6 @@
     return `${event.label} · call ${event.callIndex}`;
   }
 
-  // A cluster that disappears (the columns moved or the analysis changed) closes its breakdown.
   $effect(() => {
     if (
       openEventClusterId !== null &&
@@ -595,7 +587,6 @@
     return formatCostTick(value);
   }
 
-  /** Each cache bucket's share of the prompt, or why the shares are unavailable. */
   function cacheShareText(point: CacheTrackPoint): string {
     if (point.shareStatus === 'complete') {
       return point.shareSegments
@@ -633,7 +624,6 @@
     focusCall(target.index);
   }
 
-  // The call mark in the Tab order: the pinned call, until arrow keys move it.
   let activeCallIndex = $derived(pinnedCallIndex ?? indexed.analysis.modelCalls[0]?.index ?? null);
 </script>
 
@@ -644,9 +634,7 @@
   role="presentation"
   onpointerleave={() => onHoverCall(null)}
 >
-  <!-- The y-axis labels stay at the left edge while the chart scrolls. Once it is scrolled, the
-       margin behind them hides bars and event marks as they pass the axis, as in the River. At
-       the start the margin is transparent, because the first call's marks extend left of it. -->
+  <!-- Leave the margin transparent at the start so it does not clip the first call's marks. -->
   <div
     class="track-y-axis"
     class:scrolled
@@ -1087,7 +1075,6 @@
     stroke: var(--warning);
     stroke-dasharray: 2 1;
   }
-  /* API-equivalent costs are not charges: hollow marks in a separate colour. */
   .api-equivalent .cost-stem {
     stroke: var(--api-cost);
     stroke-dasharray: 3 2;

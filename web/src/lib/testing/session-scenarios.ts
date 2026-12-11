@@ -280,8 +280,7 @@ function multipleToolsMissingMetadataScenario(): SessionAnalysis {
 
 export function sessionScenario(name: SessionScenario): SessionAnalysis {
   const analysis = buildScenario(name);
-  // Scenarios add and remove calls, so the cost summary is recounted afterwards.
-  // An unnamed scenario has no analysis; browser mocks then use their default.
+  // Recount cost summaries because fixtures can change call membership.
   if (analysis) analysis.session.costSummary = costSummaryFor(analysis.modelCalls);
   return analysis;
 }

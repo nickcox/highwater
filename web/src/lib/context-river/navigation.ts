@@ -47,7 +47,6 @@ export function anchorForCallRange(
   };
 }
 
-/** DOM coordinates are converted/clamped by the caller before reaching this decision. */
 export function anchorAtPlotX(
   columns: readonly ViewportCallPosition[],
   x: number,
@@ -86,7 +85,6 @@ export function requestedRangeSpacing(
     : fitInnerWidth / intervalCount;
 }
 
-/** Explicit spacing remains distinct from Fit all, including unchanged-scale anchor movement. */
 export function resolveSpacing(
   current: number | null,
   next: number | null,

@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { CONTEXT_ITEM_KINDS } from './context-item-kinds';
 
-// Shared validation without the server-only RPC registration helper.
 export const threadIdSchema = z
   .string()
   .regex(/^thr_[A-Za-z0-9]+$/)

@@ -40,7 +40,6 @@ export function economicsAnchorVisible(
   );
 }
 
-/** Measure at the DOM boundary; preserve the original lane-relative/clamped placement. */
 export function positionEconomicsBreakdown(
   host: HTMLElement,
   element: HTMLElement | null,

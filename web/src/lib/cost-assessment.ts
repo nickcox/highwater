@@ -31,13 +31,11 @@ function range(low: number, high: number | null, format: (value: number) => stri
   return lower === upper ? lower : `${lower}–${upper}`;
 }
 
-/** A call's cost as shown in the inspector. */
 export function formatAssessedCost(cost: CostAssessment): string {
   if (cost.amount === null) return 'Unknown';
   return range(cost.amount, cost.amountHigh, formatCost);
 }
 
-/** A session subtotal in whole cents. */
 export function formatCostSubtotal(subtotal: CostSubtotal): string {
   if (subtotal.low === null) return 'Unknown';
   return range(subtotal.low, subtotal.high, formatSessionCost);
@@ -56,7 +54,6 @@ const BASIS_TEXT: Record<NonNullable<CostAssessment['rate']>['startBasis'], stri
   modelsDevCommit: 'date recorded by models.dev, which may lag the provider',
 };
 
-/** Which rate priced the call and how its start date is known. */
 export function costRateLine(cost: CostAssessment): string | null {
   const rate = cost.rate;
   if (!rate) return null;
@@ -69,7 +66,6 @@ export function costRateLine(cost: CostAssessment): string | null {
   return `${whose} for ${rate.model}, ${from} (${BASIS_TEXT[rate.startBasis]})`;
 }
 
-/** What the harness recorded, when it differs from the amount shown. */
 export function recordedByHarnessLine(cost: CostAssessment, source: string): string | null {
   if (cost.kind === 'recorded' || cost.recordedByHarness === null) return null;
   if (cost.amount !== null && cost.amountHigh === null && cost.recordedByHarness === cost.amount) {
@@ -78,7 +74,6 @@ export function recordedByHarnessLine(cost: CostAssessment, source: string): str
   return `Recorded by ${agentName(source)}: ${formatCost(cost.recordedByHarness)}`;
 }
 
-/** Why the call was priced this way, in one sentence. */
 export function costRuleText(cost: CostAssessment, source: string): string {
   const harness = agentName(source);
   switch (cost.classificationRule) {
@@ -111,7 +106,6 @@ export function costRuleText(cost: CostAssessment, source: string): string {
   }
 }
 
-/** Shown under a range: why the amount is not a single figure. */
 export const RANGE_EXPLANATION =
   'A range because the agent did not record whether its output count already includes reasoning tokens.';
 
@@ -144,9 +138,7 @@ export function sumSubtotals(parts: CostSubtotal[]): CostSubtotal {
   };
 }
 
-/** The session's cost at API rates: what each call recorded or would cost per token,
- * including calls covered by a subscription. `split` is set only when the session has
- * both kinds of call, because only then does the total mix money spent with notional cost. */
+/** Show a split only when the total mixes money spent with subscription calls priced at API rates. */
 export function sessionCost(summary: CostTotals): SessionCostLine | null {
   const total = sumSubtotals([summary.billed, summary.apiEquivalent]);
   if (total.calls === 0) return null;
@@ -164,7 +156,6 @@ export function sessionCost(summary: CostTotals): SessionCostLine | null {
   };
 }
 
-/** Calls without a cost, when there are any. */
 export function sessionCostCoverage(summary: CostTotals): string | null {
   const parts = [];
   if (summary.unknownCalls > 0) {

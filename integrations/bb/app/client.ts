@@ -40,7 +40,6 @@ export async function fetchThreadItemContent(
     error.success ? error.data.error.message : 'Could not load content for this thread.',
   );
 }
-/** The analysis with the Highwater version that produced it, when bb reported one. */
 export type ThreadAnalysisResult =
   | { status: 'ok'; analysis: unknown; etag: string | null; version?: string | null }
   | { status: 'notModified'; etag: string | null; version?: string | null };

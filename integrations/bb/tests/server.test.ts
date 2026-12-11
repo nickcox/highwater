@@ -92,7 +92,6 @@ function setup(options: CreateFakePluginHostOptions = {}) {
   return { ...host, driver, http, rpc };
 }
 
-// Run each resolution state through both boundaries, not only through the resolver.
 describe('thread resolution states', () => {
   const cases: [string, (host: ReturnType<typeof setup>) => void, object][] = [
     [

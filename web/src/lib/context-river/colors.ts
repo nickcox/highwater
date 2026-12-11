@@ -6,7 +6,6 @@ export function itemTypeColor(kind: ContextItemKind, palette: Palette): string {
   return palette.itemTypes[kind] ?? palette.itemTypes.other;
 }
 
-/** Resolve stable item assignments only during rendering, without indexing again. */
 export function itemColor(
   indexed: Pick<IndexedAnalysis, 'itemColorSlotById'>,
   id: string,
@@ -15,12 +14,10 @@ export function itemColor(
   return palette.items[indexed.itemColorSlotById.get(id) ?? 0] ?? palette.items[0];
 }
 
-/** Near-black or white, whichever contrasts more with the fill. */
 export function textColorOn(fill: string): string {
   return contrastRatio('#11171c', fill) >= contrastRatio('#ffffff', fill) ? '#11171c' : '#ffffff';
 }
 
-/** Where an item starts looking for a free colour, so colours vary between items. */
 function paletteStart(id: string): number {
   let hash = 2_166_136_261;
   for (const character of id) {
@@ -29,12 +26,8 @@ function paletteStart(id: string): number {
   return (hash >>> 0) % ITEM_COLOR_SLOT_COUNT;
 }
 
-/**
- * Each item's colour in Items view. Items are coloured in the order they first appear, so a live
- * session's new items do not change the colours already shown. (An item can still change colour
- * when an item between it and an earlier neighbour leaves the context and the two become neighbours.) An item that takes the place of an
- * earlier one keeps its colour. Any other item gets a colour that no item directly above or below
- * it at any call already has, or the one fewest of them have when all are taken.
+/** First-appearance order keeps new items from recolouring earlier ones. Two items can still
+ * become neighbours after an intervening item leaves, so their colours may need to change.
  */
 export function assignItemColorSlots(
   items: readonly Pick<ContextItem, 'id' | 'firstModelCall'>[],

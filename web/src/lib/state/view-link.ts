@@ -100,8 +100,7 @@ export function validateViewLink(
   indexed: IndexedAnalysis,
 ): { state: ViewLinkState; notice: string } {
   if (state.child) {
-    // The tool call's result, at the call it first appears in. A child started from a call that
-    // is not on the shown branch has none, and the parent opens without a selection.
+    // A child started on another branch may have no result here. Keep the parent unselected then.
     const started = indexed.analysis.contextItems.find(
       (item) => item.metadata.childSession === state.child && item.presence.length > 0,
     );

@@ -37,7 +37,6 @@ export function itemPresentAtCall(presence: readonly PresenceRange[], callIndex:
   return presence.some((range) => range.startCall <= callIndex && callIndex <= range.endCall);
 }
 
-/** Prefer the pinned call when present; otherwise choose the nearest actual present call. */
 export function nearestPresentCall(
   presence: readonly PresenceRange[],
   positions: readonly CallHorizontalPosition[],

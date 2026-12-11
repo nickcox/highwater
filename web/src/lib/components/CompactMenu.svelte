@@ -1,8 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
 
-  // A disclosure for controls that do not fit a narrow view. Escape closes it through the
-  // session view's `.view-options` handling; a pointer press outside it also closes it.
+  // Escape is handled by the session view, not by this disclosure.
   let { label, children }: { label: string; children: Snippet } = $props();
   let open = $state(false);
   let menu: HTMLDetailsElement;

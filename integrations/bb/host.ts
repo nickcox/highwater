@@ -26,7 +26,6 @@ interface SourceRuntime {
   catalogue: SessionCatalogue;
 }
 
-/** Each worker owns the main server and may start a second one for legacy Pi sessions. */
 export function createHighwaterEntry(options: HostOptions = {}) {
   let runtime: { primary: SourceRuntime; legacyPi?: SourceRuntime; analyses: Analyses } | undefined;
   let disposing: Promise<void> | undefined;
@@ -91,8 +90,7 @@ export function createHighwaterEntry(options: HostOptions = {}) {
     ]);
     let work = loading.get(key);
     if (!work) {
-      // Share the entire operation, including lazy startup and catalogue validation. Otherwise
-      // serialised startup can let the first analysis finish before the second caller reaches it.
+      // Share startup too, or the first analysis can finish while another caller waits to start.
       work = (async () => {
         const server = await process.get(input.binaryPath);
         const sessions = await catalogue.list(server);

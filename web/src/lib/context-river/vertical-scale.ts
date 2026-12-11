@@ -3,9 +3,7 @@ import type { CallColumn } from './types';
 
 export interface VisibleStackSample {
   maxWeight: number;
-  /** Number of call markers whose X positions are inside the visible plot window. */
   visibleCallCount: number;
-  /** True when a viewport edge falls between call columns and is linearly interpolated. */
   usesInterpolatedEdge: boolean;
 }
 
@@ -37,8 +35,7 @@ export function visibleStackSample(
   };
 }
 
-/** Round ticks plus the exact maximum. Round ticks closer to the maximum than
- * `minimumGapFraction` of the axis are dropped so their labels cannot overlap. */
+/** Drop round ticks near the maximum so their labels do not overlap its label. */
 export function verticalScaleTicks(
   maxWeight: number,
   targetCount = 4,

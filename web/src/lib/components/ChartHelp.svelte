@@ -18,7 +18,6 @@
   $effect(() => {
     if (!isVisible) untrack(() => close(false));
   });
-  // Place the popover when it opens and when its content changes.
   $effect(() => {
     void hasSystemOrTools;
     placePopover();
@@ -53,13 +52,11 @@
     if (expanded) close();
     else {
       expanded = true;
-      // Focus the close button so the help is reachable from the keyboard.
       void tick().then(() => closeButton?.focus({ preventScroll: true }));
     }
   }
 
-  // While open, Escape closes the help wherever focus is, before anything else handles it, and a
-  // press outside the help or its button closes it.
+  // Capture Escape before workspace shortcuts can handle it.
   $effect(() => {
     if (!expanded) return;
     const onKey = (event: KeyboardEvent) => {
@@ -93,7 +90,6 @@
     title="Chart help"
     onclick={toggleHelp}
   >
-    <!-- The Context River header shows one of these labels, depending on its width. -->
     <span class="long-label">Chart help</span><span class="short-label">?</span>
   </button>
   <div

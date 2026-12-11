@@ -1,11 +1,8 @@
-/** The parts of the session view that a host can order. */
 export type SectionId = 'summary' | 'call' | 'chart' | 'details' | 'lifespans';
 
 const SECTION_IDS: readonly SectionId[] = ['summary', 'call', 'chart', 'details', 'lifespans'];
 
-/** The standalone viewer's order, and the default for embeds. */
 export const STANDARD_SECTIONS: readonly SectionId[] = ['summary', 'chart', 'details', 'lifespans'];
-/** A narrow side panel beside a live thread: the selected call comes before the chart. */
 export const PANEL_SECTIONS: readonly SectionId[] = [
   'summary',
   'call',
@@ -14,11 +11,7 @@ export const PANEL_SECTIONS: readonly SectionId[] = [
   'lifespans',
 ];
 
-/**
- * Make a requested order usable: unknown and repeated IDs are dropped, and sections of the preset
- * that are missing are added after the preset section that precedes them. A saved order therefore
- * still shows sections added in later versions.
- */
+/** Restore missing preset sections so a saved order still shows sections added in later versions. */
 export function normaliseSections(
   requested: readonly unknown[] | undefined,
   preset: readonly SectionId[] = STANDARD_SECTIONS,
@@ -41,10 +34,6 @@ export function normaliseSections(
 
 const fullWidth = new Set<SectionId>(['summary', 'call']);
 
-/**
- * Grid positions for a wide view with a selection, where details sit in a second column beside
- * the column-one sections next to them in the order. Narrow views ignore these and use the order.
- */
 export function wideSectionPlacement(
   sections: readonly SectionId[],
 ): Map<SectionId, { column: string; row: string }> {
@@ -60,7 +49,6 @@ export function wideSectionPlacement(
     }),
   );
   if (!beside) return placement;
-  // Details span the run of column-one sections that contains their neighbours in the order.
   const neighbour = besideColumn(sections[at - 1]) ? sections[at - 1] : sections[at + 1];
   let first = others.indexOf(neighbour);
   let last = first;

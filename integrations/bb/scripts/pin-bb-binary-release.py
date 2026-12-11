@@ -131,7 +131,6 @@ def main():
     old = json.loads(destination.read_text()) if destination.exists() else None
     if old and old["version"] == version and old != release_pin:
         raise ValueError("Existing pins changed for the same version; investigate the release")
-    # The plugin uses only the release it pins; older pins are not kept.
     destination.write_text(json.dumps(release_pin, indent=2) + "\n")
     print(f"Review {destination}, including the release provenance, before committing.")
 

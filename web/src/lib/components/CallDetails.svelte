@@ -1,7 +1,6 @@
 <script module lang="ts">
   let nextContributionId = 0;
 
-  // Mark token-based metrics that include partial item estimates.
   function approximate(
     value: number | null,
     format: (value: number | null | undefined) => string,
@@ -87,8 +86,7 @@
   let toolSummaries = $derived(summariseTools(call?.toolCallsAfter ?? []));
   let recordedMetrics = $derived(call ? recordedResponseMetrics(call.usage) : []);
   let explanationCodes = $derived(call?.tokenAnalysis.explanationCodes ?? []);
-  // Explanations that apply to every call describe the session, and the estimate-quality note
-  // already gives them; each call lists only its own.
+  // The session note already gives explanations that apply to every call.
   let sessionWideCodes = $derived(sessionWideExplanationCodes(indexed.analysis));
   let callExplanationCodes = $derived(
     explanationCodes.filter((code) => !sessionWideCodes.has(code)),
@@ -109,8 +107,6 @@
   );
 
   let economicsExplanationCodes = $derived(call?.economics.explanationCodes ?? []);
-  // A compaction's own call, named by its compaction or marked by its stop reason. One that
-  // covers several requests has its own note.
   let compactionCall = $derived(
     call !== null &&
       call !== undefined &&
@@ -612,7 +608,6 @@
       {/if}
     </details>
 
-    <!-- How this call's figures were worked out, for checking the estimator. -->
     <details class="call-diagnostics" use:rememberSection={{ state: sections, key: 'estimator' }}>
       <summary>Diagnostics</summary>
       <dl class="detail-rows">
@@ -779,7 +774,6 @@
     color: var(--text);
     min-width: 0;
     max-width: 100%;
-    /* Use at most two columns, with at least 10rem per column when there is room. */
     --detail-column-gap: 14px;
     --detail-column-width: min(100%, max(10rem, (100% - var(--detail-column-gap)) / 2));
   }

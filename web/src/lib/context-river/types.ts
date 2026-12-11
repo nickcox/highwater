@@ -5,9 +5,7 @@ export interface RiverLayoutOptions {
   height: number;
   margin: { top: number; right: number; bottom: number; left: number };
   minimumVisibleThickness: number;
-  /** Optional presentation-only Y-axis maximum; omitted to preserve session-wide scaling. */
   verticalDomainMax?: number;
-  /** Presentation-only grouping; item identity and selection remain unchanged. */
   groupByKind?: boolean;
 }
 
@@ -38,11 +36,9 @@ export interface RibbonSegment {
   path: string;
   hitPath: string;
   isSubpixel: boolean;
-  /** The ribbon's smallest non-zero height in layout units, or Infinity when it has none. A
-   * scaled drawing uses it to decide whether the ribbon is thinner than a pixel. */
+  /** The scaled drawing uses this minimum non-zero height. Infinity means no height was positive. */
   thinnest: number;
   linear?: boolean;
-  /** Present only for the optional Item types presentation. */
   groupKind?: import('../types').ContextItemKind;
   memberItemIds?: string[];
   valueByCall?: Map<number, number>;
@@ -51,16 +47,13 @@ export interface RibbonSegment {
 export interface CompactionBoundaryLayout {
   compactionId: string;
   beforeModelCall: number;
-  /** The compaction's own call, when it is the call just before the compaction. The marker is
-   * drawn on that call instead of between the calls either side of the compaction. */
+  /** Draw the marker on the compaction call only when it immediately precedes the boundary. */
   ownCall: number | null;
   x: number;
 }
 
-/** Where a new version of a system prompt or tool definition replaces the previous one. */
 export interface VersionMarkLayout {
   key: string;
-  /** The new version. */
   itemId: string;
   callIndex: number;
   x: number;
@@ -70,9 +63,7 @@ export interface VersionMarkLayout {
 
 export interface LineageConnectorLayout {
   key: string;
-  /** The item the flow starts from. */
   fromItemId: string;
-  /** The item the flow ends at: the compaction's summary or input, or the kept item itself. */
   toItemId: string;
   compactionId: string;
   summaryItemId: string;
@@ -91,7 +82,6 @@ export interface LineageConnectorLayout {
   sourceY1: number;
   targetX: number;
   mergePath: string;
-  /** The middle and edges of the item the flow ends at (`toItemId`). */
   summaryY: number;
   summaryY0: number;
   summaryY1: number;

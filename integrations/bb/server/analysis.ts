@@ -7,7 +7,6 @@ const invalidTransfer = (): HostErrorResult => ({
   message: 'Highwater returned an invalid analysis transfer. Retry the request.',
 });
 
-/** Retain only one bounded response; always release the host snapshot, including on abort. */
 export async function readAnalysis(
   host: HighwaterHost,
   session: ResolvedSession,
@@ -57,8 +56,7 @@ export async function readAnalysis(
       if (!expired)
         return { status: 'ok', etag: opened.etag, bytes: Buffer.concat(pieces, length) };
     } finally {
-      // Cleanup must not inherit the cancelled caller's signal. Expiry is the fallback
-      // when a worker has exited or this plugin generation can no longer make calls.
+      // The caller may already be cancelled. If this worker is gone, host expiry releases the transfer.
       try {
         await host.call(
           'closeAnalysisTransfer',

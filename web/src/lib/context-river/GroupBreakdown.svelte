@@ -34,8 +34,7 @@
       panelWidth = bounds.width;
       panelHeight = bounds.height;
     };
-    // Ignore queued scroll events from the activation's prior scroll-into-view.
-    // Only actual movement after mounting dismisses this viewport-anchored panel.
+    // Ignore queued scroll events from activation. Only movement after mounting dismisses the panel.
     const host = element.closest('.chart-frame')?.querySelector('[data-testid="river-host"]');
     const initial = {
       x: window.scrollX,

@@ -39,7 +39,6 @@ describe('cost assessment wording', () => {
     expect(costRateLine(cost)).toBe(
       'test rate for m, its first listed rate (date recorded by models.dev, which may lag the provider)',
     );
-    // A subscription call names the API rate even when the lab is the same provider.
     const subscription = costAssessmentOf('apiEquivalent', 1);
     subscription.rate!.labEquivalent = false;
     expect(costRateLine(subscription)).toMatch(/^test API rate for m/);

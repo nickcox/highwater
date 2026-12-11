@@ -10,10 +10,7 @@ export interface InputComparison {
   gap: number;
 }
 
-/** Reported prompt tokens and reconstructed visible tokens for one call, when
- * both are complete numbers. Approximate: the reported value also includes
- * request framing, so this is not a reconciliation residual.
- */
+/** Reported input also includes framing, so this difference is not a reconciliation residual. */
 export function callInputComparison(
   indexed: IndexedAnalysis,
   call: ModelCall,
@@ -45,9 +42,7 @@ export function callInputComparison(
   };
 }
 
-/** Compare only numeric token geometry with a complete recorded prompt bucket sum.
- * This is a presentation difference, not proof of missing instructions or items.
- */
+/** A gap alone does not establish that any instructions or items are missing. */
 export function inputComparisons(
   indexed: IndexedAnalysis,
   columns: readonly CallColumn[],
@@ -70,13 +65,11 @@ export function inputComparisons(
 
 export interface InputComparisonSummary {
   comparedCalls: number;
-  /** Median of (reported − reconstructed) / reported, counting excess estimates as 0. */
   medianGapShare: number | null;
   maximumGap: number | null;
   estimateAboveReportedCalls: number;
 }
 
-/** Session-level summary of the same comparison the River draws as Unreconciled input. */
 export function summarizeInputComparisons(indexed: IndexedAnalysis): InputComparisonSummary {
   const shares: number[] = [];
   let maximumGap: number | null = null;
@@ -128,11 +121,7 @@ export interface InputReferenceRun {
   fill: string;
 }
 
-/**
- * The calls where the reported-input line starts again: the first call after each compaction,
- * and a compaction's own call when it does not contain the items the compaction removed. A line
- * from the call before would cross the River's compaction flows without showing anything.
- */
+/** Break the reference line where it would otherwise cross the River's compaction flows. */
 export function inputReferenceBreaks(indexed: IndexedAnalysis): Set<number> {
   return new Set(
     indexed.analysis.compactions.flatMap((compaction) => {
@@ -142,11 +131,7 @@ export function inputReferenceBreaks(indexed: IndexedAnalysis): Set<number> {
   );
 }
 
-/** Linear interpolation only between adjacent comparable calls. Missing values
- * and `breaksBefore` break runs; an isolated call gets a small, pixel-capped
- * reference segment. Fill is masked against the actual ribbons by the renderer,
- * not added to them.
- */
+/** The renderer masks fill against the ribbons; the reference does not add to their weights. */
 export function layoutInputReferences(
   columns: readonly CallColumn[],
   comparisons: ReadonlyMap<number, InputComparison>,

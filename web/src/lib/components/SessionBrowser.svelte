@@ -186,7 +186,6 @@
           : Math.max(0, Math.min(entries.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
     focusedId = entries[next]?.session.id;
   }
-  // `hide` is the widest view without the column; see the user guide's session table.
   const columns = [
     { key: 'title', label: 'Title', hide: null },
     { key: 'project', label: 'Project', hide: 'medium' },
