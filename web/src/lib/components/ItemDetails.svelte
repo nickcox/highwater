@@ -433,7 +433,7 @@
             <li>
               {#if description}<b>{description.title}</b>{#if description.impact}
                   – {description.impact}{/if}
-              {:else}<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.{/if}
+              {:else}<b>Unrecognised diagnostic</b>. See the code in Technical identifiers.{/if}
             </li>
           {/each}
         </ul>

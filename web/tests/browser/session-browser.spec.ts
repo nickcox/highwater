@@ -39,6 +39,31 @@ test('debounces typed prompt search and shows a highlighted match and indexing p
   expect(sent).toEqual(['release']);
 });
 
+test('the Copilot badge leaves room for the session title at 340px', async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 800 });
+  await mockApi(page);
+  await page.route('**/api/sessions', (route) =>
+    route.fulfill({
+      json: {
+        sessions: [
+          { id: 'browser-smoke', displayName: 'Review the release notes', harness: 'copilot' },
+        ],
+      },
+    }),
+  );
+  await page.goto('/');
+  const button = page.getByRole('button', { name: /Session: \[Copilot app and CLI\]/ });
+  await expect(button).toHaveAttribute('title', '[Copilot app and CLI] Review the release notes');
+  const label = button.locator('.session-label');
+  await expect(label).toHaveText('[Copilot] Review the release notes');
+  expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await button.click();
+  await page.getByRole('button', { name: 'Filters (0)' }).click();
+  await expect(
+    page.getByRole('combobox', { name: 'Agent' }).locator('option[value="copilot"]'),
+  ).toHaveText('Copilot app and CLI');
+});
+
 for (const width of [320, 500, 1280]) {
   test(`session browser filters, sorts and closes at ${width}px`, async ({ page }) => {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');

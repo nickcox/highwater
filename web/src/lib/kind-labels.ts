@@ -1,4 +1,4 @@
-import labels from './kind-labels.json';
+import labels from '../../../data/kind-labels.json';
 import type { ContextItemKind } from './types';
 
 // The text report reads the same table. JSON output keeps the internal names.

@@ -255,8 +255,7 @@ impl SessionFile {
     }
 }
 
-/// The startup line, for example `Discovered 1,206 sessions: 150 Pi, 980 Claude Code (612 child
-/// sessions)`. A harness with no sessions is left out, in the session picker's order.
+/// The startup line lists agents with sessions in the same order as the picker.
 fn discovery_summary(sessions: &[SessionFile]) -> String {
     let count = |count: usize, noun: &str| {
         let count = crate::domain::grouped(count as u64);
@@ -277,9 +276,9 @@ fn discovery_summary(sessions: &[SessionFile]) -> String {
                 .count();
             match (total, children) {
                 (0, _) => None,
-                (_, 0) => Some(format!("{} {name}", crate::domain::grouped(total as u64))),
+                (_, 0) => Some(format!("{name}: {}", crate::domain::grouped(total as u64))),
                 _ => Some(format!(
-                    "{} {name} ({})",
+                    "{name}: {} ({})",
                     crate::domain::grouped(total as u64),
                     count(children, "child session")
                 )),
@@ -290,7 +289,7 @@ fn discovery_summary(sessions: &[SessionFile]) -> String {
     if harnesses.is_empty() {
         total
     } else {
-        format!("{total}: {}", harnesses.join(", "))
+        format!("{total}. {}", harnesses.join("; "))
     }
 }
 
@@ -342,6 +341,27 @@ fn configured_sources(
         copilot_home_env.as_deref(),
         harness,
     )
+}
+
+/// The configured folder that contains every matching file, if there is one.
+pub(crate) fn common_source_folder(
+    args: SourceArgs,
+    harness: Harness,
+    paths: &[&FsPath],
+) -> Option<PathBuf> {
+    let sources = configured_sources(args, Some(harness)).ok()?;
+    let folders = match harness {
+        Harness::Pi => sources.pi_roots,
+        Harness::ClaudeCode => sources.claude_roots,
+        Harness::VsCodeCopilot => sources.vscode_user_dirs,
+        Harness::Codex => sources.codex_homes,
+        Harness::Copilot => sources.copilot_homes,
+        _ => return None,
+    };
+    folders
+        .into_iter()
+        .filter(|folder| paths.iter().all(|path| path.starts_with(folder)))
+        .max_by_key(|folder| folder.components().count())
 }
 
 /// Every session in the configured sources, read once without watching for changes.

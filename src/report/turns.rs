@@ -183,8 +183,8 @@ fn footer(total: usize, offset: usize, shown: usize) -> Option<String> {
 }
 
 fn turns(args: TurnsArgs) -> Result<(), Error> {
-    let sessions = crate::server::discover_session_sources(args.sources, &args.session)?;
-    let session = super::resolve_session(&sessions, &args.session)?;
+    let sessions = crate::server::discover_session_sources(args.sources.clone(), &args.session)?;
+    let session = super::resolve_session(&sessions, &args.session, &args.sources)?;
     let (normalized, analysis) = analyse(
         session.source_locator(),
         AnalysisConfig {
@@ -236,7 +236,7 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
         writeln!(
             out,
             "{:<5} {:>7} {:>7}  {:>15}  {:>7}  {:>5} {:>6}  {:<24}  prompt",
-            "turn", "calls", "break", "recorded input", "Cost", "tools", "failed", "most run"
+            "turn", "calls", "break", "recorded input", "cost", "tools", "failed", "most run"
         )?;
         for row in &selected {
             let pause = format_break(row.break_seconds);
@@ -251,7 +251,7 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
                 .prompt
                 .as_ref()
                 .map(|p| format!("{:?}", clipped(p, 60)))
-                .unwrap_or_else(|| format!("[{}]", row.starter));
+                .unwrap_or_else(|| format!("[{}]", text::starter_label(row.starter.as_str())));
             writeln!(
                 out,
                 "t{:<4} {:>3}–{:<3} {:>7}  {:>6} → {:>6}  {:>7}  {:>5} {:>6}  {:<24}  {}",
@@ -281,8 +281,10 @@ mod tests {
 
     #[test]
     fn compact_text_formats_context_breaks_and_columns() {
-        assert_eq!(format_context(Some(360329)), "360.3k");
-        assert_eq!(format_context(Some(382605)), "382.6k");
+        assert_eq!(format_context(Some(360329)), "360.3K");
+        assert_eq!(format_context(Some(382605)), "382.6K");
+        assert_eq!(format_context(Some(999_949)), "999.9K");
+        assert_eq!(format_context(Some(999_950)), "1M");
         assert_eq!(format_context(None), "?");
         assert_eq!(format_break(Some(360)), "6 min");
         assert_eq!(format_break(Some(5399)), "90 min");

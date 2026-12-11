@@ -134,7 +134,18 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
     } else {
         crate::server::discover_sessions(args.sources.clone())?
     };
-    let (scope, groups) = select(&sessions, &args.scope, &args.sessions, args.last)?;
+    let (scope, groups) = if args.sessions.is_empty() {
+        select(&sessions, &args.scope, args.last)?
+    } else {
+        let groups = args
+            .sessions
+            .iter()
+            .map(|reference| {
+                resolve_session(&sessions, reference, &args.sources).map(|session| vec![session])
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        (Scope::sessions(), groups)
+    };
     let thresholds = Thresholds::default();
     let analysed = analyse_groups(&groups, scope.last, config);
     let mut reports = Vec::new();
@@ -247,20 +258,12 @@ fn analyse_groups<'a>(
 }
 
 /// The sessions in scope, most recently updated first, each in a group with its child
-/// sessions after it. Sessions named on the command line are one group each.
+/// sessions after it.
 fn select<'a>(
     sessions: &'a [SessionFile],
     args: &ScopeArgs,
-    references: &[String],
     last: usize,
 ) -> Result<(Scope, Vec<Vec<&'a SessionFile>>), Error> {
-    if !references.is_empty() {
-        let mut selected = Vec::new();
-        for reference in references {
-            selected.push(vec![resolve_session(sessions, reference)?]);
-        }
-        return Ok((Scope::sessions(), selected));
-    }
     let directory = match (&args.dir, args.all) {
         (_, true) => None,
         (Some(dir), false) => Some(dir.clone()),
@@ -404,6 +407,7 @@ fn analyse(locator: &SessionLocator, config: AnalysisConfig) -> Analysed {
 fn resolve_session<'a>(
     sessions: &'a [SessionFile],
     reference: &str,
+    sources: &SourceArgs,
 ) -> Result<&'a SessionFile, Error> {
     let mut matches = sessions.iter().filter(|session| session.id == reference);
     let first = matches
@@ -418,23 +422,48 @@ fn resolve_session<'a>(
         .map(|session| session.source_locator().path())
         .collect();
     paths.sort_unstable();
+    let locator = first.source_locator();
+    let option = locator.source_option();
+    let advice = if let Some(folder) =
+        crate::server::common_source_folder(sources.clone(), first.harness, &paths)
+    {
+        let prefix = format!(
+            "These copies are under the same configured folder: {}.",
+            folder.display()
+        );
+        let narrower = if first.harness == crate::domain::Harness::Pi {
+            paths
+                .iter()
+                .filter_map(|path| path.parent())
+                .find(|parent| paths.iter().filter(|path| path.starts_with(parent)).count() == 1)
+        } else {
+            None
+        };
+        if let Some(narrower) = narrower {
+            format!("{prefix} Move or remove the copies you do not want, or use {option} with {} and add --no-default-sources.", narrower.display())
+        } else {
+            format!("{prefix} Move or remove the copies you do not want so only one remains in that folder.")
+        }
+    } else {
+        let location = match locator {
+            SessionLocator::OpenCode { .. } => "database",
+            SessionLocator::File(_) => "source folder",
+        };
+        format!(
+            "To choose one, use {option} with only its {location} and add --no-default-sources."
+        )
+    };
     let paths = paths
         .iter()
         .map(|path| format!("  {}", path.display()))
         .collect::<Vec<_>>()
         .join("\n");
-    let locator = first.source_locator();
-    let option = locator.source_option();
-    let location = match locator {
-        SessionLocator::OpenCode { .. } => "database",
-        SessionLocator::File(_) => "source folder",
-    };
-    Err(format!("More than one session has the reference {reference}:\n{paths}\nTo choose one, use {option} with only its {location} and add --no-default-sources.").into())
+    Err(format!("More than one session has the reference {reference}:\n{paths}\n{advice}").into())
 }
 
 fn show(args: ShowArgs) -> Result<(), Error> {
     let sessions = crate::server::discover_session_sources(args.sources.clone(), &args.session)?;
-    let session = resolve_session(&sessions, &args.session)?;
+    let session = resolve_session(&sessions, &args.session, &args.sources)?;
     let loaded = source::load(session.source_locator(), None)?;
     let item = loaded
         .normalized

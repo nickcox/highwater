@@ -153,7 +153,7 @@ describe('CallDetails input comparison', () => {
     call.reportedPromptTokens = call.tokenAnalysis.calculatedVisibleTokens! + 50;
     render(CallDetails, { props: { call, indexed, pinned: true } });
     expect(
-      screen.getByText('Reported input minus estimated context').nextElementSibling,
+      screen.getByText('Reported input minus calculated context').nextElementSibling,
     ).toHaveTextContent('50 tokens');
     expect(screen.queryByText('Residual')).toBeNull();
     expect(screen.queryByText('Calculated request')).toBeNull();

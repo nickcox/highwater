@@ -88,7 +88,7 @@ export function describeEconomicsCode(
     return {
       title: 'The agent did not record cache writes separately',
       impact:
-        'The source normalizes cache writes to zero and may drop upstream write tokens; this is not a measured zero.',
+        'The agent does not report cache writes separately. The zero in the log does not mean there were no writes.',
     };
   }
 

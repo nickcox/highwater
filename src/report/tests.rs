@@ -265,14 +265,14 @@ fn worktrees_of_a_repository_share_its_git_folder() {
 #[test]
 fn a_directory_scope_keeps_its_sessions_and_their_children() {
     let sessions = fixture_sessions();
-    let (_, all) = select(&sessions, &args(None).scope, &[], 100).expect("all sessions");
+    let (_, all) = select(&sessions, &args(None).scope, 100).expect("all sessions");
     assert_eq!(
         all.concat().len(),
         sessions.len(),
         "every session, each child once"
     );
-    let (scope, groups) = select(&sessions, &args(Some("/synthetic/project")).scope, &[], 100)
-        .expect("one directory");
+    let (scope, groups) =
+        select(&sessions, &args(Some("/synthetic/project")).scope, 100).expect("one directory");
     let selected = groups.concat();
     assert_eq!(scope.kind, "directory");
     assert!(!selected.is_empty());
@@ -291,7 +291,7 @@ fn a_directory_scope_keeps_its_sessions_and_their_children() {
         }
     }
     let (_, none) =
-        select(&sessions, &args(Some("/no/such/project")).scope, &[], 100).expect("no sessions");
+        select(&sessions, &args(Some("/no/such/project")).scope, 100).expect("no sessions");
     assert!(none.is_empty());
 }
 
@@ -1205,6 +1205,17 @@ fn fixed_overhead_is_reported_for_each_harness_with_several_sessions() {
     assert_eq!(facts["parts"][0]["medianTokens"], 120);
     assert_eq!(facts["parts"][1]["usedInSessions"], 1);
     assert!(facts["parts"][0].get("usedInSessions").is_none());
+    let mut output = report_of(reports.remove(0));
+    output.across_sessions = findings;
+    assert!(output.across_sessions[0]
+        .summary
+        .starts_with("codex sessions"));
+    output.across_sessions[0].summary = "JSON-only wording".into();
+    let text = report_text(&output);
+    assert!(text.contains("Codex sessions start with a median of 2K tokens"));
+    assert!(text.contains("15.0% of input cost, 10.0% of all cost"));
+    assert!(text.contains("Largest: System prompt ($3.00), codex_app.read_thread ($1.50)"));
+    assert!(!text.contains("JSON-only wording"));
 }
 
 #[test]
@@ -1315,7 +1326,7 @@ fn a_fork_reports_only_its_own_turns_and_tool_runs() {
 
     let mut scope = args(None);
     scope.last = 1;
-    let (_, groups) = select(&sessions, &scope.scope, &[], scope.last).expect("all sessions");
+    let (_, groups) = select(&sessions, &scope.scope, scope.last).expect("all sessions");
     let latest: Vec<&str> = analyse_groups(&groups, Some(1), CONFIG)
         .iter()
         .map(|(session, _)| session.id.as_str())
@@ -1579,7 +1590,9 @@ fn report_text_shows_small_partial_costs_and_ranges() {
         api_equivalent: None,
         unknown_calls: 1,
     };
-    assert!(report_text(&report).contains("Cost: unknown; 1 call without a price"));
+    let unknown = report_text(&report);
+    assert!(unknown.contains("1 call without a price"));
+    assert!(!unknown.contains("Cost:"));
 
     report.sessions[0].cost = SessionCost {
         billed: Some(UsdRange {
@@ -1652,27 +1665,63 @@ fn report_text_groups_counts_and_uses_singular_turns_calls_and_kind_labels() {
 }
 
 #[test]
-fn report_text_uses_compact_units_for_recorded_input_not_calculated_context() {
+fn report_text_keeps_calculated_peak_and_uses_compact_units() {
     use crate::domain::ReportedUsage;
     let mut session =
         report_with_usage(&[29_000, 176_000, 1_234_567].map(|tokens| ReportedUsage {
             input_total: Some(tokens),
             ..Default::default()
         }));
-    assert_eq!(session.peak_recorded_input, Some(1_234_567));
-    session.peak_context_tokens = Some(987);
+    session.peak_context_tokens = Some(1_234_567);
     session.average_context_tokens = Some(176_000);
     let report = report_of(session);
     let text = report_text(&report);
-    assert!(text.contains("Peak recorded input 1.2m"), "{text}");
-    assert!(text.contains("average context 176k tokens"), "{text}");
-    assert!(text.contains("<50k: 1 call"), "{text}");
-    assert!(!text.contains("<50K"));
+    assert!(text.contains("peak context 1.2M"), "{text}");
+    assert!(
+        text.contains("average recorded input 176K tokens"),
+        "{text}"
+    );
+    assert!(text.contains("Recorded input: <50K: 1 call"), "{text}");
+    assert!(!text.contains("<50k"));
     let json = serde_json::to_value(&report).unwrap();
     let session = &json["sessions"][0];
-    assert_eq!(session["peakContextTokens"], 987);
+    assert_eq!(session["peakContextTokens"], 1_234_567);
     assert!(session.get("peakRecordedInput").is_none());
     assert_eq!(session["costByContextSize"][0]["prompt"], "<50K");
+}
+
+#[test]
+fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
+    use super::types::StarterTotal;
+    let mut session = report_with_usage(&[Default::default()]);
+    for starter in ["harness", "agentMessage"] {
+        session.turns_by_starter.insert(
+            starter.into(),
+            StarterTotal {
+                turns: 1,
+                calls: 1,
+                usd: Some(0.04),
+            },
+        );
+    }
+    session.expensive_turns = ["harness", "agentMessage"].into_iter().enumerate().map(|(i, starter)|
+        json!({"turn":i+1,"firstCall":i+1,"lastCall":i+1,"usd":0.04,"starter":starter})).collect();
+    let report = report_of(session);
+    let text = report_text(&report);
+    assert!(text.contains("agent: 1 turn, 1 call, $0.04"));
+    assert!(text.contains("message from another bb thread: 1 turn"));
+    assert!(text.contains("t1 (call 1, $0.04, agent)"));
+    assert!(text.contains("t2 (call 2, $0.04, message from another bb thread)"));
+    assert!(!text.contains("harness"));
+    let json = serde_json::to_value(&report).unwrap();
+    assert_eq!(
+        json["sessions"][0]["expensiveTurns"][0]["starter"],
+        "harness"
+    );
+    assert_eq!(
+        json["sessions"][0]["expensiveTurns"][1]["starter"],
+        "agentMessage"
+    );
 }
 
 #[test]
@@ -1697,7 +1746,7 @@ fn report_complete_usage_and_text_average_have_explicit_coverage() {
     let text = report_text(&report);
     assert!(
         text.contains(&format!(
-            "average context 80 tokens (1 of {calls} calls recorded)"
+            "average recorded input 80 tokens (1 of {calls} calls recorded)"
         )),
         "{text}"
     );
@@ -1723,7 +1772,10 @@ fn report_text_does_not_count_failed_attempts_as_unrecorded() {
         missing_calls: 0,
     };
     let text = report_text(&report_of(report));
-    assert!(text.contains("average context 80 tokens ·"), "{text}");
+    assert!(
+        text.contains("average recorded input 80 tokens ·"),
+        "{text}"
+    );
 
     let mut report = report_with_usage(&usages);
     report.tokens.coverage.prompt = RecordedCallCoverage {
@@ -1734,7 +1786,7 @@ fn report_text_does_not_count_failed_attempts_as_unrecorded() {
     let text = report_text(&report_of(report));
     assert!(
         text.contains(&format!(
-            "average context 80 tokens (1 of {} calls recorded)",
+            "average recorded input 80 tokens (1 of {} calls recorded)",
             calls - 1
         )),
         "{text}"

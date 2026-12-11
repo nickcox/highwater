@@ -2494,10 +2494,10 @@ test('native disclosures, Escape navigation, and exact-item emphasis work in a b
   const callDetails = page.locator('.call-details');
   const usage = callDetails.locator('.usage-breakdown');
   await expect(usage).not.toHaveAttribute('open', '');
-  await expect(usage.getByText('Input (raw normalized bucket)')).not.toBeVisible();
+  await expect(usage.getByText('Input as recorded')).not.toBeVisible();
   await usage.locator('summary').press('Enter');
   await expect(usage).toHaveAttribute('open', '');
-  await expect(usage.getByText('Input (raw normalized bucket)')).toBeVisible();
+  await expect(usage.getByText('Input as recorded')).toBeVisible();
 });
 
 test('wide exploration keeps a bounded sticky inspector beside the chart', async ({ page }) => {

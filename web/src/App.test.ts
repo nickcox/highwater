@@ -684,9 +684,7 @@ describe('Context River interactions', () => {
     );
 
     await fireEvent.click(callDetails.querySelector('.usage-breakdown summary')!);
-    expect(callDetails.querySelector('.usage-breakdown')).toHaveTextContent(
-      'Input (raw normalized bucket)',
-    );
+    expect(callDetails.querySelector('.usage-breakdown')).toHaveTextContent('Input as recorded');
     await fireEvent.click(
       screen.getByText('Token estimates', { selector: '.call-details summary' }),
     );

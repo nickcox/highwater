@@ -223,6 +223,77 @@ fn commands_reject_ambiguous_session_references_and_explain_how_to_choose() {
 }
 
 #[test]
+fn ambiguous_references_in_one_source_folder_explain_what_can_be_done() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().canonicalize().unwrap();
+    for (option, fixture, can_narrow) in [
+        (
+            "--pi-root",
+            include_str!("../fixtures/pi/tools.jsonl"),
+            true,
+        ),
+        (
+            "--claude-root",
+            include_str!("../fixtures/claude-code/projects/-synthetic-project/simple.jsonl"),
+            false,
+        ),
+    ] {
+        let source = root.join(&option[2..]);
+        let folders = [source.join("-first"), source.join("-second")];
+        std::fs::create_dir_all(&folders[0]).unwrap();
+        let first = folders[0].join("copy.jsonl");
+        std::fs::write(&first, fixture).unwrap();
+        let list = cli(&root)
+            .args([
+                "session",
+                "list",
+                "--all",
+                "--json",
+                "--no-default-sources",
+                option,
+            ])
+            .arg(&source)
+            .output()
+            .unwrap();
+        assert!(
+            list.status.success(),
+            "{}",
+            String::from_utf8_lossy(&list.stderr)
+        );
+        let list: serde_json::Value = serde_json::from_slice(&list.stdout).unwrap();
+        let reference = list["sessions"][0]["reference"].as_str().unwrap();
+        std::fs::create_dir_all(&folders[1]).unwrap();
+        let second = folders[1].join("copy.jsonl");
+        std::fs::write(&second, fixture).unwrap();
+        let run = |folder: &Path| {
+            cli(&root)
+                .args(["report", reference, "--no-default-sources", option])
+                .arg(folder)
+                .output()
+                .unwrap()
+        };
+        let output = run(&source);
+        assert!(!output.status.success());
+        let error = String::from_utf8_lossy(&output.stderr);
+        for expected in [
+            format!("same configured folder: {}", source.display()),
+            first.display().to_string(),
+            second.display().to_string(),
+            "Move or remove".into(),
+        ] {
+            assert!(error.contains(&expected), "{error}");
+        }
+        assert_eq!(error.contains(option), can_narrow, "{error}");
+        if can_narrow {
+            assert!(run(&folders[0]).status.success());
+        } else {
+            std::fs::rename(&second, root.join("backup.jsonl")).unwrap();
+            assert!(run(&source).status.success());
+        }
+    }
+}
+
+#[test]
 fn invalid_report_harness_and_date_explain_valid_inputs() {
     let home = tempfile::tempdir().unwrap();
     let harness = cli(home.path())

@@ -60,7 +60,6 @@
     {#if mode !== 'off'}
       <div class="economics-track-controls">
         <div class="toggle-group" role="group" aria-label="Cache &amp; cost track">
-          <span class="toggle-label">Cache &amp; cost</span>
           <button
             type="button"
             aria-pressed={mode === 'cache'}

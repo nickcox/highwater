@@ -5,7 +5,7 @@
 <script lang="ts">
   import { tick } from 'svelte';
   import type { FiguresProgress, SessionListItem } from '../api/client';
-  import { sessionLabels } from '../session-label';
+  import { harnessName, sessionLabels } from '../session-label';
   import SessionBrowser from './SessionBrowser.svelte';
   import {
     restore,
@@ -66,6 +66,20 @@
   let selected = $derived(unique.find((s) => s.id === selectedId));
   let labels = $derived(sessionLabels(unique, browserState.harness === 'all'));
   let label = $derived(selected ? labels.get(selected.id)! : 'Choose a session');
+  let shortBadge = $derived(
+    browserState.harness !== 'all'
+      ? null
+      : selected?.harness === 'copilot'
+        ? 'Copilot'
+        : selected?.harness === 'vscode-copilot'
+          ? 'VS Code Copilot'
+          : null,
+  );
+  let visibleLabel = $derived(
+    shortBadge && selected
+      ? `[${shortBadge}]${label.slice(harnessName(selected).length + 2)}`
+      : label,
+  );
   let count = $derived(activeFilters(viewState) + Number(!!browserState.search.trim()));
   $effect(() => {
     if (
@@ -110,7 +124,7 @@
     aria-label={`Session: ${label}${count ? `, ${count} ${count === 1 ? 'filter' : 'filters'}` : ''}`}
     aria-expanded={browsing}
     aria-controls={`${id}-browser`}
-    title={browsing ? 'Hide the session table' : 'Show the session table'}
+    title={selected ? label : browsing ? 'Hide the session table' : 'Show the session table'}
     onclick={() => {
       if (browsing) closeBrowser();
       else browsing = true;
@@ -121,7 +135,7 @@
       if (event.target === sessionButton) browserState.search += event.data;
     }}
   >
-    <span class="session-label">{label}</span>{#if count}<span class="filter-count">
+    <span class="session-label">{visibleLabel}</span>{#if count}<span class="filter-count">
         ({count})
       </span>{/if}<span class="session-chevron" aria-hidden="true"></span>
   </button>

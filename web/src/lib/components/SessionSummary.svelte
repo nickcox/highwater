@@ -470,11 +470,17 @@
   .compact-metrics {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 12px;
+    gap: 2px 0;
     margin: 0 0 4px;
     color: var(--text-strong);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
+  }
+  .compact-metrics span:not(:last-child)::after {
+    content: '·';
+    margin: 0 6px;
+    color: var(--secondary);
+    font-weight: 400;
   }
   .primary-metrics {
     display: grid;

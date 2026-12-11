@@ -138,8 +138,6 @@ pub(crate) struct SessionReport {
     pub reconstruction: Reconstruction,
     pub peak_context_tokens: Option<u64>,
     #[serde(skip)]
-    pub peak_recorded_input: Option<u64>,
-    #[serde(skip)]
     pub failed_attempt_calls: usize,
     /// Average over calls with a complete recorded prompt total, including zero.
     /// The calls it covers are `tokens.coverage.prompt.recorded_calls`.

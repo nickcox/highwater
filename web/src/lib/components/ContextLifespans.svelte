@@ -410,7 +410,7 @@
             <label class="browse-field kind-field" for="lifespan-kind">
               <span>Item type</span>
               <select id="lifespan-kind" aria-label="Filter by item type" bind:value={selectedKind}>
-                <option value="all">All kinds</option>
+                <option value="all">All item types</option>
                 {#each availableKinds as kind (kind)}<option value={kind}>
                     {kindLabel(kind)}
                   </option>{/each}

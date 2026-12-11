@@ -181,7 +181,7 @@
     ) {
       return 'Non-cache-read input (may include writes)';
     }
-    return 'Input (raw normalized bucket)';
+    return 'Input as recorded';
   }
 
   function cacheWriteValue(): string {
@@ -194,9 +194,9 @@
       case 'notRetainedByPi':
         return isPiSource(indexed.analysis.session.source)
           ? 'Not retained by Pi'
-          : 'Not retained by source';
+          : 'Not retained by the agent';
       default:
-        return `Raw normalized value: ${formatMetric(call.usage.cacheWrite)}`;
+        return `Recorded value: ${formatMetric(call.usage.cacheWrite)}`;
     }
   }
 
@@ -234,7 +234,7 @@
     if (call.economics.cacheWriteStatus === 'notRetainedByPi') {
       return isPiSource(indexed.analysis.session.source)
         ? 'Not retained by Pi'
-        : 'Not retained by source';
+        : 'Not retained by the agent';
     }
     if (call.economics.cacheWriteStatus === 'unsupported') return 'Unsupported policy';
     return ratioValue(call.economics.cacheWriteRatio);
@@ -605,7 +605,7 @@
           </div>
         {:else if inputComparison}
           <div>
-            <dt>Reported input minus estimated context</dt>
+            <dt>Reported input minus calculated context</dt>
             <dd>
               {formatMetric(inputComparison.reported - inputComparison.reconstructed)} tokens
               {#if inputComparison.reported > 0}({formatPercent(
@@ -643,7 +643,7 @@
             <li>
               {#if description}<b>{description.title}</b>{#if description.impact}
                   – {description.impact}{/if}
-              {:else}<b>Unrecognized diagnostic</b> — see the raw code in Technical identifiers.{/if}
+              {:else}<b>Unrecognised diagnostic</b>. See the code in Technical identifiers.{/if}
             </li>
           {/each}
         </ul>

@@ -71,7 +71,7 @@ fn matches(session: &SessionFile, search: &str) -> bool {
 pub(super) fn run(args: ListArgs) -> Result<(), Error> {
     let sessions =
         crate::server::discover_harness_sources(args.sources, args.scope.harness.as_deref())?;
-    let (scope, groups) = select(&sessions, &args.scope, &[], args.last)?;
+    let (scope, groups) = select(&sessions, &args.scope, args.last)?;
     let has_sessions = !groups.is_empty();
     let (rows, more) = rows(
         &sessions,
@@ -269,7 +269,7 @@ mod tests {
             since: None,
             harness: None,
         };
-        let (_, groups) = select(&sessions, &args, &[], 1).unwrap();
+        let (_, groups) = select(&sessions, &args, 1).unwrap();
         assert!(groups.len() > 1);
         assert!(groups
             .windows(2)
@@ -366,7 +366,7 @@ mod tests {
             since: None,
             harness: None,
         };
-        let (scope, groups) = select(&sessions, &args, &[], 1).unwrap();
+        let (scope, groups) = select(&sessions, &args, 1).unwrap();
         let (listed, more) = rows(&sessions, &groups, Some("release timing"), 1, false);
         assert_eq!(
             listed.iter().map(|row| row.reference).collect::<Vec<_>>(),
@@ -428,13 +428,13 @@ mod tests {
             since: None,
             harness: Some("claude-code".into()),
         };
-        let (_, groups) = select(&sessions, &args, &[], 20).unwrap();
+        let (_, groups) = select(&sessions, &args, 20).unwrap();
         assert!(!groups.is_empty());
         assert!(groups
             .iter()
             .all(|group| group[0].harness.as_str() == "claude-code"));
         args.since = Some(NaiveDate::from_ymd_opt(2099, 1, 1).unwrap());
-        assert!(select(&sessions, &args, &[], 20).unwrap().1.is_empty());
+        assert!(select(&sessions, &args, 20).unwrap().1.is_empty());
     }
 
     #[test]
