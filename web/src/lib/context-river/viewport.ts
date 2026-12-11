@@ -133,7 +133,6 @@ export function latestScrollTarget(scrollWidth: number, clientWidth: number): nu
 export function captureViewportAnchor(
   columns: readonly ViewportCallPosition[],
   scrollLeft: number,
-  clientWidth: number,
   contentOffsetX = 0,
 ): ViewportAnchor | null {
   if (columns.length === 0) return null;

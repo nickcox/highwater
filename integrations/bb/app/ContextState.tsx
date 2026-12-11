@@ -41,12 +41,10 @@ export function stateMessage(state: ThreadState): { title: string; detail: strin
 export function ContextState({
   state,
   loading,
-  previous,
   retry,
 }: {
   state: ThreadState | null;
   loading: boolean;
-  previous: boolean;
   retry: () => void;
 }) {
   if (!state)
@@ -62,10 +60,7 @@ export function ContextState({
       role={state.state === 'error' ? 'alert' : 'status'}
     >
       <h2 className="font-medium">{message.title}</h2>
-      <p className="break-words text-muted-foreground">
-        {message.detail}
-        {previous ? ' Showing the previous analysis.' : ''}
-      </p>
+      <p className="break-words text-muted-foreground">{message.detail}</p>
       <div className="flex flex-wrap items-center gap-3">
         <Button variant="outline" size="sm" disabled={loading} onClick={retry}>
           {loading ? 'Updating…' : 'Retry'}

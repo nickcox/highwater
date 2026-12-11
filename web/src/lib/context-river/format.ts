@@ -93,11 +93,8 @@ export function chartUnitLabel(unit: string): string {
         : unit;
 }
 
-export function exposureLabel(value: number | null, unit: string): string {
-  if (value === null) return 'Unknown';
-  return unit === 'serializedBytes' || unit === 'bytes'
-    ? `${compact.format(value)} byte-calls`
-    : `${compact.format(value)} token-turns`;
+export function formatTokenTurns(value: number | null): string {
+  return value === null ? 'Unknown' : `${compact.format(value)} token-turns`;
 }
 
 export function coverageLabel(covered: number, total: number): string {

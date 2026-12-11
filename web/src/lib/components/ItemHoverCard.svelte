@@ -10,7 +10,7 @@
   import { latestCompactionForSummary } from '../compaction';
   import {
     coverageLabel,
-    exposureLabel,
+    formatTokenTurns,
     formatInteger,
     formatWeight,
   } from '../context-river/format';
@@ -55,7 +55,7 @@
       </div>
       <div>
         <dt>Calculated token-turns</dt>
-        <dd>{exposureLabel(tokenTurnExposure(item), 'calculatedTokens')}</dd>
+        <dd>{formatTokenTurns(tokenTurnExposure(item))}</dd>
       </div>
       <div>
         <dt>Token coverage</dt>

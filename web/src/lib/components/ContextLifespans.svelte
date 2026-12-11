@@ -27,7 +27,7 @@
   import { compactionSource } from '../compaction';
   import {
     coverageLabel,
-    exposureLabel,
+    formatTokenTurns,
     formatInteger,
     formatPresenceRanges,
   } from '../context-river/format';
@@ -626,7 +626,7 @@
                   class="meta"
                   title={`${rowPresenceCount(versionsOf(item))} calls; ${coverageLabel(coveredCalls(item), totalCalls(item))} tokenized`}
                 >
-                  {exposureLabel(rowTokenTurns(versionsOf(item)), 'calculatedTokens')}
+                  {formatTokenTurns(rowTokenTurns(versionsOf(item)))}
                   {#if coveredCalls(item) < totalCalls(item)}
                     <small>
                       {coverageLabel(coveredCalls(item), totalCalls(item))} calls covered

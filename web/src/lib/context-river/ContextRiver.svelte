@@ -638,12 +638,7 @@
               host.scrollLeft + lastObservedWidth / 2 - measuredChartOffsetX,
               observedWidth / 2,
             )
-          : captureViewportAnchor(
-              lastColumns,
-              host.scrollLeft,
-              measuredClientWidth(),
-              chartContentOffsetX(),
-            );
+          : captureViewportAnchor(lastColumns, host.scrollLeft, chartContentOffsetX());
       if (anchor) pendingAdjustment = { kind: 'anchor', anchor };
     }
   }

@@ -128,7 +128,7 @@ describe('Context River viewport math', () => {
   });
 
   it('preserves the visible call anchor across reflow and call-index changes', () => {
-    const anchor = captureViewportAnchor(columns, 82, 120);
+    const anchor = captureViewportAnchor(columns, 82);
     expect(anchor).toEqual({ callIndex: 2, sourceRecordId: 'b', offsetFromViewportLeft: 18 });
     const replacement = [
       { callIndex: 1, x: 50, sourceRecordId: 'new' },

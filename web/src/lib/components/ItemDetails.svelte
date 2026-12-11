@@ -24,7 +24,7 @@
   } from '../state/inspector-sections';
   import {
     coverageLabel,
-    exposureLabel,
+    formatTokenTurns,
     formatMetric,
     formatPresenceRanges,
     formatWeight,
@@ -238,7 +238,7 @@
           </InfoPopover>
         </dt>
         <dd>
-          {exposureLabel(item.tokenTurns, 'calculatedTokens')}
+          {formatTokenTurns(item.tokenTurns)}
           {#if item.tokenTurnsCoverage.coveredCalls < item.tokenTurnsCoverage.totalCalls}<small>
               Partial exposure · {coverageLabel(
                 item.tokenTurnsCoverage.coveredCalls,

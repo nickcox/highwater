@@ -101,7 +101,6 @@ export function ContextTab({ threadId }: { threadId: string }) {
           <ContextState
             state={snapshot.state}
             loading={snapshot.loading}
-            previous={hasAnalysis}
             retry={() => thread.request({ retry: true })}
           />
         </>
