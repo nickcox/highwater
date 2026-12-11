@@ -690,16 +690,7 @@ impl State {
             .context_item_ids
             .retain(|id| !ids.contains(id.as_ref()));
         for index in indexes {
-            let presence = &mut self.items[*index].presence;
-            if let Some(last) = presence.last_mut() {
-                if last.end_call == call + 1 {
-                    if last.start_call == call + 1 {
-                        presence.pop();
-                    } else {
-                        last.end_call -= 1;
-                    }
-                }
-            }
+            self.items[*index].remove_latest_presence(call + 1);
         }
         self.active.retain(|index| !leaving.contains(index));
         self.turn_thinking.retain(|index| !leaving.contains(index));

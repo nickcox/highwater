@@ -336,16 +336,21 @@ impl NormalizedContextItem {
     }
 
     pub(crate) fn extend_presence(&mut self, call_index: usize) {
-        if let Some(last) = self.presence.last_mut() {
-            if last.end_call.checked_add(1) == Some(call_index) {
-                last.end_call = call_index;
-                return;
+        PresenceRange::append_call(&mut self.presence, call_index);
+    }
+
+    pub(crate) fn remove_latest_presence(&mut self, call_index: usize) {
+        if let Some(last) = self
+            .presence
+            .last_mut()
+            .filter(|range| range.end_call == call_index)
+        {
+            if last.start_call == call_index {
+                self.presence.pop();
+            } else {
+                last.end_call -= 1;
             }
         }
-        self.presence.push(PresenceRange {
-            start_call: call_index,
-            end_call: call_index,
-        });
     }
 
     /// The first and last calls in the item's presence, if it has any.
@@ -438,6 +443,20 @@ pub(crate) struct PresenceRange {
 }
 
 impl PresenceRange {
+    pub(crate) fn append_call(ranges: &mut Vec<Self>, call_index: usize) {
+        if let Some(last) = ranges
+            .last_mut()
+            .filter(|range| range.end_call.checked_add(1) == Some(call_index))
+        {
+            last.end_call = call_index;
+        } else {
+            ranges.push(Self {
+                start_call: call_index,
+                end_call: call_index,
+            });
+        }
+    }
+
     /// Return the inclusive number of calls covered by this range when it is valid.
     pub(crate) fn checked_call_count(&self) -> Option<usize> {
         if self.start_call == 0 {

@@ -216,18 +216,10 @@ pub(super) fn validate_normalized_session(
                     call.index, item_id
                 )));
             }
-            let ranges = expected_presence.entry(item_id.as_ref()).or_default();
-            if ranges
-                .last()
-                .is_some_and(|range| range.end_call.checked_add(1) == Some(call.index))
-            {
-                ranges.last_mut().expect("checked last range").end_call = call.index;
-            } else {
-                ranges.push(PresenceRange {
-                    start_call: call.index,
-                    end_call: call.index,
-                });
-            }
+            PresenceRange::append_call(
+                expected_presence.entry(item_id.as_ref()).or_default(),
+                call.index,
+            );
         }
     }
 
