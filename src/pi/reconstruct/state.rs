@@ -435,7 +435,6 @@ impl ReconstructionState {
             context_items: self.items,
             model_calls: self.calls,
             compactions: self.compactions,
-            lineage: Vec::new(),
         }
         .finish_reconstruction()
     }

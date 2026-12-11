@@ -648,7 +648,6 @@ fn valid_zero_call_terminal_summary_is_accepted() {
             tokens_before: None,
             details: crate::domain::CompactionDetails::default(),
         }],
-        lineage: Vec::new(),
     };
     let analysis = analyze(
         session,
@@ -667,6 +666,52 @@ fn valid_zero_call_terminal_summary_is_accepted() {
     assert_eq!(json["firstModelCall"], 0);
     assert_eq!(json["lastModelCall"], 0);
     assert!(json["ageAtFinalModelCall"].is_null());
+}
+
+#[test]
+fn response_lineage_is_ordered_by_summary_then_source() {
+    let mut session = fake_session();
+    for (id, sources) in [
+        ("z-summary", vec!["opaque-item".into(), "a-summary".into()]),
+        ("a-summary", vec!["opaque-item".into()]),
+    ] {
+        session.context_items.push(NormalizedContextItem {
+            id: id.into(),
+            kind: ContextItemKind::CompactionSummary,
+            label: id.into(),
+            source_record_id: None,
+            source_tool_call_id: None,
+            metadata: BTreeMap::new(),
+            serialized_size_bytes: 0,
+            payload: TokenizationPayload::CompactionSummary(String::new()),
+            presence: Vec::new(),
+        });
+        session.compactions.push(NormalizedCompaction {
+            id: id.into(),
+            before_model_call: 2,
+            source_item_ids: sources,
+            retained_item_ids: Vec::new(),
+            summary_item_id: id.into(),
+            tokens_before: None,
+            details: crate::domain::CompactionDetails::default(),
+        });
+    }
+    let analysis = analyze(
+        session,
+        AnalysisConfig {
+            tokenization: TokenizationPolicy::Off,
+            perf_diagnostics: false,
+        },
+    )
+    .expect("lineage response");
+    assert_eq!(
+        serde_json::to_value(analysis.lineage).unwrap(),
+        serde_json::json!([
+            {"from":"opaque-item", "to":"a-summary", "kind":"frameworkCompaction"},
+            {"from":"a-summary", "to":"z-summary", "kind":"frameworkCompaction"},
+            {"from":"opaque-item", "to":"z-summary", "kind":"frameworkCompaction"},
+        ])
+    );
 }
 
 #[test]

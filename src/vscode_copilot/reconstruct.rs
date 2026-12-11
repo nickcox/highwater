@@ -911,7 +911,6 @@ impl<'t> State<'t> {
             model_calls: calls,
             turns,
             compactions,
-            lineage: Vec::new(),
         }
         .finish_reconstruction()
     }

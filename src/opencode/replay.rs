@@ -239,7 +239,6 @@ impl State {
                 context_items: Vec::new(),
                 model_calls: Vec::new(),
                 compactions: Vec::new(),
-                lineage: Vec::new(),
             },
             active: Vec::new(),
             limitations: BTreeSet::from([

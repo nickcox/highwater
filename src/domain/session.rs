@@ -32,14 +32,11 @@ pub(crate) struct NormalizedSession {
     pub context_items: Vec<NormalizedContextItem>,
     pub model_calls: Vec<NormalizedModelCall>,
     pub compactions: Vec<NormalizedCompaction>,
-    pub lineage: Vec<NormalizedLineageEdge>,
     pub turns: Vec<RecordedTurn>,
 }
 
 impl NormalizedSession {
-    /// Keep the items some call read and every compaction's summary, then build lineage
-    /// from the sources that remain. Even if no call read a summary, the compaction itself
-    /// can still have a recorded cost.
+    // An unread compaction summary can still have a recorded cost.
     pub(crate) fn finish_reconstruction(mut self) -> Self {
         let summaries: HashSet<&str> = self
             .compactions
@@ -63,20 +60,6 @@ impl NormalizedSession {
                 .retained_item_ids
                 .retain(|id| shown.contains(id.as_str()));
         }
-        self.lineage = self
-            .compactions
-            .iter()
-            .flat_map(|compaction| {
-                compaction
-                    .source_item_ids
-                    .iter()
-                    .map(|source| NormalizedLineageEdge {
-                        from: source.clone(),
-                        to: compaction.summary_item_id.clone(),
-                        kind: "frameworkCompaction".into(),
-                    })
-            })
-            .collect();
         let shown_compactions: HashSet<&str> = self
             .compactions
             .iter()
@@ -103,12 +86,6 @@ impl NormalizedSession {
             left.before_model_call
                 .cmp(&right.before_model_call)
                 .then_with(|| left.id.cmp(&right.id))
-        });
-        self.lineage.sort_by(|left, right| {
-            left.to
-                .cmp(&right.to)
-                .then_with(|| left.from.cmp(&right.from))
-                .then_with(|| left.kind.cmp(&right.kind))
         });
         self
     }
@@ -523,13 +500,6 @@ pub(crate) struct CompactionDetails {
     pub system_tokens_after: Option<u64>,
     pub tool_definition_tokens_after: Option<u64>,
     pub conversation_tokens_after: Option<u64>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct NormalizedLineageEdge {
-    pub from: String,
-    pub to: String,
-    pub kind: String,
 }
 
 #[derive(Debug, Clone)]

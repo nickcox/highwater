@@ -338,17 +338,6 @@ pub(super) fn validate_normalized_session(
         }
     }
 
-    for edge in &session.lineage {
-        if !item_indices.contains_key(edge.from.as_str())
-            || !item_indices.contains_key(edge.to.as_str())
-        {
-            return Err(invalid_session(format!(
-                "lineage edge {} -> {} references an unknown item",
-                edge.from, edge.to
-            )));
-        }
-    }
-
     for item in &session.context_items {
         let expected = expected_presence
             .get(item.id.as_ref())

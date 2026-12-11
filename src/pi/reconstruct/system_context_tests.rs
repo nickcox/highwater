@@ -172,7 +172,10 @@ fn checkpoints_preserve_identity_and_never_summarize_global_context() {
             .retained_item_ids
             .iter()
             .any(|retained| retained == id.as_ref()));
-        assert!(!s.lineage.iter().any(|e| e.from == id.as_ref()));
+        assert!(!s.compactions[0]
+            .source_item_ids
+            .iter()
+            .any(|source| source == id.as_ref()));
     }
     assert_eq!(text_at(&s, 1), "Base");
     assert_eq!(
@@ -319,7 +322,10 @@ fn legacy_tools_are_retained_without_lineage_and_modern_baseline_supersedes_them
         .unwrap();
     assert!(s.model_calls[1].context_item_ids.contains(&legacy.id));
     assert!(!s.model_calls[2].context_item_ids.contains(&legacy.id));
-    assert!(!s.lineage.iter().any(|edge| edge.from == legacy.id.as_ref()));
+    assert!(!s
+        .compactions
+        .iter()
+        .any(|event| event.source_item_ids.contains(&legacy.id.to_string())));
 }
 #[test]
 fn loadout_completeness_tracks_active_tools_across_noops_and_recovery() {
@@ -406,7 +412,6 @@ fn changed_checkpoints_retain_only_unchanged_global_revisions() {
                 .source_item_ids
                 .iter()
                 .any(|id| id == item.id.as_ref()));
-            assert!(!s.lineage.iter().any(|edge| edge.from == item.id.as_ref()));
             let unchanged = s.model_calls[0].context_item_ids.contains(&item.id)
                 && s.model_calls[1].context_item_ids.contains(&item.id);
             assert_eq!(

@@ -100,7 +100,6 @@ fn finish_reconstruction_keeps_unread_compaction_summaries() {
             compaction("second", 1, "second-summary", vec!["first-summary".into()]),
             compaction("terminal", 2, "terminal-summary", Vec::new()),
         ],
-        lineage: Vec::new(),
         turns: Vec::new(),
     }
     .finish_reconstruction();
@@ -108,10 +107,6 @@ fn finish_reconstruction_keeps_unread_compaction_summaries() {
     assert_eq!(session.context_items.len(), 3);
     assert_eq!(session.compactions.len(), 3);
     assert_eq!(session.compactions[1].source_item_ids, ["first-summary"]);
-    assert_eq!(session.lineage.len(), 1);
-    assert_eq!(session.lineage[0].from, "first-summary");
-    assert_eq!(session.lineage[0].to, "second-summary");
-    assert_eq!(session.lineage[0].kind, "frameworkCompaction");
     assert_eq!(
         session.model_calls[0].compaction_before.as_deref(),
         Some("second")

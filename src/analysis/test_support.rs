@@ -49,7 +49,6 @@ pub(super) fn fake_session() -> NormalizedSession {
             compaction_before: None,
         }],
         compactions: vec![],
-        lineage: vec![],
     }
 }
 

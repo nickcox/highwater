@@ -1104,7 +1104,6 @@ impl State<'_> {
             context_items: items,
             model_calls: calls,
             compactions,
-            lineage: Vec::new(),
         }
         .finish_reconstruction()
     }

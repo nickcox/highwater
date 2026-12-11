@@ -315,7 +315,7 @@ fn normalized_fixture_parity() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "5bee949fb9fd902b3ab9f7fc9cc0ecaae8abf261aca84e37c16a8e274c113cec"
+        "b95c5587f1c4ef140f6593b887b36009947587573d5db68fefea720b5255039a"
     );
 }
 
@@ -672,10 +672,6 @@ fn branch_selection_and_compaction_are_source_local() {
     assert_eq!(session.model_calls.len(), 3);
     assert_eq!(session.model_calls[2].context_item_ids.len(), 4);
     assert_eq!(session.compactions[0].tokens_before, Some(100));
-    assert!(session
-        .lineage
-        .iter()
-        .all(|edge| edge.kind == "frameworkCompaction"));
 }
 
 fn suffixes(session: &NormalizedSession, index: usize) -> Vec<String> {

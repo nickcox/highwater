@@ -528,10 +528,6 @@ fn a_conversation_summary_in_a_calls_input_is_a_compaction() {
         .source_item_ids
         .iter()
         .any(|id| id.ends_with("toolu_1")));
-    assert!(session
-        .lineage
-        .iter()
-        .all(|edge| edge.to == compaction.summary_item_id));
 }
 
 #[test]

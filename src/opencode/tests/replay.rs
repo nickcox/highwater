@@ -459,7 +459,6 @@ fn pruned_tool_results_have_immutable_original_and_placeholder_revisions() {
         assert_eq!((lifetime.first_call, lifetime.last_call), (call, call));
     }
     assert!(result.session.compactions.is_empty());
-    assert!(result.session.lineage.is_empty());
     for (item, expected) in results
         .iter()
         .zip(["Original output", "[Old tool result content cleared]"])
@@ -562,14 +561,6 @@ fn successful_compaction_is_a_real_call_and_replaces_only_subsequent_context() {
         ]
     );
     assert_eq!(result.session.compactions[0].source_item_ids.len(), 2);
-    assert_eq!(result.session.lineage.len(), 2);
-    assert!(result.session.lineage.iter().all(|edge| {
-        edge.kind == "frameworkCompaction"
-            && edge.to == result.session.compactions[0].summary_item_id
-            && result.session.compactions[0]
-                .source_item_ids
-                .contains(&edge.from)
-    }));
     assert!(result.session.model_calls[2].compaction_before.is_some());
     assert!(result
         .limitations
@@ -840,7 +831,6 @@ fn unpaired_summary_flag_never_invents_a_compaction_boundary() {
     fixture.assistant("assistant_2", "user_1", 40, false);
     let result = fixture.replay().expect("unpaired summary");
     assert!(result.session.compactions.is_empty());
-    assert!(result.session.lineage.is_empty());
     assert!(origins(&result.session, 2).contains(&("user_1", ContextItemKind::UserMessage)));
     assert!(result
         .limitations

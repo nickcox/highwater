@@ -892,6 +892,22 @@ fn assemble_analysis(
             }
         })
         .collect();
+    let mut lineage: Vec<_> = session
+        .compactions
+        .iter()
+        .flat_map(|compaction| {
+            compaction.source_item_ids.iter().map(|source| Lineage {
+                from: source.clone(),
+                to: compaction.summary_item_id.clone(),
+                kind: "frameworkCompaction".into(),
+            })
+        })
+        .collect();
+    lineage.sort_by(|left, right| {
+        left.to
+            .cmp(&right.to)
+            .then_with(|| left.from.cmp(&right.from))
+    });
     Analysis {
         schema_version: ANALYSIS_SCHEMA_VERSION,
         reconstruction: None,
@@ -939,15 +955,7 @@ fn assemble_analysis(
                 details: (&event.details).into(),
             })
             .collect(),
-        lineage: session
-            .lineage
-            .iter()
-            .map(|edge| Lineage {
-                from: edge.from.clone(),
-                to: edge.to.clone(),
-                kind: edge.kind.clone(),
-            })
-            .collect(),
+        lineage,
     }
 }
 
