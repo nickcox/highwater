@@ -509,9 +509,6 @@
     background: var(--warning-surface);
     color: var(--warning);
   }
-  code {
-    color: var(--secondary);
-  }
   @container highwater (max-width: 850px) {
     main {
       padding: 16px;

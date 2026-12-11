@@ -54,4 +54,7 @@
   dd {
     margin-inline-start: 1em;
   }
+  code {
+    color: var(--secondary);
+  }
 </style>
