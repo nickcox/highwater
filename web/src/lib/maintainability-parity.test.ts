@@ -25,14 +25,14 @@ const scenarios: SessionScenario[] = [
 // commit message.
 const scenarioDigests: Record<SessionScenario, string> = {
   empty: '98bfa2def8ee32669759601137f72d95b75276eeb61e6e31a9f964b708baa961',
-  singleCall: '1273931e37cc4d212240d63a84bedaed5488248523556481094d3b5d48106f39',
-  longSession: '308fc9a4d078cefeacd051ad96733e0bca5bc808d33d5fe107227405f27f9d20',
-  partialGeometry: '6b6ab031affb6b960cfcc58e7f1329c8f776990dfb0abdc4ab46069971ac77ec',
-  unavailableGeometry: '5f416354dee1bbb3111fcecb0358a1b6d3c0a86e846ec73b41b9699a04609057',
-  terminalCompaction: '945633c81d1e2bbc137331db33a84225ba8f462cc2924bf137aded521b60424f',
+  singleCall: '4e5dad70a7210601ead610f288d33806e3bbffe9d3117207aae2970434870b8e',
+  longSession: 'aa48a73540f54ad377db8f77449b1ef15c9e548186341af18ae97a94f65aa2a9',
+  partialGeometry: '8f7b55b05a07ced139a9d60de20d5206efe6c18261aea58e915a5e3a117a3318',
+  unavailableGeometry: '46541eb06b9a9cf60a6924d1d52552e8c5ab4eda07dd365adb21ebd778204950',
+  terminalCompaction: '46d04b77a4965d984e50cd5868f73804913f7993cf3080ce9282d3bb11d89f36',
   terminalSummaryOnly: '8f1543c39fad38fd875339512cda066caf0a2421653bbb39f887ce509aef062d',
-  labelStress: '0da986863ebacc1686b24e2225f8be651a7b994553259eeabc53e7f01c73bba9',
-  multipleToolsMissingMetadata: '529054152dec1327a7bb772d0d0fde339dcb1d63b3cb81e44b23a4cbeb04305a',
+  labelStress: '977b1efa044f44c2e23d679cd6f736b9d6ed24e4921e8212829419bf259e4966',
+  multipleToolsMissingMetadata: 'da0ad292771327d3e2fa31f1961321a35c16d04927c5f2bfe6dad6e7a0ce61f6',
 };
 
 const fixtures = [
@@ -44,20 +44,30 @@ const fixtures = [
   {
     name: 'composition220',
     input: compositionScenario(220),
-    expected: '181a77a2f0ccb6978af239fb77fe8af97d6796149c62cf4f8a9b7c25f7904baf',
+    expected: 'de2c5b9a563468d91715a39598a603b58ef53b64d85acb6adade17b60ea03fd5',
   },
   {
     name: 'composition220Zero',
     input: compositionScenario(220, true),
-    expected: '0c9a23235b2ed64da3d4fd1c3e4c37559ab769caa3d6eb76e198a3d5db5e7b9b',
+    expected: 'af94c75a62210f931ae79f7823cac167ac4e4e2be090e801dc08bf3bb8bfcba3',
   },
 ];
 
 // Capture values and iteration order of every consumer-facing index, not just the envelope.
-function serialize(value: unknown): string {
+function serialize(
+  value: unknown,
+  modelCalls?: ReadonlySet<SessionAnalysis['modelCalls'][number]>,
+): string {
   return JSON.stringify(value, (_key, entry) => {
     if (entry instanceof Map) return { map: [...entry] };
     if (entry instanceof Set) return { set: [...entry] };
+    // Wire conversion can reorder call properties, but not the items they refer to.
+    if (modelCalls?.has(entry))
+      return Object.fromEntries(
+        Object.keys(entry)
+          .sort()
+          .map((key) => [key, entry[key]]),
+      );
     return entry;
   });
 }
@@ -96,7 +106,7 @@ function updateParityHash(input: SessionAnalysis, hash: Hash): void {
       return [[key, value]];
     }),
   );
-  hash.update(serialize(legacyIndexed));
+  hash.update(serialize(legacyIndexed, new Set(indexed.analysis.modelCalls)));
   hash.update(serialize(projectCumulativeComposition(indexed, null)));
   for (const call of indexed.analysis.modelCalls) {
     hash.update(serialize(projectCallComposition(indexed, call.index)));

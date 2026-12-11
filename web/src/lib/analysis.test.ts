@@ -232,6 +232,15 @@ describe('indexAnalysis', () => {
     expect(indexTestAnalysis(unavailable).analysis.displayWeightUnit).toBe('unavailable');
   });
 
+  it.each(['contextItemIndexes', 'addedItemIndexes', 'droppedItemIndexes'] as const)(
+    'identifies a missing wire list: %s',
+    (field) => {
+      const wire = toWireAnalysis(testAnalysis());
+      delete (wire.modelCalls[0] as Partial<(typeof wire.modelCalls)[number]>)[field];
+      expect(() => indexAnalysis(wire)).toThrow(`Model call 1 has no ${field} list`);
+    },
+  );
+
   it('rejects malformed references and ranges with actionable errors', () => {
     const unknown = toWireAnalysis(testAnalysis());
     unknown.modelCalls[0].contextItemIndexes.push(unknown.contextItems.length);

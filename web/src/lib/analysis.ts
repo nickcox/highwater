@@ -56,24 +56,15 @@ function resolveItemPositions(input: WireSessionAnalysis): SessionAnalysis {
       return ids[position];
     });
   };
-  const resolvedFields: Record<string, string> = {
-    contextItemIndexes: 'contextItemIds',
-    addedItemIndexes: 'addedItemIds',
-    droppedItemIndexes: 'droppedItemIds',
-  };
   return {
     ...input,
-    // Keep each field in its original position so the resolved call has the
-    // same shape as before positions were introduced.
     modelCalls: input.modelCalls.map(
-      (call) =>
-        Object.fromEntries(
-          Object.entries(call).map(([key, value]) =>
-            key in resolvedFields
-              ? [resolvedFields[key], resolve(value, call.index, key)]
-              : [key, value],
-          ),
-        ) as unknown as ModelCall,
+      ({ contextItemIndexes, addedItemIndexes, droppedItemIndexes, ...call }): ModelCall => ({
+        ...call,
+        contextItemIds: resolve(contextItemIndexes, call.index, 'contextItemIndexes'),
+        addedItemIds: resolve(addedItemIndexes, call.index, 'addedItemIndexes'),
+        droppedItemIds: resolve(droppedItemIndexes, call.index, 'droppedItemIndexes'),
+      }),
     ),
   };
 }
