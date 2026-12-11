@@ -55,6 +55,28 @@ fn turn_log(events: &[(&str, serde_json::Value)]) -> NormalizedSession {
         .session
 }
 
+#[test]
+fn activity_uses_main_events_and_ignores_checkpoints_and_subagents() {
+    let session = turn_log(&[
+        ("session.start", json!({})),
+        ("user.message", json!({"content": "Check the table"})),
+        ("tool.execution_complete", json!({"toolCallId": "read"})),
+        (
+            "assistant.message",
+            json!({"content": "Old reply", "checkpoint": true}),
+        ),
+        (
+            "assistant.message",
+            json!({"content": "Subagent reply", "agentId": "worker"}),
+        ),
+        ("session.resume", json!({})),
+    ]);
+    let expected = "2026-11-01T00:00:02Z"
+        .parse::<chrono::DateTime<chrono::Utc>>()
+        .unwrap();
+    assert_eq!(session.last_activity_ms, Some(expected.timestamp_millis()));
+}
+
 fn turn_usage() -> serde_json::Value {
     json!({"usage":{"finishReason":"stop","inputTokens":10,"outputTokens":5}})
 }

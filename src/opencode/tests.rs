@@ -1,6 +1,6 @@
 use super::storage::{
-    discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts, load_calls,
-    load_calls_with_unfiltered_selection, load_session, load_with_budget,
+    discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts,
+    load_calls_with_unfiltered_selection, load_figures, load_session, load_with_budget,
     load_with_unfiltered_selection, SessionMetadata, SessionSnapshot, StorageError,
 };
 use rusqlite::{params, Connection};
@@ -82,6 +82,33 @@ impl Fixture {
     }
 }
 
+#[test]
+fn activity_uses_message_and_part_times_not_session_metadata() {
+    let fixture = Fixture::new(false);
+    let id = "ses_example";
+    let activity = || load_figures(&fixture.path, id).unwrap().1;
+    assert_eq!(activity(), None);
+    fixture.message(id, "msg", 20, json!({"role": "user"}));
+    assert_eq!(activity(), Some(20));
+    fixture
+        .writer
+        .execute("UPDATE message SET time_updated = 30 WHERE id = 'msg'", [])
+        .unwrap();
+    assert_eq!(activity(), Some(30));
+    fixture.part(
+        id,
+        "msg",
+        "prt",
+        21,
+        json!({"type":"text", "text":"Check the table"}),
+    );
+    fixture
+        .writer
+        .execute("UPDATE part SET time_updated = 40 WHERE id = 'prt'", [])
+        .unwrap();
+    assert_eq!(activity(), Some(40));
+}
+
 fn assert_same_discovery(path: &Path) -> Vec<SessionMetadata> {
     let sessions = discover(path, None).expect("discover");
     assert_eq!(
@@ -138,7 +165,7 @@ fn assert_same_figures(path: &Path, id: &str) -> Option<u64> {
         native_id: id.into(),
     };
     let full = source::load(&locator, None).ok();
-    let figure_calls = load_calls(path, id).ok();
+    let figure_calls = load_figures(path, id).ok().map(|(calls, _)| calls);
     let unfiltered = load_calls_with_unfiltered_selection(path, id).ok();
     assert_eq!(full.is_some(), figure_calls.is_some(), "{id}");
     assert_eq!(full.is_some(), unfiltered.is_some(), "{id}");
@@ -222,7 +249,7 @@ fn figures_match_full_load_for_every_opencode_fixture() {
                 ('msg_usage_compaction', 'ses_modern', 'compaction', 8, 70, 75,
                 '{"status":"failed","reason":"auto","time":{"created":70},"cost":0.01,"tokens":{"input":900,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}');"#).unwrap();
             assert_eq!(assert_same_figures(&database, "ses_modern"), Some(4));
-            let calls = load_calls(&database, "ses_modern").unwrap();
+            let (calls, _) = load_figures(&database, "ses_modern").unwrap();
             let figures = crate::session_totals::SessionCalls::of(&calls);
             assert_eq!(figures.peak_input, Some(900));
             assert_eq!(

@@ -7,6 +7,28 @@ use serde_json::json;
 use std::{fs, path::PathBuf};
 
 #[test]
+fn activity_uses_request_and_round_timestamps_not_session_metadata() {
+    let mut data = json!({"sessionId": "activity", "creationDate": 1000, "lastMessageDate": 9000,
+        "requests": [{"requestId": "a", "timestamp": 2000, "message": {"text": "Try it"},
+            "result": {"metadata": {"toolCallRounds": [{"id": "round", "timestamp": 3000, "response": "Done"}]}}}]
+    });
+    let activity = |data: &serde_json::Value| {
+        super::reconstruct::reconstruct(data, None, None, false)
+            .unwrap()
+            .session
+            .last_activity_ms
+    };
+    assert_eq!(activity(&data), Some(3000));
+    data["requests"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"requestId": "b", "timestamp": 4000, "message": {"text": "Next"}}));
+    assert_eq!(activity(&data), Some(4000));
+    data["requests"] = json!([]);
+    assert_eq!(activity(&data), None);
+}
+
+#[test]
 fn only_the_last_pending_request_is_unfinished() {
     let request = |id: &str| json!({"requestId":id,"timestamp":1000,"message":{"text":"Try it"},"modelState":{"value":0},"response":[{"value":"Working"}]});
     let session = super::reconstruct::reconstruct(

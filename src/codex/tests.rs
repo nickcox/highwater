@@ -23,6 +23,39 @@ fn file_for(number: &str) -> super::discovery::SessionFile {
 }
 
 #[test]
+fn activity_uses_conversation_records_not_session_or_turn_metadata() {
+    let at = "2026-10-01T00:00:01Z";
+    let milliseconds = at
+        .parse::<chrono::DateTime<chrono::Utc>>()
+        .unwrap()
+        .timestamp_millis();
+    for (kind, payload_kind, counted) in [
+        ("session_meta", "", false),
+        ("turn_context", "", false),
+        ("event_msg", "task_started", true),
+        ("event_msg", "task_complete", true),
+        ("event_msg", "turn_aborted", true),
+        ("event_msg", "user_message", true),
+        ("event_msg", "agent_message", true),
+        ("event_msg", "token_count", true),
+        ("event_msg", "session_configured", false),
+        ("response_item", "message", true),
+        ("compacted", "", true),
+    ] {
+        let record =
+            serde_json::json!({"timestamp": at, "type": kind, "payload": {"type": payload_kind}});
+        let session = super::reconstruct::replay(&record.to_string(), "synthetic", false)
+            .unwrap()
+            .session;
+        assert_eq!(
+            session.last_activity_ms,
+            counted.then_some(milliseconds),
+            "{kind}/{payload_kind}"
+        );
+    }
+}
+
+#[test]
 fn turn_timing_uses_the_matching_end_event_when_duration_is_absent() {
     use crate::domain::TurnStatus;
     use serde_json::{json, Value};

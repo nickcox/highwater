@@ -749,7 +749,7 @@ fn scoped_reads_preserve_mixed_selection_with_an_unrelated_null_id() {
         .expect("nullable primary key");
     for result in [
         load_calls_with_unfiltered_selection(&f.path, "ses_synthetic"),
-        load_calls(&f.path, "ses_synthetic"),
+        load_figures(&f.path, "ses_synthetic").map(|(calls, _)| calls),
     ] {
         assert!(matches!(result, Err(StorageError::NotFound)));
     }

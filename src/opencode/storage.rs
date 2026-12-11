@@ -857,14 +857,6 @@ pub(crate) fn load_figures(
 }
 
 #[cfg(test)]
-pub(super) fn load_calls(
-    path: &Path,
-    native_id: &str,
-) -> Result<Vec<NormalizedModelCall>, StorageError> {
-    load_figures(path, native_id).map(|(calls, _)| calls)
-}
-
-#[cfg(test)]
 pub(super) fn load_calls_with_unfiltered_selection(
     path: &Path,
     native_id: &str,

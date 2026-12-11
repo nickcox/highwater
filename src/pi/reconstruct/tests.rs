@@ -144,6 +144,25 @@ fn parse_records(records: &[Value]) -> NormalizedSession {
 }
 
 #[test]
+fn activity_in_a_fork_ignores_inherited_entries_and_metadata() {
+    use serde_json::json;
+    let mut entries = vec![
+        json!({"type": "session", "id": "fork", "parentSession": "parent.jsonl", "timestamp": "2026-10-01T00:00:02Z"}),
+        json!({"type": "message", "id": "old", "parentId": null, "timestamp": "2026-10-01T00:00:01Z", "message": {"role": "user", "content": "Earlier work"}}),
+        json!({"type": "session_info", "id": "rename", "parentId": "old", "timestamp": "2026-10-01T00:00:03Z", "name": "Fork"}),
+    ];
+    assert_eq!(parse_records(&entries).last_activity_ms, None);
+    entries.push(json!({"type": "message", "id": "new", "parentId": "rename", "timestamp": "2026-10-01T00:00:04Z", "message": {"role": "user", "content": "New work"}}));
+    let expected = "2026-10-01T00:00:04Z"
+        .parse::<chrono::DateTime<chrono::Utc>>()
+        .unwrap();
+    assert_eq!(
+        parse_records(&entries).last_activity_ms,
+        Some(expected.timestamp_millis())
+    );
+}
+
+#[test]
 fn only_unfinished_turn_duration_includes_tool_result_time() {
     use serde_json::json;
     for (stop, status, duration) in [
