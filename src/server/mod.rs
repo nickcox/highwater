@@ -396,7 +396,7 @@ pub(crate) fn common_source_folder(
 pub(crate) fn discover_sessions(
     args: SourceArgs,
 ) -> Result<Vec<SessionFile>, Box<dyn std::error::Error>> {
-    discover_harness_sources(args, None)
+    discover(args, None)
 }
 
 /// Restrict discovery to the harness named by a session reference.
@@ -404,17 +404,12 @@ pub(crate) fn discover_session_sources(
     args: SourceArgs,
     reference: &str,
 ) -> Result<Vec<SessionFile>, Box<dyn std::error::Error>> {
-    let harness = [
-        "vscode-copilot",
-        "claude-code",
-        "opencode",
-        "copilot",
-        "codex",
-        "pi",
-    ]
-    .into_iter()
-    .find(|name| reference.starts_with(&format!("{name}-")));
-    discover_harness_sources(args, harness)
+    let harness = Harness::ALL.into_iter().find(|harness| {
+        reference
+            .strip_prefix(harness.as_str())
+            .is_some_and(|suffix| suffix.starts_with('-'))
+    });
+    discover(args, harness)
 }
 
 /// Read only the requested harness, or all configured sources.
@@ -433,6 +428,13 @@ pub(crate) fn discover_harness_sources(
                 })
         })
         .transpose()?;
+    discover(args, harness)
+}
+
+fn discover(
+    args: SourceArgs,
+    harness: Option<Harness>,
+) -> Result<Vec<SessionFile>, Box<dyn std::error::Error>> {
     let sources = configured_sources(args, harness)?;
     let scanner = sources::MixedScanner::new(&sources, Arc::default()).with_opencode_prompts();
     let sessions = scanner.scan(Arc::new(AtomicBool::new(false)))?;

@@ -124,27 +124,23 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
         tokenization: args.tokenization.into(),
         perf_diagnostics: false,
     };
-    let sessions = if args.sessions.len() == 1 {
-        crate::server::discover_session_sources(args.sources.clone(), &args.sessions[0])?
-    } else if args.sessions.is_empty() && args.scope.harness.is_some() {
-        crate::server::discover_harness_sources(
-            args.sources.clone(),
-            args.scope.harness.as_deref(),
-        )?
-    } else {
-        crate::server::discover_sessions(args.sources.clone())?
+    let explicit_sources = (!args.sessions.is_empty()).then(|| args.sources.clone());
+    let sessions = match args.sessions.as_slice() {
+        [reference] => crate::server::discover_session_sources(args.sources, reference)?,
+        [] => crate::server::discover_harness_sources(args.sources, args.scope.harness.as_deref())?,
+        _ => crate::server::discover_sessions(args.sources)?,
     };
-    let (scope, groups) = if args.sessions.is_empty() {
-        select(&sessions, &args.scope, args.last)?
-    } else {
+    let (scope, groups) = if let Some(sources) = explicit_sources {
         let groups = args
             .sessions
             .iter()
             .map(|reference| {
-                resolve_session(&sessions, reference, &args.sources).map(|session| vec![session])
+                resolve_session(&sessions, reference, &sources).map(|session| vec![session])
             })
             .collect::<Result<Vec<_>, _>>()?;
         (Scope::sessions(), groups)
+    } else {
+        select(&sessions, &args.scope, args.last)?
     };
     let thresholds = Thresholds::default();
     let analysed = analyse_groups(&groups, scope.last, config);
