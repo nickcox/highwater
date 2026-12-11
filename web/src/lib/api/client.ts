@@ -1,4 +1,10 @@
 import type { CostTotals, WireSessionAnalysis } from '../types';
+import {
+  parseAvailability,
+  parseGeneration,
+  parseRevision,
+  type LiveAvailability,
+} from './catalogue-metadata';
 
 export interface SessionListItem {
   id: string;
@@ -29,24 +35,27 @@ export interface SessionListItem {
   } | null;
 }
 
-export type LiveAvailability = 'active' | 'degraded';
-
 export interface FiguresProgress {
   enabled: boolean;
   checked: number;
   total: number;
 }
 
-export interface SessionListResult {
-  status: 'ok' | 'notModified';
-  sessions: SessionListItem[] | null;
-  promptRevision?: string;
-  figures?: FiguresProgress;
-  etag: string | null;
+interface CatalogueResponseMetadata {
+  etag: string;
   generation: string;
   revision: bigint;
   availability: LiveAvailability;
 }
+
+interface CatalogueBody {
+  sessions: SessionListItem[];
+  promptRevision?: string;
+  figures?: FiguresProgress;
+}
+
+export type SessionListResult = CatalogueResponseMetadata &
+  (({ status: 'ok' } & CatalogueBody) | { status: 'notModified' });
 
 export class ApiError extends Error {
   readonly code: string | null;
@@ -64,38 +73,19 @@ interface ApiErrorBody {
   error?: { code?: string; message?: string };
 }
 
-const GENERATION_PATTERN = /^[0-9a-f]{32}$/;
-const MAX_CATALOG_REVISION = 2n ** 64n - 1n;
-
-function parseListHeaders(response: Response): {
-  etag: string | null;
-  generation: string;
-  revision: bigint;
-  availability: LiveAvailability;
-} {
-  const generation = response.headers.get('X-Highwater-Server-Generation');
-  if (!generation || !GENERATION_PATTERN.test(generation)) {
+function parseListHeaders(response: Response): CatalogueResponseMetadata {
+  const generation = parseGeneration(response.headers.get('X-Highwater-Server-Generation'));
+  if (generation === null) {
     throw new ApiError(
       'Server returned an invalid catalogue generation',
       response.status,
       'INVALID_CATALOG_HEADERS',
     );
   }
-  const revisionText = response.headers.get('X-Highwater-Catalog-Revision');
-  let revision: bigint;
-  try {
-    if (!revisionText || !/^\d+$/.test(revisionText)) throw new Error('invalid');
-    revision = BigInt(revisionText);
-  } catch {
+  const revision = parseRevision(response.headers.get('X-Highwater-Catalog-Revision'));
+  if (typeof revision !== 'bigint') {
     throw new ApiError(
-      'Server returned an invalid catalogue revision',
-      response.status,
-      'INVALID_CATALOG_HEADERS',
-    );
-  }
-  if (revision < 0n || revision > MAX_CATALOG_REVISION) {
-    throw new ApiError(
-      'Server returned an out-of-range catalogue revision',
+      `Server returned an ${revision === 'outOfRange' ? 'out-of-range' : 'invalid'} catalogue revision`,
       response.status,
       'INVALID_CATALOG_HEADERS',
     );
@@ -108,8 +98,8 @@ function parseListHeaders(response: Response): {
       'INVALID_CATALOG_HEADERS',
     );
   }
-  const availability = response.headers.get('X-Highwater-Live-Updates');
-  if (availability !== 'active' && availability !== 'degraded') {
+  const availability = parseAvailability(response.headers.get('X-Highwater-Live-Updates'));
+  if (availability === null) {
     throw new ApiError(
       'Server returned an invalid live-update status',
       response.status,
@@ -163,12 +153,17 @@ export async function fetchSessions(
   }
   const metadata = parseListHeaders(response);
   if (response.status === 304) {
-    return { ...metadata, status: 'notModified', sessions: null };
+    return { ...metadata, status: 'notModified' };
   }
-  const { sessions, promptRevision, figures } =
-    await responseJson<Pick<SessionListResult, 'sessions' | 'promptRevision' | 'figures'>>(
-      response,
+  const body = await responseJson<Partial<CatalogueBody> | null>(response);
+  if (!Array.isArray(body?.sessions)) {
+    throw new ApiError(
+      'Server returned an empty catalogue body',
+      response.status,
+      'INVALID_CATALOG_BODY',
     );
+  }
+  const { sessions, promptRevision, figures } = body;
   return { ...metadata, status: 'ok', sessions, promptRevision, figures };
 }
 
@@ -270,5 +265,3 @@ export async function fetchAnalysis(
     etag: responseEtag,
   };
 }
-
-export { GENERATION_PATTERN, MAX_CATALOG_REVISION };

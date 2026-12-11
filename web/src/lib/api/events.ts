@@ -1,4 +1,9 @@
-import { GENERATION_PATTERN, MAX_CATALOG_REVISION, type LiveAvailability } from './client';
+import {
+  parseAvailability,
+  parseGeneration,
+  parseRevision,
+  type LiveAvailability,
+} from './catalogue-metadata';
 
 export interface CatalogueInvalidation {
   generation: string;
@@ -40,20 +45,6 @@ function parseObject(event: Event): Record<string, unknown> | null {
   }
 }
 
-function parseGeneration(value: unknown): string | null {
-  return typeof value === 'string' && GENERATION_PATTERN.test(value) ? value : null;
-}
-
-function parseRevision(value: unknown): bigint | null {
-  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
-  try {
-    const revision = BigInt(value);
-    return revision >= 0n && revision <= MAX_CATALOG_REVISION ? revision : null;
-  } catch {
-    return null;
-  }
-}
-
 function hasOnlyKeys(value: Record<string, unknown>, keys: string[]): boolean {
   return (
     Object.keys(value).every((key) => keys.includes(key)) &&
@@ -85,7 +76,7 @@ export function connectEvents(
     }
     const generation = parseGeneration(value.generation);
     const revision = parseRevision(value.revision);
-    if (!generation || revision === null) {
+    if (generation === null || typeof revision !== 'bigint') {
       callbacks.onWarning('Ignored malformed live-update event');
       return;
     }
@@ -99,8 +90,8 @@ export function connectEvents(
       return;
     }
     const generation = parseGeneration(value.generation);
-    const availability = value.availability;
-    if (!generation || (availability !== 'active' && availability !== 'degraded')) {
+    const availability = parseAvailability(value.availability);
+    if (generation === null || availability === null) {
       callbacks.onWarning('Ignored malformed live-status event');
       return;
     }

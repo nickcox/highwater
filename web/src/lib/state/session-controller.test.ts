@@ -382,6 +382,28 @@ describe('session controller', () => {
     },
   );
 
+  it('combines a forced catalogue retry with a pending reconnect', async () => {
+    const pending = deferred<SessionListResult>();
+    const fetchSessions = vi
+      .fn<SessionControllerDependencies['fetchSessions']>()
+      .mockResolvedValue(sessionList())
+      .mockResolvedValueOnce(sessionList())
+      .mockImplementationOnce(() => pending.promise);
+    const h = harness({ fetchSessions });
+    const controller = createSessionController({ dependencies: h.dependencies });
+    controller.start();
+    await waitFor(() => !get(controller).loading);
+    h.events()?.onOpen();
+    h.events()?.onOpen();
+    h.events()?.onCatalogue({ generation: generationB, revision: 0n });
+    expect(fetchSessions.mock.calls[1][0]?.aborted).toBe(true);
+    pending.resolve(sessionList());
+    await waitFor(() => fetchSessions.mock.calls.length === 3 && !get(controller).refreshing);
+    expect(fetchSessions.mock.calls[2][1]).toBeNull();
+    expect(h.dependencies.fetchAnalysis).toHaveBeenCalledTimes(2);
+    controller.dispose();
+  });
+
   it('uses HTTP status without SSE but never makes a closed stream live', async () => {
     const h = harness();
     const controller = createSessionController({ dependencies: h.dependencies });

@@ -4,9 +4,9 @@ import {
   fetchAnalysis,
   fetchSessions,
   type FiguresProgress,
-  type LiveAvailability,
   type SessionListItem,
 } from '../api/client';
+import type { LiveAvailability } from '../api/catalogue-metadata';
 import {
   connectEvents,
   type AvailabilityUpdate,
@@ -107,9 +107,7 @@ export function createSessionController(
   let listInitialized = false;
   let initialSelectionPending = true;
   let listRequest: { controller: AbortController } | null = null;
-  let listDirty = false;
-  let listForce = false;
-  let listReconnect = false;
+  let pendingListRefresh: { force: boolean; reconnect: boolean } | null = null;
   let analysisRequest: SelectedAnalysisRequest | null = null;
   let analysisDirty = false;
   let analysisWaitingForCatalogue = false;
@@ -181,11 +179,7 @@ export function createSessionController(
 
   function requestAuthoritativeReconciliation(): void {
     if (lifecycle === 'disposed') return;
-    if (listRequest) {
-      listRequest.controller.abort();
-      listDirty = true;
-      listForce = true;
-    }
+    listRequest?.controller.abort();
     void reconcileSessions(true);
   }
 
@@ -211,12 +205,17 @@ export function createSessionController(
     updateLiveStatus();
   }
 
+  function queueListRefresh(force = false, reconnect = false): void {
+    pendingListRefresh = {
+      force: force || (pendingListRefresh?.force ?? false),
+      reconnect: reconnect || (pendingListRefresh?.reconnect ?? false),
+    };
+  }
+
   async function reconcileSessions(force = false, reconnect = false): Promise<void> {
     if (lifecycle === 'disposed') return;
     if (listRequest) {
-      listDirty = true;
-      listForce ||= force;
-      listReconnect ||= reconnect;
+      queueListRefresh(force, reconnect);
       return;
     }
     const controller = new AbortController();
@@ -237,11 +236,7 @@ export function createSessionController(
         result.revision > previousAppliedRevision;
       const observedRevision = latestObservedRevision;
       if (!generationChanged && observedRevision !== null && result.revision < observedRevision) {
-        listDirty = true;
-        return;
-      }
-      if (!generationChanged && appliedRevision !== null && result.revision < appliedRevision) {
-        listDirty = true;
+        queueListRefresh();
         return;
       }
 
@@ -254,12 +249,6 @@ export function createSessionController(
           );
         }
       } else {
-        if (!result.sessions)
-          throw new ApiError(
-            'Server returned an empty catalogue body',
-            200,
-            'INVALID_CATALOG_BODY',
-          );
         update({
           sessions: result.sessions,
           figures: result.figures,
@@ -322,13 +311,10 @@ export function createSessionController(
         listRequest = null;
         if (!isDisposed()) update({});
       }
-      if (!isDisposed() && listDirty) {
-        const nextForce = listForce;
-        const nextReconnect = listReconnect;
-        listDirty = false;
-        listForce = false;
-        listReconnect = false;
-        void reconcileSessions(nextForce, nextReconnect);
+      if (!isDisposed() && pendingListRefresh) {
+        const { force, reconnect } = pendingListRefresh;
+        pendingListRefresh = null;
+        void reconcileSessions(force, reconnect);
       }
     }
   }
@@ -521,9 +507,7 @@ export function createSessionController(
     stopEvents = null;
     listRequest?.controller.abort();
     listRequest = null;
-    listDirty = false;
-    listForce = false;
-    listReconnect = false;
+    pendingListRefresh = null;
     analysisRequest?.controller.abort();
     analysisRequest = null;
     analysisDirty = false;
