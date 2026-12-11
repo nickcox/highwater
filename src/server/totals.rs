@@ -1,6 +1,3 @@
-//! Reads the session table's costs and call figures off the request path and publishes them
-//! in catalogue batches.
-
 use super::{
     analysis::{file_identity, hash_bytes},
     catalog::CatalogSnapshot,
@@ -38,7 +35,6 @@ const BATCH: Duration = Duration::from_millis(250);
 const QUIET: Duration = Duration::from_secs(2);
 const SLOW_OPENCODE_READ: Duration = Duration::from_millis(500);
 const OPENCODE_REREAD_INTERVAL: Duration = Duration::from_secs(10);
-/// Sessions read at once.
 const MAX_READERS: usize = 4;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -312,7 +308,6 @@ struct Worker {
     indexed_databases: HashMap<PathBuf, IndexedDatabase>,
 }
 
-/// The flag is true only for results for the exact catalogue stamp.
 pub(super) type Batch = Vec<(TotalKey, SessionTotals, bool)>;
 
 impl Worker {

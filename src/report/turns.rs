@@ -1,4 +1,3 @@
-//! Turn-level inspection using the report's turn boundaries, prices and tool runs.
 use super::*;
 use clap::{Subcommand, ValueEnum};
 use serde::Serialize;

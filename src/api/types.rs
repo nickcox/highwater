@@ -86,11 +86,10 @@ pub(crate) struct SessionSummary {
     pub reported_prompt_tokens: Option<u64>,
     pub reported_completion_tokens: Option<u64>,
     pub reported_reasoning_tokens: Option<u64>,
-    /// Subtotal over calls with a recorded cost; `reported_cost_coverage` says how many.
+    /// Calls without a recorded cost do not contribute to this subtotal.
     pub reported_cost_total: Option<f64>,
     pub reported_cost_coverage: RecordedCallCoverage,
     pub reported_usage_completeness: String,
-    /// Prompt-token coverage of the session usage subtotals.
     pub reported_usage_coverage: RecordedCallCoverage,
     pub calculated_token_turns: Option<u64>,
     pub calculated_token_turns_coverage: CoverageSummary,
@@ -117,7 +116,6 @@ pub(crate) struct CostSummary {
 #[derive(Debug, Clone, PartialEq, serde::Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CostTotals {
-    /// Recorded, estimated and free calls.
     pub billed: CostSubtotal,
     pub api_equivalent: CostSubtotal,
     pub unknown_calls: usize,
@@ -147,7 +145,6 @@ pub(crate) struct PriceDataSummary {
 pub(crate) struct CostAssessment {
     /// "recorded", "estimated", "apiEquivalent", "free" or "unknown".
     pub kind: &'static str,
-    /// The low end when the amount is a range.
     pub amount: Option<f64>,
     /// Set only when the amount is a range.
     pub amount_high: Option<f64>,
@@ -245,7 +242,6 @@ pub(crate) struct ModelCall {
     pub cost: Option<Cost>,
     pub stop_reason: Option<String>,
     pub timing: CallTiming,
-    /// Positions in `Analysis::context_items`, in this call's context order.
     /// Positions rather than IDs keep the response proportional to the source.
     pub context_item_indexes: Vec<usize>,
     pub added_item_indexes: Vec<usize>,
@@ -546,7 +542,7 @@ pub(crate) struct Compaction {
     pub details: CompactionDetails,
 }
 
-/// What the harness recorded about a compaction. Every field is `null` when not recorded.
+/// Each field is null when the harness did not record it.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CompactionDetails {

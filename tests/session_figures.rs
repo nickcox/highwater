@@ -291,7 +291,6 @@ fn restart_reuses_figures_and_invalidates_on_size_mtime_and_version() {
     fixture.mark_cache_hit();
     wait_for_count("reuse of stored figures", CACHED_CALLS);
 
-    // Add JSON whitespace before the first record, regardless of line endings.
     // Restore the old modification time so only the size changes.
     let old_metadata = fs::metadata(&fixture.log).unwrap();
     let old_time = old_metadata.modified().unwrap();
@@ -834,7 +833,6 @@ fn activity_time_never_falls_back_to_a_copied_logs_modification_time() {
                 .collect::<String>();
             fs::write(&fixture.log, text).unwrap();
         }
-        // A copy can get a new modification time without adding conversation records.
         let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
         fs::File::options()
             .write(true)

@@ -1,5 +1,3 @@
-//! Mixed local source discovery with per-source last-good catalogue retention.
-
 use super::{
     catalog::{canonical_source, untitled_session_name, ScanError},
     watcher::WatchSignals,
@@ -78,15 +76,11 @@ fn session_references_keep_their_existing_values() {
 }
 
 pub(super) struct SourceSet {
-    /// Pi session folders: the user's own and bb's, or those given with `--pi-root`.
     pub pi_roots: Vec<PathBuf>,
     pub databases: Vec<PathBuf>,
     pub claude_roots: Vec<PathBuf>,
-    /// VS Code user data folders, for Copilot Chat sessions.
     pub vscode_user_dirs: Vec<PathBuf>,
-    /// Codex home folders, each holding `sessions` and `archived_sessions`.
     pub codex_homes: Vec<PathBuf>,
-    /// Copilot home folders, each holding `session-state`.
     pub copilot_homes: Vec<PathBuf>,
     pub searched: Vec<SearchLocation>,
 }
@@ -134,7 +128,7 @@ impl SourceSet {
         copilot_home_env: Option<&Path>,
         only: Option<Harness>,
     ) -> Result<Self, AppError> {
-        // The legacy option was ignored when the command selected a non-Pi harness.
+        // Keep non-Pi defaults when an explicit agent overrides `--session-root`.
         let legacy = !args.session_root.is_empty() && only.is_none_or(|h| h == Harness::Pi);
         let defaults_enabled = !legacy && !args.no_default_sources;
         let mut searched = Vec::new();
@@ -272,14 +266,7 @@ pub(super) fn default_vscode_user_dirs(home: &Path) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Where Pi and bb's Pi provider keep sessions by default, in order. Only absolute paths
-/// from the environment and Pi's settings are used.
-///
-/// - Pi: `$PI_CODING_AGENT_SESSION_DIR`, then `sessionDir` in Pi's `settings.json`, then
-///   `sessions` in Pi's agent folder (`$PI_CODING_AGENT_DIR`, default `~/.pi/agent`).
-/// - bb: `$BB_PI_BRIDGE_SESSION_DIR`, otherwise
-///   `~/.bb/plugins/provider-pi/bridge-data/sessions`, then the older
-///   `~/.bb/pi-bridge-sessions`.
+/// Only absolute paths are accepted from Pi's settings and environment variables.
 pub(super) fn default_pi_roots(home: &Path, env: impl Fn(&str) -> Option<PathBuf>) -> Vec<PathBuf> {
     let absolute = |path: PathBuf| path.is_absolute().then_some(path);
     let env = |name: &str| env(name).and_then(absolute);
@@ -633,7 +620,6 @@ fn copilot_entry(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     let workspace = listing.workspace;
-    // The session folder is named after the session ID.
     let session_id = workspace.id.clone().unwrap_or_else(|| {
         file.path
             .parent()
@@ -689,7 +675,6 @@ impl CopilotSource {
             if cancelled.load(Ordering::Acquire) {
                 return Err(DiscoveryError::Cancelled);
             }
-            // A session with no reported call has nothing to show, so it is not offered.
             if let Some(listing) = self
                 .listings
                 .listing(&file, copilot_discovery::read_listing)?
@@ -854,8 +839,7 @@ impl MixedScanner {
             .then(operation)
     }
 
-    /// One scanner runs at a time. Its mutex never crosses an await; source work
-    /// runs on the scan coordinator's blocking worker, not an async executor.
+    /// The scanner mutex never crosses an await because source reads run on a blocking worker.
     pub fn scan(&self, cancelled: Arc<AtomicBool>) -> Result<Vec<SessionFile>, ScanError> {
         let mut state = self
             .state
@@ -1045,8 +1029,7 @@ impl MixedScanner {
                 Err(_) => failed = true,
             }
         }
-        // A transient source read failure must not permanently disable healthy
-        // filesystem watchers. A subsequent successful scan clears this state.
+        // A successful scan clears a transient read failure without reinstalling healthy watchers.
         self.signals
             .sources_degraded
             .store(failed, Ordering::Release);
@@ -1123,9 +1106,7 @@ impl MixedScanner {
                     .cloned(),
             );
         }
-        // Repeated or nested home folders, or a session that is both in `sessions` and
-        // `archived_sessions` while Codex moves it, can list the same thread twice. The
-        // most recently changed copy is kept.
+        // Codex can list both copies while moving a session into `archived_sessions`.
         let mut codex: Vec<&SessionFile> = state
             .codex
             .iter()
@@ -1148,8 +1129,7 @@ impl MixedScanner {
             }
             entry
         }));
-        // Repeated home folders, or a copy of a session in another home folder, can list the
-        // same session twice. The most recently changed copy is kept.
+        // A copy in another Copilot home can have the same session reference.
         let mut copilot: Vec<&SessionFile> = state
             .copilot
             .iter()

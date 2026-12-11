@@ -9,8 +9,6 @@ use std::sync::{
 };
 use tokio::sync::{mpsc, Notify};
 
-/// A filesystem callback is deliberately reduced to a source-neutral hint before
-/// it crosses into the asynchronous application.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum WatchHint {
     Filesystem,

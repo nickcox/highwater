@@ -62,7 +62,6 @@ fn default_pi_roots_follow_the_environment_and_pi_settings() {
         ]
     );
 
-    // Relative paths from the environment and settings are not used.
     fs::write(agent.join("settings.json"), r#"{"sessionDir":"relative"}"#).expect("settings");
     let relative = HashMap::from([
         ("PI_CODING_AGENT_SESSION_DIR", PathBuf::from("sessions")),
@@ -93,7 +92,6 @@ fn existing_default_pi_roots_are_used_until_session_roots_are_given() {
         configured(Vec::new(), &defaults, &home).pi_roots,
         vec![pi.clone(), bb.clone()]
     );
-    // Session roots replace the defaults; a repeated root is used once.
     let explicit = home.join("explicit");
     fs::create_dir_all(&explicit).expect("explicit folder");
     assert_eq!(

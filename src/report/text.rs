@@ -1,5 +1,3 @@
-//! The report as text, for reading in a terminal.
-
 use super::types::{
     FamilyTotal, Finding, FindingCost, Report, SessionCost, SessionReport, UsdRange,
 };
@@ -10,9 +8,7 @@ use std::{
     sync::LazyLock,
 };
 
-/// Tools listed for each session.
 const TOOL_LIMIT: usize = 5;
-/// Kinds of context item listed for each session.
 const KIND_LIMIT: usize = 4;
 
 pub(super) fn write(out: &mut impl Write, report: &Report) -> io::Result<()> {
@@ -423,7 +419,6 @@ pub(super) fn agent_name(id: &str) -> &str {
         .unwrap_or(id)
 }
 
-/// Format token counts with decimal suffixes and at most one fractional digit.
 pub(super) fn compact_tokens(tokens: u64) -> String {
     for (unit, suffix) in [
         (1_000_000_000_000, 'T'),

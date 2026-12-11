@@ -1,4 +1,3 @@
-//! Catalogue-only session listing.
 use super::*;
 use chrono::Local;
 use serde::Serialize;

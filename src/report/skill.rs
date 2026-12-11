@@ -1,5 +1,4 @@
-//! `highwater skill`: prints or installs the agent skill kept in `skills/`, so it needs no
-//! separate download.
+//! The skill is embedded so installation needs no separate download.
 
 use clap::{Args, Subcommand, ValueEnum};
 use std::{
@@ -72,9 +71,7 @@ pub(crate) fn skill(args: SkillArgs) -> Result<(), Box<dyn std::error::Error>> {
     }
 }
 
-/// `<base>/.agents/skills` or `<base>/.claude/skills`, where the base is the home folder or,
-/// for `--project`, the top folder of the current git repository (or the current folder
-/// when it is not in one). Claude Code's home folder can be moved with `CLAUDE_CONFIG_DIR`.
+/// Claude Code's home folder can be moved with `CLAUDE_CONFIG_DIR`.
 fn skills_folder(agent: Agent, project: bool) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let base = if project {
         let current = std::env::current_dir()?;
@@ -93,8 +90,7 @@ fn skills_folder(agent: Agent, project: bool) -> Result<PathBuf, Box<dyn std::er
     })
 }
 
-/// Writes `<folder>/token-efficiency/SKILL.md`. A different existing file is kept unless
-/// `force` is set, since the user may have edited it.
+/// Keep an existing copy unless forced because the user may have edited it.
 pub(super) fn install(folder: &Path, force: bool) -> Result<PathBuf, String> {
     let path = folder.join(NAME).join("SKILL.md");
     if let Ok(existing) = fs::read_to_string(&path) {

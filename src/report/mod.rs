@@ -1,6 +1,3 @@
-//! `highwater report`, `session` and `skill`: a summary of where sessions spent tokens, for an
-//! agent skill (or a person) to suggest ways to use fewer. See docs/report.md.
-
 mod build;
 mod figures;
 mod findings;
@@ -37,7 +34,6 @@ use std::{
 };
 use types::{Report, Scope, Skipped, Thresholds};
 
-/// Command families listed over all the sessions.
 const FAMILY_LIMIT: usize = 12;
 
 /// Bumped when a field is removed or changes meaning.
@@ -214,9 +210,7 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
     Ok(())
 }
 
-/// Analyses the groups in order until `last` of them have a session that made calls (all
-/// of them when `last` is `None`). A session with no calls, such as a fork that was never
-/// used, is left out unless it was named on the command line.
+/// An unused fork should not count towards the limit unless explicitly requested.
 fn analyse_groups<'a>(
     groups: &[Vec<&'a SessionFile>],
     last: Option<usize>,
@@ -253,8 +247,6 @@ fn analyse_groups<'a>(
     kept
 }
 
-/// The sessions in scope, most recently updated first, each in a group with its child
-/// sessions after it.
 fn select<'a>(
     sessions: &'a [SessionFile],
     args: &ScopeArgs,
@@ -361,7 +353,6 @@ impl DirectoryMatcher {
 
 type Analysed = Result<(NormalizedSession, Analysis), String>;
 
-/// Analyses sessions on one thread per processor, keeping their order.
 fn analyse_all(sessions: &[&SessionFile], config: AnalysisConfig) -> Vec<Analysed> {
     let next = AtomicUsize::new(0);
     let results = Mutex::new((0..sessions.len()).map(|_| None).collect::<Vec<_>>());
@@ -495,7 +486,6 @@ fn show(args: ShowArgs) -> Result<(), Error> {
     Ok(())
 }
 
-/// Distinct values, in order of first appearance.
 fn distinct<T: Ord + Clone>(values: impl IntoIterator<Item = T>) -> Vec<T> {
     let mut seen = BTreeSet::new();
     values

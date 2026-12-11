@@ -1,6 +1,3 @@
-//! One session's report: totals from the analysis, each item's cost over its lifetime, and
-//! the tool runs that findings are made from.
-
 use super::types::{FindingCost, ToolRun, TurnSummary};
 use crate::{
     api::{Analysis, ContextItem, ModelCall},
@@ -14,6 +11,7 @@ use std::{
     path::Path,
 };
 
+// These calls read the conversation to summarise it, not the cached prompt.
 pub(super) fn compaction_call_ids(analysis: &Analysis) -> HashSet<usize> {
     analysis
         .compactions
@@ -45,7 +43,7 @@ pub(super) fn pause_ms(previous: &ModelCall, call: &ModelCall) -> Option<i64> {
         .map(|start| start - end)
 }
 
-// Five minutes is approximate for providers without a fixed lifetime, such as OpenAI.
+// Five minutes is approximate for providers without a fixed cache lifetime.
 pub(super) fn cache_lifetime_ms(analysis: &Analysis) -> i64 {
     if analysis
         .model_calls
@@ -58,10 +56,8 @@ pub(super) fn cache_lifetime_ms(analysis: &Analysis) -> i64 {
     }
 }
 
-/// An item's size and what it cost over every call it was sent with.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct ItemCost {
-    /// At the item's first call.
     pub tokens: Option<u64>,
     pub first_call: usize,
     pub present_calls: usize,
@@ -71,20 +67,18 @@ pub(super) struct ItemCost {
     pub carried: FindingCost,
 }
 
-/// How many user turns old an item must be to count as carried context.
 pub(super) const CARRIED_AFTER_TURNS: usize = 3;
 
 /// The item kinds that make up the conversation itself, as opposed to the system prompt,
 /// tool definitions, attachments, summaries and measured context sent with every call.
 const CONVERSATION_KINDS: [&str; 4] = ["userMessage", "assistantMessage", "toolResult", "thinking"];
 
-/// Whether a fork copied the item from its parent session. Those items are context for the
-/// fork's calls, but the parent's report covers the turns and tool runs they came from.
+/// The parent's report covers inherited turns and tool runs, even when the fork sends their items
+/// as context.
 pub(super) fn inherited(item: &ContextItem) -> bool {
     item.metadata.get("inherited").map(String::as_str) == Some("true")
 }
 
-/// A report turn, with inclusive call bounds and the source's timing and status.
 #[derive(Debug)]
 pub(super) struct ReportTurn<'a> {
     pub first_call: usize,
@@ -95,7 +89,6 @@ pub(super) struct ReportTurn<'a> {
     pub recorded: Option<&'a crate::domain::RecordedTurn>,
 }
 
-/// Combine recorded requests and new messages without splitting a recorded request.
 pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
     let copilot = analysis.session.source == crate::domain::Harness::Copilot;
     let opencode = analysis.session.source == crate::domain::Harness::OpenCode;
@@ -237,7 +230,7 @@ pub(super) fn turn_summaries(analysis: &Analysis, turns: &[ReportTurn<'_>]) -> V
         .collect()
 }
 
-/// Cumulative user-turn count at each call, also used for carried context age.
+/// Used to measure how many user turns an item has stayed in context.
 pub(super) fn user_turns(turns: &[ReportTurn<'_>], calls: usize) -> Vec<usize> {
     let mut result = vec![0; calls];
     let mut count = 0;
@@ -259,7 +252,6 @@ fn tokens_at(item: &ContextItem, profile: Option<&str>) -> Option<u64> {
         .and_then(|estimate| estimate.tokens)
 }
 
-/// Each call's input prices, in call order.
 pub(super) fn call_prices(
     analysis: &Analysis,
     normalized: &NormalizedSession,
@@ -285,10 +277,7 @@ pub(super) fn call_prices(
         .collect()
 }
 
-/// Each item's cost over its lifetime. Within a call, an item sent for the first time in a
-/// stretch is priced as a cache write (or uncached input) and the others as cache reads;
-/// those amounts are then scaled so the call's items add up to the call's reported input
-/// cost, which takes in cache misses and rewrites the simple model leaves out.
+/// Scale item prices to the call's input cost to account for cache misses and rewrites.
 pub(super) fn item_costs(
     analysis: &Analysis,
     prices: &[Option<InputPrice>],
@@ -300,7 +289,6 @@ pub(super) fn item_costs(
         .zip(prices.iter().copied())
         .map(|(call, price)| (call.tokenization_profile_id.as_deref(), price))
         .collect();
-    // Each item's tokens and simple-model cost at every call it is present for.
     let mut shares: Vec<Vec<(usize, u64, Option<f64>)>> = Vec::new();
     let mut modelled = vec![0.0; calls.len()];
     for item in &analysis.context_items {
@@ -375,8 +363,6 @@ pub(super) fn item_costs(
         .collect()
 }
 
-/// Every tool result, joined to the call that asked for it, except those a fork copied from
-/// its parent.
 pub(super) fn tool_runs(
     session: &SessionFile,
     normalized: &NormalizedSession,
@@ -447,10 +433,8 @@ pub(super) fn tool_runs(
         .collect()
 }
 
-/// Compare shell commands without a leading change of directory, and file reads by path.
-/// For edits and tools the reader does not identify, compare canonical JSON arguments without
-/// null fields, or the trimmed text when it is not JSON. Paths in the session's working tree
-/// are written relative to its top folder.
+/// Use paths relative to the working tree so equivalent commands in different worktrees group
+/// together.
 pub(super) fn command_key(action: Option<&ToolAction>, arguments: &str, paths: &Paths) -> String {
     match action {
         Some(ToolAction::Shell { command }) => paths.in_text(without_cd(command.trim())),
@@ -467,7 +451,6 @@ pub(super) fn command_key(action: Option<&ToolAction>, arguments: &str, paths: &
     }
 }
 
-/// Programs whose first argument names what they do, so it is part of the family.
 const SUBCOMMAND_PROGRAMS: [&str; 26] = [
     "aws",
     "az",
@@ -512,11 +495,6 @@ const VALUE_OPTIONS: [&str; 10] = [
     "--work-tree",
 ];
 
-/// What a shell command runs, for totals by family: the first program, with its subcommand
-/// for programs that have them (`git status`, `cargo test`), and after a `run` subcommand
-/// what it runs (`npm run build`, `gh run view`). Variable assignments and `sudo`, `env`,
-/// `time`, `nice` and `exec` before the program are skipped, and a program given by an
-/// absolute path is named by its file name.
 pub(super) fn command_family(command: &str) -> String {
     let mut words = command
         .split_whitespace()
@@ -534,7 +512,6 @@ pub(super) fn command_family(command: &str) -> String {
     };
     let mut family = program.to_owned();
     if SUBCOMMAND_PROGRAMS.contains(&program) {
-        // Options before the subcommand, with the value of those that take one.
         let mut skip_value = false;
         let mut words = words.filter(|word| {
             let value = std::mem::replace(&mut skip_value, VALUE_OPTIONS.contains(word));
@@ -558,19 +535,15 @@ pub(super) fn command_family(command: &str) -> String {
     family
 }
 
-/// Shell command families whose output can be long and can be shortened from the command
-/// line. Test runners and builds are left out: their output is hard to shorten that way.
+/// Test and build commands are excluded because there is no simple way to limit their output.
 pub(super) const LIMITABLE_FAMILIES: [&str; 9] = [
     "cat", "git diff", "git show", "git log", "grep", "rg", "find", "ls", "tree",
 ];
 
-/// Programs that shorten what is piped into them.
 const LIMITING_PROGRAMS: [&str; 10] = [
     "head", "tail", "grep", "rg", "jq", "wc", "cut", "sed", "awk", "less",
 ];
 
-/// Whether a shell command limits its output: by piping it into a program that shortens it,
-/// or with an option that does, such as `git diff --stat`, `git log -n 5` or `rg -l`.
 pub(super) fn has_output_limit(family: &str, command: &str) -> bool {
     // A pipe, but not the second half of `||`.
     let mut after_or = false;
@@ -639,8 +612,7 @@ pub(super) fn has_output_limit(family: &str, command: &str) -> bool {
     }
 }
 
-/// The top folder of a session's working tree, for writing its paths relatively, so that
-/// the same file in two worktrees of a repository compares equal.
+/// Resolve paths relative to the repository so the same file in different worktrees compares equal.
 pub(super) struct Paths {
     /// The top folder, or the working directory when it is not in a git working tree or no
     /// longer exists.
@@ -679,7 +651,6 @@ impl Paths {
         }
     }
 
-    /// A path argument: relative to the top folder when it is inside it.
     fn relative(&self, path: &str) -> String {
         let Some(root) = &self.root else {
             return path.to_owned();
@@ -692,8 +663,7 @@ impl Paths {
         }
     }
 
-    /// Text such as a command, with each path in the top folder written relative to it.
-    /// The top folder followed by a letter (`/repo-old`) is a different folder and is kept.
+    /// Do not rewrite paths such as `/repo-old` when the repository is `/repo`.
     fn in_text(&self, text: &str) -> String {
         let Some(root) = self.root.as_deref().filter(|root| !root.is_empty()) else {
             return text.to_owned();
@@ -720,7 +690,6 @@ impl Paths {
     }
 }
 
-/// `cd <dir> && rest` or `cd <dir>; rest` as `rest`.
 fn without_cd(command: &str) -> &str {
     let Some(rest) = command.strip_prefix("cd ") else {
         return command;

@@ -476,7 +476,6 @@ async fn source_changed_after_blocking_execution_starts_is_not_cached() {
         .expect("stable retry");
 }
 
-/// A copy of the fixture in a unique temporary folder, removed when dropped.
 struct TempSession(
     PathBuf,
     // Never read: dropping it removes the folder.

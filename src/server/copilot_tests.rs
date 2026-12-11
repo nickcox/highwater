@@ -238,7 +238,6 @@ async fn a_session_has_matching_catalogue_and_analysis_costs() {
     assert!(codes.contains("subagentCallsNotShown"));
     let calls = json["modelCalls"].as_array().expect("calls");
     assert_eq!(calls.len(), 5);
-    // The session table counts the calls the summary counts.
     assert_eq!(listed_calls["count"], 5);
     assert_eq!(
         listed_calls["peakInput"],
@@ -276,7 +275,6 @@ async fn a_session_has_matching_catalogue_and_analysis_costs() {
     worker.await.unwrap();
 }
 
-/// A copy of fixture session `001` in a temporary Copilot home.
 fn copied_home(directory: &Path, name: &str) -> PathBuf {
     let copy = fs::canonicalize(directory).expect("directory").join(name);
     let folder = copy

@@ -1,5 +1,3 @@
-//! Which git repository a directory is in, read from its `.git` entry without running git.
-
 use std::{
     fs,
     path::{Path, PathBuf},
@@ -34,8 +32,6 @@ pub(super) fn repository_of(dir: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The top folder of the working tree a directory is in: the nearest folder with a `.git`
-/// entry.
 pub(super) fn worktree_root(dir: &Path) -> Option<PathBuf> {
     dir.ancestors()
         .find(|ancestor| ancestor.join(".git").exists())

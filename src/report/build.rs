@@ -1,6 +1,3 @@
-//! One session's report: totals from the analysis, each item's cost over its lifetime, and
-//! the tool runs that findings are made from.
-
 use super::{
     distinct, findings,
     shared::{
@@ -146,7 +143,6 @@ pub(super) fn token_totals(session: &NormalizedSession) -> TokenTotals {
     }
 }
 
-/// The item's tokens under the call's tokenization profile, or its first estimate.
 fn context_by_kind(analysis: &Analysis, costs: &[ItemCost]) -> Vec<KindTotal> {
     let mut kinds: BTreeMap<&str, (usize, FindingCost)> = BTreeMap::new();
     for (item, cost) in analysis.context_items.iter().zip(costs) {
@@ -189,17 +185,7 @@ fn carried_context(costs: &[ItemCost]) -> CarriedContext {
     }
 }
 
-/// What the session sent before any work. An item counts when it was not copied from a
-/// parent session and is:
-///
-/// - a system prompt or tool definition, or a later version of one
-/// - unrecorded request context measured at the first call, at the first call after a
-///   compaction, or at a change of model
-/// - a harness message (`customMessage`) sent at the first call, or sent again after a
-///   compaction with the label of one the compaction removed
-///
-/// These follow the viewer's rules for an item that takes the place of an earlier one
-/// (`web/src/lib/analysis-ordering.ts`).
+/// Match replacements as the viewer does in `web/src/lib/analysis-ordering.ts`.
 pub(super) fn fixed_overhead(
     analysis: &Analysis,
     costs: &[ItemCost],
@@ -224,7 +210,6 @@ pub(super) fn fixed_overhead(
         .iter()
         .map(|item| (item.id.as_ref(), item))
         .collect();
-    // The labels of harness messages each compaction removed, by the call after it.
     let mut removed: HashMap<usize, HashSet<&str>> = HashMap::new();
     for compaction in &analysis.compactions {
         let retained: HashSet<&str> = compaction
@@ -295,8 +280,7 @@ pub(super) fn fixed_overhead(
     }
 }
 
-/// A fixed item's name for grouping it with the same item in other sessions: a tool
-/// definition's tool name, or the label without a measured token count.
+/// Use the same label across sessions even when an item has different token counts.
 fn part_label(item: &ContextItem) -> String {
     if item.kind == "toolDefinition" {
         if let Some(name) = item.metadata.get("toolName") {
@@ -314,11 +298,8 @@ fn part_label(item: &ContextItem) -> String {
     item.label.clone()
 }
 
-/// Command families listed for each session.
 const FAMILY_LIMIT: usize = 6;
 
-/// Shell runs by family, most expensive first. `sessions` is counted when the runs come
-/// from more than one session.
 pub(super) fn family_totals<'a>(
     runs: impl IntoIterator<Item = &'a ToolRun>,
     limit: usize,
@@ -374,10 +355,8 @@ pub(super) fn family_totals<'a>(
         .collect()
 }
 
-/// Tools listed for each session.
 const TOOL_LIMIT: usize = 6;
 
-/// The tools whose results or definitions cost the most, most expensive first.
 fn tool_totals(analysis: &Analysis, costs: &[ItemCost], runs: &[ToolRun]) -> Vec<ToolTotal> {
     #[derive(Default)]
     struct Totals {

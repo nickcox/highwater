@@ -31,7 +31,7 @@ const CONFIG: AnalysisConfig = AnalysisConfig {
     perf_diagnostics: false,
 };
 
-/// The Claude Code and Codex fixtures. An explicit, empty Pi root turns off the defaults.
+/// An explicit, empty Pi root turns off discovery in the default Pi folders.
 pub(super) fn fixture_sessions() -> Vec<SessionFile> {
     let empty = tempfile::tempdir().expect("temporary folder");
     discover_sessions(SourceArgs {
@@ -122,7 +122,6 @@ fn reads_are_compared_by_path_and_other_tools_by_their_arguments() {
             r#"{"command":"ls","cmd":null}"#,
             r#"{"command":"ls"}"#,
         ),
-        // Keys are sorted and null values left out.
         (
             None,
             r#"{"pattern":"x","path":null,"glob":"*.rs"}"#,
@@ -785,8 +784,7 @@ fn turns_cover_every_call_and_harness_messages_do_not_count_as_user_turns() {
                 }
             }
         }
-        // Multiple messages at one call cannot create multiple turns. Calls from
-        // unfinished requests remain covered even without a recorded turn.
+        // Calls from unfinished requests must be covered even without a recorded turn.
         let turns = report_turns(&analysis);
         assert_eq!(turns.len(), usize::from(!analysis.model_calls.is_empty()));
     }
@@ -876,7 +874,6 @@ fn a_read_whose_result_a_compaction_removed_is_counted_when_it_runs_again() {
 
 #[test]
 fn a_large_result_is_counted_when_an_identical_one_is_still_in_context() {
-    // A tool result that stays in context for several calls.
     let (session, analysis, earlier) = fixture_sessions()
         .into_iter()
         .find_map(|session| {
@@ -904,7 +901,6 @@ fn a_large_result_is_counted_when_an_identical_one_is_still_in_context() {
         result("while-present", "same", end, 1_500),
         result("too-small", "same", end, 999),
         result("different", "other", end, 1_500),
-        // An earlier result that is not in context at any call.
         result("never-in-context", "gone", start, 1_500),
         result("after-it-left", "gone", end, 1_500),
     ];
@@ -922,7 +918,6 @@ fn a_large_result_is_counted_when_an_identical_one_is_still_in_context() {
 
 #[test]
 fn cache_misses_are_classed_by_the_pause_before_them() {
-    // Three calls in a row that can be compared.
     let (mut analysis, first) = fixture_sessions()
         .into_iter()
         .find_map(|session| {
@@ -937,7 +932,6 @@ fn cache_misses_are_classed_by_the_pause_before_them() {
     for call in &mut analysis.model_calls {
         call.usage.cache_write_1h = None;
     }
-    // Each reads the whole of the previous prompt from the cache, 1,000 seconds apart.
     for (offset, call) in analysis.model_calls[first..first + 3]
         .iter_mut()
         .enumerate()
@@ -955,8 +949,6 @@ fn cache_misses_are_classed_by_the_pause_before_them() {
     };
     let others = misses(&analysis);
 
-    // The second call reads nothing after the pause; the third reads 60% of the prompt,
-    // which is not a miss.
     analysis.model_calls[first + 1].usage.cache_read = Some(0);
     analysis.model_calls[first + 2].usage.cache_read = Some(60_000);
     let finding = super::findings::cache_misses_for_test(&analysis, &prices, &thresholds)
@@ -1020,7 +1012,6 @@ fn cache_misses_are_classed_by_the_pause_before_them() {
         analysis.model_calls[first + 1].usage.cache_write_1h = None;
     }
 
-    // Within the cache lifetime, the same miss has no explanation.
     analysis.model_calls[first + 1].timing.recorded_at_ms = Some(60_000);
     let finding = super::findings::cache_misses_for_test(&analysis, &prices, &thresholds)
         .expect("a cache miss");
@@ -1048,15 +1039,12 @@ fn cache_misses_are_classed_by_the_pause_before_them() {
     assert_eq!(misses(&analysis), others);
     analysis.compactions.pop();
 
-    // A compaction before the call explains it.
     analysis.model_calls[first + 1].compaction_before = Some("compaction".into());
     assert_eq!(misses(&analysis), others);
 }
 
 #[test]
 fn fixed_overhead_is_what_a_session_sends_before_any_work() {
-    // A session with a compaction, and a later call that is neither after a compaction nor
-    // a change of model.
     let (mut analysis, compaction, other) = fixture_sessions()
         .into_iter()
         .find_map(|session| {
@@ -1284,7 +1272,6 @@ fn a_fork_reports_only_its_own_turns_and_tool_runs() {
         ),
     )
     .expect("fork session");
-    // A fork that was never used: only the parent's history.
     let unused = folder.join("unused.jsonl");
     fs::write(
         &unused,
@@ -1792,7 +1779,6 @@ fn report_complete_usage_and_text_average_have_explicit_coverage() {
 #[test]
 fn report_text_does_not_count_failed_attempts_as_unrecorded() {
     use crate::{api::RecordedCallCoverage, domain::ReportedUsage};
-    // Three calls, so that one can be a failed attempt and one missing.
     let usages = [
         ReportedUsage {
             input_total: Some(80),

@@ -48,7 +48,6 @@ fn untitled_names_without_a_folder_or_id_use_the_available_metadata() {
     );
 }
 
-/// A unique temporary folder, removed when dropped.
 struct TempRoot(
     PathBuf,
     // Never read: dropping it removes the folder.
@@ -279,7 +278,6 @@ fn pi_header_after_title_uses_native_identity_and_ignores_title() {
     assert_eq!(actual.working_directory, expected.working_directory);
     assert_eq!(actual.started_at, expected.started_at);
     assert_eq!(actual.display_name, "project · 12345678");
-    // A session header after the first five records is not used for metadata.
     fs::write(
         &prefixed,
         format!("{}{header}", "{\"type\":\"title\"}\n".repeat(5)),
@@ -327,7 +325,6 @@ fn pi_names_are_latest_nonempty_even_beyond_message_budget() {
     assert_eq!(listing.display_name, "Latest name");
     assert_eq!(listing.first_prompt.as_deref(), Some("Hello"));
     assert!(listing.has_responses);
-    // A late assistant does not bypass the bounded response search.
     fs::write(&path, format!("{{\"type\":\"session\",\"id\":\"late\"}}\n{}\n{{\"type\":\"message\",\"message\":{{\"role\":\"assistant\"}}}}\n{{\"type\":\"session_info\",\"name\":\"Late name\"}}\n", " ".repeat(1024 * 1024))).unwrap();
     let late = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
     assert!(!late.has_responses);

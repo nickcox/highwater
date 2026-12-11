@@ -158,7 +158,6 @@ impl SessionCatalog {
         }
         // Retry pending reads after a scan, including recovery with the same listing.
         self.prompt_sources_changed.notify_one();
-        // Keep prompt results for sessions that are still listed in the same database file.
         let first_prompts: HashMap<_, _> = snapshot
             .sessions
             .iter()
@@ -414,8 +413,8 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
         let needs_header = line_number <= 5 && header.is_none();
         let needs_messages =
             bytes <= MAX_LISTING_BYTES && (!prompts.has_own_or_task() || !has_responses);
-        // Names can occur anywhere. Beyond the bounded message search, only lines
-        // containing this record type are parsed, not large assistant/tool records.
+        // Names can occur anywhere, so search beyond the message scan budget without parsing
+        // unrelated records.
         let needs_name = line.contains("\"session_info\"");
         if !needs_header && !needs_messages && !needs_name {
             continue;
@@ -467,8 +466,7 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
         hasher.update(b"id\0");
         hasher.update(id.as_bytes());
     } else {
-        // Incomplete/invalid files remain discoverable without exposing a path.
-        // Their fallback is header-based, not a portable native session identity.
+        // Use a header-based fallback so invalid files remain discoverable without exposing a path.
         hasher.update(b"header\0");
         hasher.update(first_line.as_deref().unwrap_or_default().as_bytes());
     }

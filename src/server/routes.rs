@@ -121,7 +121,6 @@ struct ListedSession<'a> {
     calls: Option<&'a Option<crate::session_totals::SessionCalls>>,
 }
 
-/// Preserve existing exact/comma-separated matching, without broadening ETag semantics.
 fn etag_matches(headers: &HeaderMap, etag: &str) -> bool {
     headers
         .get(header::IF_NONE_MATCH)

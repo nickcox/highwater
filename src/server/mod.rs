@@ -84,7 +84,6 @@ impl From<TokenizationArg> for TokenizationPolicy {
     }
 }
 
-/// Where to find sessions for the viewer and CLI.
 #[derive(Args, Debug, Clone, Default)]
 pub(crate) struct SourceArgs {
     /// Pi sessions folder (repeatable). Replaces the default Pi and bb folders.
@@ -276,7 +275,6 @@ impl SessionFile {
         }
     }
 
-    /// The exact source discovered for this session.
     pub(crate) fn source_locator(&self) -> &crate::source::SessionLocator {
         &self.locator
     }
@@ -335,7 +333,6 @@ pub(crate) async fn run(args: ServeArgs) -> Result<(), Box<dyn std::error::Error
     run_with_watcher(args, watcher::start).await
 }
 
-/// The configured session sources, with each source's default location filled in.
 fn configured_sources(
     args: SourceArgs,
     harness: Option<Harness>,
@@ -370,7 +367,6 @@ fn configured_sources(
     )
 }
 
-/// The configured folder that contains every matching file, if there is one.
 pub(crate) fn common_source_folder(
     args: SourceArgs,
     harness: Harness,
@@ -399,7 +395,6 @@ pub(crate) fn discover_sessions(
     discover(args, None)
 }
 
-/// Restrict discovery to the harness named by a session reference.
 pub(crate) fn discover_session_sources(
     args: SourceArgs,
     reference: &str,
@@ -412,7 +407,6 @@ pub(crate) fn discover_session_sources(
     discover(args, harness)
 }
 
-/// Read only the requested harness, or all configured sources.
 pub(crate) fn discover_harness_sources(
     args: SourceArgs,
     harness: Option<&str>,
@@ -505,8 +499,7 @@ async fn run_with_watcher(
             }
         }
     }
-    // Only the session folders are watched: the rest of the Codex home folder holds
-    // databases and logs that change constantly.
+    // Other parts of the Codex home hold databases and logs that change constantly.
     for codex_home in &sources.codex_homes {
         for folder in ["sessions", "archived_sessions"].map(|name| codex_home.join(name)) {
             if !folder.is_dir() {
@@ -621,8 +614,7 @@ async fn run_with_watcher(
         control_receiver,
     ));
 
-    // SQLite data_version polling is an authoritative fallback for missed WAL
-    // notifications. It never hashes all message payloads on catalogue refresh.
+    // SQLite data_version polling covers missed WAL notifications without hashing message payloads.
     let poller = if sources.databases.is_empty() {
         None
     } else {

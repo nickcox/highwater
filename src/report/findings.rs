@@ -1,5 +1,4 @@
-//! The patterns a report looks for. Each finding states what was measured; deciding what to
-//! change is left to the reader. See docs/report.md.
+//! See `docs/report.md` for the meaning of each finding.
 
 use super::{
     shared::{has_output_limit, inherited, pause_ms, ItemCost, LIMITABLE_FAMILIES},
@@ -14,14 +13,10 @@ use crate::{
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-/// Items listed for a finding that groups several.
 const ITEM_LIMIT: usize = 3;
-/// Longest command written in a summary.
 const COMMAND_LIMIT: usize = 120;
-/// Calls listed for a `cacheMiss` finding.
 const CALL_LIMIT: usize = 5;
 
-/// What a session's findings are made from.
 pub(super) struct SessionFacts<'a> {
     pub analysis: &'a Analysis,
     /// Each call's input prices, in call order.
@@ -88,8 +83,6 @@ fn comparable(previous: &ModelCall, call: &ModelCall, compaction_calls: &HashSet
         && !compaction_calls.contains(&call.index)
 }
 
-/// Calls that read much less from the cache than the previous call's prompt, outside a
-/// compaction, with the likely cause of each.
 fn cache_misses(
     analysis: &Analysis,
     prices: &[Option<InputPrice>],
@@ -228,7 +221,6 @@ fn cache_misses(
     })
 }
 
-/// Much of the session's input went on conversation from several user turns earlier.
 fn carried_context(facts: &SessionFacts<'_>, thresholds: &Thresholds) -> Option<Finding> {
     let carried = facts.carried;
     if carried.share < thresholds.carried_share {
@@ -263,8 +255,6 @@ fn carried_context(facts: &SessionFacts<'_>, thresholds: &Thresholds) -> Option<
     })
 }
 
-/// Commands and file reads run again after a compaction removed their earlier results,
-/// before the next compaction, over all the session's compactions.
 fn reruns_after_compactions(
     analysis: &Analysis,
     runs: &[ToolRun],
@@ -311,7 +301,6 @@ fn reruns_after_compactions(
         return None;
     }
     let result_tokens: u64 = reruns.iter().map(|run| run.tokens.unwrap_or(0)).sum();
-    // The commands run again after the most compactions, then the most expensive.
     let mut commands: HashMap<String, (usize, f64)> = HashMap::new();
     for run in &reruns {
         let entry = commands
@@ -354,7 +343,6 @@ fn reruns_after_compactions(
     })
 }
 
-/// A large tool result that stayed in context for many calls.
 fn large_long_lived_results(
     analysis: &Analysis,
     costs: &[ItemCost],
@@ -410,7 +398,6 @@ fn large_long_lived_results(
     findings
 }
 
-/// Runs of one tool with the same command or arguments.
 struct Group<'a> {
     tool: &'a str,
     command: &'a str,
@@ -443,8 +430,7 @@ fn total_cost<'a>(runs: impl IntoIterator<Item = &'a &'a ToolRun>) -> FindingCos
     cost
 }
 
-/// A command run several times in one session. Runs whose result matches an earlier run's
-/// exactly are counted, since those added nothing new.
+/// Only identical results count: they added no new information.
 fn repeated_commands(runs: &[ToolRun], thresholds: &Thresholds, limit: usize) -> Vec<Finding> {
     let mut findings: Vec<Finding> = groups(runs)
         .into_iter()
@@ -495,8 +481,6 @@ fn repeated_commands(runs: &[ToolRun], thresholds: &Thresholds, limit: usize) ->
     findings
 }
 
-/// Large tool results identical to an earlier result that was still in context when they
-/// were first sent, grouped by the tool and command that returned them again.
 fn repeated_results_in_context(
     analysis: &Analysis,
     runs: &[ToolRun],
@@ -517,7 +501,6 @@ fn repeated_results_in_context(
     };
     let mut ordered: Vec<&ToolRun> = runs.iter().collect();
     ordered.sort_by_key(|run| run.first_call);
-    // Each repeat with the earliest identical result still in context.
     let mut earlier: HashMap<blake3::Hash, Vec<&ToolRun>> = HashMap::new();
     let mut repeats: Vec<(&ToolRun, &ToolRun)> = Vec::new();
     for run in ordered {
@@ -578,16 +561,11 @@ fn repeated_results_in_context(
     findings
 }
 
-/// Search tools, by name in lower case, whose results can be long.
 const SEARCH_TOOLS: [&str; 5] = ["grep", "glob", "find", "grep_search", "file_search"];
 
-/// Arguments that limit a search tool's results.
 const SEARCH_LIMITS: [&str; 4] = ["head_limit", "limit", "maxResults", "max_results"];
 
-/// What a large result with no limit on its output is grouped by: the shell command's family,
-/// or the search tool's name. `None` when the run limited its output, or is not a shell
-/// command or search tool that could have. Shell commands that run several commands in turn
-/// are left out, since their output cannot be divided between them.
+/// Skip compound shell commands because their output cannot be attributed to one command.
 fn unlimited_family(run: &ToolRun, thresholds: &Thresholds) -> Option<String> {
     if run.tokens.unwrap_or(0) < thresholds.unlimited_output_tokens {
         return None;
@@ -612,8 +590,6 @@ fn unlimited_family(run: &ToolRun, thresholds: &Thresholds) -> Option<String> {
     (!lists_files && !SEARCH_LIMITS.iter().any(|key| given(key))).then(|| run.tool.clone())
 }
 
-/// Runs of one family that returned large results without limiting their output, whichever
-/// shell tool ran them.
 fn unlimited_groups<'a>(
     runs: impl IntoIterator<Item = &'a ToolRun>,
     thresholds: &Thresholds,
@@ -633,8 +609,6 @@ fn unlimited_groups<'a>(
     groups
 }
 
-/// The facts both forms of `largeUnlimitedOutput` share, with up to three of the commands,
-/// largest result first.
 fn unlimited_facts(family: &str, runs: &[&ToolRun]) -> BTreeMap<&'static str, Value> {
     let mut largest: Vec<&&ToolRun> = runs.iter().collect();
     largest.sort_by_key(|run| std::cmp::Reverse(run.tokens.unwrap_or(0)));
@@ -664,7 +638,6 @@ fn unlimited_facts(family: &str, runs: &[&ToolRun]) -> BTreeMap<&'static str, Va
     ])
 }
 
-/// Large results from shell commands and searches that did not limit their output.
 fn large_unlimited_outputs(
     runs: &[ToolRun],
     thresholds: &Thresholds,
@@ -696,8 +669,6 @@ fn large_unlimited_outputs(
     findings
 }
 
-/// Shell commands and searches that returned large results without limiting their output
-/// in several of the reported sessions.
 fn large_unlimited_outputs_across(
     runs: &[ToolRun],
     thresholds: &Thresholds,
@@ -740,7 +711,6 @@ fn large_unlimited_outputs_across(
     findings
 }
 
-/// A command run in several of the reported sessions.
 pub(super) fn across_sessions(
     reports: &[SessionReport],
     thresholds: &Thresholds,
@@ -759,7 +729,6 @@ pub(super) fn across_sessions(
                 return None;
             }
             let result_tokens: u64 = group.runs.iter().map(|run| run.tokens.unwrap_or(0)).sum();
-            // One example from each of the first few sessions.
             let mut examples = Vec::new();
             let mut listed = HashSet::new();
             for run in &group.runs {
@@ -798,19 +767,16 @@ pub(super) fn across_sessions(
     findings
 }
 
-/// Parts listed for a `fixedOverhead` finding.
 const PART_LIMIT: usize = 8;
 
-/// One part of the fixed overhead over a harness's sessions.
 #[derive(Default)]
 struct PartTotal<'a> {
     kind: &'a str,
     label: &'a str,
-    /// The part's tokens in each session it was in: the largest, when it was sent again.
+    /// Use the largest occurrence per session when the same part was sent again.
     tokens: Vec<u64>,
     cost: FindingCost,
     used_in: usize,
-    /// The most expensive single item, with its session.
     example: Option<(f64, &'a str, &'a str)>,
 }
 
@@ -819,8 +785,6 @@ fn median(values: &mut [u64]) -> Option<u64> {
     values.get(values.len() / 2).copied()
 }
 
-/// For each harness with several sessions, what its sessions sent before any work and what
-/// that cost.
 fn fixed_overheads(reports: &[SessionReport], thresholds: &Thresholds) -> Vec<Finding> {
     let mut harnesses: BTreeMap<&str, Vec<&SessionReport>> = BTreeMap::new();
     for report in reports {
@@ -983,7 +947,6 @@ fn fixed_overheads(reports: &[SessionReport], thresholds: &Thresholds) -> Vec<Fi
     findings
 }
 
-/// Keeps the `limit` most expensive findings of each pattern over all the sessions.
 pub(super) fn keep_top(reports: &mut [SessionReport], limit: usize) {
     let mut by_pattern: HashMap<&str, Vec<(f64, usize, usize)>> = HashMap::new();
     for (session, report) in reports.iter().enumerate() {
@@ -1014,7 +977,6 @@ pub(super) fn keep_top(reports: &mut [SessionReport], limit: usize) {
     }
 }
 
-/// Most expensive first, keeping `limit`.
 fn rank(findings: &mut Vec<Finding>, limit: usize) {
     findings.sort_by(|a, b| b.estimated_cost.rank().total_cmp(&a.estimated_cost.rank()));
     findings.truncate(limit);
@@ -1024,7 +986,6 @@ fn describe(tool: &str, command: &str) -> String {
     format!("{tool} `{}`", shorten(command))
 }
 
-/// The run's tool and command, or the tool alone when there is no command.
 fn describe_run(run: &ToolRun) -> String {
     if run.command.is_empty() {
         run.tool.clone()
@@ -1033,7 +994,6 @@ fn describe_run(run: &ToolRun) -> String {
     }
 }
 
-/// "again" or "3 more times".
 fn more_times(count: usize) -> String {
     if count == 1 {
         "again".to_owned()
@@ -1042,7 +1002,6 @@ fn more_times(count: usize) -> String {
     }
 }
 
-/// The command's first line, cut at `COMMAND_LIMIT` characters.
 fn shorten(command: &str) -> String {
     let line = command.lines().next().unwrap_or_default();
     let mut shortened: String = line.chars().take(COMMAND_LIMIT).collect();

@@ -1,5 +1,3 @@
-//! The figures worker writes the index. HTTP requests only read it.
-
 use super::{session_cache::CachePaths, SessionFile};
 use crate::source::SessionLocator;
 use rusqlite::{params, Connection, Transaction};

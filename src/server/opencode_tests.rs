@@ -1098,7 +1098,6 @@ async fn database_http_etags_revalidate_snapshots_before_304_and_expose_coverage
         .expect("changed response");
     assert_eq!(changed.status(), StatusCode::OK);
     assert_ne!(changed.headers()[header::ETAG], etag);
-    // Arbitrary DB paths or native IDs are not accepted by catalogue lookup.
     let denied = app
         .oneshot(request("ses_example", None))
         .await

@@ -1,4 +1,3 @@
-//! Compact session accounting, using the same dated prices as item costs.
 use super::{
     shared::{pause_ms, ItemCost},
     types::{ContextBand, RewriteTotal, SessionReport, StarterTotal, TokenTotals, TurnSummary},

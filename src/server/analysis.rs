@@ -84,8 +84,7 @@ pub(super) struct AnalysisFlight {
     pub result: watch::Sender<Option<SharedResult>>,
 }
 
-/// One state lock owns ready entries and active flights, including all cache
-/// bookkeeping. The extra Arc permits read-only lifecycle inspection in tests.
+/// Ready responses and active flights use one lock so requests cannot miss both.
 #[derive(Debug)]
 pub(super) struct AnalysisState {
     pub entries: HashMap<AnalysisCacheKey, CachedEntry>,
@@ -191,8 +190,7 @@ impl AnalysisService {
     }
 
     fn report_failure(&self, error: &FlightError) {
-        // A reporter is ancillary, including injected reporters that unwind.
-        // Never attempt another diagnostic here: the original sink may be broken.
+        // Do not report a reporter panic through the same sink, which may be broken.
         let _ = catch_unwind(AssertUnwindSafe(|| (self.reporter)(error)));
     }
 
@@ -284,8 +282,8 @@ impl AnalysisService {
             opencode::{replay, storage},
             source::LoadError,
         };
-        // Every request revalidates against a committed snapshot BEFORE a cache
-        // hit or 304. Database mtime/size and WAL notifications are not authority.
+        // Database mtime, size and WAL notifications cannot validate a cache hit or 304 without a
+        // committed snapshot.
         let snapshot_started = Instant::now();
         let snapshot = storage::load_session(&locator.database, &locator.native_id, None)
             .map_err(LoadError::Storage)
@@ -354,8 +352,6 @@ impl AnalysisService {
         .await
     }
 
-    /// Pi files, Claude Code transcripts and Copilot Chat sessions share the size and
-    /// modification time fingerprint; `reader` says which reader the executor uses.
     async fn response_file(
         self: &Arc<Self>,
         locator: FileLocator,
@@ -380,8 +376,8 @@ impl AnalysisService {
             }
         };
         let key = AnalysisCacheKey::File(file_key.clone());
-        // No await or HTTP/JSON work under this lock. Registration precedes
-        // permit acquisition, so same-key queued requests already have a flight.
+        // Register before acquiring a permit so queued requests for the same key can join this
+        // flight.
         let (flight, start) = {
             let mut state = self
                 .state
@@ -433,9 +429,8 @@ impl AnalysisService {
                 Err(_) => Err(Arc::new(FlightError::Unavailable)),
             };
             let failure = result.as_ref().err().cloned();
-            // Insert, publish, remove in one state-lock transaction. Existing
-            // handles retain the published result. After oversized-result removal,
-            // a subsequent request deliberately starts a new uncached flight.
+            // Publish under the lock so waiters receive the result even if it is too large to
+            // cache.
             if let Ok(mut state) = service.state.lock() {
                 if let Ok(response) = &result {
                     state.insert(key.clone(), Arc::clone(response));
@@ -469,7 +464,6 @@ async fn wait_for_flight(flight: Arc<AnalysisFlight>) -> SharedResult {
     result
 }
 
-/// The key for a Pi file.
 #[cfg(test)]
 pub(super) fn pi_analysis_cache_key(
     path: &Path,
@@ -478,8 +472,8 @@ pub(super) fn pi_analysis_cache_key(
     file_cache_key(path, FileReader::Pi, config)
 }
 
-/// Size/mtime identity deliberately preserves the existing cache contract; it
-/// cannot detect a rewrite that preserves both values. Never call on async workers.
+/// Size and mtime cannot detect a rewrite that preserves both values. Read metadata off the async
+/// executor.
 pub(super) fn file_cache_key(
     path: &Path,
     reader: FileReader,

@@ -1,5 +1,3 @@
-//! Disposable, local SQLite storage shared by servers with the same sources.
-
 use super::{
     analysis::hash_bytes,
     prompt_index::{self, Backend, Index},
@@ -342,8 +340,7 @@ impl Cache {
         }))
     }
 
-    /// Return the rows on acquiring the writer lock. A lock retry alone does
-    /// not open SQLite while another server is the writer.
+    /// A retry does not open SQLite while another process holds the writer lock.
     pub(super) fn try_writer(&mut self) -> Result<Option<Rows>> {
         let paths = self.paths.as_ref().expect("disk cache");
         let lock = lock_file(&paths.writer)?;

@@ -19,8 +19,6 @@ const CONTENT_SECURITY_POLICY: &str = "default-src 'self'; script-src 'self'; \
 style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; \
 object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
-/// Reject requests that do not address this server by a loopback name and
-/// its bound port, and add browser hardening headers to every response.
 pub(super) fn protect(router: Router, port: u16) -> Router {
     router.layer(middleware::from_fn_with_state(port, require_local_origin))
 }
