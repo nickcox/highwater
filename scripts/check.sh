@@ -19,49 +19,61 @@ step() {
   time "$@"
 }
 step scripts/npm-install.sh web
-step scripts/check-embed.sh
+# Build the frontend before starting Cargo so rust-embed sees the current files.
+step scripts/build-web.sh
+export HIGHWATER_FRONTEND_BUILT=1
 rust_checks() {
-  step cargo fmt --check
-  step cargo clippy --all-targets --locked -- -D warnings
-  step cargo test --all-targets --locked
+  if (( RUST_CHECKS )); then
+    step cargo fmt --check
+    step cargo clippy --all-targets --locked -- -D warnings
+    step cargo test --all-targets --locked
+  fi
+  step scripts/check-contract.sh
 }
 frontend_checks() {
+  step scripts/check-embed.sh
   step python3 scripts/generate-third-party-notices.py --check
   step python3 -m unittest discover -s scripts/tests
   step npm --prefix web run format:check
   step npm --prefix web run check
   step npm --prefix web run test
+  if (( FULL )); then
+    step npm --prefix web run test:browser:install -- --with-deps
+    step npm --prefix web run test:browser
+  fi
 }
-if [[ "$RUST_CHECKS" == 1 ]]; then
-  # Keep the frontend output live and print Rust output together, without interleaving it.
-  mkdir -p target
-  rust_log=$(mktemp target/check-rust.XXXXXX)
-  trap 'rm -f "$rust_log"' EXIT
-  rust_checks >"$rust_log" 2>&1 &
-  rust_pid=$!
-  frontend_checks &
-  frontend_pid=$!
-  # Wait for both even on failure. Each group still stops at its first failed step.
-  frontend_status=0; wait "$frontend_pid" || frontend_status=$?
-  rust_status=0; wait "$rust_pid" || rust_status=$?
-  cat "$rust_log"
-  if (( rust_status != 0 )); then exit "$rust_status"; fi
-  if (( frontend_status != 0 )); then exit "$frontend_status"; fi
-else
-  frontend_checks
+
+mkdir -p target
+logs=$(mktemp -d target/check.XXXXXX)
+trap 'rm -rf "$logs"' EXIT
+# Cargo locks the debug and release profiles separately, so both can use target/.
+# The command group keeps Bash 5.3 from skipping the timing line.
+{ step cargo build --release --locked; } >"$logs/release" 2>&1 &
+release_pid=$!
+rust_checks >"$logs/rust" 2>&1 &
+rust_pid=$!
+frontend_checks &
+frontend_pid=$!
+
+frontend_status=0; wait "$frontend_pid" || frontend_status=$?
+rust_status=0; wait "$rust_pid" || rust_status=$?
+cat "$logs/rust"
+
+# The Playwright runs share an output directory, so run the smoke tests after the mocked tests.
+debug_status=0
+if (( FULL && frontend_status == 0 && rust_status == 0 )); then
+  step env HIGHWATER_BROWSER_BUILD_PROFILE=debug python3 scripts/browser-smoke.py all || debug_status=$?
 fi
-step scripts/check-contract.sh
-# rust-embed must see the current frontend before the final release build.
-step scripts/build-web.sh
-export HIGHWATER_FRONTEND_BUILT=1
-step cargo build --release --locked
-if [[ "$FULL" == 1 ]]; then
+
+release_status=0; wait "$release_pid" || release_status=$?
+cat "$logs/release"
+for status in "$rust_status" "$frontend_status" "$release_status" "$debug_status"; do
+  if (( status != 0 )); then exit "$status"; fi
+done
+
+if (( FULL )); then
   step env HIGHWATER_WEB_CHECKED=1 scripts/check-bb-plugin.sh
-  step npm --prefix web run test:browser:install -- --with-deps
-  step npm --prefix web run test:browser
-  for profile in debug release; do
-    step env HIGHWATER_BROWSER_BUILD_PROFILE="$profile" python3 scripts/browser-smoke.py all
-  done
+  step env HIGHWATER_BROWSER_BUILD_PROFILE=release python3 scripts/browser-smoke.py all
   step scripts/benchmark-context-river.sh large
   step python3 scripts/benchmark-opencode.py --full
 fi

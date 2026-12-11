@@ -28,7 +28,11 @@ rustup toolchain install 1.97.0 --profile minimal --component rustfmt --componen
 RUSTUP_TOOLCHAIN=1.97.0 scripts/check.sh
 ```
 
-`--full` includes the standard checks, so there is no need to run both before merging. After the embed check, the Rust checks run in parallel with the Python and frontend checks. Steps within each group run in order. Both groups must pass before the contract check starts. With `--skip-rust-checks`, only the Python and frontend group runs at this stage. Each `[check]` line reports elapsed time for one step; times from overlapping groups do not add up to the total run time.
+`--full` includes the standard checks, so there is no need to run both before merging. After installing the frontend dependencies, the script builds the frontend and starts the release build in the background. The Rust checks and contract check run in order in one group, while the embed, Python and frontend checks run in another. With `--skip-rust-checks`, the Rust group runs only the contract check.
+
+With `--full`, the frontend group installs Chromium and runs the mocked browser tests after the frontend checks. When both check groups pass, the debug browser smoke test can start without waiting for the release build. The bb plugin checks, release browser smoke test and benchmarks wait for the release binary.
+
+The frontend output stays live. The Rust group and release build each print their output together. Each `[check]` line reports elapsed time for one step; times from overlapping groups do not add up to the total run time.
 
 The checks install npm dependencies with `scripts/npm-install.sh`, which runs `npm ci` in CI and `npm install` locally, so an unchanged folder is not reinstalled. They build the frontend with `scripts/build-web.sh`, which replaces only the `web/dist/` files whose contents changed, so an unchanged frontend does not make Cargo rebuild the release binary.
 
