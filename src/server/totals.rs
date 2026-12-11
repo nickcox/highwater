@@ -66,15 +66,15 @@ pub(super) struct TotalKey {
 
 impl TotalKey {
     pub(super) fn of(session: &SessionFile) -> Option<Self> {
-        if session.byte_size.is_none() && session.source_revision.is_none() {
+        if session.byte_size.is_none() && session.opencode.is_none() {
             return None;
         }
         Some(Self {
             locator: session.source_locator().clone(),
             size: session.byte_size,
             modified: session.modified_nanos,
-            database_revision: session.source_revision,
-            database_instance: session.opencode_prompt.map(|state| state.instance),
+            database_revision: session.opencode.map(|state| state.revision),
+            database_instance: session.opencode.map(|state| state.instance),
             started_ms: session.started_at.map(|time| time.timestamp_millis()),
         })
     }
@@ -495,27 +495,15 @@ impl Worker {
         }
         let mut databases: HashMap<&Path, _> = HashMap::new();
         for session in &*snapshot.sessions {
-            let (
-                SessionLocator::OpenCode {
-                    database,
-                    native_id,
-                },
-                Some(state),
-                Some(revision),
-            ) = (
-                &session.locator,
-                session.opencode_prompt,
-                session.source_revision,
-            )
-            else {
+            let Some((database, native_id, state)) = session.opencode_listing() else {
                 continue;
             };
-            let key = (state.instance, revision);
+            let key = (state.instance, state.revision);
             let (_, sessions) = databases
                 .entry(database)
                 .or_insert_with(|| (key, HashMap::new()));
             if prompt_index::eligible(session) {
-                sessions.insert(native_id.as_str(), session.id.as_str());
+                sessions.insert(native_id, session.id.as_str());
             }
         }
         if snapshot.complete {
@@ -937,7 +925,7 @@ mod tests {
         writer.refresh(&catalog.snapshot().unwrap());
         assert_eq!(indexed(), 1);
 
-        session.source_revision = Some(2);
+        session.opencode.as_mut().unwrap().revision = 2;
         for sessions in [
             vec![session.clone()],
             vec![session, added.clone()],

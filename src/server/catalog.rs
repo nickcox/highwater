@@ -1,7 +1,7 @@
 use super::{
-    opencode_prompts::{PromptBatch, PromptState},
+    opencode_prompts::PromptBatch,
     totals::{SessionTotals, TotalKey},
-    AppError, SessionFile,
+    AppError, OpenCodeListing, SessionFile,
 };
 use crate::source::SessionLocator;
 use chrono::{DateTime, Utc};
@@ -162,22 +162,14 @@ impl SessionCatalog {
         let first_prompts: HashMap<_, _> = snapshot
             .sessions
             .iter()
-            .filter_map(|session| {
-                let state = session.opencode_prompt?;
-                Some((
-                    (&session.locator, state.instance),
-                    (state, &session.first_prompt),
-                ))
-            })
+            .filter_map(|session| Some(((&session.locator, session.opencode?.instance), session)))
             .collect();
         for session in &mut sessions {
-            if let Some(state) = session.opencode_prompt {
-                if let Some((previous, prompt)) =
-                    first_prompts.get(&(&session.locator, state.instance))
-                {
-                    session.opencode_prompt = Some(*previous);
-                    session.first_prompt = (*prompt).clone();
-                }
+            if let Some(previous) = session
+                .opencode
+                .and_then(|state| first_prompts.get(&(&session.locator, state.instance)))
+            {
+                session.carry_first_prompt(previous);
             }
         }
         if snapshot.sessions.as_ref() == sessions.as_slice() {
@@ -228,27 +220,26 @@ impl SessionCatalog {
             .sessions
             .iter()
             .enumerate()
-            .filter_map(|(index, session)| match &session.locator {
-                SessionLocator::OpenCode {
-                    database: path,
+            .filter_map(|(index, session)| {
+                let (
+                    path,
                     native_id,
-                } if path == database && session.source_revision? >= batch.revision => {
-                    let Some(PromptState {
+                    OpenCodeListing {
                         instance,
+                        revision,
                         first_listed,
-                        read: false,
-                    }) = session.opencode_prompt
-                    else {
-                        return None;
-                    };
-                    if instance != batch.instance
-                        || batch.sessions.get(native_id) != Some(&first_listed)
-                    {
-                        return None;
-                    }
-                    Some((index, prompts.remove(native_id)?))
+                        prompt_read,
+                    },
+                ) = session.opencode_listing()?;
+                if path != database
+                    || revision < batch.revision
+                    || prompt_read
+                    || instance != batch.instance
+                    || batch.sessions.get(native_id) != Some(&first_listed)
+                {
+                    return None;
                 }
-                _ => None,
+                Some((index, prompts.remove(native_id)?))
             })
             .collect();
         if updates.is_empty() {
@@ -265,8 +256,8 @@ impl SessionCatalog {
         for (index, prompt) in updates {
             let session = &mut sessions[index];
             session.first_prompt = prompt;
-            if let Some(state) = &mut session.opencode_prompt {
-                state.read = true;
+            if let Some(state) = &mut session.opencode {
+                state.prompt_read = true;
             }
         }
         Ok(changed.then_some(snapshot.revision))
@@ -659,8 +650,7 @@ pub(super) fn discover_cached(
                 forked_from_reference: None,
                 subagent_type: None,
                 locator,
-                source_revision: None,
-                opencode_prompt: None,
+                opencode: None,
             });
         }
         Ok(())

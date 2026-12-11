@@ -35,8 +35,7 @@ fn listed_pi() -> SessionFile {
         forked_from_reference: None,
         subagent_type: None,
         locator,
-        source_revision: None,
-        opencode_prompt: None,
+        opencode: None,
         modified_nanos: None,
     }
 }

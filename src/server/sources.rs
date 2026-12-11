@@ -359,8 +359,7 @@ fn vscode_copilot_entry(
         forked_from_reference: None,
         subagent_type: None,
         locator,
-        source_revision: None,
-        opencode_prompt: None,
+        opencode: None,
     }
 }
 
@@ -474,8 +473,7 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
             .and_then(|subagent| subagent.agent_type.as_deref())
             .map(|agent_type| agent_type.chars().take(80).collect()),
         locator,
-        source_revision: None,
-        opencode_prompt: None,
+        opencode: None,
     }
 }
 
@@ -578,8 +576,7 @@ fn codex_entry(
             .and_then(|child| child.kind.as_deref())
             .map(|kind| kind.chars().take(80).collect()),
         locator,
-        source_revision: None,
-        opencode_prompt: None,
+        opencode: None,
     }
 }
 
@@ -673,8 +670,7 @@ fn copilot_entry(
         forked_from_reference: None,
         subagent_type: None,
         locator,
-        source_revision: None,
-        opencode_prompt: None,
+        opencode: None,
     }
 }
 
@@ -966,11 +962,11 @@ impl MixedScanner {
                             forked_from_reference: None,
                             subagent_type: None,
                             locator,
-                            source_revision: Some(revision),
-                            opencode_prompt: Some(super::opencode_prompts::PromptState {
+                            opencode: Some(super::OpenCodeListing {
                                 instance,
+                                revision,
                                 first_listed: revision,
-                                read: false,
+                                prompt_read: false,
                             }),
                         }
                     })

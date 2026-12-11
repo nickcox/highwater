@@ -1,5 +1,8 @@
-use super::{events::LiveState, prompt_index, sources::MixedScanner, SessionCatalog, SessionFile};
-use crate::{opencode::storage, source::SessionLocator};
+use super::{
+    events::LiveState, prompt_index, sources::MixedScanner, OpenCodeListing, SessionCatalog,
+    SessionFile,
+};
+use crate::opencode::storage;
 use std::{
     collections::HashMap,
     path::{Path, PathBuf},
@@ -10,13 +13,6 @@ use std::{
 };
 use tokio::sync::watch;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct PromptState {
-    pub(super) instance: u64,
-    pub(super) first_listed: u64,
-    pub(super) read: bool,
-}
-
 pub(super) struct PromptBatch {
     pub(super) instance: u64,
     pub(super) revision: u64,
@@ -26,34 +22,28 @@ pub(super) struct PromptBatch {
 pub(super) fn pending_batches(sessions: &[SessionFile]) -> HashMap<&Path, PromptBatch> {
     let mut databases = HashMap::new();
     for session in sessions {
-        let (
-            SessionLocator::OpenCode {
-                database,
-                native_id,
-            },
-            Some(PromptState {
+        let Some((
+            database,
+            native_id,
+            OpenCodeListing {
                 instance,
+                revision,
                 first_listed,
-                read: false,
-            }),
-            Some(revision),
-        ) = (
-            &session.locator,
-            session.opencode_prompt,
-            session.source_revision,
-        )
+                prompt_read: false,
+            },
+        )) = session.opencode_listing()
         else {
             continue;
         };
         databases
-            .entry(database.as_path())
+            .entry(database)
             .or_insert_with(|| PromptBatch {
                 instance,
                 revision,
                 sessions: HashMap::new(),
             })
             .sessions
-            .insert(native_id.clone(), first_listed);
+            .insert(native_id.to_owned(), first_listed);
     }
     databases
 }

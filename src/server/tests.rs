@@ -104,8 +104,7 @@ fn fixture_session_with_locator(
         forked_from_reference: None,
         subagent_type: None,
         locator,
-        source_revision: None,
-        opencode_prompt: None,
+        opencode: None,
         modified_nanos: None,
     }
 }
@@ -131,7 +130,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
         .install_worker_batch(vec![(key, figures(1), true)], false)
         .unwrap();
     for revision in [2, 3] {
-        session.source_revision = Some(revision);
+        session.opencode.as_mut().unwrap().revision = revision;
         catalog.install(vec![session.clone()], true).unwrap();
         let snapshot = catalog.snapshot().unwrap();
         assert_eq!(snapshot.figure_counts().0, 0);
@@ -148,8 +147,9 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
     assert_eq!(snapshot.figure_counts().1, 0);
     assert_eq!(snapshot.figures(&current), Some(&figures(2)));
 
-    session.source_revision = Some(4);
-    session.opencode_prompt.as_mut().unwrap().instance += 1;
+    let listing = session.opencode.as_mut().unwrap();
+    listing.revision = 4;
+    listing.instance += 1;
     catalog.install(vec![session.clone()], true).unwrap();
     assert!(catalog
         .snapshot()
@@ -218,11 +218,11 @@ pub(super) fn opencode_session(id: &str) -> SessionFile {
         id.into(),
     );
     session.byte_size = None;
-    session.source_revision = Some(1);
-    session.opencode_prompt = Some(opencode_prompts::PromptState {
+    session.opencode = Some(OpenCodeListing {
         instance: 1,
+        revision: 1,
         first_listed: 1,
-        read: false,
+        prompt_read: false,
     });
     session
 }
@@ -1614,7 +1614,12 @@ async fn catalogue_route_omits_internal_source_fields() {
         String::new(),
         String::new(),
     );
-    entry.source_revision = Some(998877);
+    entry.opencode = Some(OpenCodeListing {
+        instance: 1,
+        revision: 998877,
+        first_listed: 998877,
+        prompt_read: false,
+    });
     entry.modified_nanos = Some(887766);
     let state = test_state(
         entry,
@@ -1642,6 +1647,7 @@ async fn catalogue_route_omits_internal_source_fields() {
         "locator",
         "database",
         "sourceRevision",
+        "opencode\":{",
         "modifiedNanos",
         "secret.db",
         "native-secret",

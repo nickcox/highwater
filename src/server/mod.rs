@@ -241,14 +241,41 @@ pub(crate) struct SessionFile {
     #[serde(skip)]
     locator: crate::source::SessionLocator,
     #[serde(skip)]
-    source_revision: Option<u64>,
-    #[serde(skip)]
-    opencode_prompt: Option<opencode_prompts::PromptState>,
+    opencode: Option<OpenCodeListing>,
     #[serde(skip)]
     modified_nanos: Option<u128>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct OpenCodeListing {
+    instance: u64,
+    revision: u64,
+    first_listed: u64,
+    prompt_read: bool,
+}
+
 impl SessionFile {
+    fn opencode_listing(&self) -> Option<(&FsPath, &str, OpenCodeListing)> {
+        let crate::source::SessionLocator::OpenCode {
+            database,
+            native_id,
+        } = &self.locator
+        else {
+            return None;
+        };
+        Some((database, native_id, self.opencode?))
+    }
+
+    fn carry_first_prompt(&mut self, previous: &Self) {
+        if let (Some(state), Some(old)) = (&mut self.opencode, previous.opencode) {
+            if self.locator == previous.locator && state.instance == old.instance {
+                state.first_listed = old.first_listed;
+                state.prompt_read = old.prompt_read;
+                self.first_prompt.clone_from(&previous.first_prompt);
+            }
+        }
+    }
+
     /// The exact source discovered for this session.
     pub(crate) fn source_locator(&self) -> &crate::source::SessionLocator {
         &self.locator
