@@ -22,6 +22,8 @@
 
 - Session search updates as prompts are indexed, says when results are capped or prompt search fails, and gives you one clear action.
 
+- The session picker keeps results visible on narrow screens. You can sort with the keyboard, and the focused session stays selected when figures reorder the rows.
+
 - Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
 - Updated SQLite to fix a security issue when reading a session database that another user can modify, and updated the JSON parser to fix a crash while reading a session.

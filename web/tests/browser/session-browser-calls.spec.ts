@@ -90,7 +90,7 @@ for (const [width, headers] of [
   ],
   [1100, ['Title', 'Project', 'Model', 'Last changed', 'Calls', 'Cost']],
   [800, ['Title', 'Model', 'Last changed', 'Cost']],
-  [500, ['Title', 'Last changed', 'Cost']],
+  [500, []],
 ] as const) {
   test(`session table shows its columns for the width at ${width}px`, async ({ page }) => {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');

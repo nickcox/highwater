@@ -357,7 +357,7 @@ test('session button opens the only search and fits a narrow header', async ({ p
   const search = page.getByRole('textbox', { name: 'Search sessions' });
   await expect(search).toBeFocused();
   await search.fill('no session has this title');
-  await expect(page.getByText('No sessions match these filters.', { exact: false })).toBeVisible();
+  await expect(page.getByText('No sessions found.')).toBeVisible();
   await search.press('Escape');
   await expect(control).toBeFocused();
   await expect(control).toContainText(label);

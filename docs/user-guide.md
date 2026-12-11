@@ -34,15 +34,13 @@ The server's [prompt search API](data-semantics.md#prompt-search-api) searches t
 
 Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable the API and stop indexing prompts. A server with prompt search disabled drops the prompt tables when it becomes the cache writer. To remove the cache files themselves, stop the servers using them and delete the files.
 
-The table shows fewer columns in narrower windows.
+The table shows fewer columns when the picker has less room. **Filters (n)** opens the filter controls on narrower pickers, where `n` counts the active filters other than search. The **Child sessions** checkbox is a display preference and is not counted.
 
-| Viewer width | Columns hidden |
+| Picker width | What changes |
 | --- | --- |
-| 1,200 pixels or less | **Harness**, **Duration** and **Peak input** |
-| 850 pixels or less | **Harness**, **Duration**, **Peak input**, **Project** and **Calls** |
-| 540 pixels or less | **Harness**, **Duration**, **Peak input**, **Project**, **Calls** and **Model** |
-
-At 850 pixels or less, the project appears under the title.
+| 1,150 pixels or less | **Harness**, **Duration** and **Peak input** are hidden. |
+| 820 pixels or less | **Calls** is hidden, and the project moves under the title. |
+| 510 pixels or less | The title uses the full row width, with the last-changed time and cost underneath. Use **Sort by** and the direction button to sort. |
 
 The **Project** column shows each session's Git branch under the project name, which tells apart sessions in different worktrees of the same repository. When the Project column is hidden, the branch follows the project name under the title. Search matches every branch a session recorded, while the **Project** filter still groups sessions by project name. If a session used several branches, the last one is shown and its tooltip lists them all. Claude Code, Codex and Copilot record the branch; Pi, OpenCode and VS Code Copilot do not, so their sessions show none. Highwater does not look up the branch a folder has checked out now.
 

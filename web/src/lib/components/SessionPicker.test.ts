@@ -325,12 +325,42 @@ describe('session table control', () => {
   });
 });
 
+it('keeps keyboard selection on the same session when call figures reorder the rows', async () => {
+  vi.stubGlobal('localStorage', {
+    getItem: () =>
+      JSON.stringify({
+        version: 1,
+        sort: { key: 'calls', direction: 'desc' },
+      }),
+    setItem: vi.fn(),
+  });
+  const onSelect = vi.fn();
+  const props = { sessions, selectedId: 'pi-one', onSelect };
+  const { rerender } = render(SessionPicker, { props });
+  await fireEvent.click(button());
+  await fireEvent.keyDown(search(), { key: 'ArrowDown' });
+  const active = grid().getAttribute('aria-activedescendant');
+  expect(document.getElementById(active!)?.dataset.sessionId).toBe('codex-two');
+  await rerender({
+    ...props,
+    sessions: [
+      { ...sessions[0], calls: { count: 9, models: [], peakInput: null } },
+      { ...sessions[1], calls: { count: 1, models: [], peakInput: null } },
+    ],
+  });
+  expect(grid().querySelector('tbody tr')?.getAttribute('data-session-id')).toBe('pi-one');
+  expect(grid()).toHaveFocus();
+  expect(grid()).toHaveAttribute('aria-activedescendant', active);
+  await fireEvent.keyDown(grid(), { key: 'Enter' });
+  expect(onSelect).toHaveBeenCalledWith('codex-two');
+});
+
 it('orders the filter controls with a hidden search label first', async () => {
   setup();
   await fireEvent.click(button());
   const filters = grid().closest('[role="region"]')!.querySelector('.filters')!;
   expect(
-    [...filters.children].map((control) =>
+    [...filters.querySelectorAll('label, button.clear')].map((control) =>
       control.matches('.search-field')
         ? 'Search'
         : (control.querySelector('select')?.getAttribute('aria-label') ??

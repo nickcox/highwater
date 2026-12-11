@@ -42,7 +42,8 @@
   } = $props();
   let searchInput: HTMLInputElement;
   let table: HTMLTableElement;
-  let index = $state(0);
+  let focusedId = $state<string>();
+  let filterPanelOpen = $state(false);
   let promptMatch = $state.raw<{
     text: string;
     snippets: ReadonlyMap<string, string>;
@@ -102,8 +103,22 @@
       controller.abort();
     };
   });
+  let index = $derived(
+    Math.max(
+      0,
+      entries.findIndex(({ session }) => session.id === focusedId),
+    ),
+  );
+  let activeId = $derived(entries[index]?.session.id);
+  const rowId = (sessionId: string) => `${id}-row-${sessionId}`;
+  const snippetId = (sessionId: string) => `${id}-snippet-${sessionId}`;
   $effect(() => {
-    index = Math.max(0, Math.min(index, entries.length - 1));
+    const target = activeId;
+    // Track row movement too, so a reorder keeps the highlighted row in view.
+    void index;
+    if (target && document.activeElement === table) {
+      document.getElementById(rowId(target))?.scrollIntoView?.({ block: 'nearest' });
+    }
   });
   $effect(() => {
     searchInput?.focus();
@@ -148,13 +163,13 @@
       if (entries[index]) onSelect(entries[index].session);
       return;
     }
-    index =
+    const next =
       event.key === 'Home'
         ? 0
         : event.key === 'End'
           ? entries.length - 1
           : Math.max(0, Math.min(entries.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1)));
-    table.querySelectorAll('tbody tr')[index]?.scrollIntoView?.({ block: 'nearest' });
+    focusedId = entries[next]?.session.id;
   }
   // `hide` is the widest view without the column; see the user guide's session table.
   const columns = [
@@ -171,6 +186,14 @@
   const hiddenBelow = (key: (typeof columns)[number]['key']) =>
     columns.find((c) => c.key === key)!.hide;
   const numeric = ['calls', 'peak', 'cost'];
+  let visibleColumns = $derived(
+    columns.filter((c) => c.key !== 'harness' || browserState.harness === 'all'),
+  );
+  let sortColumn = $derived(visibleColumns.find((c) => c.key === browserState.sort.key));
+  const extraSorts = { started: 'Started', size: 'File size', harness: 'Harness' } as const;
+  let sortLabel = $derived(
+    sortColumn?.label ?? extraSorts[browserState.sort.key as keyof typeof extraSorts],
+  );
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
@@ -201,68 +224,84 @@
           if (event.key === 'ArrowDown' && !event.isComposing && entries.length) {
             event.preventDefault();
             event.stopPropagation();
-            index = 0;
+            focusedId = entries[0].session.id;
             table.focus();
-            table.querySelector('tbody tr')?.scrollIntoView?.({ block: 'nearest' });
+            document.getElementById(rowId(focusedId))?.scrollIntoView?.({ block: 'nearest' });
           }
         }}
       />
     </label>
-    <label>
-      Harness<select aria-label="Harness" bind:value={browserState.harness}>
-        <option value="all">All harnesses</option><option value="pi">Pi</option><option
-          value="opencode"
-        >
-          OpenCode
-        </option><option value="claude-code">Claude Code</option><option value="codex">
-          Codex
-        </option><option value="copilot">Copilot app and CLI</option><option value="vscode-copilot">
-          VS Code Copilot
-        </option>
-      </select>
-    </label>
-    <label>
-      Project<select aria-label="Project" bind:value={browserState.project}>
-        <option value={null}>All projects</option>{#each projects(sessions) as p}<option
-            value={p.project}
-          >
-            {p.project} ({p.count})
-          </option>{/each}
-      </select>
-    </label>
-    <label>
-      Model<select aria-label="Model" bind:value={browserState.model}>
-        <option value={null}>All models</option>{#each models(sessions) as m}<option
-            value={m.model}
-          >
-            {m.model} ({m.count})
-          </option>{/each}
-      </select>
-    </label>
-    <label>
-      Changed<select aria-label="Changed" bind:value={browserState.changed}>
-        <option value="any">Any time</option><option value="today">
-          Today
-        </option>{#each [7, 30, 90] as days}<option value={`${days}d`}>
-            Last {days} days
-          </option>{/each}
-      </select>
-    </label>
-    <label>
-      Cost<select aria-label="Cost" bind:value={browserState.cost}>
-        <option value="any">Any cost</option>{#each [1, 5, 20] as amount}<option
-            value={`over${amount}`}
-          >
-            Over ${amount}
-          </option>{/each}<option value="unknown">Cost unknown</option>
-      </select>
-    </label>
-    <label class="include-children">
-      <input type="checkbox" bind:checked={browserState.includeChildren} />Child sessions
-    </label>
     <button
+      class="filter-toggle"
+      aria-expanded={filterPanelOpen}
+      aria-controls={`${id}-filters`}
+      onclick={() => (filterPanelOpen = !filterPanelOpen)}
+    >
+      Filters ({filterCount})
+    </button>
+    <div class="filter-panel" class:expanded={filterPanelOpen} id={`${id}-filters`}>
+      <label>
+        Harness<select aria-label="Harness" bind:value={browserState.harness}>
+          <option value="all">All harnesses</option><option value="pi">Pi</option><option
+            value="opencode"
+          >
+            OpenCode
+          </option><option value="claude-code">Claude Code</option><option value="codex">
+            Codex
+          </option><option value="copilot">Copilot app and CLI</option><option
+            value="vscode-copilot"
+          >
+            VS Code Copilot
+          </option>
+        </select>
+      </label>
+      <label>
+        Project<select aria-label="Project" bind:value={browserState.project}>
+          <option value={null}>All projects</option>{#each projects(sessions) as p}<option
+              value={p.project}
+            >
+              {p.project} ({p.count})
+            </option>{/each}
+        </select>
+      </label>
+      <label>
+        Model<select aria-label="Model" bind:value={browserState.model}>
+          <option value={null}>All models</option>{#each models(sessions) as m}<option
+              value={m.model}
+            >
+              {m.model} ({m.count})
+            </option>{/each}
+        </select>
+      </label>
+      <label>
+        Changed<select aria-label="Changed" bind:value={browserState.changed}>
+          <option value="any">Any time</option><option value="today">
+            Today
+          </option>{#each [7, 30, 90] as days}<option value={`${days}d`}>
+              Last {days} days
+            </option>{/each}
+        </select>
+      </label>
+      <label>
+        Cost<select aria-label="Cost" bind:value={browserState.cost}>
+          <option value="any">Any cost</option>{#each [1, 5, 20] as amount}<option
+              value={`over${amount}`}
+            >
+              Over ${amount}
+            </option>{/each}<option value="unknown">Cost unknown</option>
+        </select>
+      </label>
+      <label class="include-children">
+        <input type="checkbox" bind:checked={browserState.includeChildren} />Child sessions
+      </label>
+    </div>
+    <button
+      class="clear"
       disabled={!filterCount && !queryActive}
-      onclick={() => (browserState = clearFilters(browserState))}
+      onclick={() => {
+        browserState = clearFilters(browserState);
+        searchInput.focus();
+      }}
     >
       {queryActive ? (filterCount ? 'Clear search and filters' : 'Clear search') : 'Clear filters'}
     </button>
@@ -277,6 +316,33 @@
       Prompts indexed: {formatInteger(promptResult.indexed)} of {formatInteger(promptResult.total)}
     </p>
   {/if}
+  {#if sortColumn?.hide || !sortColumn}
+    <p class={['sort-summary', sortColumn?.hide && `sort-${sortColumn.hide}`]}>
+      Sorted by {sortLabel}
+      {browserState.sort.direction === 'asc' ? '↑' : '↓'}
+    </p>
+  {/if}
+  <div class="compact-sort">
+    <label>
+      Sort by
+      <select
+        aria-label="Sort by"
+        value={browserState.sort.key}
+        onchange={(event) => sort(event.currentTarget.value as SessionBrowserState['sort']['key'])}
+      >
+        {#each visibleColumns as column (column.key)}
+          <option value={column.key}>{column.label}</option>
+        {/each}
+        {#if !sortColumn}<option value={browserState.sort.key}>{sortLabel}</option>{/if}
+      </select>
+    </label>
+    <button
+      aria-label={`Sort direction: ${browserState.sort.direction === 'asc' ? 'ascending' : 'descending'}`}
+      onclick={() => sort(browserState.sort.key)}
+    >
+      {browserState.sort.direction === 'asc' ? '↑' : '↓'}
+    </button>
+  </div>
   <div class="scroll">
     <table
       role="grid"
@@ -288,11 +354,11 @@
       oncompositionend={(event) => {
         if (event.target === table) browserState.search += event.data;
       }}
-      aria-activedescendant={entries[index] ? `${id}-row-${index}` : undefined}
+      aria-activedescendant={activeId ? rowId(activeId) : undefined}
     >
       <thead>
         <tr>
-          {#each columns.filter((c) => c.key !== 'harness' || browserState.harness === 'all') as c}<th
+          {#each visibleColumns as c (c.key)}<th
               class={[`column-${c.key}`, c.hide && `hide-${c.hide}`]}
               class:number={numeric.includes(c.key)}
               aria-sort={browserState.sort.key === c.key
@@ -301,7 +367,7 @@
                   : 'descending'
                 : 'none'}
             >
-              <button tabindex="-1" onclick={() => sort(c.key)}>
+              <button onclick={() => sort(c.key)}>
                 {c.label}{browserState.sort.key === c.key
                   ? browserState.sort.direction === 'asc'
                     ? ' ↑'
@@ -312,12 +378,12 @@
         </tr>
       </thead>
       <tbody>
-        {#each entries as { session, depth, costValue, costTitle, note, calls, callsNote, promptSnippet }, i (session.id)}
+        {#each entries as { session, depth, costValue, costTitle, note, calls, callsNote, promptSnippet } (session.id)}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
           <tr
-            id={`${id}-row-${i}`}
+            id={rowId(session.id)}
             class:selected={session.id === selectedId}
-            class:focused={i === index}
+            class:focused={session.id === activeId}
             data-session-id={session.id}
             title={tooltip(session)}
             aria-label={[
@@ -329,7 +395,7 @@
             ]
               .filter(Boolean)
               .join(', ')}
-            aria-describedby={promptSnippet ? `${id}-snippet-${i}` : undefined}
+            aria-describedby={promptSnippet ? snippetId(session.id) : undefined}
             onclick={() => onSelect(session)}
           >
             <td style:padding-left={`${8 + depth * 16}px`}>
@@ -345,12 +411,15 @@
                     session.parentReference}
                 </small>{/if}{#if promptSnippet}<small
                   class="prompt-snippet"
-                  id={`${id}-snippet-${i}`}
+                  id={snippetId(session.id)}
                 >
                   {#each promptSnippet.split(/\uE000([^\uE000\uE001]*)\uE001/) as part, j}{#if j % 2}<mark>
                         {part}
                       </mark>{:else}{part}{/if}{/each}
                 </small>{/if}
+              <small class="compact-metadata">
+                {[formatSessionTime(session.modifiedAt), costValue].filter(Boolean).join(' · ')}
+              </small>
             </td>
             <td class="hide-{hiddenBelow('project')}" title={branchTooltip(session)}>
               {projectOf(session) ?? ''}{#if session.gitBranch}<small>
@@ -369,7 +438,7 @@
                       +{calls.models.length - 1}
                     </span>{/if}
                 </span>{/if}
-            </td><td>{formatSessionTime(session.modifiedAt) ?? ''}</td><td
+            </td><td class="compact-hidden">{formatSessionTime(session.modifiedAt) ?? ''}</td><td
               class="hide-{hiddenBelow('duration')}"
             >
               {formatDuration(session)}
@@ -393,7 +462,7 @@
             >
               {calls?.peakInput != null ? formatMetric(calls.peakInput) : ''}
             </td>
-            <td class="number" title={costTitle}>
+            <td class="number compact-hidden" title={costTitle}>
               {costValue}{#if note}<small>{note}</small>{/if}
             </td>
           </tr>
@@ -419,7 +488,6 @@
     container: session-browser / inline-size;
     grid-column: 1 / -1;
     min-width: 0;
-    max-height: 60vh;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -429,6 +497,19 @@
     gap: 8px;
     flex-wrap: wrap;
     align-items: flex-end;
+  }
+  .filter-panel {
+    display: contents;
+  }
+  .filter-toggle,
+  .compact-sort,
+  .compact-metadata {
+    display: none;
+  }
+  .sort-wide,
+  .sort-medium,
+  .sort-narrow {
+    display: none;
   }
   .include-children {
     flex-direction: row;
@@ -448,7 +529,9 @@
   }
   .filters input:not([type='checkbox']),
   .filters select,
-  .filters > button {
+  .filters > button,
+  .compact-sort select,
+  .compact-sort button {
     height: 36px;
     box-sizing: border-box;
   }
@@ -477,7 +560,7 @@
   }
   .scroll {
     overflow: auto;
-    min-height: 0;
+    max-height: 48vh;
   }
   table {
     width: 100%;
@@ -575,11 +658,17 @@
     display: none;
   }
   @container session-browser (max-width: 1150px) {
+    .sort-wide {
+      display: block;
+    }
     .hide-wide {
       display: none;
     }
   }
   @container session-browser (max-width: 820px) {
+    .sort-medium {
+      display: block;
+    }
     .hide-medium {
       display: none;
     }
@@ -590,23 +679,61 @@
       width: 40%;
     }
   }
+  @container session-browser (max-width: 650px) {
+    .filter-toggle {
+      display: inline-block;
+    }
+    .filter-panel {
+      display: none;
+    }
+    .filter-panel.expanded {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 8px;
+      flex-basis: 100%;
+      max-height: 26vh;
+      overflow: auto;
+    }
+    select {
+      width: 100%;
+    }
+    .clear:disabled {
+      display: none;
+    }
+  }
   @container session-browser (max-width: 510px) {
     .search-field {
       flex-basis: 100%;
       min-width: 0;
       width: 100%;
     }
-    .hide-narrow {
+    .hide-narrow,
+    .compact-hidden,
+    thead,
+    .sort-summary {
       display: none;
     }
-    th:first-child {
-      width: 45%;
+    .compact-sort {
+      display: flex;
+      gap: 4px;
+      align-items: center;
     }
-    .column-changed {
-      width: 30%;
+    .compact-sort label {
+      flex-direction: row;
+      align-items: center;
+      gap: 6px;
     }
-    .column-cost {
-      width: 25%;
+    .compact-sort select {
+      width: auto;
+    }
+    .compact-sort button {
+      min-width: 36px;
+    }
+    .compact-metadata:not(:empty) {
+      display: block;
+    }
+    td:first-child {
+      overflow-wrap: anywhere;
     }
   }
 </style>

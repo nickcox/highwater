@@ -1,6 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { mockApi } from './mock-api';
 
+test.use({ hasTouch: true });
+
 test('debounces typed prompt search and shows a highlighted match and indexing progress', async ({
   page,
 }) => {
@@ -26,7 +28,7 @@ test('debounces typed prompt search and shows a highlighted match and indexing p
   await page.clock.runFor(100);
   await page.keyboard.type('lease');
   await expect(search).toHaveValue('release');
-  await expect(page.getByText('No sessions match these filters.')).toBeVisible();
+  await expect(page.getByText('No sessions found.')).toBeVisible();
   await page.clock.runFor(149);
   expect(sent).toEqual([]);
   await page.clock.runFor(1);
@@ -40,7 +42,7 @@ test('debounces typed prompt search and shows a highlighted match and indexing p
 for (const width of [320, 500, 1280]) {
   test(`session browser filters, sorts and closes at ${width}px`, async ({ page }) => {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');
-    await page.setViewportSize({ width, height: 900 });
+    await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
     await mockApi(page);
     await page.goto('/');
     const browse = page.getByRole('button', { name: /^Session:/ });
@@ -60,15 +62,26 @@ for (const width of [320, 500, 1280]) {
       const section = await page.getByRole('region', { name: 'Session browser' }).boundingBox();
       expect(section!.width).toBeGreaterThan(1100);
     }
-    await page.getByRole('button', { name: /^Title/ }).click();
-    await expect(page.getByRole('columnheader', { name: /Title/ })).toHaveAttribute(
-      'aria-sort',
-      'ascending',
-    );
+    if (width < 510) {
+      await expect(page.getByRole('combobox', { name: 'Harness' })).toBeHidden();
+      await expect(page.getByRole('button', { name: 'Filters (0)' })).toBeVisible();
+      await page.getByRole('combobox', { name: 'Sort by' }).selectOption('calls');
+      await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('calls');
+    } else {
+      // The sort buttons must be in the tab order, not just clickable.
+      await table.focus();
+      await page.keyboard.press('Tab');
+      const title = table.getByRole('button', { name: /^Title/ });
+      await expect(title).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(table.getByRole('columnheader', { name: /Title/ })).toHaveAttribute(
+        'aria-sort',
+        'ascending',
+      );
+    }
     await search.fill('not-a-session');
-    await expect(browse).toHaveAccessibleName(/1 filter/);
-    await expect(page.getByRole('status').filter({ hasText: '0 sessions match.' })).toBeVisible();
-    await page.getByRole('button', { name: 'Clear filters' }).first().click();
+    await expect(page.getByText('No sessions found.')).toBeVisible();
+    await page.getByRole('button', { name: 'Clear search' }).click();
     await expect(browse).not.toHaveAccessibleName(/filter/);
     await search.press('Escape');
     await expect(browse).toBeFocused();
@@ -77,9 +90,16 @@ for (const width of [320, 500, 1280]) {
     const grid = page.getByRole('grid', { name: 'Sessions' });
     if (width === 500)
       await expect(grid.getByRole('columnheader', { name: 'Project' })).toBeHidden();
-    await grid.focus();
-    await grid.press('Home');
-    await grid.press('Enter');
+    if (width === 320) {
+      await search.fill('sanitized');
+      const row = grid.getByRole('row', { name: /^Sanitized browser smoke fixture/ });
+      await expect(row).toBeInViewport({ ratio: 1 });
+      await row.tap();
+    } else {
+      await grid.focus();
+      await grid.press('Home');
+      await grid.press('Enter');
+    }
     await expect(browse).toHaveAttribute('aria-expanded', 'false');
   });
 }
@@ -105,8 +125,14 @@ for (const width of [500, 1280]) {
     await grid.press('e');
     await expect(search).toBeFocused();
     await expect(search).toHaveValue('te');
-    await page.getByRole('button', { name: 'Clear filters' }).first().click();
+    await page.getByRole('button', { name: 'Clear search' }).click();
+    if (width === 500) await page.getByRole('button', { name: 'Filters (0)' }).click();
     await page.getByRole('combobox', { name: 'Harness' }).selectOption('codex');
+    if (width === 500)
+      await expect(page.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute(
+        'aria-expanded',
+        'true',
+      );
     await expect(control).toHaveAccessibleName(/1 filter/);
     await expect(
       page.getByText('The open session is hidden by these filters.', { exact: false }),
@@ -140,6 +166,7 @@ for (const width of [390, 500, 1280]) {
     await page.getByRole('button', { name: /^Session:/ }).click();
     const filters = page.locator('.filters');
     const search = (await page.getByRole('textbox', { name: 'Search sessions' }).boundingBox())!;
+    if (width <= 500) await page.getByRole('button', { name: 'Filters (0)' }).click();
     const menus = await Promise.all(
       ['Harness', 'Project', 'Changed', 'Cost'].map((name) =>
         page.getByRole('combobox', { name, exact: true }).boundingBox(),
@@ -203,9 +230,7 @@ test('old saved filters do not hide the startup session and new writes contain o
   );
   await expect(page.getByRole('checkbox', { name: 'Child sessions' })).toBeChecked();
   await search.fill('absent');
-  await expect(
-    page.getByText('The open session is hidden by these filters.', { exact: false }),
-  ).toBeVisible();
+  await expect(page.getByText('No sessions found.')).toBeVisible();
   await page.getByRole('checkbox', { name: 'Child sessions' }).uncheck();
   await expect
     .poll(() =>
