@@ -7,6 +7,7 @@ test('debounces typed prompt search and shows a highlighted match and indexing p
   test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses mocked prompt search.');
   await mockApi(page, undefined, {
     indexed: 412,
+    truncated: false,
     total: 1880,
     results: [{ id: 'browser-smoke', score: -7.2, snippet: '…the \uE000release\uE001 notes…' }],
   });

@@ -33,6 +33,7 @@ export type LiveAvailability = 'active' | 'degraded';
 export interface SessionListResult {
   status: 'ok' | 'notModified';
   sessions: SessionListItem[] | null;
+  promptRevision?: string;
   etag: string | null;
   generation: string;
   revision: bigint;
@@ -156,12 +157,13 @@ export async function fetchSessions(
   if (response.status === 304) {
     return { ...metadata, status: 'notModified', sessions: null };
   }
-  const body = await responseJson<{ sessions: SessionListItem[] }>(response);
-  return { ...metadata, status: 'ok', sessions: body.sessions };
+  const body = await responseJson<Pick<SessionListResult, 'sessions' | 'promptRevision'>>(response);
+  return { ...metadata, status: 'ok', ...body };
 }
 
 export interface PromptSearchResult {
   indexed: number;
+  truncated: boolean;
   total: number;
   results: { id: string; score: number; snippet: string }[];
 }
@@ -184,6 +186,7 @@ export async function fetchPromptSearch(
     !isCount(body.indexed) ||
     !isCount(body.total) ||
     body.indexed > body.total ||
+    typeof body.truncated !== 'boolean' ||
     !Array.isArray(body.results) ||
     body.results.length > 200 ||
     !body.results.every(
@@ -201,7 +204,12 @@ export async function fetchPromptSearch(
       'INVALID_PROMPT_SEARCH',
     );
   }
-  return { indexed: body.indexed, total: body.total, results: body.results };
+  return {
+    indexed: body.indexed,
+    total: body.total,
+    truncated: body.truncated,
+    results: body.results,
+  };
 }
 
 export type AnalysisFetchResult =

@@ -9,6 +9,8 @@
     models,
     projects,
     projectOf,
+    pickerTitle,
+    pickerFirstPrompt,
     projectBranchLine,
     branchTooltip,
     tooltip,
@@ -20,7 +22,9 @@
   let {
     sessions,
     browserState = $bindable(),
-    promptSearchOff = $bindable(),
+    promptRevision,
+    promptSearchOff,
+    onPromptSearchOff,
     selectedId,
     onSelect,
     onClose,
@@ -28,7 +32,9 @@
   }: {
     sessions: SessionListItem[];
     browserState: SessionBrowserState;
+    promptRevision: string;
     promptSearchOff: boolean;
+    onPromptSearchOff: () => void;
     selectedId: string | null;
     onSelect: (s: SessionListItem) => void;
     onClose: () => void;
@@ -37,8 +43,18 @@
   let searchInput: HTMLInputElement;
   let table: HTMLTableElement;
   let index = $state(0);
-  let promptMatch = $state.raw<{ text: string; snippets: ReadonlyMap<string, string> }>();
-  let promptProgress = $state.raw<Pick<PromptSearchResult, 'indexed' | 'total'>>();
+  let promptMatch = $state.raw<{
+    text: string;
+    snippets: ReadonlyMap<string, string>;
+    result: PromptSearchResult;
+  }>();
+  let promptFailed = $state(false);
+  let lastQuery: string | undefined;
+  let queryActive = $derived(!!browserState.search.trim());
+  let filterCount = $derived(activeFilters(browserState));
+  let promptResult = $derived(
+    promptMatch?.text === browserState.search ? promptMatch?.result : undefined,
+  );
   let entries = $derived(
     browserEntries(
       sessions,
@@ -49,8 +65,13 @@
   );
   $effect(() => {
     const text = browserState.search;
-    promptMatch = undefined;
-    promptProgress = undefined;
+    // Prompt writes can change results without changing any session metadata.
+    void promptRevision;
+    if (text !== lastQuery) {
+      promptMatch = undefined;
+      promptFailed = false;
+      lastQuery = text;
+    }
     if (promptSearchOff || !text.trim()) return;
 
     const controller = new AbortController();
@@ -60,14 +81,20 @@
         const response = await fetchPromptSearch(text, signal);
         if (signal.aborted || text !== browserState.search) return;
         if (response === null) {
-          promptSearchOff = true;
+          promptMatch = undefined;
+          onPromptSearchOff();
           return;
         }
-        const { indexed, total, results } = response;
-        promptProgress = indexed < total ? { indexed, total } : undefined;
-        promptMatch = { text, snippets: new Map(results.map(({ id, snippet }) => [id, snippet])) };
+        promptFailed = false;
+        promptMatch = {
+          text,
+          snippets: new Map(response.results.map(({ id, snippet }) => [id, snippet])),
+          result: response,
+        };
       } catch {
-        // Keep the catalogue matches when prompt search fails.
+        if (signal.aborted || text !== browserState.search) return;
+        promptMatch = undefined;
+        promptFailed = true;
       }
     }, 150);
     return () => {
@@ -159,13 +186,9 @@
     }
   }}
 >
-  {#if selectedId && !entries.some((e) => e.session.id === selectedId)}<p class="hidden-note">
-      The open session is hidden by these filters. <button
-        onclick={() => (browserState = clearFilters(browserState))}
-      >
-        Clear filters
-      </button>
-    </p>{/if}
+  {#if selectedId && filterCount && !queryActive && !entries.some((e) => e.session.id === selectedId)}
+    <p>The open session is hidden by these filters.</p>
+  {/if}
   <div class="filters">
     <label class="search-field">
       <span class="visually-hidden">Search</span>
@@ -238,17 +261,20 @@
       <input type="checkbox" bind:checked={browserState.includeChildren} />Child sessions
     </label>
     <button
-      disabled={!activeFilters(browserState)}
+      disabled={!filterCount && !queryActive}
       onclick={() => (browserState = clearFilters(browserState))}
     >
-      Clear filters
+      {queryActive ? (filterCount ? 'Clear search and filters' : 'Clear search') : 'Clear filters'}
     </button>
   </div>
-  {#if promptProgress && !promptSearchOff}
+  {#if queryActive && (promptFailed || promptSearchOff)}
     <p role="status">
-      Prompts indexed: {formatInteger(promptProgress.indexed)} of {formatInteger(
-        promptProgress.total,
-      )}
+      {promptFailed ? 'Prompt search failed.' : 'Prompt search is off.'} Only titles and other catalogue
+      fields were searched.
+    </p>
+  {:else if promptResult && promptResult.indexed < promptResult.total}
+    <p role="status">
+      Prompts indexed: {formatInteger(promptResult.indexed)} of {formatInteger(promptResult.total)}
     </p>
   {/if}
   <div class="scroll">
@@ -295,7 +321,7 @@
             data-session-id={session.id}
             title={tooltip(session)}
             aria-label={[
-              session.displayName,
+              pickerTitle(session),
               projectOf(session),
               calls?.models[0]?.model,
               formatSessionTime(session.modifiedAt),
@@ -307,12 +333,13 @@
             onclick={() => onSelect(session)}
           >
             <td style:padding-left={`${8 + depth * 16}px`}>
-              <strong>{session.displayName}</strong><small>
+              <strong>{pickerTitle(session)}</strong><small>
                 <span class="narrow-project" title={branchTooltip(session)}>
-                  {projectBranchLine(session)}{projectBranchLine(session) && session.firstPrompt
+                  {projectBranchLine(session)}{projectBranchLine(session) &&
+                  pickerFirstPrompt(session)
                     ? ' · '
                     : ''}
-                </span>{session.firstPrompt ?? ''}
+                </span>{pickerFirstPrompt(session)}
               </small>{#if browserState.includeChildren && browserState.sort.key !== 'changed' && session.parentReference}<small>
                   child of {sessions.find((s) => s.id === session.parentReference)?.displayName ??
                     session.parentReference}
@@ -374,14 +401,17 @@
       </tbody>
     </table>
   </div>
-  {#if entries.length === 0}<p>
-      No sessions match these filters. <button
-        onclick={() => (browserState = clearFilters(browserState))}
-      >
-        Clear filters
-      </button>
-    </p>{/if}
-  <p role="status" aria-live="polite">{entries.length} sessions match.</p>
+  <p role="status">
+    {#if promptResult?.truncated}
+      Showing the first {formatInteger(promptResult.results.length)} prompt matches before filters, plus
+      catalogue matches. Add more words to narrow your search.
+    {:else if entries.length === 0}
+      {queryActive ? 'No sessions found.' : 'No sessions match these filters.'}
+    {:else}
+      {formatInteger(entries.length)}
+      {entries.length === 1 ? 'session matches.' : 'sessions match.'}
+    {/if}
+  </p>
 </div>
 
 <style>
@@ -407,12 +437,9 @@
     height: 36px;
     white-space: nowrap;
   }
-  .hidden-note {
-    margin: 0;
-  }
   .search-field {
-    flex: 1 1 240px;
-    min-width: 240px;
+    flex: 1 1 360px;
+    min-width: min(100%, 360px);
   }
   .search-field input {
     width: 100%;

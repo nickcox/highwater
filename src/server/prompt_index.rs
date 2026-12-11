@@ -110,6 +110,7 @@ pub(super) struct SearchResponse {
     indexed: usize,
     total: usize,
     results: Vec<SearchResult>,
+    truncated: bool,
 }
 
 #[derive(Serialize)]
@@ -168,7 +169,9 @@ pub(super) fn search(
         Ok(())
     };
     match backend {
-        Backend::Disk(paths) => paths.read_only(read).unwrap_or(Ok(()))?,
+        Backend::Disk(paths) => paths
+            .read_only(read)
+            .ok_or(rusqlite::Error::InvalidQuery)??,
         Backend::Memory(db) => read(&mut db.blocking_lock())?,
         Backend::Pending => {}
         Backend::Unavailable => return Ok(None),
@@ -199,17 +202,45 @@ fn read_matches(
     let mut rows = matches.query(params![expression, RULES_VERSION])?;
     while let Some(row) = rows.next()? {
         if is_current(row, current)? {
+            if response.results.len() == 200 {
+                response.truncated = true;
+                break;
+            }
             response.results.push(SearchResult {
                 id: row.get(1)?,
                 score: row.get(2)?,
                 snippet: row.get(3)?,
             });
-            if response.results.len() == 200 {
-                break;
-            }
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn truncation_requires_an_additional_current_match() {
+        let mut db = Connection::open_in_memory().unwrap();
+        db.execute_batch(SCHEMA).unwrap();
+        let references: Vec<_> = (0..201).map(|id| id.to_string()).collect();
+        let tx = db.transaction().unwrap();
+        for reference in &references {
+            store(&tx, reference, "", &[0; 32], "orchard").unwrap();
+        }
+        for count in [199, 200, 201] {
+            let current = HashMap::from([(
+                String::new(),
+                references[..count].iter().map(String::as_str).collect(),
+            )]);
+            let mut response = SearchResponse::default();
+            read_matches(&tx, &current, "orchard", &mut response).unwrap();
+            assert_eq!(response.results.len(), count.min(200));
+            assert_eq!(response.indexed, count);
+            assert_eq!(response.truncated, count > 200);
+        }
+    }
 }
 
 fn is_current(row: &rusqlite::Row<'_>, current: &CurrentSessions<'_>) -> rusqlite::Result<bool> {

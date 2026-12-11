@@ -95,7 +95,9 @@ async fn sessions(State(state): State<AppState>, headers: HeaderMap) -> Result<R
 mod tests;
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct SessionList<'a> {
+    prompt_revision: String,
     sessions: Vec<ListedSession<'a>>,
 }
 
@@ -146,6 +148,7 @@ fn list_response(
             .map_err(AppError::ResponseBuild);
     }
     let body = serde_json::to_vec(&SessionList {
+        prompt_revision: snapshot.prompt_revision.to_string(),
         sessions: snapshot
             .sessions
             .iter()

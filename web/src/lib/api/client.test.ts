@@ -76,6 +76,7 @@ describe('fetchSessions', () => {
 describe('fetchPromptSearch', () => {
   const result = {
     indexed: 412,
+    truncated: false,
     total: 1880,
     results: [{ id: 'session', score: -7.2, snippet: '…the \uE000release\uE001 notes…' }],
   };
@@ -97,6 +98,7 @@ describe('fetchPromptSearch', () => {
     { ...result, indexed: -1 },
     { ...result, total: 411 },
     { ...result, total: 1880.5 },
+    { ...result, truncated: undefined },
     { ...result, results: {} },
     { ...result, results: [null] },
     { ...result, results: [{ ...result.results[0], id: '' }] },

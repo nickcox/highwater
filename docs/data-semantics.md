@@ -51,15 +51,20 @@ Each source has its own reader, described on its own page:
 
 ## Prompt search API
 
+The HTTP API is internal to Highwater and its bb plugin and may change between releases.
+
 `GET /api/sessions/search?q=<text>` searches typed prompt text for sessions in the current catalogue. It requires all whitespace-separated words and matches the final word as a prefix. Matching ignores case and diacritics. The server treats the query as text and builds the SQLite FTS5 expression itself.
 
 ```json
-{ "indexed": 412, "total": 1880, "results": [{ "id": "pi-…", "score": -7.2, "snippet": "…word…" }] }
+{ "indexed": 412, "total": 1880, "truncated": false, "results": [{ "id": "pi-…", "score": -7.2, "snippet": "…word…" }] }
 ```
 
 - `total` counts catalogue sessions eligible for indexing, excluding OpenCode child sessions.
 - `indexed` counts eligible sessions with a current index entry, including sessions with no typed text and sessions whose prompt read failed. A failed read can add an empty entry. If a whole OpenCode database read fails, only sessions without an existing entry get an empty one.
 - `results` contains at most 200 entries in ascending BM25 score order. Each `id` is a catalogue reference. `snippet` contains plain text with U+E000 and U+E001 around matches and `…` where text was cut.
+
+- `truncated` is true only if more than 200 eligible sessions match. Narrowing the query can reveal matches beyond the cap.
+- The session list includes `promptRevision`, a decimal string scoped to the server generation. It changes when the index advances or the set of sessions to search may have changed. The picker uses it to rerun an open search.
 
 A missing or whitespace-only query, or a query over 64 words or 1,000 characters, returns HTTP 400. The index removes the two highlight marker characters from stored prompt text. When prompt search is disabled or the server cannot create an in-memory fallback, the endpoint returns HTTP 404. It uses the same local host and origin checks as the other API routes.
 

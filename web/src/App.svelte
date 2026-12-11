@@ -322,6 +322,7 @@
       <div class="session-controls">
         <SessionPicker
           sessions={$sessionController.sessions}
+          promptRevision={$sessionController.promptRevision}
           selectedId={$sessionController.selectedSessionId}
           onSelect={selectSession}
         />

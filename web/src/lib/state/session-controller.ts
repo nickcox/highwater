@@ -17,6 +17,7 @@ import type { IndexedAnalysis } from '../types';
 
 export interface SessionControllerSnapshot {
   sessions: SessionListItem[];
+  promptRevision: string;
   selectedSessionId: string | null;
   indexed: IndexedAnalysis | null;
   loading: boolean;
@@ -69,6 +70,7 @@ const DEFAULT_DEPENDENCIES: SessionControllerDependencies = {
 
 const INITIAL_SNAPSHOT: SessionControllerSnapshot = {
   sessions: [],
+  promptRevision: '',
   selectedSessionId: null,
   indexed: null,
   loading: true,
@@ -254,7 +256,10 @@ export function createSessionController(
             200,
             'INVALID_CATALOG_BODY',
           );
-        update({ sessions: result.sessions });
+        update({
+          sessions: result.sessions,
+          promptRevision: `${result.generation}:${result.promptRevision ?? ''}`,
+        });
         listInitialized = true;
       }
       if (generationChanged || availabilityRevision === requestAvailabilityRevision) {

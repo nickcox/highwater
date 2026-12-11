@@ -25,6 +25,7 @@ mod tests;
 pub(super) struct CatalogSnapshot {
     pub(super) generation: String,
     pub(super) revision: u64,
+    pub(super) prompt_revision: u64,
     pub(super) sessions: Arc<[SessionFile]>,
     pub(super) complete: bool,
     pub(super) total_keys: Arc<HashMap<SessionLocator, TotalKey>>,
@@ -64,6 +65,7 @@ impl SessionCatalog {
             snapshot: RwLock::new(CatalogSnapshot {
                 generation,
                 revision: 0,
+                prompt_revision: 0,
                 complete,
                 total_keys: Arc::new(total_keys(&sessions)),
                 totals: Arc::default(),
@@ -127,6 +129,7 @@ impl SessionCatalog {
             .revision
             .checked_add(1)
             .ok_or_else(|| AppError::Message("session catalogue revision exhausted".into()))?;
+        snapshot.prompt_revision = snapshot.revision;
         let keys = total_keys(&sessions);
         let old_keys = Arc::clone(&snapshot.total_keys);
         let previous = Arc::make_mut(&mut snapshot.previous_totals);
@@ -211,11 +214,20 @@ impl SessionCatalog {
         Ok(changed.then_some(snapshot.revision))
     }
 
+    #[cfg(test)]
     pub(super) fn install_totals(
         &self,
         totals: super::totals::Batch,
     ) -> Result<Option<u64>, AppError> {
-        if totals.is_empty() {
+        self.install_worker_batch(totals, false)
+    }
+
+    pub(super) fn install_worker_batch(
+        &self,
+        totals: super::totals::Batch,
+        index_changed: bool,
+    ) -> Result<Option<u64>, AppError> {
+        if totals.is_empty() && !index_changed {
             return Ok(None);
         }
         let mut snapshot = self
@@ -240,13 +252,16 @@ impl SessionCatalog {
                 previous.push((key.locator().clone(), figures));
             }
         }
-        if current.is_empty() && previous.is_empty() {
+        if current.is_empty() && previous.is_empty() && !index_changed {
             return Ok(None);
         }
         snapshot.revision = snapshot
             .revision
             .checked_add(1)
             .ok_or_else(|| AppError::Message("session catalogue revision exhausted".into()))?;
+        if index_changed {
+            snapshot.prompt_revision = snapshot.revision;
+        }
         let previous_totals = Arc::make_mut(&mut snapshot.previous_totals);
         previous_totals.extend(previous);
         for (key, _) in &current {

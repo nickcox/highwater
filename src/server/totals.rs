@@ -294,6 +294,7 @@ struct Worker {
     identities: HashMap<TotalKey, Option<Identity>>,
     index: Option<Index>,
     rebuilding_prompts: bool,
+    index_changed: bool,
     // Include missing figures so a log with no checkpoint is read only once per stamp.
     checked: HashMap<SessionLocator, Checked>,
     indexed_files: HashMap<String, Identity>,
@@ -324,6 +325,7 @@ impl Worker {
         match operation(self.cache.as_mut()?) {
             Ok(result) => Some(result),
             Err(_) => {
+                self.index_changed |= self.index.is_some();
                 session_cache::unavailable("cannot read or update the cache");
                 let was_disk = self.cache.take().is_some_and(|cache| cache.is_disk());
                 self.refresh_at = None;
@@ -390,6 +392,7 @@ impl Worker {
         };
         let took_over = elected.is_some();
         if took_over {
+            self.index_changed |= self.index.is_some();
             self.all_checked = false;
             self.indexed_files = self
                 .cache_operation(|cache| cache.file_prompts())
@@ -545,6 +548,7 @@ impl Worker {
             if stored.is_none() {
                 break;
             }
+            self.index_changed = true;
             if diagnostics {
                 eprintln!(
                     "opencode_prompt_index read_ms={:.3} sessions={} retry={}",
@@ -706,6 +710,7 @@ impl Worker {
         if self.cache_operation(|cache| cache.store(&rows)).is_some() {
             for row in rows {
                 if let Some((identity, _)) = row.prompts {
+                    self.index_changed = true;
                     self.indexed_files.insert(row.reference, identity);
                 }
             }
@@ -793,6 +798,7 @@ pub(super) async fn run(
         let signal = Arc::clone(&cancelled);
         let mut task = tokio::task::spawn_blocking(move || {
             if let Some(location) = open {
+                worker.index_changed = worker.index.is_some();
                 worker.cache =
                     location.and_then(|location| Cache::open(location, worker.index.as_ref()));
                 if worker.cache.is_none() {
@@ -833,7 +839,8 @@ pub(super) async fn run(
         if *shutdown.borrow() {
             break;
         }
-        if let Ok(Some(revision)) = catalog.install_totals(totals) {
+        let index_changed = std::mem::take(&mut worker.index_changed);
+        if let Ok(Some(revision)) = catalog.install_worker_batch(totals, index_changed) {
             super::publish_revision(&live, revision);
         }
         if !more {

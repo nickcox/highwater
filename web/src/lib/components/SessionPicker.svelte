@@ -10,10 +10,15 @@
   import { restore, storageKey, activeFilters, projects, printableKey } from '../session-browser';
   let {
     sessions,
+    promptRevision = '',
     selectedId,
     onSelect,
-  }: { sessions: SessionListItem[]; selectedId: string | null; onSelect: (id: string) => void } =
-    $props();
+  }: {
+    sessions: SessionListItem[];
+    promptRevision?: string;
+    selectedId: string | null;
+    onSelect: (id: string) => void;
+  } = $props();
   const id = `session-picker-${nextPicker++}`;
   function readPreferences(): string | null {
     try {
@@ -24,7 +29,8 @@
   }
   let browserState = $state(restore(readPreferences()));
   let browsing = $state(false);
-  let promptSearchOff = $state(false);
+  let promptSearchUnavailable = $state<string>();
+  let promptSearchOff = $derived(promptSearchUnavailable === promptRevision);
   let sessionButton: HTMLButtonElement;
   const saved = () =>
     JSON.stringify({
@@ -109,7 +115,9 @@
   {#if browsing}<SessionBrowser
       sessions={unique}
       bind:browserState
-      bind:promptSearchOff
+      {promptRevision}
+      {promptSearchOff}
+      onPromptSearchOff={() => (promptSearchUnavailable = promptRevision)}
       {selectedId}
       onSelect={choose}
       onClose={closeBrowser}

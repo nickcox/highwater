@@ -79,7 +79,7 @@ describe('session browser', () => {
       search: 'word',
       cost: 'over1' as const,
     };
-    expect(activeFilters(s)).toBe(3);
+    expect(activeFilters(s)).toBe(2);
     expect(clearFilters(s)).toMatchObject({
       harness: 'all',
       includeChildren: true,

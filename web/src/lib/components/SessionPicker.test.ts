@@ -34,6 +34,7 @@ function setup(rows = sessions) {
 describe('prompt search', () => {
   const result = {
     indexed: 412,
+    truncated: false,
     total: 1880,
     results: [
       {
@@ -76,6 +77,36 @@ describe('prompt search', () => {
     await debounce();
     expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
     expect(screen.getByRole('row', { name: /^Second task/ })).toBeVisible();
+  });
+
+  it('reruns an open search when the index revision changes and explains capped results', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn(async () =>
+        Response.json({
+          ...result,
+          truncated: true,
+          results: Array.from({ length: 200 }, (_, i) => ({
+            ...result.results[0],
+            id: i ? `match-${i}` : 'codex-two',
+          })),
+        }),
+      )
+      .mockResolvedValueOnce(Response.json({ ...result, results: [] }));
+    vi.stubGlobal('fetch', fetchMock);
+    const props = { sessions, selectedId: 'pi-one', onSelect: vi.fn(), promptRevision: '1' };
+    const { rerender } = render(SessionPicker, { props });
+    await fireEvent.click(button());
+    await type('orchard');
+    await debounce();
+    expect(screen.getByText('No sessions found.')).toBeVisible();
+    await rerender({ ...props, promptRevision: '2' });
+    await debounce();
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(search()).toHaveValue('orchard');
+    expect(screen.getByRole('row', { name: /^Second task/ })).toBeVisible();
+    expect(screen.getByText(/Showing the first 200 prompt matches.*Add more words/)).toBeVisible();
+    expect(screen.queryByText('1 session matches.')).not.toBeInTheDocument();
   });
 
   it('clears prompt snippets and indexing progress when the search is cleared', async () => {
@@ -166,7 +197,11 @@ describe('prompt search', () => {
       expect(fetchMock).toHaveBeenCalledTimes(1);
       expect(grid()).toHaveTextContent('First task');
       expect(grid()).not.toHaveTextContent('Second task');
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(
+        screen.getByText(
+          'Prompt search failed. Only titles and other catalogue fields were searched.',
+        ),
+      ).toBeVisible();
       expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
     },
   );
@@ -245,8 +280,12 @@ describe('session table control', () => {
     setup();
     await fireEvent.click(button());
     await fireEvent.input(search(), { target: { value: 'absent' } });
-    expect(screen.getByText('No sessions match these filters.')).toBeVisible();
-    await fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
+    expect(screen.getByText('No sessions found.')).toBeVisible();
+    expect(screen.queryByText('0 sessions match.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText('The open session is hidden by these filters.'),
+    ).not.toBeInTheDocument();
+    await fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(search()).toHaveValue('');
   });
   it('combines costs and preserves narrow separators and distinct references', async () => {
@@ -343,7 +382,9 @@ it('ignores saved filters on arrival and writes only sort and child sessions', a
       screen.queryByText('The open session is hidden by these filters.'),
     ).not.toBeInTheDocument();
     await fireEvent.input(search(), { target: { value: 'absent' } });
-    expect(screen.getByText('The open session is hidden by these filters.')).toBeVisible();
+    expect(
+      screen.queryByText('The open session is hidden by these filters.'),
+    ).not.toBeInTheDocument();
     expect(storage.setItem).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Child sessions' }));
     const calls = storage.setItem.mock.calls;

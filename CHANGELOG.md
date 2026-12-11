@@ -20,6 +20,8 @@
 
 - Use `--pi-root` to replace Pi's default session folders without turning off other sources. Use `--no-default-sources` to read only the locations you give. `--session-root` still works as before until 1.0. `--vscode-user-dir` now accepts the `User` folder or its parent.
 
+- Session search updates as prompts are indexed, says when results are capped or prompt search fails, and gives you one clear action.
+
 - Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
 - Updated SQLite to fix a security issue when reading a session database that another user can modify, and updated the JSON parser to fix a crash while reading a session.

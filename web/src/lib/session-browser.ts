@@ -94,6 +94,14 @@ export function harnessOf(s: Session): NonNullable<Session['harness']> {
     'pi'
   );
 }
+export function pickerTitle(s: Session): string {
+  return s.displayName.replace(/(?:\s+\(fork\)){2,}$/i, ' (fork)');
+}
+
+export function pickerFirstPrompt(s: Session): string {
+  return s.firstPrompt?.replace(/^\s*#{1,6}[ \t]+/, '') ?? '';
+}
+
 export function projectBranchLine(s: Session): string {
   return [projectOf(s), s.gitBranch].filter(Boolean).join(' · ');
 }
@@ -124,7 +132,6 @@ export function matches(s: Session, text: string, models: string[] = []): boolea
 }
 export function activeFilters(s: SessionBrowserState): number {
   return (
-    Number(!!s.search.trim()) +
     Number(!!s.project) +
     Number(!!s.model) +
     Number(s.changed !== 'any') +
