@@ -1,3 +1,5 @@
+mod common;
+
 use rusqlite::Connection;
 use serde_json::Value;
 use std::{
@@ -574,10 +576,7 @@ fn caches_unavailable_figures_and_leaves_opencode_figures_out_of_sqlite() {
     fs::remove_file(&fixture.log).unwrap();
     let source = fixture.directory.path().join("opencode.db");
     let db = Connection::open(&source).unwrap();
-    db.execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
-        .unwrap();
-    db.execute_batch(include_str!("../fixtures/opencode/simple.sql"))
-        .unwrap();
+    common::seed_legacy_opencode(&db);
     drop(db);
     let server = fixture.start(
         &["--opencode-db", source.to_str().unwrap()],
@@ -620,10 +619,7 @@ fn cache_path_cannot_be_an_opencode_db_or_its_wal() {
     let db = Connection::open(&source).unwrap();
     db.execute_batch("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;")
         .unwrap();
-    db.execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
-        .unwrap();
-    db.execute_batch(include_str!("../fixtures/opencode/simple.sql"))
-        .unwrap();
+    common::seed_legacy_opencode(&db);
     let before_db = fs::read(&source).unwrap();
     let before_wal = fs::read(&wal).unwrap();
     for path in [&source, &wal] {
@@ -1063,12 +1059,7 @@ fn opencode_search_replaces_committed_prompts_and_refreshes_on_restart() {
     let legacy_path = fixture.directory.path().join("legacy.db");
     let legacy = Connection::open(&legacy_path).unwrap();
     legacy.execute_batch("PRAGMA journal_mode=WAL").unwrap();
-    legacy
-        .execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
-        .unwrap();
-    legacy
-        .execute_batch(include_str!("../fixtures/opencode/simple.sql"))
-        .unwrap();
+    common::seed_legacy_opencode(&legacy);
     legacy.execute_batch(
         r#"INSERT INTO session VALUES
           ('ses_bad', NULL, '/synthetic', 'Unreadable', '1.4.0', 10, 100, NULL, NULL),
@@ -1373,10 +1364,7 @@ fn opencode_search_refreshes_for_database_replacement_and_deletion() {
     let replacement = fixture.directory.path().join("new.db");
     for path in [&source, &replacement] {
         let db = Connection::open(path).unwrap();
-        db.execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
-            .unwrap();
-        db.execute_batch(include_str!("../fixtures/opencode/simple.sql"))
-            .unwrap();
+        common::seed_legacy_opencode(&db);
         if path == &replacement {
             db.execute(
                 "UPDATE part SET data = json_set(data, '$.text', 'replacementprompt') WHERE id = 'prt_user'",

@@ -1,3 +1,5 @@
+mod common;
+
 use std::{
     io::{BufRead, BufReader},
     net::TcpListener,
@@ -154,10 +156,7 @@ fn commands_reject_ambiguous_session_references_and_explain_how_to_choose() {
             let paths = [root.join("first.db"), root.join("second.db")];
             for path in &paths {
                 let db = rusqlite::Connection::open(path).unwrap();
-                db.execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
-                    .unwrap();
-                db.execute_batch(include_str!("../fixtures/opencode/simple.sql"))
-                    .unwrap();
+                common::seed_legacy_opencode(&db);
             }
             ("--opencode-db", paths.clone(), paths, "database")
         },
