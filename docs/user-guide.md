@@ -34,6 +34,8 @@ The server's [prompt search API](data-semantics.md#prompt-search-api) searches t
 
 Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable the API and stop indexing prompts. A server with prompt search disabled drops the prompt tables when it becomes the cache writer. To remove the cache files themselves, stop the servers using them and delete the files.
 
+**Duration** is the time between the recorded session start and the latest recorded activity. It stays unknown if either time is missing. It does not use the file's last change time.
+
 The table shows fewer columns when the picker has less room. **Filters (n)** opens the filter controls on narrower pickers, where `n` counts the active filters other than search. The **Child sessions** checkbox is a display preference and is not counted.
 
 | Picker width | What changes |

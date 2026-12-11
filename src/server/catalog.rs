@@ -614,6 +614,7 @@ pub(super) fn discover_cached(
                 display_name: listing.display_name,
                 working_directory: listing.working_directory,
                 started_at: listing.started_at,
+                last_activity_at: None,
                 byte_size: Some(metadata.len()),
                 modified_at: metadata.modified().ok().map(DateTime::<Utc>::from),
                 modified_nanos,

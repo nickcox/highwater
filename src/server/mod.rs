@@ -225,6 +225,9 @@ pub(crate) struct SessionFile {
     pub(crate) display_name: String,
     pub(crate) working_directory: Option<String>,
     pub(crate) started_at: Option<DateTime<Utc>>,
+    /// Some sources provide activity time during discovery; others need the figures worker.
+    #[serde(skip)]
+    last_activity_at: Option<DateTime<Utc>>,
     byte_size: Option<u64>,
     pub(crate) modified_at: Option<DateTime<Utc>>,
     pub(crate) harness: Harness,

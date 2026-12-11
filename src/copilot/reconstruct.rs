@@ -178,6 +178,7 @@ impl UserTurn {
 #[derive(Default)]
 struct State {
     track_context: bool,
+    last_activity_ms: Option<i64>,
     prompt_records: Vec<PromptRecord>,
     session_id: Option<String>,
     working_directory: Option<String>,
@@ -296,6 +297,19 @@ impl State {
         }
         let at = timestamp_ms(record);
         let kind = record.get("type").and_then(Value::as_str).unwrap_or("");
+        if kind.starts_with("assistant.")
+            || kind.starts_with("tool.execution_")
+            || matches!(
+                kind,
+                "user.message"
+                    | "abort"
+                    | "model.call_failure"
+                    | "session.usage_record"
+                    | "session.compaction_complete"
+            )
+        {
+            self.last_activity_ms = self.last_activity_ms.max(at);
+        }
         match kind {
             "session.start" => {
                 self.session_id = text(data, "sessionId").or(self.session_id.take());
@@ -1119,6 +1133,7 @@ impl State {
             }
         }
         NormalizedSession {
+            last_activity_ms: self.last_activity_ms,
             prompt_records: self.prompt_records,
             turns: self.user_turns.finish(),
             id,

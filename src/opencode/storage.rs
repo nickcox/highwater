@@ -851,12 +851,20 @@ pub(super) fn discover_with_uncached_prompts(
     })
 }
 
-/// Project calls for the session table without building context.
-pub(crate) fn load_calls(
+/// Read calls and last activity for the session table without building context.
+pub(crate) fn load_figures(
+    path: &Path,
+    native_id: &str,
+) -> Result<(Vec<NormalizedModelCall>, Option<i64>), StorageError> {
+    load_figures_with_selection(path, native_id, SessionSelection::ById)
+}
+
+#[cfg(test)]
+pub(super) fn load_calls(
     path: &Path,
     native_id: &str,
 ) -> Result<Vec<NormalizedModelCall>, StorageError> {
-    load_calls_with_selection(path, native_id, SessionSelection::ById)
+    load_figures(path, native_id).map(|(calls, _)| calls)
 }
 
 #[cfg(test)]
@@ -864,14 +872,14 @@ pub(super) fn load_calls_with_unfiltered_selection(
     path: &Path,
     native_id: &str,
 ) -> Result<Vec<NormalizedModelCall>, StorageError> {
-    load_calls_with_selection(path, native_id, SessionSelection::All)
+    load_figures_with_selection(path, native_id, SessionSelection::All).map(|(calls, _)| calls)
 }
 
-fn load_calls_with_selection(
+fn load_figures_with_selection(
     path: &Path,
     native_id: &str,
     selection: SessionSelection,
-) -> Result<Vec<NormalizedModelCall>, StorageError> {
+) -> Result<(Vec<NormalizedModelCall>, Option<i64>), StorageError> {
     let limits = (MAX_ROWS, MAX_SNAPSHOT_BYTES);
     let mut connection = open(path, None)?;
     let tx = connection.transaction()?;
@@ -913,7 +921,7 @@ fn load_calls_with_selection(
             .legacy_messages(&messages, OutputAccounting::Unknown)
             .map_err(|_| StorageError::InvalidRecords)?;
     }
-    Ok(replay.into_calls())
+    Ok(replay.into_figures())
 }
 
 pub(crate) fn load_session(

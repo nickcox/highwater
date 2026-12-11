@@ -343,6 +343,7 @@ fn vscode_copilot_entry(
         started_at: listing
             .created_at_ms
             .and_then(DateTime::<Utc>::from_timestamp_millis),
+        last_activity_at: None,
         byte_size: Some(file.stamp.byte_size),
         modified_at: file.modified.map(DateTime::<Utc>::from),
         modified_nanos: file.stamp.modified_nanos,
@@ -430,6 +431,10 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
         path: file.path,
         reader: crate::source::FileReader::ClaudeCode(file.kind),
     });
+    let last_activity_at = listing
+        .last_activity_at
+        .as_deref()
+        .and_then(|timestamp| timestamp.parse::<DateTime<Utc>>().ok());
     SessionFile {
         git_branch: listing.git_branch,
         git_branches: listing.git_branches,
@@ -444,11 +449,8 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
             .as_deref()
             .and_then(|timestamp| timestamp.parse::<DateTime<Utc>>().ok()),
         byte_size: Some(file.stamp.byte_size),
-        modified_at: listing
-            .last_activity_at
-            .as_deref()
-            .and_then(|timestamp| timestamp.parse::<DateTime<Utc>>().ok())
-            .or_else(|| file.modified.map(DateTime::<Utc>::from)),
+        last_activity_at,
+        modified_at: last_activity_at.or_else(|| file.modified.map(DateTime::<Utc>::from)),
         modified_nanos: file.stamp.modified_nanos,
         harness: locator.harness(),
         parent_reference: session_id
@@ -554,6 +556,7 @@ fn codex_entry(
             .started_at
             .as_deref()
             .and_then(|timestamp| timestamp.parse::<DateTime<Utc>>().ok()),
+        last_activity_at: None,
         byte_size: Some(file.stamp.byte_size),
         modified_at: file.modified.map(DateTime::<Utc>::from),
         modified_nanos: file.stamp.modified_nanos,
@@ -654,6 +657,7 @@ fn copilot_entry(
             .created_at
             .as_deref()
             .and_then(|timestamp| timestamp.parse::<DateTime<Utc>>().ok()),
+        last_activity_at: None,
         byte_size: Some(file.stamp.byte_size),
         modified_at: file.modified.map(DateTime::<Utc>::from),
         modified_nanos: file.stamp.modified_nanos,
@@ -944,6 +948,7 @@ impl MixedScanner {
                             started_at: DateTime::<Utc>::from_timestamp_millis(
                                 session.created_at_ms,
                             ),
+                            last_activity_at: None,
                             byte_size: None,
                             modified_at: DateTime::<Utc>::from_timestamp_millis(
                                 session.updated_at_ms,

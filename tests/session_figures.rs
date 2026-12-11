@@ -78,11 +78,17 @@ impl Server {
         (status[..3].parse().unwrap(), body.to_owned())
     }
 
-    fn sessions(&self) -> Vec<Value> {
+    fn catalogue(&self) -> Value {
         let (status, body) = self.get("/api/sessions", None);
         assert_eq!(status, 200, "{body}");
-        let catalogue: Value = serde_json::from_str(&body).expect("catalogue JSON");
-        catalogue["sessions"].as_array().expect("sessions").clone()
+        serde_json::from_str(&body).expect("catalogue JSON")
+    }
+
+    fn sessions(&self) -> Vec<Value> {
+        self.catalogue()["sessions"]
+            .as_array()
+            .expect("sessions")
+            .clone()
     }
 
     fn session(&self) -> Value {
@@ -109,8 +115,16 @@ fn no_session_figures_keeps_catalogue_fields_absent() {
             .collect();
         let enabled = enabled_fixture.start(&[], &settings);
         wait_for(|| {
-            let session = enabled.session();
-            session["total"].is_object() && session["calls"].is_object()
+            let catalogue = enabled.catalogue();
+            let session = &catalogue["sessions"][0];
+            assert_eq!(catalogue["figures"]["enabled"], true);
+            assert_eq!(catalogue["figures"]["total"], 1);
+            if session["total"].is_object() && session["calls"].is_object() {
+                assert_eq!(catalogue["figures"]["checked"], 1);
+                true
+            } else {
+                false
+            }
         });
     }
 
@@ -130,7 +144,12 @@ fn no_session_figures_keeps_catalogue_fields_absent() {
     let deadline = Instant::now() + Duration::from_secs(1);
     loop {
         for server in &disabled {
-            let session = server.session();
+            let catalogue = server.catalogue();
+            let session = &catalogue["sessions"][0];
+            assert_eq!(
+                catalogue["figures"],
+                serde_json::json!({"enabled":false,"checked":0,"total":1})
+            );
             assert!(session.get("total").is_none());
             assert!(session.get("calls").is_none());
         }
@@ -801,6 +820,48 @@ fn file_prompts_backfill_missing_rows_and_changed_rules_on_a_figures_hit() {
 }
 
 #[test]
+fn activity_time_never_falls_back_to_a_copied_logs_modification_time() {
+    for activity in [None, Some("2026-01-01T00:02:00Z")] {
+        let fixture = prompt_fixture();
+        if let Some(activity) = activity {
+            let mut rows: Vec<Value> = fs::read_to_string(&fixture.log)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            rows.last_mut().unwrap()["timestamp"] = activity.into();
+            rows.push(
+                serde_json::json!({"type":"session_info","id":"rename","parentId":"a2",
+                "name":"New title","timestamp":"2026-12-11T00:00:00Z"}),
+            );
+            let text = rows
+                .iter()
+                .map(|row| format!("{row}\n"))
+                .collect::<String>();
+            fs::write(&fixture.log, text).unwrap();
+        }
+        // A copy can get a new modification time without adding conversation records.
+        let modified = SystemTime::UNIX_EPOCH + Duration::from_secs(1_800_000_000);
+        fs::File::options()
+            .write(true)
+            .open(&fixture.log)
+            .unwrap()
+            .set_times(FileTimes::new().set_modified(modified))
+            .unwrap();
+        let server = fixture.start(&["--no-session-cache"], &[]);
+        wait_for_calls(&server, 2);
+        let entry = server.session();
+        assert_eq!(entry["startedAt"], "2026-01-01T00:00:00Z");
+        assert_eq!(
+            entry["modifiedAt"],
+            chrono::DateTime::<chrono::Utc>::from(modified)
+                .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+        );
+        assert_eq!(entry["lastActivityAt"].as_str(), activity);
+    }
+}
+
+#[test]
 fn prompt_search_contract() {
     let fixture = prompt_fixture();
     let server = fixture.start(&["--no-session-cache"], &[]);
@@ -809,6 +870,7 @@ fn prompt_search_contract() {
 
     let response = search(&server, "synthetic+ques");
     assert_eq!(response["total"], 1);
+    assert_eq!(response["truncated"], false);
     assert_eq!(response["results"].as_array().unwrap().len(), 1);
     let result = &response["results"][0];
     assert_eq!(result["id"], server.session()["id"]);
@@ -1126,7 +1188,7 @@ fn unreadable_file_counts_as_indexed_with_empty_text() {
     wait_for_index(&server, 1);
     assert_eq!(
         search(&server, "synthetic"),
-        serde_json::json!({"indexed": 1, "total": 1, "results": []})
+        serde_json::json!({"indexed": 1, "total": 1, "truncated": false, "results": []})
     );
     let db = Connection::open(&fixture.cache).unwrap();
     let text: String = db
@@ -1239,7 +1301,7 @@ fn writer_with_search_disabled_removes_an_existing_index() {
     wait_for(|| reader.session()["calls"].is_object());
     assert_eq!(
         search(&reader, "question"),
-        serde_json::json!({"indexed": 0, "total": 1, "results": []})
+        serde_json::json!({"indexed": 0, "total": 1, "truncated": false, "results": []})
     );
     drop(disabled);
     wait_for_index(&reader, 1);

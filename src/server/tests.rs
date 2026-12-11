@@ -96,6 +96,7 @@ fn fixture_session_with_locator(
         display_name: "fixture".into(),
         working_directory: None,
         started_at: None,
+        last_activity_at: None,
         byte_size: Some(1),
         modified_at: None,
         harness: locator.harness(),
@@ -124,6 +125,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
             models: Vec::new(),
         }),
         cost: None,
+        last_activity_ms: None,
     };
     catalog
         .install_totals(vec![(key, figures(1), true)])

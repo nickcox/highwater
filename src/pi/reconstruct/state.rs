@@ -422,9 +422,10 @@ impl ReconstructionState {
     }
 
     /// Visibility filtering, pruning, and output ordering happen only here.
-    pub(super) fn finish(mut self) -> NormalizedSession {
+    pub(super) fn finish(mut self, last_activity_ms: Option<i64>) -> NormalizedSession {
         self.finish_turn(true);
         NormalizedSession {
+            last_activity_ms,
             prompt_records: Vec::new(),
             turns: self.turns,
             id: self.id,

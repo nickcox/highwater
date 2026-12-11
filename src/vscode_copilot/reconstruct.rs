@@ -108,11 +108,22 @@ pub(super) fn reconstruct(
             .insert(Limitation::MissingHistoricalToolDefinitions);
     }
     let working_directory = state.working_directory.clone();
+    let last_activity_ms = requests
+        .iter()
+        .filter_map(|request| request.get("timestamp")?.as_i64())
+        .chain(
+            state
+                .calls
+                .iter()
+                .filter_map(|call| call.timestamps.recorded_at_ms),
+        )
+        .max();
     Ok(Reconstruction {
         limitations: std::mem::take(&mut state.limitations),
         session: state.finish(
             id,
             prompt_records,
+            last_activity_ms,
             text(session.get("customTitle")),
             working_directory,
             SourceDescriptor {
@@ -872,6 +883,7 @@ impl<'t> State<'t> {
         self,
         id: String,
         prompt_records: Vec<PromptRecord>,
+        last_activity_ms: Option<i64>,
         title: Option<String>,
         working_directory: Option<String>,
         source: SourceDescriptor,
@@ -889,6 +901,7 @@ impl<'t> State<'t> {
             }
         }
         NormalizedSession {
+            last_activity_ms,
             prompt_records,
             id,
             source,

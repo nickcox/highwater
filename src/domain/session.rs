@@ -25,6 +25,8 @@ pub(crate) struct NormalizedSession {
     pub source: SourceDescriptor,
     pub title: Option<String>,
     pub working_directory: Option<String>,
+    /// Latest recorded conversation activity, not filesystem or session metadata time.
+    pub last_activity_ms: Option<i64>,
     /// Prompt records on the loaded branch, in source order, independent of call presence.
     pub prompt_records: Vec<super::prompt::PromptRecord>,
     pub context_items: Vec<NormalizedContextItem>,

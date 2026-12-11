@@ -1093,6 +1093,8 @@ impl State<'_> {
             })
             .collect();
         NormalizedSession {
+            // The catalogue reader already finds the last activity in the transcript.
+            last_activity_ms: None,
             prompt_records: Vec::new(),
             turns,
             id,

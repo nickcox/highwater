@@ -9,6 +9,7 @@ export interface SessionListItem {
   displayName: string;
   workingDirectory: string | null;
   startedAt: string | null;
+  lastActivityAt?: string;
   byteSize: number | null;
   modifiedAt: string | null;
   harness?: 'pi' | 'opencode' | 'claude-code' | 'codex' | 'copilot' | 'vscode-copilot';

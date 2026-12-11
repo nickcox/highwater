@@ -26,6 +26,8 @@
 
 - The session picker shows progress as figures are read, explains partial figures and child session totals in the row, and hides figure controls when figures are off.
 
+- Session duration uses recorded activity, not the time the log file was last changed or copied.
+
 - Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
 - Updated SQLite to fix a security issue when reading a session database that another user can modify, and updated the JSON parser to fix a crash while reading a session.

@@ -51,6 +51,7 @@ pub(super) enum SessionTotal {
 pub(super) struct SessionTotals {
     pub(super) cost: Option<SessionTotal>,
     pub(super) calls: Option<SessionCalls>,
+    pub(super) last_activity_ms: Option<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -109,10 +110,14 @@ impl TotalKey {
                 database,
                 native_id,
             } => {
-                let calls = crate::opencode::storage::load_calls(database, native_id).ok();
+                let loaded = crate::opencode::storage::load_figures(database, native_id).ok();
                 return ReadResult::Current(Read {
                     prompts: None,
-                    figures: call_figures(calls.as_deref().map(|calls| (calls, Harness::OpenCode))),
+                    figures: call_figures(
+                        loaded
+                            .as_ref()
+                            .map(|(calls, at)| (calls.as_slice(), Harness::OpenCode, *at)),
+                    ),
                 });
             }
             SessionLocator::File(file) => file,
@@ -212,19 +217,26 @@ fn file_prompt_text(loaded: Option<&NormalizedSession>) -> String {
 }
 
 fn file_figures(loaded: Option<&NormalizedSession>) -> SessionTotals {
-    call_figures(loaded.map(|session| (session.model_calls.as_slice(), session.source.kind)))
+    call_figures(loaded.map(|session| {
+        (
+            session.model_calls.as_slice(),
+            session.source.kind,
+            session.last_activity_ms,
+        )
+    }))
 }
 
-fn call_figures(loaded: Option<(&[NormalizedModelCall], Harness)>) -> SessionTotals {
+fn call_figures(loaded: Option<(&[NormalizedModelCall], Harness, Option<i64>)>) -> SessionTotals {
     SessionTotals {
-        cost: loaded.map(|(calls, harness)| SessionTotal::Estimate {
+        cost: loaded.map(|(calls, harness, _)| SessionTotal::Estimate {
             summary: crate::pricing::summarize(
                 calls
                     .iter()
                     .map(|call| crate::analysis::assess_cost(call, harness)),
             ),
         }),
-        calls: loaded.map(|(calls, _)| SessionCalls::of(calls)),
+        calls: loaded.map(|(calls, _, _)| SessionCalls::of(calls)),
+        last_activity_ms: loaded.and_then(|(_, _, at)| at),
     }
 }
 

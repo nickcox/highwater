@@ -19,6 +19,7 @@ pub(super) fn fake_session() -> NormalizedSession {
         }],
     };
     NormalizedSession {
+        last_activity_ms: None,
         prompt_records: Vec::new(),
         turns: Vec::new(),
         id: "fake".into(),

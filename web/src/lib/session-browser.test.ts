@@ -2,6 +2,9 @@ import { describe, it, expect } from 'vitest';
 import type { SessionListItem } from './api/client';
 import {
   defaults,
+  formatDuration,
+  pickerFirstPrompt,
+  pickerTitle,
   restore,
   matches,
   browserEntries,
@@ -40,6 +43,27 @@ const total = (usd: number, high = usd, unknownCalls = 0) => ({
   },
 });
 describe('session browser', () => {
+  it('uses recorded activity for duration and sorts unknown durations last', () => {
+    const copied = session('copied', { modifiedAt: '2026-12-11T00:00:00Z' });
+    const recent = { ...copied, lastActivityAt: '2026-01-01T00:02:00Z' };
+    expect(formatDuration(copied)).toBe('Unknown');
+    expect(formatDuration(recent)).toBe('2 min');
+    expect(formatDuration({ ...recent, startedAt: '2026-02-01T00:00:00Z' })).toBe('Unknown');
+    expect(formatDuration({ ...recent, lastActivityAt: recent.startedAt! })).toBe('0 min');
+    const state = { ...defaults(), sort: { key: 'duration', direction: 'desc' } } as const;
+    expect(
+      browserEntries([session('unknown'), recent], state).map((row) => row.session.id),
+    ).toEqual(['copied', 'unknown']);
+  });
+  it('shows one fork marker and removes Markdown heading marks from the first prompt', () => {
+    const row = session('one', {
+      displayName: 'Review (fork) (fork) (fork)',
+      firstPrompt: '## Review',
+    });
+    expect(pickerTitle(row)).toBe('Review (fork)');
+    expect(pickerFirstPrompt(row)).toBe('Review');
+    expect(pickerFirstPrompt({ ...row, firstPrompt: '#123' })).toBe('#123');
+  });
   it('shows recorded branches without changing project grouping', () => {
     const s = session('a', { gitBranch: 'topic', gitBranches: ['main', 'topic'] });
     expect(projectBranchLine(s)).toBe('traffic-apps · topic');

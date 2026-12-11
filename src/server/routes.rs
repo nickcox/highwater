@@ -113,6 +113,8 @@ struct FiguresProgress {
 struct ListedSession<'a> {
     #[serde(flatten)]
     session: &'a SessionFile,
+    #[serde(rename = "lastActivityAt", skip_serializing_if = "Option::is_none")]
+    last_activity_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     total: Option<&'a Option<super::totals::SessionTotal>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -160,18 +162,25 @@ fn list_response(
         .sessions
         .iter()
         .map(|session| {
-            let (total, calls) = if !snapshot.figures_enabled {
-                (None, None)
+            let (total, calls, worker_activity) = if !snapshot.figures_enabled {
+                (None, None, None)
             } else if let Some(key) = snapshot.total_keys.get(session.source_locator()) {
                 checked += usize::from(snapshot.totals.contains_key(key));
                 let figures = snapshot.figures(key);
-                (figures.map(|row| &row.cost), figures.map(|row| &row.calls))
+                (
+                    figures.map(|row| &row.cost),
+                    figures.map(|row| &row.calls),
+                    figures
+                        .and_then(|row| row.last_activity_ms)
+                        .and_then(chrono::DateTime::from_timestamp_millis),
+                )
             } else {
                 checked += 1;
-                (Some(&None), Some(&None))
+                (Some(&None), Some(&None), None)
             };
             ListedSession {
                 session,
+                last_activity_at: session.last_activity_at.or(worker_activity),
                 total,
                 calls,
             }

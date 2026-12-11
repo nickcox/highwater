@@ -129,14 +129,23 @@ fn reconstruct_selected(
     let tool_invocations = collect_tool_invocations(entries, &selected);
     let forked_at = header.and_then(|header| super::prompt::forked_at(&header.value));
     let mut state = ReconstructionState::new(id, working_directory, source, track_context);
+    let mut last_activity_ms = None;
 
     for entry_index in &selected {
-        state.record_timestamp(timestamp(&entries[*entry_index]).map(|at| at.timestamp_millis()));
-        let inherited = forked_at.is_some_and(|forked_at| {
-            timestamp(&entries[*entry_index]).is_some_and(|at| at < forked_at)
-        });
+        let entry = &entries[*entry_index];
+        let at = timestamp(entry);
+        state.record_timestamp(at.map(|at| at.timestamp_millis()));
+        let inherited = forked_at.is_some_and(|forked_at| at.is_some_and(|at| at < forked_at));
+        if !inherited
+            && matches!(
+                entry.kind.as_str(),
+                "message" | "compaction" | "custom_message" | "branch_summary"
+            )
+        {
+            last_activity_ms = last_activity_ms.max(at.map(|at| at.timestamp_millis()));
+        }
         match interpret::interpret(
-            &entries[*entry_index],
+            entry,
             &state.id,
             state.working_directory.as_deref(),
             &branch_positions,
@@ -197,7 +206,7 @@ fn reconstruct_selected(
             interpret::SelectedEntry::Ignored => {}
         }
     }
-    let mut session = state.finish();
+    let mut session = state.finish(last_activity_ms);
     let mut source_order = selected;
     source_order.sort_unstable();
     session.prompt_records = source_order

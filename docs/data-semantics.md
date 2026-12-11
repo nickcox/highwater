@@ -196,6 +196,8 @@ Catalogue entries have optional `gitBranch`, the last recorded Git branch other 
 
 Catalogue entries also have optional `calls`: `{count, peakInput, models}`, worked out in the same background pass as costs. As for `total`, a missing field means the session has not been read yet and `null` means no figures are available, for example because the session cannot be loaded.
 
+Each catalogue row can include `lastActivityAt`, a UTC timestamp from recorded conversation activity. Claude Code provides it during discovery. For other sources it becomes available as the figures worker reads conversations with timestamped messages, requests or call and turn events. The field is omitted when the reader has no activity timestamp. **Duration** is the elapsed time from `startedAt` to `lastActivityAt`, and is unknown when either is missing or activity predates the start. `modifiedAt` still supplies **Last changed**, with the same source-specific meaning as before; it is not a fallback for duration.
+
 The session list's `figures` object has `enabled`, `checked` and `total`. `total` is the number of catalogue rows, including child sessions. When enabled, `checked` counts sessions checked for the current source revision, even if no figures were found, and sessions with no readable source stamp. When disabled, `checked` is zero. The picker uses this to show progress and to hide figure columns and filters when figures are off.
 
 While a session file is still being written, the catalogue can show figures from its latest complete read. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed.

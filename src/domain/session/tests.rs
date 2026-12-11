@@ -61,6 +61,7 @@ fn finish_reconstruction_keeps_unread_compaction_summaries() {
             details: CompactionDetails::default(),
         };
     let session = NormalizedSession {
+        last_activity_ms: None,
         prompt_records: Vec::new(),
         id: "test".into(),
         source: SourceDescriptor {

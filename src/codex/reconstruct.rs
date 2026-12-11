@@ -41,6 +41,7 @@ struct TurnStart {
 #[derive(Default)]
 struct State {
     track_context: bool,
+    last_activity_ms: Option<i64>,
     prompt_records: Vec<PromptRecord>,
     pending_turn: Option<TurnStart>,
     prompt_reader: super::prompt::Reader,
@@ -145,12 +146,28 @@ impl State {
     fn apply(&mut self, line: usize, record: &Value) {
         self.prompt_records
             .extend(self.prompt_reader.record(record));
+        let at = timestamp_ms(record);
         if let Some(turn) = self.pending_turn.as_mut() {
-            turn.latest_at_ms = timestamp_ms(record).or(turn.latest_at_ms);
+            turn.latest_at_ms = at.or(turn.latest_at_ms);
         }
         let payload = record.get("payload").unwrap_or(&Value::Null);
         let kind = payload.get("type").and_then(Value::as_str).unwrap_or("");
-        match record.get("type").and_then(Value::as_str) {
+        let record_type = record.get("type").and_then(Value::as_str);
+        if matches!(record_type, Some("response_item" | "compacted"))
+            || (record_type == Some("event_msg")
+                && matches!(
+                    kind,
+                    "task_started"
+                        | "task_complete"
+                        | "turn_aborted"
+                        | "user_message"
+                        | "agent_message"
+                        | "token_count"
+                ))
+        {
+            self.last_activity_ms = self.last_activity_ms.max(at);
+        }
+        match record_type {
             Some("session_meta") => self.apply_meta(payload),
             Some("turn_context") => {
                 self.model = text(payload, "model").or(self.model.take());
@@ -167,8 +184,8 @@ impl State {
                         id,
                         first_call: self.calls.len(),
                         prompt: None,
-                        started_at_ms: timestamp_ms(record),
-                        latest_at_ms: timestamp_ms(record),
+                        started_at_ms: at,
+                        latest_at_ms: at,
                     });
                 }
                 "user_message" => {
@@ -182,7 +199,7 @@ impl State {
                     }
                 }
                 "task_complete" | "turn_aborted" => {
-                    self.record_turn(payload, kind, timestamp_ms(record));
+                    self.record_turn(payload, kind, at);
                 }
                 "token_count" => self.apply_usage(payload),
                 _ => {}
@@ -1041,6 +1058,7 @@ impl State {
             }
         }
         NormalizedSession {
+            last_activity_ms: self.last_activity_ms,
             prompt_records,
             turns,
             id,

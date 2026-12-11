@@ -29,6 +29,7 @@ async fn ambiguous_short_references_never_select_an_arbitrary_file() {
         display_name: "first".into(),
         working_directory: None,
         started_at: None,
+        last_activity_at: None,
         byte_size: Some(1),
         modified_at: None,
         harness: locator.harness(),

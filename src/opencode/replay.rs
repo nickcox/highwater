@@ -234,6 +234,7 @@ impl State {
         let mut state = State {
             track_context,
             session: NormalizedSession {
+                last_activity_ms: None,
                 prompt_records: Vec::new(),
                 turns: Vec::new(),
                 id: metadata.id,
@@ -274,6 +275,7 @@ impl State {
         message: &MessageRecord,
         accounting: OutputAccounting,
     ) -> Result<(), ReplayError> {
+        self.record_activity(message);
         modern::replay(self, message, accounting)
     }
 
@@ -284,6 +286,7 @@ impl State {
     ) -> Result<(), ReplayError> {
         let mut users = HashMap::new();
         for message in messages {
+            self.record_activity(message);
             match text(&message.data, "role")? {
                 "user" => {
                     if users.insert(message.id.as_str(), message).is_some() {
@@ -298,8 +301,17 @@ impl State {
         Ok(())
     }
 
-    pub(super) fn into_calls(self) -> Vec<NormalizedModelCall> {
-        self.session.model_calls
+    fn record_activity(&mut self, message: &MessageRecord) {
+        self.session.last_activity_ms = self.session.last_activity_ms.max(
+            [message.created_at_ms, message.updated_at_ms]
+                .into_iter()
+                .chain(message.parts.iter().map(|part| part.updated_at_ms))
+                .max(),
+        );
+    }
+
+    pub(super) fn into_figures(self) -> (Vec<NormalizedModelCall>, Option<i64>) {
+        (self.session.model_calls, self.session.last_activity_ms)
     }
 }
 

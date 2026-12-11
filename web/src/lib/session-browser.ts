@@ -283,12 +283,12 @@ export function tooltip(s: Session): string {
 }
 export function duration(s: Session): number | null {
   const start = Date.parse(s.startedAt ?? ''),
-    end = Date.parse(s.modifiedAt ?? '');
-  return Number.isFinite(start) && Number.isFinite(end) ? Math.max(0, end - start) : null;
+    end = Date.parse(s.lastActivityAt ?? '');
+  return Number.isFinite(start) && Number.isFinite(end) && end >= start ? end - start : null;
 }
 export function formatDuration(s: Session): string {
   const ms = duration(s);
-  if (ms === null) return '';
+  if (ms === null) return 'Unknown';
   const minutes = ms / 60000;
   return minutes < 60
     ? `${Math.round(minutes)} min`

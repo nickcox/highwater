@@ -626,6 +626,7 @@ fn valid_zero_call_terminal_summary_is_accepted() {
         presence: Vec::new(),
     };
     let session = NormalizedSession {
+        last_activity_ms: None,
         prompt_records: Vec::new(),
         turns: Vec::new(),
         id: "terminal".into(),
