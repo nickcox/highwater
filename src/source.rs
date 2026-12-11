@@ -7,7 +7,7 @@ use crate::{
         replay::{self, ReplayError},
         storage::{self, StorageError},
     },
-    pi::PiSourceAdapter,
+    pi,
 };
 use std::{
     collections::BTreeSet,
@@ -184,7 +184,7 @@ pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedS
     match locator.reader {
         FileReader::Pi => {
             let file = File::open(&locator.path).map_err(SourceError::Io)?;
-            Ok(PiSourceAdapter.parse_figures(&mut BufReader::new(file))?)
+            Ok(pi::parse_figures(&mut BufReader::new(file))?)
         }
         FileReader::ClaudeCode(kind) => crate::claude_code::load_for_figures(&locator.path, kind)
             .map(|loaded| loaded.session)
@@ -206,7 +206,7 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
     let path = &locator.path;
     match locator.reader {
         FileReader::Pi => {
-            let (normalized, stats) = PiSourceAdapter.parse_path_with_stats(path)?;
+            let (normalized, stats) = pi::parse_path_with_stats(path)?;
             Ok(LoadedSession {
                 normalized,
                 stats: LoadStats {
@@ -291,7 +291,6 @@ pub(crate) fn analyze_reconstructed(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::SessionSourceAdapter;
 
     #[test]
     fn pi_loading_preserves_existing_normalization_and_stats() {
@@ -304,11 +303,10 @@ mod tests {
             None,
         )
         .expect("source loading");
-        let expected = PiSourceAdapter
-            .parse(&mut std::io::BufReader::new(
-                std::fs::File::open(path).expect("fixture"),
-            ))
-            .expect("Pi baseline");
+        let expected = pi::parse(&mut std::io::BufReader::new(
+            std::fs::File::open(path).expect("fixture"),
+        ))
+        .expect("Pi baseline");
         assert_eq!(loaded.normalized.id, expected.id);
         assert_eq!(
             loaded.normalized.model_calls.len(),

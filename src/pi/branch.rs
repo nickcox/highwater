@@ -54,28 +54,10 @@ pub(super) fn select_branch(entries: &[PiEntry]) -> Result<Vec<usize>, SourceErr
         .map(|(index, _)| index)
         .ok_or_else(|| SourceError::InvalidStructure("session has no branch leaf".into()))?;
     let mut chain = Vec::new();
-    let mut visited = HashSet::new();
     let mut current = Some(leaf_index);
     while let Some(index) = current {
-        let entry = &entries[index];
-        if !visited.insert(entry.id.as_str()) {
-            return Err(SourceError::InvalidStructure(format!(
-                "cycle detected while following parent chain at {}",
-                entry.id
-            )));
-        }
         chain.push(index);
-        current = entry
-            .parent
-            .as_deref()
-            .map(|parent| {
-                map.get(parent).copied().ok_or_else(|| {
-                    SourceError::InvalidStructure(format!(
-                        "broken parent link: missing entry {parent}"
-                    ))
-                })
-            })
-            .transpose()?;
+        current = entries[index].parent.as_deref().map(|parent| map[parent]);
     }
     chain.reverse();
     Ok(chain)

@@ -16,9 +16,6 @@ use std::{
     io::BufRead,
 };
 
-#[derive(Debug, Default, Clone, Copy)]
-pub(crate) struct PiSourceAdapter;
-
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct PiParseStats {
     pub entries: usize,
@@ -39,63 +36,49 @@ fn source_error_from_parse(error: PiParseError) -> SourceError {
     }
 }
 
-impl SessionSourceAdapter for PiSourceAdapter {
-    fn source_descriptor(&self) -> SourceDescriptor {
-        SourceDescriptor {
-            kind: Harness::Pi,
-            version: "jsonl-v1".into(),
-            cost_basis: CostBasis::PiModelRates,
-        }
-    }
-
-    fn parse(&self, input: &mut dyn BufRead) -> Result<NormalizedSession, SourceError> {
-        self.replay(input, true).map(|(session, _)| session)
-    }
+#[cfg(test)]
+pub(crate) fn parse(input: &mut dyn BufRead) -> Result<NormalizedSession, SourceError> {
+    replay(input, true).map(|(session, _)| session)
 }
 
-impl PiSourceAdapter {
-    pub(crate) fn parse_figures(
-        &self,
-        input: &mut dyn BufRead,
-    ) -> Result<NormalizedSession, SourceError> {
-        self.replay(input, false).map(|(session, _)| session)
-    }
+pub(crate) fn parse_figures(input: &mut dyn BufRead) -> Result<NormalizedSession, SourceError> {
+    replay(input, false).map(|(session, _)| session)
+}
 
-    fn replay(
-        &self,
-        input: &mut dyn BufRead,
-        track_context: bool,
-    ) -> Result<(NormalizedSession, PiParseStats), SourceError> {
-        let entries = parse_reader(input).map_err(source_error_from_parse)?;
-        let selected = select_branch(&entries)?;
-        let selected_entries = selected.len();
-        let session =
-            reconstruct_selected(&entries, self.source_descriptor(), selected, track_context)?;
-        Ok((
-            session,
-            PiParseStats {
-                entries: entries.len(),
-                selected_entries,
-            },
-        ))
-    }
+pub(crate) fn parse_path_with_stats(
+    path: &std::path::Path,
+) -> Result<(NormalizedSession, PiParseStats), SourceError> {
+    let file = std::fs::File::open(path).map_err(SourceError::Io)?;
+    replay(&mut std::io::BufReader::new(file), true)
+}
 
-    pub(crate) fn parse_path_with_stats(
-        &self,
-        path: &std::path::Path,
-    ) -> Result<(NormalizedSession, PiParseStats), SourceError> {
-        let file = std::fs::File::open(path).map_err(SourceError::Io)?;
-        let mut reader = std::io::BufReader::new(file);
-        self.replay(&mut reader, true)
-    }
+fn replay(
+    input: &mut dyn BufRead,
+    track_context: bool,
+) -> Result<(NormalizedSession, PiParseStats), SourceError> {
+    let entries = parse_reader(input).map_err(source_error_from_parse)?;
+    let selected = select_branch(&entries)?;
+    let selected_entries = selected.len();
+    let session = reconstruct_selected(&entries, selected, track_context)?;
+    Ok((
+        session,
+        PiParseStats {
+            entries: entries.len(),
+            selected_entries,
+        },
+    ))
 }
 
 fn reconstruct_selected(
     entries: &[PiEntry],
-    source: SourceDescriptor,
     selected: Vec<usize>,
     track_context: bool,
 ) -> Result<NormalizedSession, SourceError> {
+    let source = SourceDescriptor {
+        kind: Harness::Pi,
+        version: "jsonl-v1".into(),
+        cost_basis: CostBasis::PiModelRates,
+    };
     let header = entries.iter().find(|entry| entry.kind == "session");
     let id = header
         .and_then(|entry| entry.value.get("id"))

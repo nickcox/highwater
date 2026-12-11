@@ -5,7 +5,7 @@ use super::{
     test_support::{analysis_with_controlled_estimates, fake_session},
     *,
 };
-use crate::pi::PiSourceAdapter;
+use crate::pi;
 use std::{fs, io::Cursor, path::PathBuf};
 
 fn config(policy: TokenizationPolicy) -> AnalysisConfig {
@@ -167,10 +167,10 @@ fn export_live_contract() {
             TokenizationPolicy::Heuristic,
             TokenizationPolicy::Off,
         ] {
-            let session = PiSourceAdapter
-                .parse_path_with_stats(&PathBuf::from(format!("fixtures/pi/{fixture}.jsonl")))
-                .expect("fixture")
-                .0;
+            let session =
+                pi::parse_path_with_stats(&PathBuf::from(format!("fixtures/pi/{fixture}.jsonl")))
+                    .expect("fixture")
+                    .0;
             push(
                 &mut cases,
                 &format!("fixture-{fixture}-{}", policy.as_str()),
@@ -508,11 +508,11 @@ fn export_live_contract() {
     ));
     let source = format!("{{\"type\":\"session\",\"id\":\"unsafe\",\"version\":3}}\n{{\"type\":\"message\",\"id\":\"call\",\"message\":{{\"role\":\"assistant\",\"usage\":{{\"input\":{}}}}}}}", MAX_SAFE_JSON_INTEGER + 1);
     assert!(matches!(
-        PiSourceAdapter.parse(&mut Cursor::new(source)),
+        pi::parse(&mut Cursor::new(source)),
         Err(SourceError::UnsafeInteger { .. })
     ));
     assert!(matches!(
-        PiSourceAdapter.parse_path_with_stats(&PathBuf::from("fixtures/pi/malformed-parent.jsonl")),
+        pi::parse_path_with_stats(&PathBuf::from("fixtures/pi/malformed-parent.jsonl")),
         Err(SourceError::InvalidStructure(_))
     ));
 

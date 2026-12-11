@@ -16,7 +16,7 @@ use crate::{
     discovery::FileStamp,
     domain::prompt::{append_prompt, typed_prompts},
     domain::{Harness, NormalizedModelCall, NormalizedSession},
-    pi::reconstruct::PiSourceAdapter,
+    pi,
     session_totals::SessionCalls,
     source::{FileLocator, FileReader, SessionLocator},
 };
@@ -172,9 +172,7 @@ impl TotalKey {
         let end = bytes.iter().rposition(|byte| *byte == b'\n')?;
         bytes.truncate(end + 1);
         let loaded = match file.reader {
-            FileReader::Pi => PiSourceAdapter
-                .parse_figures(&mut Cursor::new(&bytes))
-                .ok()?,
+            FileReader::Pi => pi::parse_figures(&mut Cursor::new(&bytes)).ok()?,
             FileReader::ClaudeCode(kind) => {
                 crate::claude_code::load_reader(bytes.as_slice(), kind, false)
                     .ok()?

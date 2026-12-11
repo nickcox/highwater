@@ -127,9 +127,7 @@ fn recorded_pi_output_and_optional_reasoning_remain_separate_without_changing_to
 
 fn fixture(name: &str) -> NormalizedSession {
     let file = File::open(format!("fixtures/pi/{name}.jsonl")).expect("fixture");
-    PiSourceAdapter
-        .parse(&mut BufReader::new(file))
-        .expect("normalized fixture")
+    parse(&mut BufReader::new(file)).expect("normalized fixture")
 }
 
 fn parse_records(records: &[Value]) -> NormalizedSession {
@@ -138,9 +136,7 @@ fn parse_records(records: &[Value]) -> NormalizedSession {
         .map(|record| serde_json::to_string(record).expect("JSON record"))
         .collect::<Vec<_>>()
         .join("\n");
-    PiSourceAdapter
-        .parse(&mut Cursor::new(jsonl))
-        .expect("normalized test session")
+    parse(&mut Cursor::new(jsonl)).expect("normalized test session")
 }
 
 #[test]
@@ -322,9 +318,8 @@ fn normalized_fixture_parity() {
 #[test]
 fn reader_and_path_stats_share_reconstruction() {
     let reader_session = fixture("simple");
-    let (path_session, stats) = PiSourceAdapter
-        .parse_path_with_stats(Path::new("fixtures/pi/simple.jsonl"))
-        .expect("path fixture");
+    let (path_session, stats) =
+        parse_path_with_stats(Path::new("fixtures/pi/simple.jsonl")).expect("path fixture");
     assert!(stats.entries >= stats.selected_entries);
     assert_eq!(reader_session.id, path_session.id);
     assert_eq!(
@@ -1231,9 +1226,7 @@ fn file_labels_follow_the_recording_systems_path_style_on_every_platform() {
 #[test]
 fn malformed_parent_is_reported_by_adapter() {
     let file = File::open("fixtures/pi/malformed-parent.jsonl").expect("fixture");
-    let error = PiSourceAdapter
-        .parse(&mut BufReader::new(file))
-        .expect_err("must fail");
+    let error = parse(&mut BufReader::new(file)).expect_err("must fail");
     assert!(error.to_string().contains("broken parent link"));
     assert!(matches!(error, SourceError::InvalidStructure(_)));
 }
@@ -1273,9 +1266,8 @@ fn compaction_summary_is_required_but_explicit_empty_is_supported() {
             .map(|record| serde_json::to_string(record).expect("JSON record"))
             .collect::<Vec<_>>()
             .join("\n");
-        let error = PiSourceAdapter
-            .parse(&mut Cursor::new(jsonl))
-            .expect_err("missing or invalid summary must fail");
+        let error =
+            parse(&mut Cursor::new(jsonl)).expect_err("missing or invalid summary must fail");
         assert!(matches!(error, SourceError::RequiredField { .. }));
     }
 
@@ -1335,9 +1327,7 @@ fn selected_source_usage_above_safe_integer_is_rejected() {
         .map(|record| serde_json::to_string(record).expect("JSON record"))
         .collect::<Vec<_>>()
         .join("\n");
-    let error = PiSourceAdapter
-        .parse(&mut Cursor::new(jsonl))
-        .expect_err("unsafe usage must fail");
+    let error = parse(&mut Cursor::new(jsonl)).expect_err("unsafe usage must fail");
     assert!(matches!(
         error,
         SourceError::UnsafeInteger {

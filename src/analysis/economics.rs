@@ -608,25 +608,23 @@ fn count_status(counts: &mut crate::api::EconomicsStatusCounts, status: Economic
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{domain::SessionSourceAdapter, pi::PiSourceAdapter};
+    use crate::pi;
     use std::io::Cursor;
 
     fn fixture_calls() -> Vec<NormalizedModelCall> {
         let fixture = include_str!("../../fixtures/pi/economics-policies.jsonl");
-        let session = PiSourceAdapter
-            .parse(&mut Cursor::new(fixture))
-            .expect("economics policy fixture parses");
+        let session =
+            pi::parse(&mut Cursor::new(fixture)).expect("economics policy fixture parses");
         session.model_calls
     }
 
     #[test]
     fn copilot_responses_preserves_three_buckets_and_qualified_model_rate_costs() {
-        let calls = PiSourceAdapter
-            .parse(&mut Cursor::new(include_str!(
-                "../../fixtures/pi/copilot-economics.jsonl"
-            )))
-            .unwrap()
-            .model_calls;
+        let calls = pi::parse(&mut Cursor::new(include_str!(
+            "../../fixtures/pi/copilot-economics.jsonl"
+        )))
+        .unwrap()
+        .model_calls;
         let (derived, summary) = derive(&calls);
         let fill = &derived[1];
         assert_eq!(

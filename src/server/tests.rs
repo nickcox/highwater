@@ -1,5 +1,5 @@
 use super::*;
-use crate::{analysis::analyze, api::Analysis, domain::SourceError, pi::PiSourceAdapter};
+use crate::{analysis::analyze, api::Analysis, domain::SourceError, pi};
 use futures_util::StreamExt;
 use std::{
     fs as std_fs,
@@ -1449,8 +1449,7 @@ fn analysis_cache_reuses_entries_and_evicts_oldest() {
         perf_diagnostics: false,
     };
     let analysis = analyze(
-        PiSourceAdapter
-            .parse_path_with_stats(FsPath::new("fixtures/pi/simple.jsonl"))
+        pi::parse_path_with_stats(FsPath::new("fixtures/pi/simple.jsonl"))
             .map(|(session, _)| session)
             .expect("fixture"),
         config,

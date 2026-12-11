@@ -12,9 +12,7 @@ fn session(messages: Vec<Value>) -> NormalizedSession {
         parent = Some(id);
         lines.push(value.to_string());
     }
-    PiSourceAdapter
-        .parse(&mut Cursor::new(lines.join("\n")))
-        .expect("session")
+    parse(&mut Cursor::new(lines.join("\n"))).expect("session")
 }
 fn sys(value: Value) -> Value {
     json!({"type":"message", "message":value})
@@ -52,17 +50,14 @@ fn source_section_order_and_patch_reinsertion_match_javascript() {
         r#"{"type":"message","id":"drop","parentId":"c1","message":{"role":"system","content":"","sections":{"z":null,"1":null}}}"#.to_owned(),
         r#"{"type":"message","id":"add","parentId":"drop","message":{"role":"system","content":"","sections":{"z":"Z","1":"One"}}}"#.to_owned(),
         { let mut c=call(); c["id"]=json!("c2");c["parentId"]=json!("add");c.to_string() }];
-    let s = PiSourceAdapter
-        .parse(&mut Cursor::new(lines.join("\n")))
-        .unwrap();
+    let s = parse(&mut Cursor::new(lines.join("\n"))).unwrap();
     assert_eq!(text_at(&s, 0), "One\n\nTwo\n\nZ\n\nA");
     assert_eq!(text_at(&s, 1), "One\n\nTwo\n\nA\n\nZ");
 }
 #[test]
 fn recorded_declarations_are_estimated_nonzero_and_provider_accounting_stays_independent() {
     use crate::analysis::{analyze, AnalysisConfig, TokenizationPolicy};
-    let s = PiSourceAdapter
-        .parse_path_with_stats(Path::new("fixtures/pi/system-context.jsonl"))
+    let s = parse_path_with_stats(Path::new("fixtures/pi/system-context.jsonl"))
         .unwrap()
         .0;
     assert!(text_at(&s, 0).starts_with("You are a coding assistant."));
@@ -505,14 +500,13 @@ fn selected_branch_excludes_sibling_prompt_updates() {
             c
         },
     ];
-    let s = PiSourceAdapter
-        .parse(&mut Cursor::new(
-            records
-                .iter()
-                .map(Value::to_string)
-                .collect::<Vec<_>>()
-                .join("\n"),
-        ))
-        .unwrap();
+    let s = parse(&mut Cursor::new(
+        records
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n"),
+    ))
+    .unwrap();
     assert_eq!(text_at(&s, 0), "root\n\nright");
 }

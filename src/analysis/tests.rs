@@ -1,5 +1,4 @@
 use super::*;
-use crate::domain::{SessionSourceAdapter, SourceError};
 
 use super::test_support::{analysis_with_controlled_estimates, fake_session};
 
@@ -70,11 +69,11 @@ fn recorded_cost_component_capability_is_independent_of_economics_policy() {
 
 #[test]
 fn inconsistent_placeholder_evidence_is_rejected_before_projection() {
-    use crate::pi::PiSourceAdapter;
-    let original = PiSourceAdapter
-        .parse_path_with_stats(std::path::Path::new("fixtures/pi/failed-usage.jsonl"))
-        .expect("fixture")
-        .0;
+    use crate::pi;
+    let original =
+        pi::parse_path_with_stats(std::path::Path::new("fixtures/pi/failed-usage.jsonl"))
+            .expect("fixture")
+            .0;
     for mutation in 0..4 {
         let mut session = original.clone();
         let usage = &mut session.model_calls[1].reported_usage;
@@ -100,9 +99,8 @@ fn inconsistent_placeholder_evidence_is_rejected_before_projection() {
 
 #[test]
 fn failed_usage_placeholders_do_not_become_measurements_or_complete_rollups() {
-    use crate::pi::PiSourceAdapter;
-    let session = PiSourceAdapter
-        .parse_path_with_stats(std::path::Path::new("fixtures/pi/failed-usage.jsonl"))
+    use crate::pi;
+    let session = pi::parse_path_with_stats(std::path::Path::new("fixtures/pi/failed-usage.jsonl"))
         .expect("fixture")
         .0;
     let analysis = analyze(
@@ -295,38 +293,6 @@ fn session_token_turn_overflow_preserves_valid_items_but_not_a_partial_subtotal(
         3
     );
     assert_exhausted_session_exposure(&analysis, 3, 3);
-}
-
-struct FakeSourceAdapter;
-
-impl SessionSourceAdapter for FakeSourceAdapter {
-    fn source_descriptor(&self) -> SourceDescriptor {
-        SourceDescriptor {
-            kind: Harness::Test("fake"),
-            version: "test-v1".into(),
-            cost_basis: CostBasis::Unknown,
-        }
-    }
-
-    fn parse(&self, _input: &mut dyn std::io::BufRead) -> Result<NormalizedSession, SourceError> {
-        Ok(fake_session())
-    }
-}
-
-#[test]
-fn analysis_accepts_a_source_neutral_fake_adapter() {
-    let mut input = std::io::Cursor::new(Vec::<u8>::new());
-    let normalized = FakeSourceAdapter.parse(&mut input).expect("fake source");
-    let analysis = analyze(
-        normalized,
-        AnalysisConfig {
-            tokenization: TokenizationPolicy::Heuristic,
-            perf_diagnostics: false,
-        },
-    )
-    .expect("analysis");
-    assert_eq!(analysis.session.source.as_str(), "fake");
-    assert_eq!(analysis.context_items[0].id, "opaque-item");
 }
 
 #[test]
@@ -1028,11 +994,11 @@ fn known_framing_requires_text_only_chat_composition() {
 
 #[test]
 fn transition_and_age_metrics_include_partial_estimates_and_say_so() {
-    use crate::pi::PiSourceAdapter;
-    let session = PiSourceAdapter
-        .parse_path_with_stats(std::path::Path::new("fixtures/pi/system-context.jsonl"))
-        .expect("fixture")
-        .0;
+    use crate::pi;
+    let session =
+        pi::parse_path_with_stats(std::path::Path::new("fixtures/pi/system-context.jsonl"))
+            .expect("fixture")
+            .0;
     let analysis = analyze(
         session,
         AnalysisConfig {

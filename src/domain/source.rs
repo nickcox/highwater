@@ -1,5 +1,4 @@
-use super::{NormalizedSession, SourceDescriptor};
-use std::{io, io::BufRead};
+use std::io;
 use thiserror::Error;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -10,13 +9,6 @@ pub(crate) enum CostBasis {
     PiModelRates,
     SourceModelRates,
     ProviderReported,
-}
-
-/// Boundary implemented by each supported session-file source.
-pub(crate) trait SessionSourceAdapter {
-    fn source_descriptor(&self) -> SourceDescriptor;
-    #[allow(dead_code)]
-    fn parse(&self, input: &mut dyn BufRead) -> Result<NormalizedSession, SourceError>;
 }
 
 #[derive(Debug, Error)]

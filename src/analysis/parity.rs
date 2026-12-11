@@ -1,13 +1,11 @@
 use super::*;
-use crate::{domain::SessionSourceAdapter, pi::PiSourceAdapter};
+use crate::pi;
 use std::{fs::File, io::BufReader};
 
 #[test]
 fn transitions_borrow_shared_ids_in_context_order() {
     let mut reader = BufReader::new(File::open("fixtures/pi/compaction.jsonl").expect("fixture"));
-    let session = PiSourceAdapter
-        .parse(&mut reader)
-        .expect("normalized fixture");
+    let session = pi::parse(&mut reader).expect("normalized fixture");
     let validated = validate_normalized_session(&session).expect("valid fixture");
     let prepared = preparation::prepare(
         &session,
@@ -92,9 +90,7 @@ fn fixture_outputs_match_pinned_digest() {
             let mut reader = BufReader::new(
                 File::open(format!("fixtures/pi/{fixture}.jsonl")).expect("fixture"),
             );
-            let session = PiSourceAdapter
-                .parse(&mut reader)
-                .expect("normalized fixture");
+            let session = pi::parse(&mut reader).expect("normalized fixture");
             let validated = validate_normalized_session(&session).expect("valid fixture");
             let prepared = preparation::prepare(
                 &session,
