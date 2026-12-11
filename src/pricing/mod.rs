@@ -10,7 +10,7 @@ mod table;
 mod tests;
 
 pub(crate) use calculate::TokenCounts;
-use calculate::{cost, Amount};
+use calculate::{cost, one_hour_cache_write_rate, Amount};
 pub(crate) use report::summarize;
 use std::sync::OnceLock;
 pub(crate) use table::{Billing, PriceTable, StartBasis};
@@ -259,7 +259,7 @@ pub(crate) fn assess(table: &PriceTable, call: CallToPrice<'_>) -> CostAssessmen
 
 /// A call's input prices, at the rates `assess` uses: the provider's listed rate for
 /// per-token billing, or the lab's API rate for a subscription. Rates are US dollars per
-/// token; a missing cache rate falls back to the input rate, as for OpenAI models.
+/// token; cache reads and short cache writes without a listed rate use the input rate.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct InputPrice {
     pub input: f64,
@@ -312,12 +312,7 @@ pub(crate) fn input_price(table: &PriceTable, call: CallToPrice<'_>) -> Option<I
         input: per_token(rates.input),
         cache_read: per_token(rates.cache_read.unwrap_or(rates.input)),
         cache_write: per_token(rates.cache_write.unwrap_or(rates.input)),
-        // The same one-hour multiplier used by calculate::cost.
-        cache_write_1h: per_token(if rates.cache_write.is_some() {
-            rates.input * 2.0
-        } else {
-            rates.input
-        }),
+        cache_write_1h: per_token(one_hour_cache_write_rate(rates.input)),
         prompt_cost,
         output_cost,
     })

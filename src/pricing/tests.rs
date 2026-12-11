@@ -199,6 +199,34 @@ fn cost_falls_back_to_input_rate_and_doubles_it_for_one_hour_writes() {
 }
 
 #[test]
+fn one_hour_input_price_matches_assessment_without_a_listed_short_write_rate() {
+    let table = embedded();
+    let usage = ReportedUsage {
+        cache_write: Some(1_000_000),
+        cache_write_1h: Some(1_000_000),
+        ..usage(0, 0, 0, None)
+    };
+    for (date, short_write_rate) in [
+        ("2025-06-01T00:00:00Z", 15.0),
+        ("2025-06-24T00:00:00Z", 18.75),
+    ] {
+        let call = call(
+            Harness::Pi,
+            "anthropic",
+            "claude-opus-4-20250514",
+            date,
+            &usage,
+        );
+        let price = input_price(table, call).expect("input rates");
+        let assessed = assess(table, call);
+        close(Some(price.cache_write * 1_000_000.0), short_write_rate);
+        close(Some(price.cache_write_1h * 1_000_000.0), 30.0);
+        close(price.prompt_cost, 30.0);
+        close(assessed.amount, 30.0);
+    }
+}
+
+#[test]
 fn per_token_call_with_a_recorded_cost_keeps_it() {
     let usage = usage(1_000, 0, 100, Some(0.25));
     let assessed = assess(

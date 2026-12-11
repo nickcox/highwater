@@ -23,10 +23,13 @@ pub(crate) struct Amount {
 
 const PER_MILLION: f64 = 1_000_000.0;
 
+pub(super) fn one_hour_cache_write_rate(input: f64) -> f64 {
+    input * 2.0
+}
+
 /// A tier applies when the whole prompt (uncached input plus cache reads and writes)
-/// exceeds its size; the largest such tier wins. A missing cache rate falls back to the
-/// input rate. One-hour cache writes cost twice the input rate, as Anthropic charges;
-/// only Anthropic models record them separately.
+/// exceeds its size; the largest such tier wins. Missing cache-read and short cache-write
+/// rates fall back to the input rate.
 pub(crate) fn cost(rates: &Rates, tokens: TokenCounts) -> Option<Amount> {
     if tokens.cache_write_1h > tokens.cache_write || tokens.output_high < tokens.output_low {
         return None;
@@ -54,7 +57,7 @@ pub(crate) fn cost(rates: &Rates, tokens: TokenCounts) -> Option<Amount> {
     let prompt_cost = tokens.input as f64 * input
         + tokens.cache_read as f64 * cache_read
         + short_write as f64 * cache_write
-        + tokens.cache_write_1h as f64 * input * 2.0;
+        + tokens.cache_write_1h as f64 * one_hour_cache_write_rate(input);
     let low = (prompt_cost + tokens.output_low as f64 * output) / PER_MILLION;
     let high = (prompt_cost + tokens.output_high as f64 * output) / PER_MILLION;
     (low.is_finite() && high.is_finite()).then_some(Amount { low, high })

@@ -4,6 +4,8 @@
 
 - The call inspector shows the cost breakdown recorded by Copilot app and CLI and no longer shows empty cost breakdown fields for OpenCode.
 
+- Cache-miss estimates in `highwater report` now use the one-hour write rate even when the price data has no short write rate.
+
 - The Context River starts in **Item types**. In **Items**, clicking a band pins the call you clicked; **Go to first appearance** pins the first call that included the item. Chart help now names the call and turn buttons.
 
 - The River's **Item details** button is distinct from **Details** in bb's Latest call panel. Use **Back to latest call** to return from the call inspector. bb also explains the thread card's context bar and how to fix a missing binary path, and no longer warns about newer binaries.

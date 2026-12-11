@@ -93,7 +93,7 @@ Every analysis has `reconstruction: {status: "partial"}`, because the transcript
 
 Missing fields stay empty, never zero. The model target is provider `anthropic`, the recorded model ID and API `anthropic-messages`. Cache figures use the `anthropic-messages-cache-v1` policy.
 
-No cost is recorded per call. The transcript does not record whether a session used a Claude subscription or an API key, so `billing-modes.toml` treats Claude Code's `anthropic` calls as a subscription and prices them as `apiEquivalent` at Anthropic's rate for API-key use. Highwater does not use the transcript’s running cost total. Title and compaction calls that are not recorded in the transcript do not contribute to the estimate.
+No cost is recorded per call. The transcript does not record whether a session used a Claude subscription or an API key, so `billing-modes.toml` treats Claude Code's `anthropic` calls as a subscription and prices them as `apiEquivalent` at Anthropic's rate for API-key use. One-hour writes are priced at twice the uncached input rate, even when no short write rate is listed. Highwater does not use the transcript’s running cost total. Title and compaction calls that are not recorded in the transcript do not contribute to the estimate.
 
 Only the time each response was written is recorded, so `startedAtMs` is empty and duration and output rate are unavailable. The time since the previous record would include tool run time and waiting, so it is not used.
 
