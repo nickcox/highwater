@@ -296,7 +296,11 @@
         <div class="status-row">
           <p class="live-status">
             <span data-testid="live-status">
-              Live updates: {$sessionController.liveStatus}
+              {$sessionController.liveStatus === 'live'
+                ? 'Watching for changes'
+                : $sessionController.liveStatus === 'reconnecting'
+                  ? 'Reconnecting for live updates'
+                  : 'Live updates unavailable'}
             </span>{#if selectedSessionDetail}<span
                 class="session-detail"
                 title={selectedSessionDetail}

@@ -13,6 +13,7 @@
 </script>
 
 <script lang="ts">
+  import PathLabel from './PathLabel.svelte';
   import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
   const { labels: threadLabels } = useThreadMentions();
   const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
@@ -382,7 +383,7 @@
                       title={`${itemLabel(id)} — ${contribution.detail}`}
                       onclick={() => onSelectItem(id)}
                     >
-                      {itemLabel(id)}<ItemContribution
+                      <PathLabel label={itemLabel(id)} /><ItemContribution
                         value={contribution}
                         descriptionId={`${contributionId}-added-${rowIndex}`}
                       />
@@ -407,7 +408,7 @@
                       title={`${itemLabel(id)} — ${contribution.detail}`}
                       onclick={() => onSelectItem(id)}
                     >
-                      {itemLabel(id)}<ItemContribution
+                      <PathLabel label={itemLabel(id)} /><ItemContribution
                         value={contribution}
                         descriptionId={`${contributionId}-dropped-${rowIndex}`}
                       />

@@ -691,7 +691,9 @@ for (const status of ['unfinished', 'completed'] as const) {
       toWireAnalysis(analysis),
     );
     const turn = page.getByRole('region', { name: 'Turn', exact: true });
-    await expect(turn).toContainText(status === 'unfinished' ? 'No end recorded' : 'Completed');
+    await expect(turn).toContainText(
+      status === 'unfinished' ? 'In progress or no end recorded' : 'Completed',
+    );
     if (status === 'unfinished') await checkTurnLayout(turn);
     await turn.screenshot({ path: '../target/turn-embed-' + status + '.png' });
   });

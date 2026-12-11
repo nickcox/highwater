@@ -6,6 +6,8 @@
 
 - The River's **Item details** button is distinct from **Details** in bb's Latest call panel. Use **Back to latest call** to return from the call inspector. bb also explains the thread card's context bar and how to fix a missing binary path, and no longer warns about newer binaries.
 
+- Live update and unfinished turn messages are clearer. Long paths in item lists keep their file names visible, and the inspector prompts wrap without a stray separator.
+
 - Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
 - Updated SQLite to fix a security issue when reading a session database that another user can modify, and updated the JSON parser to fix a crash while reading a session.

@@ -1,6 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { testAnalysis } from './context-river/test-data';
-import { conciseLifespanLabels, displayItemLabel } from './item-label';
+import { conciseLifespanLabels, displayItemLabel, filenameLabelParts } from './item-label';
+
+it.each([
+  ['Read result · /a/long/project/file.txt', 'Read result · /a/long/project/', 'file.txt'],
+  [
+    'Write · C:\\project folder\\src\\App.svelte',
+    'Write · C:\\project folder\\src\\',
+    'App.svelte',
+  ],
+  ['File · relative/src/main.rs', 'File · relative/src/', 'main.rs'],
+  ['/a/long/project/file.txt', '/a/long/project/', 'file.txt'],
+])('keeps the filename separate when shortening %s', (label, leading, filename) => {
+  expect(filenameLabelParts(label)).toEqual({ leading, filename });
+});
+
+it.each(['Read · https://example.com/src/main.rs', 'User · inspect /src/main.rs'])(
+  'does not shorten %s as a path',
+  (label) => expect(filenameLabelParts(label)).toBeNull(),
+);
 
 describe('displayItemLabel', () => {
   it('prefers nonempty source labels and keeps content previews as a fallback', () => {

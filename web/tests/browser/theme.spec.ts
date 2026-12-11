@@ -8,7 +8,7 @@ const integrated = process.env.HIGHWATER_BROWSER_INTEGRATED === '1';
 
 async function loaded(page: Page) {
   await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
-  await expect(page.getByTestId('live-status')).toHaveText('Live updates: live');
+  await expect(page.getByTestId('live-status')).toHaveText('Watching for changes');
 }
 
 for (const system of ['light', 'dark'] as const) {

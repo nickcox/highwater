@@ -541,7 +541,7 @@ describe('Context River interactions', () => {
       await renderLoaded();
       TestEventSource.instance.onopen?.(new Event('open'));
       await waitFor(() =>
-        expect(screen.getByTestId('live-status')).toHaveTextContent(/^Live updates: live$/),
+        expect(screen.getByTestId('live-status')).toHaveTextContent(/^Watching for changes$/),
       );
       await waitFor(() =>
         expect(screen.queryByRole('status', { name: 'Refresh progress' })).toBeNull(),
@@ -555,7 +555,7 @@ describe('Context River interactions', () => {
         }),
       );
       await waitFor(() =>
-        expect(screen.getByTestId('live-status')).toHaveTextContent('live updates unavailable'),
+        expect(screen.getByTestId('live-status')).toHaveTextContent('Live updates unavailable'),
       );
       expect(geometry).toHaveBeenCalledTimes(previousCalls);
     } finally {

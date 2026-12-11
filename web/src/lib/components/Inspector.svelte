@@ -153,7 +153,7 @@
   .inspector-empty-prompt {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px 0;
+    gap: 4px 12px;
     padding: 0;
     background: transparent;
   }
@@ -164,10 +164,6 @@
     margin: 0;
     color: var(--secondary);
     font-size: var(--text-sm);
-  }
-  .inspector-empty-prompt p + p::before {
-    content: '·';
-    margin: 0 10px;
   }
   .panel-close {
     flex-shrink: 0;

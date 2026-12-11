@@ -2141,7 +2141,7 @@ test('the Context River header uses short labels and wraps the actions only when
       ].map((selector) => document.querySelector(selector)!.getBoundingClientRect().top),
     );
   const header = page.locator('.river-panel .panel-head');
-  // Below 1050px View details joins the header. The action buttons stay together even
+  // Below 1050px Item details joins the header. The action buttons stay together even
   // when the group moves below the title and help button.
   for (const [width, label, wraps] of [
     [1040, 'Copy view link', false],
@@ -2271,6 +2271,42 @@ test('chart help opens within a narrow touch viewport without moving navigation'
     await expect(trigger).toHaveAttribute('aria-expanded', 'false');
   } finally {
     await context.close();
+  }
+});
+
+test('narrow path labels lose directory text before the filename', async ({ page }) => {
+  test.skip(integrated, 'Uses deterministic path labels.');
+  const analysis = testAnalysis();
+  const filename = 'settings.json';
+  const path = `${'long-directory-name/'.repeat(8)}${filename}`;
+  analysis.contextItems[0].label = `Read result · /first/${path}`;
+  analysis.contextItems[1].label = `Read result · /second/${path}`;
+  await page.setViewportSize({ width: 400, height: 900 });
+  await mockApi(page, analysis);
+  await page.goto('/');
+  await assertLoaded(page);
+
+  const prompt = page.getByText('Select an item to inspect its context.', { exact: true });
+  expect(await prompt.evaluate((node) => getComputedStyle(node, '::before').content)).toBe('none');
+
+  await page.getByRole('button', { name: 'Pin model call 1', exact: true }).click();
+  await page.locator('.call-details summary').filter({ hasText: 'Context changes' }).click();
+  const change = page.getByRole('button', {
+    name: `Select added item ${analysis.contextItems[0].label}`,
+  });
+  await page.locator('.lifespan-panel summary').first().click();
+  const lifespan = page.getByRole('button', {
+    name: `Select ${analysis.contextItems[0].label}`,
+    exact: true,
+  });
+  for (const label of [change, lifespan]) {
+    await expect(label.locator('.filename')).toHaveText(filename);
+    expect(
+      await label.locator('.directory').evaluate((node) => node.scrollWidth > node.clientWidth),
+    ).toBe(true);
+    expect(
+      await label.locator('.filename').evaluate((node) => node.scrollWidth <= node.clientWidth),
+    ).toBe(true);
   }
 });
 
@@ -2536,7 +2572,7 @@ test('hover previews are measured and clamped at viewport edges', async ({ page 
   }
 });
 
-test('narrow workspace provides deliberate View details navigation', async ({ page }) => {
+test('Item details takes the narrow workspace to the selected item', async ({ page }) => {
   test.skip(
     integrated,
     'This responsive navigation regression uses deterministic mocked API data.',
@@ -2546,12 +2582,14 @@ test('narrow workspace provides deliberate View details navigation', async ({ pa
   await page.goto('/');
   await assertLoaded(page);
 
-  const viewDetails = page.locator('.river-panel').getByRole('button', { name: 'View details' });
-  await expect(viewDetails).toBeVisible();
-  await viewDetails.click();
-  const inspector = page.locator('#inspector');
-  await expect(inspector).toBeFocused();
-  await expect(inspector).toBeInViewport();
+  const itemDetails = page.locator('.river-panel').getByRole('button', { name: 'Item details' });
+  await expect(itemDetails).toBeDisabled();
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
+  await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
+  await itemDetails.click();
+  const selected = page.locator('#selected-item-summary');
+  await expect(selected).toBeFocused();
+  await expect(selected).toBeInViewport();
 });
 
 test('Composition View details reveals the selected item summary', async ({ page }) => {
@@ -3384,7 +3422,9 @@ for (const status of ['unfinished', 'completed'] as const) {
     await assertLoaded(page);
     await page.getByRole('button', { name: 'Pin model call 4', exact: true }).click();
     const turn = page.getByRole('region', { name: 'Turn', exact: true });
-    await expect(turn).toContainText(status === 'unfinished' ? 'No end recorded' : 'Completed');
+    await expect(turn).toContainText(
+      status === 'unfinished' ? 'In progress or no end recorded' : 'Completed',
+    );
     if (status === 'unfinished') await checkTurnLayout(turn);
     await turn.screenshot({ path: '../target/turn-smoke-' + status + '.png' });
   });

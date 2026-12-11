@@ -51,15 +51,23 @@ interface SuffixNode {
 }
 
 function splitSourcePath(label: string): ParsedSourcePath | null {
-  const match = label.trim().match(/^((?:Read|Write|Edit)(?: result)?)\s*[·:]\s*(.+)$/i);
-  if (!match) return null;
+  const match = label.trim().match(/^((?:Read|Write|Edit)(?: result)?|File)\s*[·:]\s*(.+)$/i);
+  if (!match && !/^(?:[a-z]:[\\/]|[~.]?[\\/])/i.test(label)) return null;
 
-  const prefix = match[1];
-  const path = match[2].trim();
+  const prefix = match?.[1] ?? '';
+  const path = (match?.[2] ?? label).trim();
   if (!/[\\/]/.test(path) || /^[a-z][a-z\d+.-]*:\/\//i.test(path)) return null;
 
   const segments = path.split(/[\\/]/).filter(Boolean);
   return segments.length > 0 ? { prefix, segments } : null;
+}
+
+/** Split off the filename so the directory can be clipped first when space runs out. */
+export function filenameLabelParts(label: string): { leading: string; filename: string } | null {
+  const segments = splitSourcePath(label)?.segments ?? [];
+  const filename = segments[segments.length - 1];
+  if (!filename || !label.endsWith(filename)) return null;
+  return { leading: label.slice(0, -filename.length), filename };
 }
 
 /** Precompute concise labels for one accepted item set in time proportional to path segments. */

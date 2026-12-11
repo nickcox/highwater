@@ -92,7 +92,7 @@
     completed: 'Completed',
     failed: 'Failed',
     interrupted: 'Interrupted',
-    unfinished: 'No end recorded',
+    unfinished: 'In progress or no end recorded',
   };
 </script>
 

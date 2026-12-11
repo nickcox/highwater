@@ -7,7 +7,7 @@ for (const width of [500, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await mockApi(page);
     await page.goto('/');
-    await expect(page.getByTestId('live-status')).toHaveText('Live updates: live');
+    await expect(page.getByTestId('live-status')).toHaveText('Watching for changes');
     await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
     const header = page.locator('.titlebar');
     const status = header.locator('.status-row');

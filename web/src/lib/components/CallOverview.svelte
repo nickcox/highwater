@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PathLabel from './PathLabel.svelte';
   import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
   const { labels: threadLabels } = useThreadMentions();
   const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
@@ -137,7 +138,7 @@
               <li>
                 <span class="change added" aria-hidden="true">+</span>
                 <button type="button" onclick={() => onSelectItem(id)}>
-                  <span class="visually-hidden">Added </span>{label(id)}
+                  <span class="visually-hidden">Added </span><PathLabel label={label(id)} />
                 </button>
                 <span
                   class="size"
@@ -155,7 +156,7 @@
               <li>
                 <span class="change dropped" aria-hidden="true">−</span>
                 <button type="button" onclick={() => onSelectItem(id)}>
-                  <span class="visually-hidden">Dropped </span>{label(id)}
+                  <span class="visually-hidden">Dropped </span><PathLabel label={label(id)} />
                 </button>
                 <span
                   class="size"
@@ -183,7 +184,7 @@
             {#each largest as item (item.id)}
               <li>
                 <button type="button" onclick={() => onSelectItem(item.id)}>
-                  {formatThreadMentions(item.label, $threadLabels)}
+                  <PathLabel label={formatThreadMentions(item.label, $threadLabels)} />
                 </button>
                 <span class="size">
                   {formatMetric(item.tokens)}{item.share === null

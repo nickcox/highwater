@@ -461,7 +461,7 @@ describe('CallDetails change lists', () => {
     render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });
     const turn = screen.getByRole('region', { name: 'Turn' });
     for (const text of [
-      'No end recorded',
+      'In progress or no end recorded',
       'Elapsed',
       '≥ 2 s',
       'Model calls',

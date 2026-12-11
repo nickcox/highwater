@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PathLabel from './PathLabel.svelte';
   import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
   const { labels: threadLabels } = useThreadMentions();
   const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
@@ -560,7 +561,7 @@
                       aria-label={`Select ${fullItemLabel(item)}${item.presence.length === 0 ? '; no model-call presence' : ''}`}
                       onclick={() => onSelectItem(item.id)}
                     >
-                      {label}
+                      <PathLabel {label} />
                     </button>
                     <small>{kindLabel(item.kind)} · {lifetimeLabel(item)}</small>
                   </div>
