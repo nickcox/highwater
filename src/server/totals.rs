@@ -307,6 +307,7 @@ struct Worker {
     index: Option<Index>,
     rebuilding_prompts: bool,
     index_changed: bool,
+    shared_index_stamp: Option<[Option<FileStamp>; 2]>,
     // Include missing figures so a log with no checkpoint is read only once per stamp.
     checked: HashMap<SessionLocator, Checked>,
     indexed_files: HashMap<String, Identity>,
@@ -393,6 +394,9 @@ impl Worker {
             && (changed || self.refresh_at.is_none_or(|at| Instant::now() >= at))
         {
             let rows = self.cache_operation(Cache::try_writer).flatten();
+            let stamp = self.cache.as_ref().and_then(Cache::shared_index_stamp);
+            self.index_changed |= stamp.is_some() && stamp != self.shared_index_stamp;
+            self.shared_index_stamp = stamp;
             if self.cache.is_some() && rows.is_none() {
                 self.refresh_at = Some(Instant::now() + session_cache::RETRY_INTERVAL);
             } else {

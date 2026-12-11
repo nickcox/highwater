@@ -39,6 +39,10 @@ export function harnessName(session: SessionListItem): string {
   return 'Pi';
 }
 
+export function pickerTitle(s: SessionListItem): string {
+  return s.displayName.replace(/(?:\s+\(fork\)){2,}$/i, ' (fork)');
+}
+
 /** Labels for the session button. Each shows the session's last-changed time,
  * which is what the list is sorted by. Identical labels get the file name (or
  * reference) appended so every session can be told apart. */
@@ -53,7 +57,7 @@ export function sessionLabels(
         ?.replace(/[\\/]+$/, '')
         .split(/[\\/]/)
         .pop();
-      const parts = [session.displayName];
+      const parts = [pickerTitle(session)];
       if (project) parts.push(project);
       const changed = formatSessionTime(session.modifiedAt, now);
       if (changed) parts.push(changed);

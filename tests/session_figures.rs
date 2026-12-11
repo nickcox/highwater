@@ -963,6 +963,24 @@ fn reader_searches_writer_index_and_filters_stale_references_before_pruning() {
             .len(),
         2
     );
+    wait_for(|| reader.catalogue()["figures"]["checked"] == 2);
+    let previous = reader.catalogue()["promptRevision"].clone();
+    let db = Connection::open(&fixture.cache).unwrap();
+    db.execute("UPDATE prompts SET text = 'newindextext'", [])
+        .unwrap();
+    drop(db);
+    wait_for(|| reader.catalogue()["promptRevision"] != previous);
+    assert_eq!(
+        search(&reader, "newindextext")["results"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    let db = Connection::open(&fixture.cache).unwrap();
+    db.execute("UPDATE prompts SET text = 'synthetic question'", [])
+        .unwrap();
+    drop(db);
     drop(reader);
     drop(writer);
 

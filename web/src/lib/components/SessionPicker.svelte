@@ -39,7 +39,9 @@
   let browserState = $state(restore(readPreferences()));
   let browsing = $state(false);
   let promptSearchUnavailable = $state<string>();
-  let promptSearchOff = $derived(promptSearchUnavailable === promptRevision);
+  let promptSearchOff = $derived(
+    figures?.enabled === false || promptSearchUnavailable === promptRevision,
+  );
   let sessionButton: HTMLButtonElement;
   const saved = () =>
     JSON.stringify({

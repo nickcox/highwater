@@ -94,12 +94,12 @@ export function harnessOf(s: Session): NonNullable<Session['harness']> {
     'pi'
   );
 }
-export function pickerTitle(s: Session): string {
-  return s.displayName.replace(/(?:\s+\(fork\)){2,}$/i, ' (fork)');
+function withoutHeadingMarker(text: string): string {
+  return text.replace(/^\s*#{1,6}[ \t]+/, '');
 }
 
 export function pickerFirstPrompt(s: Session): string {
-  return s.firstPrompt?.replace(/^\s*#{1,6}[ \t]+/, '') ?? '';
+  return withoutHeadingMarker(s.firstPrompt ?? '');
 }
 
 export function projectBranchLine(s: Session): string {
@@ -390,7 +390,7 @@ export function browserEntries(
     ...e,
     ...costs.get(e.session.id)!,
     ...calls.get(e.session.id)!,
-    promptSnippet: promptMatches?.get(e.session.id),
+    promptSnippet: withoutHeadingMarker(promptMatches?.get(e.session.id) ?? '') || undefined,
   }));
 }
 

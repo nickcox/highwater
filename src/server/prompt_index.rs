@@ -216,6 +216,15 @@ fn read_matches(
     Ok(())
 }
 
+fn is_current(row: &rusqlite::Row<'_>, current: &CurrentSessions<'_>) -> rusqlite::Result<bool> {
+    let (Ok(source), Ok(reference)) = (row.get_ref(0)?.as_str(), row.get_ref(1)?.as_str()) else {
+        return Ok(false);
+    };
+    Ok(current
+        .get(source)
+        .is_some_and(|references| references.contains(reference)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,13 +250,4 @@ mod tests {
             assert_eq!(response.truncated, count > 200);
         }
     }
-}
-
-fn is_current(row: &rusqlite::Row<'_>, current: &CurrentSessions<'_>) -> rusqlite::Result<bool> {
-    let (Ok(source), Ok(reference)) = (row.get_ref(0)?.as_str(), row.get_ref(1)?.as_str()) else {
-        return Ok(false);
-    };
-    Ok(current
-        .get(source)
-        .is_some_and(|references| references.contains(reference)))
 }

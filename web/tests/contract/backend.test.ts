@@ -40,6 +40,7 @@ it('exports the prompt search response expected by the picker', () => {
   expect(response).toEqual({
     indexed: 1,
     total: 1,
+    truncated: false,
     results: [
       {
         id: expect.stringMatching(/^pi-/),

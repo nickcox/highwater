@@ -321,6 +321,19 @@ impl Cache {
         self.writer.is_some()
     }
 
+    /// A shared-cache writer may update the index without this process reading a session.
+    pub(super) fn shared_index_stamp(&self) -> Option<[Option<crate::discovery::FileStamp>; 2]> {
+        if self.is_writer() || self.index.is_none() {
+            return None;
+        }
+        let database = &self.paths.as_ref()?.database;
+        Some([database.clone(), suffix(database, "-wal")].map(|path| {
+            fs::metadata(path)
+                .ok()
+                .map(|metadata| crate::discovery::FileStamp::of(&metadata))
+        }))
+    }
+
     /// Return the rows on acquiring the writer lock. A lock retry alone does
     /// not open SQLite while another server is the writer.
     pub(super) fn try_writer(&mut self) -> Result<Option<Rows>> {

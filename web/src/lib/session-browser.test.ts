@@ -4,7 +4,6 @@ import {
   defaults,
   formatDuration,
   pickerFirstPrompt,
-  pickerTitle,
   restore,
   matches,
   browserEntries,
@@ -18,6 +17,7 @@ import {
   projectBranchLine,
   branchTooltip,
 } from './session-browser';
+import { pickerTitle } from './session-label';
 const session = (id: string, overrides: Partial<SessionListItem> = {}): SessionListItem => ({
   id,
   displayName: id,

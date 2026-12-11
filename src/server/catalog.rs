@@ -274,12 +274,14 @@ impl SessionCatalog {
         if index_changed {
             snapshot.prompt_revision = snapshot.revision;
         }
-        let previous_totals = Arc::make_mut(&mut snapshot.previous_totals);
-        previous_totals.extend(previous);
-        for (key, _) in &current {
-            previous_totals.remove(key.locator());
+        if !previous.is_empty() || !current.is_empty() {
+            let previous_totals = Arc::make_mut(&mut snapshot.previous_totals);
+            previous_totals.extend(previous);
+            for (key, _) in &current {
+                previous_totals.remove(key.locator());
+            }
+            Arc::make_mut(&mut snapshot.totals).extend(current);
         }
-        Arc::make_mut(&mut snapshot.totals).extend(current);
         Ok(Some(snapshot.revision))
     }
 }

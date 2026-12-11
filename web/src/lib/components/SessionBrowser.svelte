@@ -14,7 +14,6 @@
     models,
     projects,
     projectOf,
-    pickerTitle,
     pickerFirstPrompt,
     projectBranchLine,
     branchTooltip,
@@ -24,7 +23,7 @@
     withoutFigureControls,
     type SessionBrowserState,
   } from '../session-browser';
-  import { formatSessionTime, harnessName } from '../session-label';
+  import { formatSessionTime, harnessName, pickerTitle } from '../session-label';
   import { formatInteger, formatMetric } from '../context-river/format';
   let {
     sessions,
@@ -240,7 +239,11 @@
         bind:this={searchInput}
         bind:value={browserState.search}
         aria-label="Search sessions"
-        placeholder="Search title, project, branch, model, prompt or ID"
+        placeholder={!figuresEnabled
+          ? 'Search title, project, branch or ID'
+          : promptSearchOff
+            ? 'Search title, project, branch, model or ID'
+            : 'Search title, project, branch, model, prompt or ID'}
         onkeydown={(event) => {
           if (event.key === 'ArrowDown' && !event.isComposing && entries.length) {
             event.preventDefault();
@@ -371,6 +374,12 @@
       {activeSort.direction === 'asc' ? '↑' : '↓'}
     </button>
   </div>
+  {#if promptResult?.truncated}
+    <p role="status">
+      Prompt matches are limited to {formatInteger(promptResult.results.length)}. Add more words to
+      narrow your search.
+    </p>
+  {/if}
   <div class="scroll">
     <table
       role="grid"
@@ -523,17 +532,14 @@
       </tbody>
     </table>
   </div>
-  <p role="status">
-    {#if promptResult?.truncated}
-      Showing the first {formatInteger(promptResult.results.length)} prompt matches before filters, plus
-      catalogue matches. Add more words to narrow your search.
-    {:else if entries.length === 0}
-      {queryActive ? 'No sessions found.' : 'No sessions match these filters.'}
-    {:else}
+  {#if entries.length === 0}
+    <p role="status">{queryActive ? 'No sessions found.' : 'No sessions match these filters.'}</p>
+  {:else if !promptResult?.truncated}
+    <p role="status">
       {formatInteger(entries.length)}
       {entries.length === 1 ? 'session matches.' : 'sessions match.'}
-    {/if}
-  </p>
+    </p>
+  {/if}
 </div>
 
 <style>
@@ -638,7 +644,7 @@
   }
   .column-duration,
   .column-calls {
-    width: 72px;
+    width: 88px;
   }
   .column-peak {
     width: 90px;
@@ -745,13 +751,14 @@
     .filter-panel.expanded {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      gap: 5px 8px;
       flex-basis: 100%;
-      max-height: 26vh;
+      max-height: 28vh;
       overflow: auto;
     }
-    select {
+    .filter-panel select {
       width: 100%;
+      height: 32px;
     }
     .clear:disabled {
       display: none;

@@ -105,7 +105,7 @@ describe('prompt search', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(search()).toHaveValue('orchard');
     expect(screen.getByRole('row', { name: /^Second task/ })).toBeVisible();
-    expect(screen.getByText(/Showing the first 200 prompt matches.*Add more words/)).toBeVisible();
+    expect(screen.getByText(/Prompt matches are limited to 200.*Add more words/)).toBeVisible();
     expect(screen.queryByText('1 session matches.')).not.toBeInTheDocument();
   });
 
