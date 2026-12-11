@@ -368,17 +368,15 @@ fn read_subagent_metadata(path: &Path) -> SubagentMetadata {
     }
 }
 
-pub(crate) type ListingCache = crate::discovery::ListingCache<TranscriptFile, Listing>;
+pub(crate) type ListingCache = crate::discovery::ListingCache<Listing>;
 
 impl ListedFile for TranscriptFile {
-    type Key = (FileStamp, Option<FileStamp>);
-
     fn path(&self) -> &Path {
         &self.path
     }
 
-    fn key(&self) -> Self::Key {
-        (self.stamp, self.metadata_stamp)
+    fn sidecar_stamp(&self) -> Option<FileStamp> {
+        self.metadata_stamp
     }
 
     fn stamp(&self) -> FileStamp {

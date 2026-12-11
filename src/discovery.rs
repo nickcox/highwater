@@ -40,47 +40,52 @@ impl FileStamp {
 
 /// A discovered session file whose listing can be cached.
 pub(crate) trait ListedFile {
-    /// Everything whose change means the listing must be read again.
-    type Key: PartialEq;
-
     fn path(&self) -> &Path;
-    fn key(&self) -> Self::Key;
-    /// The file's own stamp; a listing is reused only when its modified time is known.
     fn stamp(&self) -> FileStamp;
+    fn sidecar_stamp(&self) -> Option<FileStamp> {
+        None
+    }
 }
+
+type ListingKey = (FileStamp, Option<FileStamp>);
 
 /// Listings keyed by path and stamps, so an unchanged session is not read again on every
 /// catalogue refresh.
-pub(crate) struct ListingCache<F: ListedFile, L> {
-    entries: HashMap<PathBuf, (F::Key, L)>,
-    /// Read attempts since the cache was created, for tests.
+pub(crate) struct ListingCache<L> {
+    entries: HashMap<PathBuf, (ListingKey, L)>,
+    #[cfg(test)]
     pub(crate) reads: usize,
 }
 
-impl<F: ListedFile, L> Default for ListingCache<F, L> {
+impl<L> Default for ListingCache<L> {
     fn default() -> Self {
         Self {
             entries: HashMap::new(),
+            #[cfg(test)]
             reads: 0,
         }
     }
 }
 
-impl<F: ListedFile, L: Clone> ListingCache<F, L> {
+impl<L: Clone> ListingCache<L> {
     /// `Ok(None)` when the file was removed after it was found.
-    pub(crate) fn listing(
+    pub(crate) fn listing<F: ListedFile>(
         &mut self,
         file: &F,
         read: impl FnOnce(&F) -> io::Result<L>,
     ) -> io::Result<Option<L>> {
         let path = file.path();
-        let key = file.key();
+        let stamp = file.stamp();
+        let key = (stamp, file.sidecar_stamp());
         if let Some((cached_key, listing)) = self.entries.get(path) {
-            if *cached_key == key && file.stamp().modified_nanos.is_some() {
+            if *cached_key == key && stamp.modified_nanos.is_some() {
                 return Ok(Some(listing.clone()));
             }
         }
-        self.reads += 1;
+        #[cfg(test)]
+        {
+            self.reads += 1;
+        }
         let listing = match read(file) {
             Ok(listing) => listing,
             Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -90,8 +95,12 @@ impl<F: ListedFile, L: Clone> ListingCache<F, L> {
         Ok(Some(listing))
     }
 
+    pub(crate) fn clear(&mut self) {
+        self.entries.clear();
+    }
+
     /// Forget files that were not found by the latest discovery.
-    pub(crate) fn retain(&mut self, files: &[F]) {
+    pub(crate) fn retain(&mut self, files: &[impl ListedFile]) {
         let current: HashSet<&Path> = files.iter().map(ListedFile::path).collect();
         self.entries
             .retain(|path, _| current.contains(path.as_path()));
@@ -109,14 +118,12 @@ mod tests {
     }
 
     impl ListedFile for TestFile {
-        type Key = (FileStamp, Option<FileStamp>);
-
         fn path(&self) -> &Path {
             Path::new(self.path)
         }
 
-        fn key(&self) -> Self::Key {
-            (self.stamp, self.sidecar)
+        fn sidecar_stamp(&self) -> Option<FileStamp> {
+            self.sidecar
         }
 
         fn stamp(&self) -> FileStamp {
@@ -168,7 +175,7 @@ mod tests {
 
     #[test]
     fn a_removed_file_has_no_listing() {
-        let mut cache = ListingCache::<_, u32>::default();
+        let mut cache = ListingCache::<u32>::default();
         let listing = cache.listing(&file("session"), |_| Err(io::ErrorKind::NotFound.into()));
         assert_eq!(listing.unwrap(), None);
         assert_eq!(cache.reads, 1);

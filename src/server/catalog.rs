@@ -475,18 +475,14 @@ pub(super) struct PiFile {
     stamp: crate::discovery::FileStamp,
 }
 impl crate::discovery::ListedFile for PiFile {
-    type Key = crate::discovery::FileStamp;
     fn path(&self) -> &Path {
         &self.path
     }
-    fn key(&self) -> Self::Key {
-        self.stamp
-    }
-    fn stamp(&self) -> Self::Key {
+    fn stamp(&self) -> crate::discovery::FileStamp {
         self.stamp
     }
 }
-pub(super) type PiListingCache = crate::discovery::ListingCache<PiFile, ListingMetadata>;
+pub(super) type PiListingCache = crate::discovery::ListingCache<ListingMetadata>;
 
 #[cfg(test)]
 pub(super) fn discover(

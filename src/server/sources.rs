@@ -870,7 +870,7 @@ impl MixedScanner {
             match fs::metadata(&source.root) {
                 Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
                     source.last_good.clear();
-                    source.listings.retain(&[]);
+                    source.listings.clear();
                 }
                 _ => match super::catalog::discover_cached(
                     &source.root,

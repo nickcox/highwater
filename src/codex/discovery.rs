@@ -227,17 +227,11 @@ fn read_meta(meta: &Value, listing: &mut Listing) {
 
 /// Listings keyed by path and file stamp, so an unchanged session is not read again on
 /// every catalogue refresh.
-pub(crate) type ListingCache = crate::discovery::ListingCache<SessionFile, Listing>;
+pub(crate) type ListingCache = crate::discovery::ListingCache<Listing>;
 
 impl ListedFile for SessionFile {
-    type Key = FileStamp;
-
     fn path(&self) -> &Path {
         &self.path
-    }
-
-    fn key(&self) -> Self::Key {
-        self.stamp
     }
 
     fn stamp(&self) -> FileStamp {
