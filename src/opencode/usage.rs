@@ -7,17 +7,7 @@ use crate::domain::{
 };
 use serde_json::Value;
 use thiserror::Error;
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) enum OutputAccounting {
-    /// Audited v1.2.24/v1.3.10 getUsage: output already includes reasoning.
-    IncludesReasoning,
-    /// Audited v1.4.0 getUsage: output and reasoning are disjoint.
-    ExcludesReasoning,
-    /// Decide per record from its stored total (see `evident_accounting`); a
-    /// record without that evidence is not given either interpretation.
-    Unknown,
-}
+use OutputReasoningRelationship::{ExcludesReasoning, IncludesReasoning, Unknown};
 
 #[derive(Debug, Error)]
 #[error("opencode usage contains invalid numbers")]
@@ -55,7 +45,7 @@ fn cost(value: Option<&Value>) -> Result<Option<f64>, InvalidUsage> {
 pub(crate) fn evident_accounting(
     tokens: Option<&Value>,
     evidence: Option<&Value>,
-) -> OutputAccounting {
+) -> OutputReasoningRelationship {
     const COUNTERS: [&str; 5] = [
         "/input",
         "/output",
@@ -64,13 +54,13 @@ pub(crate) fn evident_accounting(
         "/cache/write",
     ];
     let (Some(tokens), Some(evidence)) = (tokens, evidence) else {
-        return OutputAccounting::Unknown;
+        return Unknown;
     };
     if COUNTERS
         .iter()
         .any(|pointer| tokens.pointer(pointer) != evidence.pointer(pointer))
     {
-        return OutputAccounting::Unknown;
+        return Unknown;
     }
     let value = |pointer: &str| evidence.pointer(pointer).and_then(Value::as_u64);
     let (Some(total), Some(input), Some(output), Some(reasoning), Some(read), Some(write)) = (
@@ -81,21 +71,19 @@ pub(crate) fn evident_accounting(
         value("/cache/read"),
         value("/cache/write"),
     ) else {
-        return OutputAccounting::Unknown;
+        return Unknown;
     };
     if reasoning == 0 {
-        return OutputAccounting::Unknown;
+        return Unknown;
     }
     let without_reasoning = input
         .checked_add(output)
         .and_then(|sum| sum.checked_add(read))
         .and_then(|sum| sum.checked_add(write));
     match without_reasoning {
-        Some(sum) if total == sum => OutputAccounting::IncludesReasoning,
-        Some(sum) if Some(total) == sum.checked_add(reasoning) => {
-            OutputAccounting::ExcludesReasoning
-        }
-        _ => OutputAccounting::Unknown,
+        Some(sum) if total == sum => IncludesReasoning,
+        Some(sum) if Some(total) == sum.checked_add(reasoning) => ExcludesReasoning,
+        _ => Unknown,
     }
 }
 
@@ -107,7 +95,7 @@ pub(crate) fn normalize(
     tokens: Option<&Value>,
     stored_cost: Option<&Value>,
     measured: bool,
-    policy: OutputAccounting,
+    output_reasoning_relationship: OutputReasoningRelationship,
 ) -> Result<ReportedUsage, InvalidUsage> {
     let tokens = match tokens {
         Some(tokens) if tokens.is_object() => Some(tokens),
@@ -130,26 +118,21 @@ pub(crate) fn normalize(
         return Ok(ReportedUsage::default());
     }
     let recorded_output = output;
-    let output_reasoning_relationship = match policy {
-        OutputAccounting::IncludesReasoning => OutputReasoningRelationship::IncludesReasoning,
-        OutputAccounting::ExcludesReasoning => OutputReasoningRelationship::ExcludesReasoning,
-        OutputAccounting::Unknown => OutputReasoningRelationship::Unknown,
-    };
-    let output = match policy {
-        OutputAccounting::IncludesReasoning => {
+    let output = match output_reasoning_relationship {
+        IncludesReasoning => {
             if matches!((output, reasoning), (Some(output), Some(reasoning)) if reasoning > output)
             {
                 return Err(InvalidUsage);
             }
             output
         }
-        OutputAccounting::ExcludesReasoning => match (output, reasoning) {
+        ExcludesReasoning => match (output, reasoning) {
             (Some(output), Some(reasoning)) => output
                 .checked_add(reasoning)
                 .filter(|value| *value <= MAX_SAFE_JSON_INTEGER),
             _ => None,
         },
-        OutputAccounting::Unknown => match reasoning {
+        Unknown => match reasoning {
             Some(0) => output,
             _ => None,
         },
@@ -181,21 +164,16 @@ mod tests {
     fn older_and_newer_output_policies_include_reasoning_exactly_once() {
         let old = json!({"input":80,"output":30,"reasoning":10,"cache":{"read":20,"write":5},"total":135});
         let new = json!({"input":80,"output":20,"reasoning":10,"cache":{"read":20,"write":5},"total":135});
-        for (tokens, policy) in [
-            (&old, OutputAccounting::IncludesReasoning),
-            (&new, OutputAccounting::ExcludesReasoning),
-        ] {
+        for (tokens, policy) in [(&old, IncludesReasoning), (&new, ExcludesReasoning)] {
             let usage = normalize(Some(tokens), Some(&json!(0.25)), true, policy).expect("usage");
             assert_eq!(usage.output, Some(30));
             assert_eq!(usage.recorded_output, tokens["output"].as_u64());
             assert_eq!(
                 usage.output_reasoning_relationship,
                 match policy {
-                    OutputAccounting::IncludesReasoning =>
-                        OutputReasoningRelationship::IncludesReasoning,
-                    OutputAccounting::ExcludesReasoning =>
-                        OutputReasoningRelationship::ExcludesReasoning,
-                    OutputAccounting::Unknown => unreachable!("audited vectors"),
+                    IncludesReasoning => IncludesReasoning,
+                    ExcludesReasoning => ExcludesReasoning,
+                    Unknown => unreachable!("audited vectors"),
                 }
             );
             assert_eq!(usage.reasoning, Some(10));
@@ -218,51 +196,39 @@ mod tests {
         let record = |total: Value| json!({"input":80,"output":20,"reasoning":10,"cache":{"read":20,"write":5},"total":total});
         let evident = |tokens: &Value| evident_accounting(Some(tokens), Some(tokens));
         // 80 + 20 + 20 + 5 = 125, plus 10 reasoning = 135.
-        assert!(matches!(
-            evident(&record(json!(125))),
-            OutputAccounting::IncludesReasoning
-        ));
-        assert!(matches!(
-            evident(&record(json!(135))),
-            OutputAccounting::ExcludesReasoning
-        ));
+        assert!(matches!(evident(&record(json!(125))), IncludesReasoning));
+        assert!(matches!(evident(&record(json!(135))), ExcludesReasoning));
         for unexplained in [json!(130), json!(null), json!("135")] {
-            assert!(matches!(
-                evident(&record(unexplained)),
-                OutputAccounting::Unknown
-            ));
+            assert!(matches!(evident(&record(unexplained)), Unknown));
         }
         let no_reasoning =
             json!({"input":1,"output":2,"reasoning":0,"cache":{"read":0,"write":0},"total":3});
-        assert!(matches!(evident(&no_reasoning), OutputAccounting::Unknown));
+        assert!(matches!(evident(&no_reasoning), Unknown));
         let no_cache = json!({"input":80,"output":20,"reasoning":10,"total":110});
-        assert!(matches!(evident(&no_cache), OutputAccounting::Unknown));
+        assert!(matches!(evident(&no_cache), Unknown));
         // Evidence must describe the same counters as the record it qualifies.
         let other = json!({"input":81,"output":20,"reasoning":10,"cache":{"read":20,"write":5},"total":136});
         assert!(matches!(
             evident_accounting(Some(&record(json!(135))), Some(&other)),
-            OutputAccounting::Unknown
+            Unknown
         ));
         assert!(matches!(
             evident_accounting(Some(&record(json!(135))), None),
-            OutputAccounting::Unknown
+            Unknown
         ));
     }
 
     #[test]
     fn unknown_writer_does_not_guess_output_reasoning_overlap() {
         let tokens = json!({"input":1,"output":20,"reasoning":10,"cache":{"read":0,"write":0}});
-        let usage = normalize(Some(&tokens), None, true, OutputAccounting::Unknown).expect("usage");
+        let usage = normalize(Some(&tokens), None, true, Unknown).expect("usage");
         assert_eq!(usage.output, None);
         assert_eq!(usage.recorded_output, Some(20));
-        assert_eq!(
-            usage.output_reasoning_relationship,
-            OutputReasoningRelationship::Unknown
-        );
+        assert_eq!(usage.output_reasoning_relationship, Unknown);
         assert_eq!(usage.reasoning, Some(10));
         let zero = json!({"output":20,"reasoning":0});
         assert_eq!(
-            normalize(Some(&zero), None, true, OutputAccounting::Unknown)
+            normalize(Some(&zero), None, true, Unknown)
                 .expect("zero reasoning")
                 .output,
             Some(20)
@@ -272,24 +238,13 @@ mod tests {
     #[test]
     fn initialized_zero_and_measured_zero_remain_distinct() {
         let tokens = json!({"input":0,"output":0,"reasoning":0,"cache":{"read":0,"write":0}});
-        let missing = normalize(
-            Some(&tokens),
-            Some(&json!(0)),
-            false,
-            OutputAccounting::Unknown,
-        )
-        .expect("initialized");
+        let missing =
+            normalize(Some(&tokens), Some(&json!(0)), false, Unknown).expect("initialized");
         assert!(missing.input.is_none());
         assert!(missing.recorded_output.is_none());
         assert!(missing.reasoning.is_none());
         assert!(missing.cost.total.is_none());
-        let measured = normalize(
-            Some(&tokens),
-            Some(&json!(0)),
-            true,
-            OutputAccounting::Unknown,
-        )
-        .expect("measured");
+        let measured = normalize(Some(&tokens), Some(&json!(0)), true, Unknown).expect("measured");
         assert_eq!(measured.input, Some(0));
         assert_eq!(measured.output, Some(0));
         assert_eq!(measured.recorded_output, Some(0));
@@ -299,8 +254,7 @@ mod tests {
     #[test]
     fn missing_buckets_are_not_filled_from_totals() {
         let tokens = json!({"input":5,"total":999});
-        let usage =
-            normalize(Some(&tokens), None, true, OutputAccounting::Unknown).expect("partial");
+        let usage = normalize(Some(&tokens), None, true, Unknown).expect("partial");
         assert_eq!(usage.input, Some(5));
         assert_eq!(usage.total_tokens, Some(999));
         assert!(usage.output.is_none());
@@ -321,20 +275,20 @@ mod tests {
             for path in ["input", "output", "reasoning", "total"] {
                 let mut tokens = json!({});
                 tokens[path] = bad.clone();
-                assert!(normalize(Some(&tokens), None, false, OutputAccounting::Unknown).is_err());
+                assert!(normalize(Some(&tokens), None, false, Unknown).is_err());
             }
             let tokens = json!({"cache":{"read":bad}});
-            assert!(normalize(Some(&tokens), None, true, OutputAccounting::Unknown).is_err());
+            assert!(normalize(Some(&tokens), None, true, Unknown).is_err());
         }
         for tokens in [json!([]), json!({"cache":[]})] {
-            assert!(normalize(Some(&tokens), None, true, OutputAccounting::Unknown).is_err());
+            assert!(normalize(Some(&tokens), None, true, Unknown).is_err());
         }
-        assert!(normalize(None, Some(&json!(-0.5)), false, OutputAccounting::Unknown).is_err());
+        assert!(normalize(None, Some(&json!(-0.5)), false, Unknown).is_err());
         assert!(normalize(
             Some(&json!({"output":2,"reasoning":3})),
             None,
             true,
-            OutputAccounting::IncludesReasoning
+            IncludesReasoning
         )
         .is_err());
     }
@@ -342,19 +296,11 @@ mod tests {
     #[test]
     fn derived_output_overflow_is_unavailable_not_a_subtotal() {
         let tokens = json!({"output":MAX_SAFE_JSON_INTEGER,"reasoning":1});
-        let usage = normalize(
-            Some(&tokens),
-            None,
-            true,
-            OutputAccounting::ExcludesReasoning,
-        )
-        .expect("valid source fields");
+        let usage =
+            normalize(Some(&tokens), None, true, ExcludesReasoning).expect("valid source fields");
         assert!(usage.output.is_none());
         assert_eq!(usage.recorded_output, Some(MAX_SAFE_JSON_INTEGER));
-        assert_eq!(
-            usage.output_reasoning_relationship,
-            OutputReasoningRelationship::ExcludesReasoning
-        );
+        assert_eq!(usage.output_reasoning_relationship, ExcludesReasoning);
         assert_eq!(usage.reasoning, Some(1));
     }
 }

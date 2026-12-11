@@ -8,7 +8,6 @@ use crate::{
     opencode::{
         replay::{reconstruct, ReplayError, ReplayResult},
         storage::Generation,
-        usage::OutputAccounting,
     },
 };
 
@@ -44,10 +43,7 @@ impl ModernFixture {
     }
     fn replay(&self) -> Result<ReplayResult, ReplayError> {
         assert_same_figures(&self.path, "ses_modern");
-        reconstruct(
-            load_session(&self.path, "ses_modern", None).expect("modern snapshot"),
-            OutputAccounting::Unknown,
-        )
+        reconstruct(load_session(&self.path, "ses_modern", None).expect("modern snapshot"))
     }
     fn update(&self, id: &str, data: Value) {
         self.writer
@@ -379,12 +375,6 @@ fn native_layout_does_not_infer_migrated_output_accounting_from_creation_version
         assert_eq!(r.session.model_calls[0].reported_usage.output, None);
         assert!(r.limitations.contains(&Limitation::UnknownOutputAccounting));
     }
-    let r = reconstruct(
-        load_session(&f.path, "ses_modern", None).expect("snapshot"),
-        OutputAccounting::ExcludesReasoning,
-    )
-    .expect("explicit audited policy");
-    assert_eq!(r.session.model_calls[0].reported_usage.output, Some(25));
 }
 
 #[test]

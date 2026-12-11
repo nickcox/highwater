@@ -4,7 +4,7 @@
 
 use super::{
     storage::{Generation, MessageRecord, SessionMetadata, SessionSnapshot},
-    usage::{self, OutputAccounting},
+    usage,
 };
 use crate::domain::*;
 use serde_json::Value;
@@ -113,19 +113,6 @@ fn nonempty<'a>(value: &'a Value, key: &str) -> Result<&'a str, ReplayError> {
         return Err(ReplayError::InvalidRecords);
     }
     Ok(value)
-}
-
-/// An explicit policy (used by reference tests) wins; otherwise each record's
-/// stored total decides, and a record without that evidence stays Unknown.
-pub(super) fn record_accounting(
-    policy: OutputAccounting,
-    tokens: Option<&Value>,
-    evidence: Option<&Value>,
-) -> OutputAccounting {
-    match policy {
-        OutputAccounting::Unknown => usage::evident_accounting(tokens, evidence),
-        explicit => explicit,
-    }
 }
 
 fn instant(value: Option<&Value>) -> Option<i64> {
@@ -270,19 +257,14 @@ impl State {
         Ok(state)
     }
 
-    pub(super) fn modern_message(
-        &mut self,
-        message: &MessageRecord,
-        accounting: OutputAccounting,
-    ) -> Result<(), ReplayError> {
+    pub(super) fn modern_message(&mut self, message: &MessageRecord) -> Result<(), ReplayError> {
         self.record_activity(message);
-        modern::replay(self, message, accounting)
+        modern::replay(self, message)
     }
 
     pub(super) fn legacy_messages(
         &mut self,
         messages: &[MessageRecord],
-        accounting: OutputAccounting,
     ) -> Result<(), ReplayError> {
         let mut users = HashMap::new();
         for message in messages {
@@ -294,7 +276,7 @@ impl State {
                     }
                     user(self, message)?;
                 }
-                "assistant" => assistant(self, message, &users, accounting)?,
+                "assistant" => assistant(self, message, &users)?,
                 _ => return Err(ReplayError::UnsupportedHistory),
             }
         }
@@ -315,12 +297,7 @@ impl State {
     }
 }
 
-/// Conservative default: output semantics remain unknown unless the caller has
-/// audited the actual writer history. Creation version is deliberately not used.
-pub(crate) fn reconstruct(
-    snapshot: SessionSnapshot,
-    accounting: OutputAccounting,
-) -> Result<ReplayResult, ReplayError> {
+pub(crate) fn reconstruct(snapshot: SessionSnapshot) -> Result<ReplayResult, ReplayError> {
     let mut state = State::new(
         snapshot.metadata,
         snapshot.generation,
@@ -332,10 +309,10 @@ pub(crate) fn reconstruct(
             .limitations
             .insert(Limitation::ProjectedRequestBoundaries);
         for message in &snapshot.messages {
-            state.modern_message(message, accounting)?;
+            state.modern_message(message)?;
         }
     } else {
-        state.legacy_messages(&snapshot.messages, accounting)?;
+        state.legacy_messages(&snapshot.messages)?;
     }
     // Qualify only when some call's output/reasoning overlap stayed unverified.
     if state.session.model_calls.iter().any(|call| {
@@ -715,7 +692,6 @@ fn assistant(
     state: &mut State,
     message: &MessageRecord,
     users: &HashMap<&str, &MessageRecord>,
-    accounting: OutputAccounting,
 ) -> Result<(), ReplayError> {
     let parent = nonempty(&message.data, "parentID")?;
     let parent_message = users.get(parent).ok_or(ReplayError::InvalidRecords)?;
@@ -752,11 +728,8 @@ fn assistant(
         .map(|part| &part.data)
         .unwrap_or(&message.data);
     let measured = !finishes.is_empty();
-    let accounting = record_accounting(
-        accounting,
-        usage_source.get("tokens"),
-        usage_source.get("tokens"),
-    );
+    let accounting =
+        usage::evident_accounting(usage_source.get("tokens"), usage_source.get("tokens"));
     let reported_usage = usage::normalize(
         usage_source.get("tokens"),
         usage_source.get("cost"),

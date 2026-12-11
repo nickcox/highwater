@@ -6,7 +6,6 @@ use crate::{
     opencode::{
         replay::{self, ReplayError},
         storage::{self, StorageError},
-        usage::OutputAccounting,
     },
     pi::PiSourceAdapter,
 };
@@ -167,7 +166,7 @@ pub(crate) fn load(
                 .sum();
             // Session creation version is not enough to choose output accounting.
             // Keep ambiguous output unavailable instead of double-counting reasoning.
-            let reconstructed = replay::reconstruct(snapshot, OutputAccounting::Unknown)?;
+            let reconstructed = replay::reconstruct(snapshot)?;
             Ok(LoadedSession {
                 normalized: reconstructed.session,
                 stats: LoadStats {

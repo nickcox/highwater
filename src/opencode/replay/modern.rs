@@ -128,11 +128,7 @@ fn activity_at(message: &MessageRecord) -> Option<i64> {
         .max()
 }
 
-pub(super) fn replay(
-    state: &mut State,
-    message: &MessageRecord,
-    accounting: OutputAccounting,
-) -> Result<(), ReplayError> {
+pub(super) fn replay(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
     if let Some(time) = message.data.get("time") {
         if !time.is_object() {
             return Err(ReplayError::InvalidRecords);
@@ -182,8 +178,8 @@ pub(super) fn replay(
                 .insert("systemUpdateOnly".into(), "true".into());
             state.admit(index);
         }
-        "assistant" => assistant(state, message, accounting)?,
-        "compaction" => compaction(state, message, accounting)?,
+        "assistant" => assistant(state, message)?,
+        "compaction" => compaction(state, message)?,
         "agent-switched" | "idle" => {}
         "model-switched" => {
             // Same-model reasoning-effort changes can enter canonical context.
@@ -407,11 +403,7 @@ fn push_call(
     });
 }
 
-fn assistant(
-    state: &mut State,
-    message: &MessageRecord,
-    accounting: OutputAccounting,
-) -> Result<(), ReplayError> {
+fn assistant(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
     let target = target(Some(
         message
             .data
@@ -419,8 +411,7 @@ fn assistant(
             .ok_or(ReplayError::InvalidRecords)?,
     ))?;
     let measured = instant(message.data.pointer("/time/completed")).is_some();
-    let accounting = record_accounting(
-        accounting,
+    let accounting = usage::evident_accounting(
         message.data.get("tokens"),
         message.legacy_step_tokens.as_ref(),
     );
@@ -599,11 +590,7 @@ fn assistant(
     Ok(())
 }
 
-fn compaction(
-    state: &mut State,
-    message: &MessageRecord,
-    accounting: OutputAccounting,
-) -> Result<(), ReplayError> {
+fn compaction(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
     let status = text(&message.data, "status")?;
     if !matches!(status, "running" | "completed" | "failed") {
         return Err(ReplayError::UnsupportedHistory);
@@ -614,8 +601,7 @@ fn compaction(
         return Err(ReplayError::UnsupportedHistory);
     }
     let usage_present = message.data.get("tokens").is_some() || message.data.get("cost").is_some();
-    let accounting = record_accounting(
-        accounting,
+    let accounting = usage::evident_accounting(
         message.data.get("tokens"),
         message.legacy_step_tokens.as_ref(),
     );

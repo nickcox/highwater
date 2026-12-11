@@ -8,7 +8,6 @@ use crate::{
     opencode::{
         replay::{reconstruct, ReplayError, ReplayResult},
         storage::load_session,
-        usage::OutputAccounting,
     },
 };
 use serde_json::{json, Value};
@@ -55,10 +54,7 @@ impl Fixture {
 
     fn replay(&self) -> Result<ReplayResult, ReplayError> {
         super::assert_same_figures(&self.path, "ses_example");
-        reconstruct(
-            load_session(&self.path, "ses_example", None).expect("snapshot"),
-            OutputAccounting::ExcludesReasoning,
-        )
+        reconstruct(load_session(&self.path, "ses_example", None).expect("snapshot"))
     }
 }
 
@@ -103,11 +99,8 @@ fn turns_link_the_parent_prompt_and_summarise_its_calls() {
     ] {
         fixture.writer.execute_batch(sql).expect("turn fixture");
     }
-    let result = reconstruct(
-        load_session(&fixture.path, "ses_synthetic", None).expect("snapshot"),
-        OutputAccounting::Unknown,
-    )
-    .expect("replay");
+    let result = reconstruct(load_session(&fixture.path, "ses_synthetic", None).expect("snapshot"))
+        .expect("replay");
     let analysis = analyze(result.session, config()).expect("analysis");
     assert_eq!(analysis.turns.len(), 2);
     for (turn, id, prompt, bounds, duration, first_input, total_input) in [
@@ -1090,11 +1083,8 @@ fn stored_total_shows_whether_output_includes_reasoning() {
     fixture.user("user_1", 10, json!({"type":"text","text":"Task"}));
     fixture.assistant("assistant_1", "user_1", 20, false);
     let replay = |fixture: &Fixture| {
-        reconstruct(
-            load_session(&fixture.path, "ses_example", None).expect("snapshot"),
-            OutputAccounting::Unknown,
-        )
-        .expect("replay")
+        reconstruct(load_session(&fixture.path, "ses_example", None).expect("snapshot"))
+            .expect("replay")
     };
     let separate = replay(&fixture);
     let usage = &separate.session.model_calls[0].reported_usage;
@@ -1138,11 +1128,8 @@ fn unaudited_writer_and_unverified_transport_stay_explicit() {
             [],
         )
         .expect("unexplained total");
-    let result = reconstruct(
-        load_session(&fixture.path, "ses_example", None).expect("snapshot"),
-        OutputAccounting::Unknown,
-    )
-    .expect("unknown writer");
+    let result = reconstruct(load_session(&fixture.path, "ses_example", None).expect("snapshot"))
+        .expect("unknown writer");
     assert!(result.session.model_calls[0].target.api.is_none());
     assert!(result.session.model_calls[0]
         .reported_usage

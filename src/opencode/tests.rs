@@ -779,10 +779,7 @@ fn exclusive_writer_lock_returns_busy_and_recovers() {
 #[ignore = "requires HIGHWATER_OPENCODE_DB pointing to a local database"]
 fn local_database_read_only_inventory() {
     use crate::analysis::{AnalysisConfig, TokenizationPolicy};
-    use crate::opencode::{
-        replay::{reconstruct, ReplayError},
-        usage::OutputAccounting,
-    };
+    use crate::opencode::replay::{reconstruct, ReplayError};
     let path =
         PathBuf::from(std::env::var_os("HIGHWATER_OPENCODE_DB").expect("explicit database path"));
     let started = std::time::Instant::now();
@@ -817,7 +814,7 @@ fn local_database_read_only_inventory() {
             largest = Some((session.id.clone(), snapshot.source_bytes));
         }
         loaded += 1;
-        match reconstruct(snapshot, OutputAccounting::Unknown) {
+        match reconstruct(snapshot) {
             Ok(result) => {
                 calls += result.session.model_calls.len();
                 let analysis = crate::source::analyze_reconstructed(

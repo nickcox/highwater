@@ -288,7 +288,7 @@ impl AnalysisService {
         config: AnalysisConfig,
     ) -> Result<Arc<CachedResponse>, FlightError> {
         use crate::{
-            opencode::{replay, storage, usage::OutputAccounting},
+            opencode::{replay, storage},
             source::LoadError,
         };
         // Every request revalidates against a committed snapshot BEFORE a cache
@@ -327,7 +327,7 @@ impl AnalysisService {
         {
             return Ok(response);
         }
-        let replay = replay::reconstruct(snapshot, OutputAccounting::Unknown)
+        let replay = replay::reconstruct(snapshot)
             .map_err(LoadError::Replay)
             .map_err(FlightError::from)?;
         let mut analysis =

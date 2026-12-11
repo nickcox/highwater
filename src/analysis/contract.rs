@@ -528,11 +528,7 @@ fn export_live_contract() {
         .expect("synthetic rows");
     let snapshot = crate::opencode::storage::load_session(&database, "ses_synthetic", None)
         .expect("read-only snapshot");
-    let replay = crate::opencode::replay::reconstruct(
-        snapshot,
-        crate::opencode::usage::OutputAccounting::Unknown,
-    )
-    .expect("legacy replay");
+    let replay = crate::opencode::replay::reconstruct(snapshot).expect("legacy replay");
     let opencode = crate::source::analyze_reconstructed(replay, config(TokenizationPolicy::Auto))
         .expect("qualified analysis");
     assert!(!opencode.session.records_cost_components);
@@ -553,11 +549,7 @@ fn export_live_contract() {
         .expect("synthetic compaction rows");
     let snapshot = crate::opencode::storage::load_session(&database, "ses_synthetic", None)
         .expect("compacted snapshot");
-    let replay = crate::opencode::replay::reconstruct(
-        snapshot,
-        crate::opencode::usage::OutputAccounting::Unknown,
-    )
-    .expect("compacted replay");
+    let replay = crate::opencode::replay::reconstruct(snapshot).expect("compacted replay");
     let compacted = crate::source::analyze_reconstructed(replay, config(TokenizationPolicy::Auto))
         .expect("qualified compaction analysis");
     cases.push(("opencode-compaction-auto".into(), compacted));
@@ -702,11 +694,7 @@ fn export_live_contract() {
         }
         let snapshot = crate::opencode::storage::load_session(&modern_database, "ses_modern", None)
             .expect("modern snapshot");
-        let replay = crate::opencode::replay::reconstruct(
-            snapshot,
-            crate::opencode::usage::OutputAccounting::Unknown,
-        )
-        .expect("modern replay");
+        let replay = crate::opencode::replay::reconstruct(snapshot).expect("modern replay");
         cases.push((
             name.into(),
             crate::source::analyze_reconstructed(replay, config(TokenizationPolicy::Auto))

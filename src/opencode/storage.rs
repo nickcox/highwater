@@ -4,7 +4,7 @@
 //! Connections are reopened for each read, so database replacement cannot leave
 //! a persistent connection pointing at an old inode.
 
-use super::{replay, usage::OutputAccounting};
+use super::replay;
 use crate::domain::{NormalizedModelCall, MAX_SAFE_JSON_INTEGER};
 use rusqlite::{limits::Limit, Connection, ErrorCode, OpenFlags, Transaction};
 use serde_json::Value;
@@ -899,7 +899,7 @@ fn load_figures_with_selection(
             |mut message| {
                 modern::attach_step_tokens(&mut message, &mut steps);
                 replay
-                    .modern_message(&message, OutputAccounting::Unknown)
+                    .modern_message(&message)
                     .map_err(|_| StorageError::InvalidRecords)
             },
         )?;
@@ -907,7 +907,7 @@ fn load_figures_with_selection(
         let messages = legacy_messages(&tx, native_id, None, limits, None, &mut bytes)?;
         drop(tx);
         replay
-            .legacy_messages(&messages, OutputAccounting::Unknown)
+            .legacy_messages(&messages)
             .map_err(|_| StorageError::InvalidRecords)?;
     }
     Ok(replay.into_figures())
