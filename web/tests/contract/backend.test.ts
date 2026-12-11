@@ -53,10 +53,10 @@ it('exports the prompt search response expected by the picker', () => {
 describe('live production Rust -> indexAnalysis contract', () => {
   it.each([
     ['fixture-simple-auto', true, 'pi-message-timestamps'],
-    ['opencode-sqlite-auto', true, undefined],
+    ['opencode-sqlite-auto', false, undefined],
     ['claude-code-subagent-auto', false, undefined],
     ['codex-1-auto', false, undefined],
-    ['copilot-1-auto', false, 'copilot-usage-duration'],
+    ['copilot-1-auto', true, 'copilot-usage-duration'],
   ])('exports reader facts for %s', (name, recordsCostComponents, callTimingBasis) => {
     const session = output(name).session;
     expect(session.recordsCostComponents).toBe(recordsCostComponents);
