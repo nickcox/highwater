@@ -291,10 +291,13 @@ test('Theme remains available in empty and error states', async ({ page }) => {
   );
   await page.route('**/api/source-locations', (route) =>
     route.fulfill({
-      json: [
-        { label: 'Pi', option: '--pi-root', paths: ['/sessions/pi'] },
-        { label: 'Claude Code', option: '--claude-root', paths: [] },
-      ],
+      json: {
+        locations: [
+          { label: 'Pi', option: '--pi-root', paths: ['/sessions/pi'] },
+          { label: 'Claude Code', option: '--claude-root', paths: [] },
+        ],
+        helpUrl: 'https://example.com/highwater/#run',
+      },
     }),
   );
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
@@ -303,7 +306,10 @@ test('Theme remains available in empty and error states', async ({ page }) => {
   await expect(page.getByText('/sessions/pi')).toBeVisible();
   await expect(page.getByText('Claude Code (--claude-root)')).toBeVisible();
   await expect(page.getByText('Not searched.')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Run Highwater' })).toHaveAttribute('href', /#run$/);
+  await expect(page.getByRole('link', { name: 'Run Highwater' })).toHaveAttribute(
+    'href',
+    'https://example.com/highwater/#run',
+  );
   await selectTheme(page, 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });

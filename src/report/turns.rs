@@ -43,7 +43,7 @@ struct TurnsArgs {
     /// Write structured JSON instead of a table.
     #[arg(long)]
     json: bool,
-    /// How to estimate token counts: auto, strict, heuristic or off.
+    /// Choose how Highwater estimates token counts.
     #[arg(long, value_enum, default_value_t = TokenizationArg::Auto)]
     tokenization: TokenizationArg,
     #[command(flatten)]
@@ -226,7 +226,7 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
             .filter_map(|call| call.cost_assessment.amount)
             .reduce(|sum, amount| sum + amount);
         let cost = usd
-            .map(|usd| format!("${usd:.2} (estimate)"))
+            .map(|usd| format!("{} (estimate)", text::usd(usd)))
             .unwrap_or_else(|| "? (unknown cost)".into());
         writeln!(
             out,
@@ -245,10 +245,7 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
         )?;
         for row in &selected {
             let pause = format_break(row.break_seconds);
-            let cost = row
-                .usd
-                .map(|v| format!("${v:.2}"))
-                .unwrap_or_else(|| "?".into());
+            let cost = row.usd.map(text::usd).unwrap_or_else(|| "?".into());
             let most = row
                 .most_run
                 .iter()

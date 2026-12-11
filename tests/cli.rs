@@ -1,4 +1,11 @@
-use std::{net::TcpListener, path::Path, process::Command};
+use std::{
+    io::{BufRead, BufReader},
+    net::TcpListener,
+    path::Path,
+    process::{Command, Stdio},
+    sync::mpsc,
+    time::Duration,
+};
 
 fn cli(home: &Path) -> Command {
     let mut command = Command::new(env!("CARGO_BIN_EXE_highwater"));
@@ -70,6 +77,65 @@ fn occupied_port_is_reported_before_discovery() {
 }
 
 #[test]
+fn empty_discovery_explains_the_locations_in_serve_report_and_list() {
+    let home = tempfile::tempdir().unwrap();
+    let mut child = cli(home.path())
+        .args(["serve", "--port", "0", "--no-session-cache"])
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let stdout = child.stdout.take().unwrap();
+    let (send, receive) = mpsc::channel();
+    std::thread::spawn(move || {
+        let mut lines = Vec::new();
+        for line in BufReader::new(stdout).lines() {
+            let Ok(line) = line else {
+                break;
+            };
+            let listening = line.starts_with("Listening on http://127.0.0.1:");
+            lines.push(line);
+            if listening {
+                break;
+            }
+        }
+        let _ = send.send(lines);
+    });
+    let lines = receive.recv_timeout(Duration::from_secs(10));
+    let _ = child.kill();
+    let _ = child.wait();
+    let lines = lines.expect("server startup output");
+    assert_eq!(lines.first().unwrap(), "Discovered 0 sessions");
+    assert!(lines
+        .last()
+        .unwrap()
+        .starts_with("Listening on http://127.0.0.1:"));
+    let block = lines[1..lines.len() - 1].join("\n");
+    for expected in [
+        "No local sessions found. Locations checked:",
+        "--pi-root",
+        "--opencode-db",
+        "--claude-root",
+        "--vscode-user-dir",
+        "--codex-home",
+        "--copilot-home",
+        "/#run",
+    ] {
+        assert!(block.contains(expected), "missing {expected} in {block}");
+    }
+    assert!(block.contains(&home.path().display().to_string()));
+    for args in [
+        &["report", "--all", "--json"][..],
+        &["session", "list", "--all", "--json"],
+    ] {
+        let output = cli(home.path()).args(args).output().unwrap();
+        assert!(output.status.success());
+        assert_eq!(String::from_utf8_lossy(&output.stderr).trim_end(), block);
+        let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(json["sessions"], serde_json::json!([]));
+    }
+}
+
+#[test]
 fn invalid_report_harness_and_date_explain_valid_inputs() {
     let home = tempfile::tempdir().unwrap();
     let harness = cli(home.path())
@@ -104,7 +170,7 @@ fn command_help_names_the_viewer_options_and_uses_session_show() {
     let serve = help(&["serve"]);
     for text in [
         "--port",
-        "auto, strict, heuristic or off",
+        "[possible values: auto, strict, heuristic, off]",
         "typed prompts for search",
         "turn off prompt search",
         "--pi-root",
@@ -167,6 +233,42 @@ fn pi_root_overrides_pi_only_but_legacy_alias_suppresses_other_defaults() {
     assert_eq!(
         listed_harnesses(home.path(), &["--no-default-sources", "--pi-root"], root),
         ["pi"]
+    );
+}
+
+#[test]
+fn legacy_pi_root_can_be_scoped_and_conflicts_with_pi_root() {
+    let home = tempfile::tempdir().unwrap();
+    let root = Path::new("fixtures/pi");
+    assert_eq!(
+        listed_harnesses(home.path(), &["--harness", "pi", "--session-root"], root),
+        ["pi"]
+    );
+    assert_eq!(
+        listed_harnesses(
+            home.path(),
+            &["--harness", "claude-code", "--session-root"],
+            &home.path().join("ignored")
+        ),
+        ["claude-code"]
+    );
+    let output = cli(home.path())
+        .args([
+            "session",
+            "list",
+            "--session-root",
+            "old",
+            "--pi-root",
+            "new",
+        ])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        error.contains("--session-root")
+            && error.contains("--pi-root")
+            && error.contains("cannot be used with")
     );
 }
 

@@ -148,6 +148,7 @@ fn app_state(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> AppSta
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     AppState {
+        source_locations: Arc::default(),
         prompt_index: None,
         catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),
         live_state,
@@ -398,6 +399,7 @@ async fn background_prompts_survive_commits_and_fill_new_sessions() {
     let (shutdown, stop) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     let app = router(AppState {
+        source_locations: Arc::default(),
         prompt_index: None,
         catalog: Arc::clone(&catalog),
         live_state: live.clone(),

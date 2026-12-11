@@ -168,12 +168,13 @@ fn write_text(
                 "No sessions match {search:?} in {}.",
                 scope.directory.as_deref().unwrap_or("all directories")
             )?;
-        } else {
+        } else if let Some(directory) = &scope.directory {
             writeln!(
                 out,
-                "No sessions in scope: {}. Try --all or --dir DIR.",
-                scope.directory.as_deref().unwrap_or("all directories")
+                "No sessions in scope: {directory}. Try --all or --dir DIR."
             )?;
+        } else {
+            writeln!(out, "No sessions in scope: all directories.")?;
         }
     }
     for row in rows {
@@ -221,16 +222,15 @@ fn write_text(
             writeln!(out, "{indent}  {}", prompt_preview(prompt))?;
         }
     }
-    if more == 0 {
-        writeln!(out, "[0 more sessions]")
-    } else {
+    if more > 0 {
         writeln!(
             out,
             "[{}: --last {}]",
             text::plural(more, "more session"),
             last + more
-        )
+        )?;
     }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -276,13 +276,21 @@ mod tests {
 
     #[test]
     fn text_has_an_empty_scope_hint_and_pagination() {
-        let scope = Scope::sessions();
+        let mut scope = Scope::sessions();
+        scope.kind = "directory";
+        scope.directory = Some("example".into());
         let mut out = Vec::new();
         write_text(&mut out, &[], &scope, 0, 20, None).unwrap();
-        let text = String::from_utf8(out.clone()).unwrap();
+        let text = String::from_utf8(std::mem::take(&mut out)).unwrap();
         assert!(text.contains("Try --all or --dir DIR"));
-        assert!(text.contains("[0 more sessions]"));
-        out.clear();
+        assert!(!text.contains("[0 more sessions]"));
+        scope.kind = "all";
+        scope.directory = None;
+        write_text(&mut out, &[], &scope, 0, 20, None).unwrap();
+        assert_eq!(
+            String::from_utf8(std::mem::take(&mut out)).unwrap(),
+            "No sessions in scope: all directories.\n"
+        );
         write_text(&mut out, &[], &scope, 0, 20, Some("nothing matches")).unwrap();
         let text = String::from_utf8(out.clone()).unwrap();
         assert!(text.contains("No sessions match \"nothing matches\" in all directories."));
@@ -325,7 +333,7 @@ mod tests {
         let text = String::from_utf8(out).unwrap();
         assert!(text.starts_with("  pi-child · Child · pi"));
         assert!(text.contains("2 child sessions"));
-        assert!(text.ends_with("[0 more sessions]\n"));
+        assert!(!text.contains("[0 more sessions]"));
     }
 
     #[test]

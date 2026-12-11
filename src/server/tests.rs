@@ -11,6 +11,59 @@ use std::{
 };
 use tower::ServiceExt;
 
+#[tokio::test]
+async fn source_locations_lists_paths_and_help_without_caching() {
+    let root = tempfile::tempdir().unwrap();
+    let sources = configured_sources(
+        SourceArgs {
+            pi_root: vec![root.path().into()],
+            no_default_sources: true,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let mut state = test_state(
+        fixture_session("fixture.jsonl", "fixture.jsonl"),
+        AnalysisConfig {
+            tokenization: TokenizationPolicy::Off,
+            perf_diagnostics: false,
+        },
+        Arc::default(),
+    );
+    state.source_locations = sources.searched.into();
+    let response = router(state)
+        .oneshot(
+            axum::http::Request::get("/api/source-locations")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "private, no-store"
+    );
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(
+        json["helpUrl"],
+        concat!(env!("CARGO_PKG_REPOSITORY"), "/#run")
+    );
+    let locations = json["locations"].as_array().unwrap();
+    assert_eq!(locations.len(), Harness::ALL.len());
+    assert_eq!(
+        locations[0],
+        serde_json::json!({"label": "Pi", "option": "--pi-root", "paths": [root.path().display().to_string()]})
+    );
+    assert!(locations[1..]
+        .iter()
+        .all(|location| location["paths"] == serde_json::json!([])));
+}
+
 #[test]
 fn listening_stdout_line_is_stable_for_external_clients() {
     assert_eq!(
@@ -213,6 +266,7 @@ fn test_state_with_executor(
     let (shutdown, _shutdown_receiver) = watch::channel(false);
     let (controls, _control_receiver) = mpsc::channel(1);
     AppState {
+        source_locations: Arc::default(),
         prompt_index: None,
         catalog,
         live_state,

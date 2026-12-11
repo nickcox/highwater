@@ -7,14 +7,19 @@
     paths: string[];
   }
 
-  let locations = $state<SearchLocation[] | null>(null);
+  interface SearchLocations {
+    locations: SearchLocation[];
+    helpUrl: string;
+  }
+
+  let sources = $state<SearchLocations | null>(null);
   let failed = $state(false);
   onMount(() => {
     const controller = new AbortController();
     void fetch('/api/source-locations', { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load the source locations.');
-        locations = await response.json();
+        sources = await response.json();
       })
       .catch(() => {
         if (!controller.signal.aborted) failed = true;
@@ -24,10 +29,10 @@
 </script>
 
 <h2>No sessions discovered</h2>
-{#if locations}
+{#if sources}
   <p>Locations checked and the options that change them:</p>
   <dl>
-    {#each locations as { label, option, paths } (option)}
+    {#each sources.locations as { label, option, paths } (option)}
       <dt>{label} (<code>{option}</code>)</dt>
       {#each paths as path}
         <dd>{path}</dd>
@@ -36,12 +41,10 @@
       {/each}
     {/each}
   </dl>
+  <p>See <a href={sources.helpUrl}>Run Highwater</a> for help finding your sessions.</p>
 {:else if failed}
   <p>Could not load the locations checked. Check the terminal where Highwater is running.</p>
 {/if}
-<p>
-  See <a href="https://github.com/nickcox/highwater/#run">Run Highwater</a> for help finding your sessions.
-</p>
 
 <style>
   dl {

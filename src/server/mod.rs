@@ -38,8 +38,10 @@ use analysis::{
 };
 use analysis::{execute_analysis, AnalysisService};
 #[cfg(test)]
-use axum::http::{header, StatusCode};
-use axum::response::IntoResponse;
+use axum::{
+    http::{header, StatusCode},
+    response::IntoResponse,
+};
 use catalog::{ScanError, SessionCatalog};
 use chrono::{DateTime, Utc};
 use clap::{Args, ValueEnum};
@@ -122,7 +124,7 @@ pub(crate) struct ServeArgs {
     /// Local port for the viewer. Use 0 to choose a free port.
     #[arg(long, default_value_t = 43123)]
     pub port: u16,
-    /// How to estimate token counts: auto, strict, heuristic or off.
+    /// Choose how Highwater estimates token counts.
     #[arg(long, value_enum, default_value_t = TokenizationArg::Auto)]
     pub tokenization: TokenizationArg,
     #[arg(long, hide = true)]
@@ -151,6 +153,7 @@ type ScanOperation =
 #[derive(Clone)]
 pub(crate) struct AppState {
     catalog: Arc<SessionCatalog>,
+    source_locations: Arc<[sources::SearchLocation]>,
     prompt_index: Option<prompt_index::Index>,
     live_state: watch::Sender<LiveState>,
     shutdown: watch::Sender<bool>,
@@ -382,7 +385,11 @@ pub(crate) fn discover_harness_sources(
         .transpose()?;
     let sources = configured_sources(args, harness)?;
     let scanner = sources::MixedScanner::new(&sources, Arc::default()).with_opencode_prompts();
-    Ok(scanner.scan(Arc::new(AtomicBool::new(false)))?)
+    let sessions = scanner.scan(Arc::new(AtomicBool::new(false)))?;
+    if sessions.is_empty() {
+        eprintln!("{}", sources::empty_state_text(&sources.searched));
+    }
+    Ok(sessions)
 }
 
 fn start_watcher_or_degraded(
@@ -591,6 +598,7 @@ async fn run_with_watcher(
     });
     let state = AppState {
         catalog,
+        source_locations: sources.searched.into(),
         prompt_index,
         live_state,
         shutdown: shutdown.clone(),
@@ -603,18 +611,7 @@ async fn run_with_watcher(
     };
     // Use the bound port so `--port 0` still accepts its own Host header.
     let address = listener.local_addr()?;
-    let searched: Arc<[sources::SearchLocation]> = sources.searched.into();
-    let app = router(state).route(
-        "/api/source-locations",
-        axum::routing::get(move || async move {
-            (
-                [(axum::http::header::CACHE_CONTROL, "private, no-store")],
-                axum::Json(&*searched),
-            )
-                .into_response()
-        }),
-    );
-    let app = local_origin::protect(app, address.port());
+    let app = local_origin::protect(router(state), address.port());
     // External clients discover an ephemeral port by reading this stable stdout line.
     println!("{}", listening_message(address));
     axum::serve(listener, app)

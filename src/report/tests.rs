@@ -1581,6 +1581,19 @@ fn report_text_shows_small_partial_costs_and_ranges() {
         unknown_calls: 1,
     };
     assert!(report_text(&report).contains("Cost: unknown; 1 call without a price"));
+
+    report.sessions[0].cost = SessionCost {
+        billed: Some(UsdRange {
+            low: 1_234.56,
+            high: 1_234.56,
+        }),
+        api_equivalent: Some(UsdRange {
+            low: 1.20,
+            high: 1.30,
+        }),
+        unknown_calls: 1,
+    };
+    assert!(report_text(&report).contains("Cost: ≈ $1,235.76–$1,235.86 (partial); 1 call without a price; $1,234.56 billed per token, $1.20–$1.30 at API rates for other calls"));
 }
 
 #[test]
@@ -1609,7 +1622,7 @@ fn report_text_groups_counts_and_uses_singular_turns_calls_and_kind_labels() {
     let text = report_text(&report);
     assert!(text.contains("median/max uncached 9,357/20,122 tokens"));
     assert!(text.contains("Turns by starter: user: 1 turn, 1 call,"));
-    assert!(text.contains("Context, by tokens sent: Tool result 100%"));
+    assert!(text.contains("Context, by tokens sent: Tool results 100%"));
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(
         json["sessions"][0]["contextByKind"][0]["kind"],

@@ -206,7 +206,13 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .context_by_kind
         .iter()
         .take(KIND_LIMIT)
-        .map(|kind| format!("{} {:.0}%", kind_label(&kind.kind), kind.share * 100.0))
+        .map(|kind| {
+            format!(
+                "{} {:.0}%",
+                kind_group_label(&kind.kind),
+                kind.share * 100.0
+            )
+        })
         .collect();
     writeln!(out, "  Context, by tokens sent: {}", kinds.join(", "))?;
     let carried = &session.carried_context;
@@ -296,8 +302,8 @@ fn write_finding(out: &mut impl Write, finding: &Finding, session: Option<&str>)
     Ok(())
 }
 
-// The viewer's singular labels in web/src/lib/kind-labels.ts. The report keeps the JSON names.
-fn kind_label(kind: &str) -> &str {
+// Keep these labels in sync with web/src/lib/kind-labels.ts. JSON keeps the internal names.
+pub(super) fn kind_label(kind: &str) -> &str {
     match kind {
         "system" => "System",
         "toolDefinition" => "Tool definition",
@@ -311,6 +317,19 @@ fn kind_label(kind: &str) -> &str {
         "unrecordedContext" => "Unrecorded request context",
         "other" => "Other",
         _ => kind,
+    }
+}
+
+fn kind_group_label(kind: &str) -> &str {
+    match kind {
+        "toolDefinition" => "Tool definitions",
+        "userMessage" => "User messages",
+        "assistantMessage" => "Assistant messages",
+        "toolResult" => "Tool results",
+        "compactionSummary" => "Compaction summaries",
+        "branchSummary" => "Branch summaries",
+        "other" => "Other context",
+        _ => kind_label(kind),
     }
 }
 
@@ -366,7 +385,7 @@ fn usd_range(value: UsdRange) -> String {
     }
 }
 
-fn usd(value: f64) -> String {
+pub(super) fn usd(value: f64) -> String {
     if value > 0.0 && value < 0.01 {
         return "<$0.01".into();
     }

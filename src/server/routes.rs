@@ -4,7 +4,9 @@ use super::{
     catalog::CatalogSnapshot,
     error::AppError,
     events::{self, LiveAvailability},
-    prompt_index, AppState, SessionFile, DEGRADED_SCAN_DEADLINE,
+    prompt_index,
+    sources::{SearchLocation, SOURCES_HELP_URL},
+    AppState, SessionFile, DEGRADED_SCAN_DEADLINE,
 };
 use axum::{
     extract::{Path, Query, State},
@@ -18,6 +20,7 @@ use serde::{Deserialize, Serialize};
 pub(super) fn router(state: AppState) -> Router {
     Router::new()
         .route("/api/sessions", get(sessions))
+        .route("/api/source-locations", get(source_locations))
         .route("/api/sessions/search", get(search_sessions))
         .route("/api/events", get(events::handler))
         .route("/api/sessions/{id}/analysis", get(session_analysis))
@@ -25,6 +28,24 @@ pub(super) fn router(state: AppState) -> Router {
         .fallback(assets::static_file)
         .with_state(state)
 }
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SourceLocations<'a> {
+    locations: &'a [SearchLocation],
+    help_url: &'static str,
+}
+
+async fn source_locations(State(state): State<AppState>) -> Response {
+    (
+        [(header::CACHE_CONTROL, "private, no-store")],
+        axum::Json(SourceLocations {
+            locations: &state.source_locations,
+            help_url: SOURCES_HELP_URL,
+        }),
+    )
+        .into_response()
+}
+
 #[derive(Deserialize)]
 struct SearchQuery {
     q: Option<String>,

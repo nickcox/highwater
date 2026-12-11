@@ -98,6 +98,8 @@ pub(super) struct SearchLocation {
     paths: Vec<String>,
 }
 
+pub(super) const SOURCES_HELP_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/#run");
+
 pub(super) fn empty_state_text(searched: &[SearchLocation]) -> String {
     let mut lines = vec!["No local sessions found. Locations checked:".to_owned()];
     for source in searched {
@@ -108,8 +110,7 @@ pub(super) fn empty_state_text(searched: &[SearchLocation]) -> String {
         lines.extend(source.paths.iter().map(|path| format!("    {path}")));
     }
     lines.push(format!(
-        "See {}/#run for help finding your sessions.",
-        env!("CARGO_PKG_REPOSITORY")
+        "See {SOURCES_HELP_URL} for help finding your sessions."
     ));
     lines.join("\n")
 }

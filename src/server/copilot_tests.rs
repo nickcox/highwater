@@ -150,6 +150,7 @@ async fn a_session_has_matching_catalogue_and_analysis_costs() {
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     let app = router(AppState {
+        source_locations: Arc::default(),
         prompt_index: None,
         catalog: Arc::clone(&catalog),
         live_state: live_state.clone(),

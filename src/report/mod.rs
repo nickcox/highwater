@@ -81,7 +81,7 @@ pub(crate) struct ReportArgs {
     /// Write the report as JSON, for an agent to read, instead of text.
     #[arg(long)]
     json: bool,
-    /// How to estimate token counts: auto, strict, heuristic or off.
+    /// Choose how Highwater estimates token counts.
     #[arg(long, value_enum, default_value_t = TokenizationArg::Auto)]
     tokenization: TokenizationArg,
     /// Findings listed for each pattern: the most expensive over all the sessions, and
@@ -428,7 +428,12 @@ fn show(args: ShowArgs) -> Result<(), Error> {
             }
         })?;
     let mut out = std::io::stdout().lock();
-    writeln!(out, "{} ({})", item.label, item.kind.as_str())?;
+    writeln!(
+        out,
+        "{} ({})",
+        item.label,
+        text::kind_label(item.kind.as_str())
+    )?;
     if let Some(id) = &item.source_tool_call_id {
         writeln!(out, "Tool call: {id}")?;
         if let Some(call) = tool_call_text(&loaded.normalized, id) {
