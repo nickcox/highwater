@@ -374,8 +374,11 @@ test('mocked app loads a session, selects an item, and navigates the chart', asy
   await mockApi(page);
   await page.goto('/');
   await assertLoaded(page);
-  await expect(page.getByTestId('live-status')).toHaveText('Live updates: live');
-  await expect(page.getByRole('button', { name: 'Item types' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByTestId('live-status')).toHaveText('Watching for changes');
+  await expect(page.getByRole('button', { name: 'Item types' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
   await page.getByRole('button', { name: 'Items', exact: true }).click();
 
   const screenshotDirectory = process.env.HIGHWATER_BASELINE_SCREENSHOTS;
@@ -438,7 +441,17 @@ test('River ribbon clicks pin the pointer call and first appearance preserves th
   const river = page.getByRole('application', { name: 'Context River' });
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   const laterItem = river.getByRole('button', { name: 'retained tail', exact: true });
-  await laterItem.click();
+  const callLabel = page.getByRole('button', { name: 'Pin model call 3', exact: true });
+  const callBox = (await callLabel.boundingBox())!;
+  const x = callBox.x + callBox.width / 2;
+  const y = await laterItem.evaluate((node, x) => {
+    const bounds = node.getBoundingClientRect();
+    for (let y = Math.ceil(bounds.top); y < bounds.bottom; y += 1) {
+      if (document.elementFromPoint(x, y) === node) return y;
+    }
+    throw new Error('No visible band at call 3');
+  }, x);
+  await page.mouse.click(x, y);
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
   await expect(page).toHaveURL(/(?=.*\bpin=3\b)(?=.*\bitem=retained\b)/);
   await page.getByRole('button', { name: 'Go to first appearance · 2', exact: true }).click();
@@ -1060,6 +1073,7 @@ test('view links copy, reload, and restore explicit navigation through Back and 
   );
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Copy view link', exact: true })).toBeEnabled();
   const initial = page.url();
   const length = await page.evaluate(() => history.length);
@@ -1161,6 +1175,7 @@ test('compaction sources blend into the actual summary without interactive or re
   await mockApi(page, testAnalysis());
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   const merges = page.locator('.compaction-merge');
   await expect(merges).toHaveCount(1);
   await expect(merges).toHaveAttribute('aria-hidden', 'true');
@@ -1349,6 +1364,7 @@ test('the call number pins its target and preserves Fit all, zoom and independen
   await mockApi(page, sessionScenario('longSession'));
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.locator('.ribbon-hit').first().click();
   const selected = await page.locator('#selected-item-summary').textContent();
   const jump = async (value: string, index: number) => {
@@ -1685,6 +1701,7 @@ test('cache and cost tracks share the river axis and expose a ratio change', asy
   await mockApi(page, economicsScenario());
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   await expandEconomics(page);
 
   const river = page.getByRole('application', { name: 'Context River' });
@@ -1953,6 +1970,7 @@ test('wheel, injected pinch and lost capture preserve item selection and the pin
   await mockApi(page);
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   const host = page.getByTestId('river-host');
   const item = host.getByRole('button', { name: 'bash: npm test' });
   await item.focus();
@@ -2272,6 +2290,7 @@ test('source labels lead while bounded previews remain separate escaped text', a
   await mockApi(page, analysis);
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
 
   const chart = page.getByRole('application', { name: 'Context River' });
@@ -2410,6 +2429,7 @@ test('native disclosures, Escape navigation, and exact-item emphasis work in a b
   await mockApi(page);
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
 
   const sessionDetails = page.locator('.session-details');
   await expect(sessionDetails).not.toHaveAttribute('open', '');
@@ -2485,6 +2505,7 @@ test('hover previews are measured and clamped at viewport edges', async ({ page 
   await mockApi(page);
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
 
   const hit = page
     .getByRole('application', { name: 'Context River' })
@@ -2538,6 +2559,7 @@ test('Composition View details reveals the selected item summary', async ({ page
   await mockApi(page);
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
 
   await page.getByRole('button', { name: 'bash: npm test' }).click();
   const diagnostics = page.locator('.item-diagnostics');
@@ -2665,6 +2687,7 @@ test('dense economics annotations fit their lane and keep the readout in flow', 
   record('fixture prepared');
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   record('initial River ready');
   await expandEconomics(page);
   record('economics expanded');
@@ -2836,6 +2859,7 @@ test('Escape collapses economics before item, pin and Fit all stages', async ({ 
   await mockApi(page, economicsScenario());
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Pin model call 1', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -2955,6 +2979,7 @@ test('empty inspector occupancy preserves fractional pan anchors and explicit ra
   await mockApi(page, sessionScenario('longSession'));
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
   const host = page.getByTestId('river-host');
   const anchor = () =>
@@ -3009,9 +3034,10 @@ test('inspector close controls align with the outer panel titles on desktop and 
   await mockApi(page);
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
-    await page.getByRole('button', { name: 'bash: npm test', exact: true }).click();
+    await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
     for (const [name, title] of [
       ['Close pinned call', 'Model call'],
       ['Close context item', 'Context item'],
@@ -3031,7 +3057,7 @@ test('inspector close controls align with the outer panel titles on desktop and 
     await page.getByRole('button', { name: 'Close context item', exact: true }).click();
     await expect(page.locator('#selected-item-summary')).toHaveCount(0);
     await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
-    await page.getByRole('button', { name: 'bash: npm test', exact: true }).click();
+    await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
     await page.getByRole('button', { name: 'Close pinned call', exact: true }).click();
     await expect(page.locator('#pinned-call-summary')).toHaveCount(0);
     await expect(page.locator('#selected-item-summary')).toBeVisible();
@@ -3054,7 +3080,8 @@ test('quiet defaults, explicit preferences, staged Escape and inspector remount 
   await expect(page.locator('.economics-track-svg')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('highwater.presentation.v1'))).toBeNull();
   const emptyWidth = (await host.boundingBox())!.width;
-  await page.getByRole('button', { name: 'bash: npm test', exact: true }).click();
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
+  await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Pin model call 1', exact: true }).click();
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
   const occupiedWidth = (await host.boundingBox())!.width;
@@ -3138,6 +3165,7 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
   await mockApi(page, economicsScenario());
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   for (const width of [1440, 1280, 1100, 1050, 1024, 768, 390]) {
     await page.setViewportSize({
       width,
@@ -3272,6 +3300,7 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
   expect(linkParams.get('session')).toBe(
     (await page.getByRole('button', { name: /^Session:/ }).getAttribute('data-session-id'))!,
   );
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   const chart = page.getByRole('application', { name: 'Context River' });
   await expect(page.getByTestId('visible-call-range')).toContainText('Showing');
   const ribbon = chart.locator('.ribbon-hit').first();

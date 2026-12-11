@@ -173,7 +173,7 @@ async function renderLoaded() {
 
 async function renderLoadedInItems() {
   const result = await renderLoaded();
-  await fireEvent.click(await screen.findByRole('button', { name: 'Items', exact: true }));
+  await fireEvent.click(await screen.findByRole('button', { name: 'Items' }));
   return result;
 }
 
@@ -314,10 +314,7 @@ describe('view links', () => {
     window.history.replaceState(null, '', '/#session=one');
     await renderLoaded();
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: 'Items', exact: true })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      ),
+      expect(screen.getByRole('button', { name: 'Items' })).toHaveAttribute('aria-pressed', 'true'),
     );
     expect(writes).not.toHaveBeenCalled();
   });

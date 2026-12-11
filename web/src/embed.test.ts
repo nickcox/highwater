@@ -61,6 +61,17 @@ describe('built embeddable session view', () => {
   });
 });
 
+async function selectItems(host: HTMLElement) {
+  const items = await waitFor(() => {
+    const button = [...host.shadowRoot!.querySelectorAll('button')].find(
+      (node) => node.textContent?.trim() === 'Items',
+    );
+    expect(button).toBeDefined();
+    return button!;
+  });
+  items.click();
+}
+
 it('caches resolved and unknown IDs across replacements and requests new IDs', async () => {
   host = document.createElement('div');
   document.body.append(host);
@@ -77,6 +88,7 @@ it('caches resolved and unknown IDs across replacements and requests new IDs', a
     resolveThreadLabels,
   });
   await waitFor(() => expect(resolveThreadLabels).toHaveBeenCalledTimes(1));
+  await selectItems(host);
   embed.refresh();
   await waitFor(() => expect(host.shadowRoot?.textContent).toContain('First worker'));
   expect(resolveThreadLabels).toHaveBeenCalledTimes(1);
@@ -102,6 +114,7 @@ it('keeps original IDs after a failed lookup and limits retries', async () => {
     resolveThreadLabels,
   });
   await waitFor(() => expect(resolveThreadLabels).toHaveBeenCalledTimes(1));
+  await selectItems(host);
   embed.refresh();
   await waitFor(() => expect(host.shadowRoot?.textContent).toContain('@thread:thr_failed'));
   expect(resolveThreadLabels).toHaveBeenCalledTimes(1);

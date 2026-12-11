@@ -28,13 +28,9 @@ describe('ItemDetails presence feedback', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Go to first appearance · 1' }));
     expect(onInspectCall).toHaveBeenLastCalledWith(1);
     await view.rerender({ pinnedCallIndex: 4, callIndex: 4 });
-    expect(
-      screen.getByRole('button', { name: 'Go to first appearance · 1' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go to first appearance · 1' })).toBeInTheDocument();
     await view.rerender({ pinnedCallIndex: null, callIndex: null });
-    expect(
-      screen.getByRole('button', { name: 'Go to first appearance · 1' }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Go to first appearance · 1' })).toBeInTheDocument();
     await view.rerender({ item: indexed.itemById.get('retained')! });
     await fireEvent.click(screen.getByRole('button', { name: 'Go to first appearance · 2' }));
     expect(onInspectCall).toHaveBeenLastCalledWith(2);

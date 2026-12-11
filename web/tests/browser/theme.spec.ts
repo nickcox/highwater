@@ -114,6 +114,7 @@ test('switching palettes preserves chart state, geometry, URLs and requests', as
   await page.goto('/');
   await loaded(page);
   await selectTheme(page, 'dark');
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   const item = page
     .getByRole('application', { name: 'Context River' })
     .getByRole('button', { name: 'bash: npm test', exact: true });

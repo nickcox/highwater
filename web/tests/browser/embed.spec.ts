@@ -139,6 +139,7 @@ test('updates reconcile selections, reset new sessions, and retain cached data o
 }) => {
   await open(page);
   const app = page.locator('#embed');
+  await app.getByRole('button', { name: 'Items', exact: true }).click();
   await app.getByRole('button', { name: 'bash: npm test', exact: true }).first().click();
   await app.getByRole('button', { name: 'Pin model call 2', exact: true }).click();
   await expect(app.getByRole('button', { name: 'Follow latest' })).toHaveAttribute(
@@ -909,6 +910,7 @@ test('resolved completion mentions at compact density', async ({ page }) => {
     element.style.width = '1200px';
     element.style.maxWidth = 'none';
   });
+  await app.getByRole('button', { name: 'Items', exact: true }).click();
   await app
     .locator('.ribbon-hit[aria-label*="Whole-turn figures"]')
     .first()
