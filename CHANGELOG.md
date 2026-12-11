@@ -4,6 +4,8 @@
 
 - The Context River starts in **Item types**. In **Items**, clicking a band pins the call you clicked; **Go to first appearance** pins the first call that included the item. Chart help now names the call and turn buttons.
 
+- The River's **Item details** button is distinct from **Details** in bb's Latest call panel. Use **Back to latest call** to return from the call inspector. bb also explains the thread card's context bar and how to fix a missing binary path, and no longer warns about newer binaries.
+
 - Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
 - Updated SQLite to fix a security issue when reading a session database that another user can modify, and updated the JSON parser to fix a crash while reading a session.
@@ -22,7 +24,7 @@
 
 - Session listings show typed prompts in preference to harness messages, show Claude Code slash commands, and show the inherited prompt for forks. Untitled sessions recorded on Windows show their project folder name on macOS and Linux.
 
-- The bb plugin now requires bb 0.51 or later, and the bb marketplace offers its new releases again. If you installed it from GitHub with `--tag-prefix bb-plugin-`, install it again with `bb plugin install highwater`. Its Context row no longer shows a percentage, and the Latest call panel's button is now labelled **Details**.
+- The bb plugin now requires bb 0.51 or later, and the bb marketplace offers its new releases again. If you installed it from GitHub with `--tag-prefix bb-plugin-`, install it again with `bb plugin install highwater`. Its Context row no longer shows a percentage.
 
 - Building Highwater from source now requires Rust 1.97 or later.
 

@@ -316,6 +316,32 @@ test('the panel order shows the latest call first and follows new calls until an
   );
 });
 
+test('Latest call Details and its return keep the pin and the selected item', async ({ page }) => {
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  const app = page.locator('#embed');
+  await app.evaluate((el) => {
+    el.style.width = '400px';
+  });
+  await app.locator('.call-overview ol').getByRole('button', { name: 'retained tail' }).click();
+  await expect(app.getByRole('button', { name: 'Follow latest' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  await expect(app.locator('#selected-item-summary')).toContainText('retained tail');
+  const details = app.getByRole('button', { name: 'Details', exact: true });
+  await details.click();
+  const call = app.locator('#pinned-call-summary');
+  await expect(call).toBeFocused();
+  await expect(call).toHaveText('Pinned call 4');
+  await app.getByRole('button', { name: 'Back to latest call' }).click();
+  await expect(details).toBeFocused();
+  await expect(details).toBeInViewport();
+  await expect(call).toHaveText('Pinned call 4');
+  await expect(app.locator('#selected-item-summary')).toContainText('retained tail');
+  await app.getByRole('button', { name: 'Item details' }).click();
+  await expect(app.locator('#selected-item-summary')).toBeFocused();
+});
+
 test('a wide panel order keeps the details beside the chart and lifespans', async ({ page }) => {
   await open(page, ['summary', 'call', 'chart', 'details', 'lifespans']);
   const app = page.locator('#embed');
@@ -354,7 +380,7 @@ test('the compact density shows the full River navigation from a narrower width'
   await setWidth(400);
   const header = app.locator('.river-panel .panel-head');
   await expect(header.getByRole('button', { name: 'Copy view link' })).toHaveCount(0);
-  await expect(header.getByRole('button', { name: 'View details' })).toBeVisible();
+  await expect(header.getByRole('button', { name: 'Item details' })).toBeVisible();
   await expect(header.getByRole('button', { name: /^Clear selected/ })).toBeVisible();
   const onSameRow = await header.evaluate((el) => {
     const [title, actions] = Array.from(el.children, (child) => child.getBoundingClientRect());

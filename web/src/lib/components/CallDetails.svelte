@@ -62,6 +62,8 @@
     pinned = false,
     onSelectItem = () => {},
     onPinCall = () => {},
+    onBackToCallOverview,
+    backToCallOverviewLabel,
   }: {
     sections?: InspectorSections;
     call: ModelCall | null;
@@ -69,6 +71,8 @@
     pinned?: boolean;
     onSelectItem?: (id: string) => void;
     onPinCall?: (index: number) => void;
+    onBackToCallOverview?: () => void;
+    backToCallOverviewLabel?: string;
   } = $props();
 
   let partialMetrics = $derived(call?.tokenAnalysis.metricsIncludePartialEstimates ?? false);
@@ -259,6 +263,9 @@
             Copilot recorded this call as a retry after an error.
           </span>{/if}
       </div>
+      {#if onBackToCallOverview}
+        <button type="button" onclick={onBackToCallOverview}>{backToCallOverviewLabel}</button>
+      {/if}
     </header>
 
     <dl class="essential-metrics">

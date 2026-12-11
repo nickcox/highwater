@@ -8,6 +8,7 @@ import app from '../app';
 import { repository, deferred, skippableTimers } from './helpers';
 import type { ThreadState } from '../state';
 import pinned from '../host/binary-release.json';
+import { inc } from 'semver';
 import type {
   ExperimentalThreadActionTabProps,
   ExperimentalTabRegistration,
@@ -128,26 +129,29 @@ describe('Context tab', () => {
     );
     expect(sections.indexOf('call-section')).toBeLessThan(sections.indexOf('panel'));
   });
-  it('shows the pinned and running versions in the header and explains mismatches on hover', async () => {
-    let version = '9.9.9';
+  it.each([
+    ['newer', inc(pinned.version, 'patch'), '', false],
+    ['matching', pinned.version, 'var(--event-success)', false],
+    ['older', '0.0.0', 'var(--error)', true],
+    ['unknown', null, 'var(--error)', true],
+  ] as const)('styles the %s running version in the header', async (_, version, colour, warn) => {
     vi.stubGlobal(
       'fetch',
       vi
         .fn<typeof fetch>()
         .mockImplementation(async () =>
-          Response.json(fixture, { headers: { etag: '"v1"', 'x-highwater-version': version } }),
+          Response.json(fixture, { headers: version ? { 'x-highwater-version': version } : {} }),
         ),
     );
     const slot = await mount();
     await ready(slot);
     const note = slot.getByRole('note');
-    expect(note.textContent).toBe(`${pinned.version} / 9.9.9`);
-    expect(note.title).toContain('Some views may not work.');
+    expect(note.textContent).toBe(
+      version === pinned.version ? pinned.version : `${pinned.version} / ${version ?? '?'}`,
+    );
+    expect(note.style.color).toBe(colour);
+    expect(note.title.includes('Some views may not work.')).toBe(warn);
     expect(note.assignedSlot?.closest('header')).toBeTruthy();
-    version = pinned.version;
-    const matching = await mount();
-    await ready(matching);
-    expect(matching.container.querySelector('[role="note"]')?.textContent).toBe(pinned.version);
   });
   it('shares a single analysis request between two views of the same thread', async () => {
     const fetcher = vi
@@ -274,6 +278,10 @@ describe('Context tab', () => {
     const slot = await mount();
     expect(await slot.findByText(title)).toBeTruthy();
     expect(slot.getByRole('button', { name: 'Retry' })).toBeTruthy();
+    if (state.state === 'binaryMissing') {
+      expect(slot.getByText(/in the Highwater plugin settings, correct binaryPath/i)).toBeTruthy();
+      expect(slot.getByRole('link', { name: 'Install instructions' })).toBeTruthy();
+    }
     expect(target(slot).shadowRoot).toBeNull();
   });
   it('refreshes on this thread’s events and reconnect, without replacing the mounted view on a 304', async () => {

@@ -3,6 +3,8 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import { Button } from '../components/ui/button';
 import { ContextCompositionBar, type ContextCompositionSegments } from './ContextCompositionBar';
 
+export const compositionHeading = 'Latest call · share of estimated input tokens';
+
 const percentFormat = new Intl.NumberFormat('en-AU', {
   style: 'percent',
   maximumFractionDigits: 1,
@@ -55,7 +57,7 @@ export function CompactContextSummary({
             <p className="text-sm font-semibold">{usageHeading}</p>
             {segments && (
               <>
-                <p className="mt-2 font-medium">Latest call · share of estimated input tokens</p>
+                <p className="mt-2 font-medium">{compositionHeading}</p>
                 <dl className="mt-1 space-y-0.5">
                   {segments.map(({ kind, tokens, share, label, colour }) => (
                     <div key={kind} className="flex items-baseline justify-between gap-3">

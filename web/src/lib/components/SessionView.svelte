@@ -98,6 +98,7 @@
   let riverComponent = $state<{ dismissEconomics: () => boolean } | null>(null);
   let navigationCommandId = 0;
   let viewDetailsRequestId = 0;
+  let callOverviewReturnSession = $state<string | null>(null);
   let findInLifespansRequest = $state.raw<{ requestId: number; itemId: string } | null>(null);
   let findRequestId = 0;
   const initialViewportStatus = (): RiverViewportStatus => ({
@@ -200,6 +201,7 @@
         }
       } else if (previous) {
         interaction = resetInteraction();
+        callOverviewReturnSession = null;
         itemSections = inspectorSections();
         callSections = inspectorSections();
         visualizationView = 'river';
@@ -346,16 +348,28 @@
   }
 
   function unpinCall(): void {
+    callOverviewReturnSession = null;
     onPin();
     interaction = { ...interaction, pinnedCallIndex: null };
   }
 
   function viewCallDetails(): void {
+    const requestedSession = sessionId;
+    callOverviewReturnSession = requestedSession;
     void tick().then(() => {
+      if (requestedSession !== sessionId) return;
       const heading = domRoot(appRoot).getElementById('pinned-call-summary');
       heading?.scrollIntoView({ block: 'start' });
       heading?.focus({ preventScroll: true });
     });
+  }
+
+  function returnToCallOverview(): void {
+    const button = domRoot(appRoot).getElementById('call-overview-details');
+    if (!button) return;
+    callOverviewReturnSession = null;
+    button.scrollIntoView({ block: 'center' });
+    button.focus({ preventScroll: true });
   }
 
   function showComposition(): void {
@@ -750,10 +764,11 @@
               <button
                 type="button"
                 class="mobile-view-details"
-                aria-label="View details"
+                aria-label="Item details"
+                disabled={!selectedItem}
                 onclick={viewSelectedItemDetails}
               >
-                <span class="long-label">View details</span><span class="short-label">Details</span>
+                Item details
               </button>
               <button
                 type="button"
@@ -934,6 +949,10 @@
             hoveredCallIndex={interaction.hoveredCallIndex}
             hasCalls={callIndices.length > 0}
             onClosePinnedCall={unpinCall}
+            onBackToCallOverview={callOverviewReturnSession === sessionId
+              ? returnToCallOverview
+              : undefined}
+            backToCallOverviewLabel={following ? 'Back to latest call' : 'Back to call overview'}
             onCloseItem={() => selectItem(null)}
             onSelectItem={selectItem}
             onPinCall={pinCall}

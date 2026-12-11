@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { lt, valid } from 'semver';
 import {
   useBbNavigate,
   experimental_useCodeTheme,
@@ -19,7 +20,7 @@ export function ContextTab({ threadId }: { threadId: string }) {
   const view = useRef<HighwaterEmbed | null>(null);
   const refreshedCycle = useRef(0);
   const hasAnalysis = snapshot.analysis !== null;
-  const version = snapshot.analysis?.version ?? null;
+  const version = valid(snapshot.analysis?.version ?? null);
   const theme = useRef(mode);
   theme.current = mode;
 
@@ -63,11 +64,12 @@ export function ContextTab({ threadId }: { threadId: string }) {
     }
   }, [snapshot, visible]);
 
-  const explanation = `This plugin was built for Highwater ${pinned.version}. ${
+  const versionWarning = version === null || lt(version, pinned.version);
+  const runningVersion =
     version === null
       ? 'The running binary version is unknown.'
-      : `The running binary is ${version}.${version === pinned.version ? '' : ' Some views may not work.'}`
-  }`;
+      : `The running binary is ${version}.`;
+  const explanation = `This plugin was built for Highwater ${pinned.version}. ${runningVersion}${versionWarning ? ' Some views may not work.' : ''}`;
   const versions = (
     <span
       slot="header-end"
@@ -77,12 +79,11 @@ export function ContextTab({ threadId }: { threadId: string }) {
       className="ml-auto whitespace-nowrap text-xs tabular-nums text-muted-foreground"
       style={{
         cursor: 'default',
-        color:
-          version === null
-            ? undefined
-            : version === pinned.version
-              ? 'var(--event-success)'
-              : 'var(--error)',
+        color: versionWarning
+          ? 'var(--error)'
+          : version === pinned.version
+            ? 'var(--event-success)'
+            : undefined,
       }}
     >
       {pinned.version}

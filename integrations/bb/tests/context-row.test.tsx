@@ -114,7 +114,9 @@ it('leaves out compactions when there are none', async () => {
   const slot = await mount('card');
   await slot.findByText('62.4k / 200k');
   const row = slot.getByRole('button', { name: /Context/ });
-  expect(row.getAttribute('title')).toBe('62k of 200k tokens (31%).\n84 calls');
+  expect(row.getAttribute('title')).toBe(
+    'Current window usage from bb: 62k of 200k tokens (31%)\n84 calls',
+  );
 });
 describe('Context row and segment', () => {
   it.each(['card', 'banner'] as const)('disables the %s summary and its requests', async (kind) => {
@@ -143,7 +145,7 @@ describe('Context row and segment', () => {
         const row = slot.getByRole('button', { name: /Context/ });
         expect(row.textContent).toBe('Context62.4k / 200k');
         expect(row.getAttribute('title')).toBe(
-          '62k of 200k tokens (31%).\n84 calls · 1 compaction',
+          'Current window usage from bb: 62k of 200k tokens (31%)\nBar: Latest call · share of estimated input tokens\n84 calls · 1 compaction',
         );
       } else {
         const button = slot.getByRole('button', { name: /Open Context tab/ });
@@ -151,7 +153,9 @@ describe('Context row and segment', () => {
         expect(button.firstElementChild?.getAttribute('data-icon')).toBe('highwater/gauge');
         act(() => button.focus());
         const tooltip = await slot.findByRole('tooltip');
-        expect(tooltip.querySelector('p')?.textContent).toBe('62k of 200k tokens (31%)');
+        expect(tooltip.querySelector('p')?.textContent).toBe(
+          'Current window usage from bb: 62k of 200k tokens (31%)',
+        );
         expect(tooltip.textContent).toContain('Latest call · share of estimated input tokens');
         expect(tooltip.textContent).toContain('Agent-added context');
         expect(Array.from(tooltip.querySelectorAll('dd'), (value) => value.textContent)).toEqual([

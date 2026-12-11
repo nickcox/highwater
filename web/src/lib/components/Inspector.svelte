@@ -17,6 +17,8 @@
     hoveredCallIndex,
     hasCalls,
     onClosePinnedCall,
+    onBackToCallOverview,
+    backToCallOverviewLabel,
     onCloseItem,
     onSelectItem,
     onPinCall,
@@ -35,6 +37,8 @@
     hoveredCallIndex: number | null;
     hasCalls: boolean;
     onClosePinnedCall: () => void;
+    onBackToCallOverview?: () => void;
+    backToCallOverviewLabel?: string;
     onCloseItem: () => void;
     onSelectItem: (id: string | null) => void;
     onPinCall: (index: number) => void;
@@ -69,6 +73,8 @@
         call={pinnedCall}
         {indexed}
         pinned
+        {onBackToCallOverview}
+        {backToCallOverviewLabel}
         {onSelectItem}
         {onPinCall}
       />

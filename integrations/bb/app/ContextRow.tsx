@@ -6,7 +6,7 @@ import {
 } from '@get-bb/plugin-sdk/app';
 import { Button } from '../components/ui/button';
 import type { ThreadSummaryData } from '../state';
-import { CompactContextSummary } from './CompactContextSummary';
+import { CompactContextSummary, compositionHeading } from './CompactContextSummary';
 import { ContextCompositionBar, useContextComposition } from './ContextCompositionBar';
 import { useThreadAnalysis } from './use-thread-analysis';
 import { stateMessage } from './ContextState';
@@ -54,7 +54,7 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
   const percent = data ? usagePercent(data) : null;
   const usageHeading =
     data?.usage && percent !== null
-      ? `${roundedTokens(data.usage.usedTokens)} of ${roundedTokens(data.usage.contextWindowTokens)} tokens (${percent})`
+      ? `Current window usage from bb: ${roundedTokens(data.usage.usedTokens)} of ${roundedTokens(data.usage.contextWindowTokens)} tokens (${percent})`
       : 'No current usage from bb';
   const open = () => {
     panel.openTab({ tab: { id: 'context', context: { kind: 'thread' }, availability: 'action' } });
@@ -72,7 +72,11 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
   const title = state
     ? stateMessage(state).detail
     : data
-      ? `${usageHeading}.\n${summaryDetail(data)}`
+      ? [
+          usageHeading,
+          ...(segments ? [`Bar: ${compositionHeading}`] : []),
+          summaryDetail(data),
+        ].join('\n')
       : 'Loading Highwater context summary.';
   if (compact)
     return (
