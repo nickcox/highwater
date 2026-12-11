@@ -1541,11 +1541,11 @@ fn discovery_summary_counts_sessions_and_child_sessions_by_harness() {
     assert_eq!(
         discovery_summary(&sessions),
         "Discovered 1,004 sessions: 1,000 Pi, 1 OpenCode (1 child session), \
-         2 Claude Code (1 child session), 1 VS Code Copilot"
+         2 Claude Code (1 child session), 1 VS Code Copilot Chat"
     );
     assert_eq!(
         discovery_summary(&sessions[2..3]),
-        "Discovered 1 session: 1 VS Code Copilot"
+        "Discovered 1 session: 1 VS Code Copilot Chat"
     );
     assert_eq!(discovery_summary(&[]), "Discovered 0 sessions");
 }

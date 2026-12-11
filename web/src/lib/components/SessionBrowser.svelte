@@ -24,6 +24,7 @@
     type SessionBrowserState,
   } from '../session-browser';
   import { formatSessionTime, harnessName, pickerTitle } from '../session-label';
+  import { harnessName as displayAgentName } from '../cost-assessment';
   import { formatInteger, formatMetric } from '../context-river/format';
   let {
     sessions,
@@ -189,12 +190,12 @@
   const columns = [
     { key: 'title', label: 'Title', hide: null },
     { key: 'project', label: 'Project', hide: 'medium' },
-    { key: 'harness', label: 'Harness', hide: 'wide' },
+    { key: 'harness', label: 'Agent', hide: 'wide' },
     { key: 'model', label: 'Model', hide: 'narrow' },
     { key: 'changed', label: 'Last changed', hide: null },
     { key: 'duration', label: 'Duration', hide: 'wide' },
     { key: 'calls', label: 'Calls', hide: 'medium' },
-    { key: 'peak', label: 'Peak input', hide: 'wide' },
+    { key: 'peak', label: 'Peak recorded input', hide: 'wide' },
     { key: 'cost', label: 'Cost', hide: null },
   ] as const;
   const hiddenBelow = (key: (typeof columns)[number]['key']) =>
@@ -208,7 +209,7 @@
     ),
   );
   let sortColumn = $derived(visibleColumns.find((c) => c.key === activeSort.key));
-  const extraSorts = { started: 'Started', size: 'File size', harness: 'Harness' } as const;
+  const extraSorts = { started: 'Started', size: 'File size', harness: 'Agent' } as const;
   let sortLabel = $derived(
     sortColumn?.label ?? extraSorts[activeSort.key as keyof typeof extraSorts],
   );
@@ -276,18 +277,11 @@
     </button>
     <div class="filter-panel" class:expanded={filterPanelOpen} id={`${id}-filters`}>
       <label>
-        Harness<select aria-label="Harness" bind:value={browserState.harness}>
-          <option value="all">All harnesses</option><option value="pi">Pi</option><option
-            value="opencode"
-          >
-            OpenCode
-          </option><option value="claude-code">Claude Code</option><option value="codex">
-            Codex
-          </option><option value="copilot">Copilot app and CLI</option><option
-            value="vscode-copilot"
-          >
-            VS Code Copilot
-          </option>
+        Agent<select aria-label="Agent" bind:value={browserState.harness}>
+          <option value="all">All agents</option>
+          {#each ['pi', 'opencode', 'claude-code', 'codex', 'copilot', 'vscode-copilot'] as agent (agent)}
+            <option value={agent}>{displayAgentName(agent)}</option>
+          {/each}
         </select>
       </label>
       <label>

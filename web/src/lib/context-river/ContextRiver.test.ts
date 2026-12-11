@@ -481,10 +481,7 @@ describe('ContextRiver continuous viewport integration', () => {
     expect(marks[3].getAttribute('aria-label')).toContain('Target changes from anthropic / m');
     const eventTriggers = view.container.querySelectorAll('.track-event-trigger');
     expect(eventTriggers).toHaveLength(2);
-    expect(eventTriggers[0]).toHaveAttribute(
-      'aria-label',
-      expect.stringContaining('2 economics events'),
-    );
+    expect(eventTriggers[0]).toHaveAttribute('aria-label', expect.stringContaining('2 events'));
     expect(eventTriggers[0]?.querySelector('title')).toHaveTextContent('Cache-read share');
     expect(eventTriggers[0]?.querySelector('title')).toHaveTextContent('Compaction before call 3');
     expect(eventTriggers[1]?.querySelector('title')).toHaveTextContent(
@@ -645,7 +642,7 @@ describe('ContextRiver continuous viewport integration', () => {
     expect(view.getByRole('button', { name: 'Cost' })).toHaveAttribute('aria-pressed', 'true');
     expect(view.container.querySelector('.economics-track-svg')).not.toBeNull();
 
-    await fireEvent.click(view.getByRole('button', { name: 'Off' }));
+    await fireEvent.click(view.getByRole('button', { name: 'Cache & cost' }));
     expect(view.container.querySelector('.economics-track-svg')).toBeNull();
   });
 
@@ -689,7 +686,7 @@ describe('ContextRiver continuous viewport integration', () => {
         '.river-scroll .river-plot, .river-scroll .economics-track-svg',
       ),
     ).toHaveLength(2);
-    await fireEvent.click(economicsTrackButton(view.container, 'Off'));
+    await fireEvent.click(view.getByRole('button', { name: 'Cache & cost' }));
     expect(host.scrollLeft).toBe(scrollLeft);
     expect(
       view.container.querySelectorAll(

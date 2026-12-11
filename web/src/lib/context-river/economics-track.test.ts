@@ -94,7 +94,7 @@ describe('economics track projections', () => {
       ['cacheRead', 100],
       ['nonRead', 900],
     ]);
-    expect(projection.points[2].note).toContain('may include writes');
+    expect(projection.points[2].note).toContain('may include cache writes');
     expect(projection.points[3]).toMatchObject({ status: 'partial', segments: [] });
     expect(projection.points[4]).toMatchObject({ status: 'unsupported', segments: [] });
   });

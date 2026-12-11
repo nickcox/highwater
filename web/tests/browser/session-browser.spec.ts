@@ -63,7 +63,7 @@ for (const width of [320, 500, 1280]) {
       expect(section!.width).toBeGreaterThan(1100);
     }
     if (width < 510) {
-      await expect(page.getByRole('combobox', { name: 'Harness' })).toBeHidden();
+      await expect(page.getByRole('combobox', { name: 'Agent' })).toBeHidden();
       await expect(page.getByRole('button', { name: 'Filters (0)' })).toBeVisible();
       await page.getByRole('combobox', { name: 'Sort by' }).selectOption('calls');
       await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('calls');
@@ -129,7 +129,7 @@ for (const width of [500, 1280]) {
     await expect(search).toHaveValue('te');
     await page.getByRole('button', { name: 'Clear search' }).click();
     if (width === 500) await page.getByRole('button', { name: 'Filters (0)' }).click();
-    await page.getByRole('combobox', { name: 'Harness' }).selectOption('codex');
+    await page.getByRole('combobox', { name: 'Agent' }).selectOption('codex');
     if (width === 500)
       await expect(page.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute(
         'aria-expanded',
@@ -142,7 +142,7 @@ for (const width of [500, 1280]) {
     await page.getByRole('checkbox', { name: 'Child sessions' }).check();
     await page.getByRole('button', { name: 'Clear filters' }).first().click();
     await expect(page.getByRole('checkbox')).toBeChecked();
-    await expect(page.getByRole('combobox', { name: 'Harness' })).toHaveValue('all');
+    await expect(page.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
     await search.press('ArrowDown');
     await grid.press('Enter');
     await expect(control).toBeFocused();
@@ -170,7 +170,7 @@ for (const width of [390, 500, 1280]) {
     const search = (await page.getByRole('textbox', { name: 'Search sessions' }).boundingBox())!;
     if (width <= 500) await page.getByRole('button', { name: 'Filters (0)' }).click();
     const menus = await Promise.all(
-      ['Harness', 'Project', 'Changed', 'Cost'].map((name) =>
+      ['Agent', 'Project', 'Changed', 'Cost'].map((name) =>
         page.getByRole('combobox', { name, exact: true }).boundingBox(),
       ),
     );
@@ -222,7 +222,7 @@ test('old saved filters do not hide the startup session and new writes contain o
   await control.click();
   const search = page.getByRole('textbox', { name: 'Search sessions' });
   await expect(search).toHaveValue('');
-  await expect(page.getByRole('combobox', { name: 'Harness' })).toHaveValue('all');
+  await expect(page.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
   await expect(
     page.getByText('The open session is hidden by these filters.', { exact: false }),
   ).not.toBeVisible();

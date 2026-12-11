@@ -10,24 +10,24 @@ export interface CostBasisCopy {
 }
 
 export const RECORDED_ZERO_NOTE =
-  '$0 usually means the harness had no price for the model, such as on a subscription login.';
+  '$0 usually means the agent had no price for the model, such as on a subscription login.';
 
 const COST_BASIS_COPY: Record<EconomicsCostBasis, CostBasisCopy> = {
   piModelRates: {
-    label: 'Harness-recorded cost',
-    totalLabel: 'Harness-recorded cost total',
-    promptLabel: 'Harness-recorded prompt cost',
+    label: 'Cost recorded by Pi',
+    totalLabel: 'Total cost recorded by Pi',
+    promptLabel: 'Input cost recorded by Pi',
     componentPrefix: 'Pi-rate',
     basisLabel: 'Configured Pi model rates',
     note: `Pi records cost using its configured model rates. ${RECORDED_ZERO_NOTE}`,
   },
   sourceModelRates: {
-    label: 'Harness-recorded cost',
-    totalLabel: 'Harness-recorded cost total',
-    promptLabel: 'Harness-recorded prompt cost',
-    componentPrefix: 'Harness-rate',
-    basisLabel: 'Configured harness model rates',
-    note: `The harness records cost using its configured model rates. ${RECORDED_ZERO_NOTE}`,
+    label: 'Cost recorded by the agent',
+    totalLabel: 'Total cost recorded by the agent',
+    promptLabel: 'Input cost recorded by the agent',
+    componentPrefix: 'Agent rate',
+    basisLabel: 'Model rates set by the agent',
+    note: `The agent records cost using its configured model rates. ${RECORDED_ZERO_NOTE}`,
   },
   providerReported: {
     label: 'Provider-reported cost',
@@ -64,16 +64,18 @@ const CODEX_COPY: CostBasisCopy = {
 /** VS Code Copilot records what it charged for each call, in credits, but no components. */
 const VSCODE_COPILOT_COPY: CostBasisCopy = {
   ...COST_BASIS_COPY.unknown,
-  label: 'Copilot-recorded cost',
-  totalLabel: 'Copilot-recorded cost total',
+  label: 'Cost recorded by VS Code Copilot Chat',
+  totalLabel: 'Total cost recorded by VS Code Copilot Chat',
   basisLabel: 'Copilot credits, at $0.01 a credit',
-  note: 'Copilot records what it charged for each call in credits, in its trace database, and for each request in the session file. Calls without a record are priced from the price table.',
+  note: 'VS Code Copilot Chat records what it charged for each call in credits, in its trace database, and for each request in the session file. Calls without a record are priced from the price table.',
 };
 
 /** Copilot's session file records what it charged for each call, in credits. */
 const COPILOT_COPY: CostBasisCopy = {
   ...VSCODE_COPILOT_COPY,
-  note: 'Copilot records what it charged for each call in credits, in the session file. Calls without a record are priced from the price table.',
+  label: 'Cost recorded by Copilot app and CLI',
+  totalLabel: 'Total cost recorded by Copilot app and CLI',
+  note: 'Copilot app and CLI record what they charged for each call in credits, in the session file. Calls without a record are priced from the price table.',
 };
 
 export function describeCostBasis(basis: EconomicsCostBasis, source?: string): CostBasisCopy {
@@ -86,8 +88,4 @@ export function describeCostBasis(basis: EconomicsCostBasis, source?: string): C
 
 export function isPiSource(source: string): boolean {
   return source === 'pi';
-}
-
-export function usageNormalizationLabel(source: string): string {
-  return isPiSource(source) ? 'Pi-normalized' : 'Source-normalized';
 }

@@ -352,7 +352,7 @@ test('session button opens the only search and fits a narrow header', async ({ p
   await page.goto('/');
   const control = page.getByRole('button', { name: /^Session:/ });
   const label = await control.innerText();
-  await expect(page.getByRole('combobox', { name: 'Harness' })).toHaveCount(0);
+  await expect(page.getByRole('combobox', { name: 'Agent' })).toHaveCount(0);
   await control.click();
   const search = page.getByRole('textbox', { name: 'Search sessions' });
   await expect(search).toBeFocused();
@@ -760,7 +760,7 @@ test('Copilot Responses shows read/write/fresh cache bars and qualified model-ra
   await expect(fill.locator('.cache-segment.fresh')).toHaveCount(1);
   await expect(hit.locator('.cache-segment.cacheRead')).toBeVisible();
   await expect(hit.locator('.cache-segment.cacheWrite')).toBeVisible();
-  await page.getByText('Usage and economics', { exact: true }).click();
+  await page.getByText('Usage, cache and cost', { exact: true }).click();
   const details = page.getByRole('region', { name: 'Pinned call 2' });
   await expect(details).toContainText('Fresh input');
   await expect(fill).toHaveAttribute('aria-label', /55,485/);
@@ -768,7 +768,7 @@ test('Copilot Responses shows read/write/fresh cache bars and qualified model-ra
   await expect(details).toContainText('55.5K');
   await expect(details).toContainText('Cache-write share');
   await expect(details).toContainText(
-    'do not measure Copilot subscription charges or premium requests',
+    'do not measure GitHub Copilot subscription charges or premium requests',
   );
   await expect(details).not.toContainText('Provider/API policy is unsupported');
   await page.getByRole('button', { name: 'Next call', exact: true }).click();
@@ -861,7 +861,7 @@ test('failed default-zero usage breaks the input reference and keeps raw zeros i
   await expect(page.locator('.reported-input-line')).toHaveCount(2);
   const inspector = page.getByRole('region', { name: 'Pinned call 2' });
   await expect(inspector.locator('.essential-metrics')).toContainText('Unavailable');
-  await inspector.getByText('Usage and economics', { exact: true }).click();
+  await inspector.getByText('Usage, cache and cost', { exact: true }).click();
   await expect(inspector.locator('[aria-label="Raw recorded placeholders"]')).toContainText(
     'Total tokens (raw placeholder)',
   );
@@ -943,7 +943,7 @@ test('item type hover shows its tokens in a card beside the pointer without movi
     if (!(await card.isVisible())) continue;
 
     await expect(card).toContainText(/ at call \d+/);
-    await expect(card).toContainText(/\d+ items/);
+    await expect(card).toContainText(/\d+\s+items?/);
     const placed = (await card.boundingBox())!;
     expect(Math.abs(placed.y - pointer.y)).toBeLessThan(40);
     expect(
@@ -1736,7 +1736,7 @@ test('cache and cost tracks share the river axis and expose a ratio change', asy
   await expect(page.getByText('Pinned call 2')).toBeVisible();
   await expect(page.getByText('Selected item', { exact: true })).toBeVisible();
 
-  await page.getByText('Usage and economics', { exact: true }).click();
+  await page.getByText('Usage, cache and cost', { exact: true }).click();
   const ratioNote = page.locator('.ratio-discontinuity');
   await expect(ratioNote).toContainText(
     'Cache-read share dropped from 25.0% on call 1 to 0.0% on call 2',
@@ -1760,7 +1760,7 @@ test('cache and cost tracks share the river axis and expose a ratio change', asy
     await river.locator('svg').first().getAttribute('width'),
   );
   await expect(page.locator('#economics-call-1')).toHaveAttribute('aria-label', /<\$0\.0001/);
-  await page.getByRole('button', { name: 'Off', exact: true }).click();
+  await page.getByRole('button', { name: 'Cache & cost', exact: true }).click();
   await expect(track).toHaveCount(0);
 });
 
@@ -1861,16 +1861,14 @@ test('cache share and grouped River views preserve exact identities', async ({ p
   await pinnedCacheMark.click();
   await expect(pinnedCacheMark).toHaveAttribute('aria-current', 'true');
   await cacheView.getByRole('button', { name: 'Share (%)', exact: true }).click();
-  await expect(page.locator('.economics-readout')).toContainText(
-    'Source-normalized denominator of 1,000 prompt tokens',
-  );
+  await expect(page.locator('.economics-readout')).toContainText('1,000 input tokens');
   await expect(cacheView.getByRole('button', { name: 'Share (%)', exact: true })).toHaveAttribute(
     'aria-pressed',
     'true',
   );
   await expect(page.locator('#economics-call-1')).toHaveAttribute(
     'aria-label',
-    /Source-normalized denominator of 1,000 prompt tokens/,
+    /1,000 input tokens/,
   );
   await expect(page.getByText(/fixed 0–100% axis/)).toBeVisible();
 
@@ -2624,7 +2622,7 @@ test('economics overlays stay contained while the River pans and zooms', async (
   const cluster = page.locator('.track-event-cluster').first();
   await expect(cluster).toBeVisible();
   await cluster.locator('.event-hit').click();
-  const dialog = page.getByRole('dialog', { name: 'Economics event breakdown' });
+  const dialog = page.getByRole('dialog', { name: 'Cache & cost event breakdown' });
   await expect(dialog).toBeVisible();
   const [dialogBounds, hostBounds] = await Promise.all([dialog.boundingBox(), host.boundingBox()]);
   expect(dialogBounds).not.toBeNull();
@@ -2666,9 +2664,9 @@ test('economics overlays stay contained while the River pans and zooms', async (
 
   await page.locator('#economics-call-170').focus();
   await expect(page.locator('.economics-readout')).toContainText(
-    'cache-read share unavailable; prompt-token denominator is zero or unavailable',
+    'Cache-read share unavailable: no input tokens or no recorded total',
   );
-  await expect(page.locator('.economics-readout')).not.toContainText('0.0% of 0 prompt tokens');
+  await expect(page.locator('.economics-readout')).not.toContainText('0.0% of 0 input tokens');
 });
 
 test('isolated economics events support touch, keyboard, and Escape focus return', async ({
@@ -2692,7 +2690,7 @@ test('isolated economics events support touch, keyboard, and Escape focus return
     const singleton = page.locator('.track-event-singleton').first();
     await expect(singleton).toBeVisible();
     await singleton.locator('.event-hit').tap();
-    const dialog = page.getByRole('dialog', { name: 'Economics event breakdown' });
+    const dialog = page.getByRole('dialog', { name: 'Cache & cost event breakdown' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('1 event');
     const label = dialog.locator('.event-list-label > span');
@@ -2777,7 +2775,7 @@ test('dense economics annotations fit their lane and keep the readout in flow', 
   expect(geometry.overlaps).toBe(0);
   expect(geometry.withinSvg).toBe(true);
   expect(await page.locator('.event-count').allTextContents()).toEqual(
-    expect.arrayContaining([expect.stringMatching(/^\d{3} · /)]),
+    expect.arrayContaining([expect.stringMatching(/^\d{3} events$/)]),
   );
 
   const flowGeometry = await page.evaluate(() => {
@@ -2823,7 +2821,7 @@ test('dense economics annotations fit their lane and keep the readout in flow', 
   record('narrow reflow');
   const endpointTrigger = page.locator('.track-event-trigger').last();
   await endpointTrigger.locator('.event-hit').click();
-  const dialog = page.getByRole('dialog', { name: 'Economics event breakdown' });
+  const dialog = page.getByRole('dialog', { name: 'Cache & cost event breakdown' });
   await expect(dialog).toBeVisible();
   await expect(dialog).toHaveCSS('position', 'static');
   const [dialogBounds, plotBounds] = await Promise.all([
@@ -3144,7 +3142,7 @@ test('quiet defaults, explicit preferences, staged Escape and inspector remount 
   await expandEconomics(page);
   await page.getByRole('button', { name: 'Share (%)', exact: true }).click();
   await page.locator('#economics-call-1').focus();
-  await page.getByRole('button', { name: 'Off', exact: true }).click();
+  await page.getByRole('button', { name: 'Cache & cost', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Cache & cost' })).toBeFocused();
   await expandEconomics(page);
   await expect(page.getByRole('button', { name: 'Share (%)', exact: true })).toHaveAttribute(
@@ -3204,15 +3202,21 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
   await page.goto('/');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
-  for (const width of [1440, 1280, 1100, 1050, 1024, 768, 390]) {
+  for (const width of [1440, 1280, 1100, 1050, 1024, 768, 400, 390, 340]) {
     await page.setViewportSize({
       width,
       height: width === 1440 ? 1000 : width === 390 ? 844 : 900,
     });
     // A phone-width view puts the zoom controls in the Zoom menu; waiting for the menu also waits
     // for the narrow layout, which is applied in the frame after a resize.
-    const narrow = width <= 390;
-    if (narrow) await expect(page.locator('summary', { hasText: 'Zoom' })).toBeVisible();
+    const narrow = width <= 400;
+    if (narrow) {
+      await expect(page.locator('summary', { hasText: 'Zoom' })).toBeVisible();
+      const metrics = page.locator('.compact-metrics');
+      await expect(metrics).toContainText('Peak context:');
+      await expect(metrics).toContainText('Cost:');
+      expect(await metrics.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
+    }
     await expect(page.getByRole('button', { name: 'Latest call', exact: true })).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
       true,

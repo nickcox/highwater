@@ -262,7 +262,7 @@
         </h3>
         <span>{call.provider ?? 'Unknown provider'} / {call.model ?? 'Unknown model'}</span>
         {#if call.retried}<span class="retry-note">
-            Copilot recorded this call as a retry after an error.
+            VS Code Copilot Chat recorded this call as a retry after an error.
           </span>{/if}
       </div>
       {#if onBackToCallOverview}
@@ -446,7 +446,7 @@
     {/if}
 
     <details class="usage-breakdown" use:rememberSection={{ state: sections, key: 'usage' }}>
-      <summary>Usage and economics</summary>
+      <summary>Usage, cache and cost</summary>
       {#if call.usage.placeholder}
         {@const raw = call.usage.placeholder}
         <p class="economics-note">
@@ -471,7 +471,8 @@
       {/if}
       {#if call.provider === 'github-copilot'}
         <p class="economics-note">
-          These dollar figures do not measure Copilot subscription charges or premium requests.
+          These dollar figures do not measure GitHub Copilot subscription charges or premium
+          requests.
         </p>
       {/if}
       <dl class="detail-rows">
@@ -557,7 +558,7 @@
         </div>
       {/if}
       {#if economicsExplanationCodes.length > 0}
-        <h4>Economics notes</h4>
+        <h4>Cache and cost notes</h4>
         <ul class="economics-explanations">
           {#each economicsExplanationCodes as code (code)}
             {@const description = describeEconomicsCode(
@@ -568,7 +569,7 @@
             <li>
               {#if description}<b>{description.title}</b>{#if description.impact}
                   – {description.impact}{/if}
-              {:else}<b>Unrecognized economics explanation</b> — see the raw code in Technical identifiers.{/if}
+              {:else}<b>Unrecognised cache or cost note</b>. See the code in Technical identifiers.{/if}
             </li>
           {/each}
         </ul>
@@ -604,7 +605,7 @@
           </div>
         {:else if inputComparison}
           <div>
-            <dt>Reported − reconstructed (approximate)</dt>
+            <dt>Reported input minus estimated context</dt>
             <dd>
               {formatMetric(inputComparison.reported - inputComparison.reconstructed)} tokens
               {#if inputComparison.reported > 0}({formatPercent(

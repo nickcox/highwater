@@ -21,17 +21,17 @@ describe('cost assessment wording', () => {
     expect(costRuleText(subscription, 'claude-code')).toBe("At Anthropic's API rate.");
     expect(costKindLabel(subscription, 'claude-code')).toBe('API rate');
     expect(costRuleText(subscription, 'pi')).toMatch(/covered by a subscription/);
-    expect(costKindLabel(subscription, 'pi')).toBe('API-equivalent');
+    expect(costKindLabel(subscription, 'pi')).toBe('Covered by a subscription');
   });
 
-  it('marks estimates and ranges as approximate but not recorded costs', () => {
+  it('formats recorded and estimated costs without an approximation symbol', () => {
     expect(formatAssessedCost(costAssessmentOf('recorded', 0.25))).not.toContain('≈');
-    expect(formatAssessedCost(costAssessmentOf('estimated', 0.25))).toMatch(/^≈ /);
+    expect(formatAssessedCost(costAssessmentOf('estimated', 0.25))).toMatch(/^\D*0\.25$/);
     expect(formatAssessedCost({ ...costAssessmentOf('apiEquivalent', 1), amountHigh: 2 })).toMatch(
-      /^≈ \D*1\.00–\D*2\.00$/,
+      /^\D*1\.00–\D*2\.00$/,
     );
     expect(formatAssessedCost(costAssessmentOf('unknown', null))).toBe('Unknown');
-    expect(formatCostSubtotal({ low: null, high: null, calls: 0 }, true)).toBe('Unknown');
+    expect(formatCostSubtotal({ low: null, high: null, calls: 0 })).toBe('Unknown');
   });
 
   it('describes a rate by provider, date and how the date is known', () => {
@@ -52,7 +52,7 @@ describe('cost assessment wording', () => {
     expect(recordedByHarnessLine({ ...pi, recordedByHarness: 4 }, 'pi')).toBeNull();
     expect(recordedByHarnessLine(costAssessmentOf('recorded', 1), 'pi')).toBeNull();
     expect(recordedByHarnessLine({ ...pi, recordedByHarness: 0 }, 'future')).toMatch(
-      /^Recorded by the harness/,
+      /^Recorded by the agent/,
     );
   });
 
@@ -68,14 +68,11 @@ describe('cost assessment wording', () => {
       `${analysis.modelCalls.length} call${analysis.modelCalls.length === 1 ? '' : 's'}`,
     );
     expect(mixed.value).toBe(
-      formatCostSubtotal(
-        {
-          low: (summary.billed.low ?? 0) + (summary.apiEquivalent.low ?? 0),
-          high: (summary.billed.high ?? 0) + (summary.apiEquivalent.high ?? 0),
-          calls: summary.billed.calls + summary.apiEquivalent.calls,
-        },
-        true,
-      ),
+      formatCostSubtotal({
+        low: (summary.billed.low ?? 0) + (summary.apiEquivalent.low ?? 0),
+        high: (summary.billed.high ?? 0) + (summary.apiEquivalent.high ?? 0),
+        calls: summary.billed.calls + summary.apiEquivalent.calls,
+      }),
     );
     expect(mixed.split).toMatch(/billed per token · .* covered by a subscription$/);
     expect(sessionCostCoverage(summary)).toBeNull();
@@ -94,7 +91,7 @@ describe('cost assessment wording', () => {
       classificationRule: 'recordedCost' as const,
     };
     expect(costRuleText(recorded, 'vscode-copilot')).toBe(
-      'Billed per token; this is what Copilot recorded charging, in credits at $0.01 each.',
+      'Billed per token; this is what VS Code Copilot Chat recorded charging, in credits at $0.01 each.',
     );
   });
 });

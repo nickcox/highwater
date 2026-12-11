@@ -6,14 +6,14 @@ const RATE = 'The rate is reported output, including reasoning, over that time.'
 export function timingExplanation(basis: CallTiming['basis'], needsTrace: boolean): string {
   switch (basis) {
     case 'vscode-copilot-trace-spans':
-      return `From Copilot sending the request to the end of the response, as its trace records show. ${RATE}`;
+      return `From when VS Code Copilot Chat sent the request to the end of the response, according to its trace. ${RATE}`;
     case 'copilot-usage-duration':
-      return `From Copilot sending the request to the end of the response, as its usage record reports. ${RATE}`;
+      return `From the request to the end of the response, as recorded by Copilot app and CLI. ${RATE}`;
     case 'pi-message-timestamps':
       return `From Pi starting the response to recording it, including waiting and retries. ${RATE}`;
     default:
       return needsTrace
-        ? 'Response time and output rate require timing from the Copilot trace, not the chat session file.'
+        ? 'Response time and output rate require timing from the VS Code Copilot Chat trace, not the chat session file.'
         : 'Response time and output rate are unavailable for this call.';
   }
 }

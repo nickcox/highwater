@@ -49,7 +49,7 @@ Then open the URL it prints. `serve` is the default command, so `highwater` on i
 
 Without options, Highwater finds sessions in each tool's default location, when it exists:
 
-| Source | Default location | Option |
+| Agent | Default location | Option |
 | --- | --- | --- |
 | Pi | `~/.pi/agent/sessions` (or Pi's configured session folder), and bb's Pi sessions | `--pi-root <dir>` (repeatable) |
 | OpenCode | `opencode.db` and `opencode-stable.db` in `$XDG_DATA_HOME/opencode` (default `~/.local/share/opencode`) | `--opencode-db <file>` (repeatable) |
@@ -60,7 +60,7 @@ Without options, Highwater finds sessions in each tool's default location, when 
 
 Each option replaces only that source's default. To read only the locations you specify, add `--no-default-sources`. If no sessions are found, the terminal and viewer list the locations checked and the options for changing them. Use `--port` to choose a different port (the default is 43123), or `--port 0` to choose a free one. Run `highwater serve --help` for more options.
 
-By default Highwater saves session figures and copies of your typed prompts in a local SQLite cache so you can search them. Use `--session-cache <path>` or `HIGHWATER_SESSION_CACHE` to choose the file. Use `--no-session-cache` or `HIGHWATER_NO_SESSION_CACHE=1` to keep the index in memory and compute figures on each start. Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable prompt indexing and search. Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to also skip computing Cost, Model, Calls and Peak input.
+By default Highwater saves session figures and copies of your typed prompts in a local SQLite cache so you can search them. Use `--session-cache <path>` or `HIGHWATER_SESSION_CACHE` to choose the file. Use `--no-session-cache` or `HIGHWATER_NO_SESSION_CACHE=1` to keep the index in memory and compute figures on each start. Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable prompt indexing and search. Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to also skip computing Cost, Model, Calls and Peak recorded input.
 
 Highwater rejects requests addressed to any name other than `127.0.0.1` or `localhost`, so other web pages cannot read session data through it.
 

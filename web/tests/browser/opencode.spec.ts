@@ -76,7 +76,7 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   await expect(picker).toHaveAttribute('data-session-id', /^pi-/);
   const original = (await picker.getAttribute('data-session-id'))!;
   await picker.click();
-  const harness = page.getByRole('combobox', { name: 'Harness' });
+  const harness = page.getByRole('combobox', { name: 'Agent' });
   await expect(harness).toHaveValue('all');
   await harness.selectOption('opencode');
   await expect(picker).toHaveAttribute('data-session-id', original);

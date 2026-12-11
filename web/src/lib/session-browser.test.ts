@@ -134,12 +134,12 @@ describe('session browser', () => {
       const d = session('d', { harness, parentReference: 'c' });
       expect(rowCost(a, [a, b, c], false)).toMatchObject({
         amount: 4.5,
-        costValue: '≈ $4.50–$5.50 (Partial)',
+        costValue: '$4.50–$5.50 (Partial)',
         note: 'Includes 2 child sessions',
       });
       expect(rowCost(a, [a, b, c, d], false).costTitle).toContain('1 session without cost figures');
-      expect(rowCost(a, [a, b, c], true).costValue).toBe('≈ $3.00–$4.00');
-      expect(rowCost(session('z', { total: total(0) }), [], true).costValue).toBe('≈ $0.00');
+      expect(rowCost(a, [a, b, c], true).costValue).toBe('$3.00–$4.00');
+      expect(rowCost(session('z', { total: total(0) }), [], true).costValue).toBe('$0.00');
     },
   );
   it('distinguishes unknown from pending', () => {

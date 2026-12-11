@@ -388,7 +388,8 @@
         <h2>Context lifespans · {itemCountLabel(allItems.length)}</h2>
       </span>
       {#if filtersActive}<span class="result-count">
-          {formatInteger(visibleItemCount)} of {formatInteger(allItems.length)} items
+          {formatInteger(visibleItemCount)} of {formatInteger(allItems.length)}
+          {allItems.length === 1 ? 'item' : 'items'}
         </span>{/if}
     </summary>
     {#if expanded}
@@ -407,8 +408,8 @@
               />
             </label>
             <label class="browse-field kind-field" for="lifespan-kind">
-              <span>Kind</span>
-              <select id="lifespan-kind" aria-label="Filter by kind" bind:value={selectedKind}>
+              <span>Item type</span>
+              <select id="lifespan-kind" aria-label="Filter by item type" bind:value={selectedKind}>
                 <option value="all">All kinds</option>
                 {#each availableKinds as kind (kind)}<option value={kind}>
                     {kindLabel(kind)}

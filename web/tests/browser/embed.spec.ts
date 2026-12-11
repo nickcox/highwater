@@ -531,6 +531,10 @@ test('the compact bb panel uses smaller controls, List view, a lifespans filter 
     el.style.width = '340px';
   });
   await expect.poll(rowGap).toBeGreaterThanOrEqual(8);
+  const metrics = app.locator('.compact-metrics');
+  await expect(metrics).toContainText('Peak context:');
+  await expect(metrics).toContainText('Cost:');
+  expect(await metrics.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   // Where the full navigation returns, the toggles share a row. They need more width with
   // Linux fonts than with macOS fonts.
   await page.setViewportSize({ width: 600, height: 900 });
@@ -568,7 +572,7 @@ test('the compact bb panel uses smaller controls, List view, a lifespans filter 
 
   const lifespans = app.locator('.lifespan-panel');
   await lifespans.locator('summary').first().click();
-  const kind = lifespans.getByRole('combobox', { name: 'Filter by kind' });
+  const kind = lifespans.getByRole('combobox', { name: 'Filter by item type' });
   await expect(kind).toBeHidden();
   await lifespans.locator('summary', { hasText: 'Filter and sort' }).click();
   await expect(kind).toBeVisible();

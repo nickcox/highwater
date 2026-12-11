@@ -294,7 +294,8 @@
             .join(', ')}.
         </p>{/if}
       {#if summaryCompaction && compaction}<p>
-          Replaces {formatMetric(summaryCompaction.sourceItemIds.length)} items removed at the compaction
+          Replaces {formatMetric(summaryCompaction.sourceItemIds.length)}
+          {summaryCompaction.sourceItemIds.length === 1 ? 'item' : 'items'} removed at the compaction
           before call {summaryCompaction.beforeModelCall}.
         </p>
         {#if compaction.rule}<p>{compaction.rule}</p>{/if}

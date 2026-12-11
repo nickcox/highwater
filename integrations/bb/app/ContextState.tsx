@@ -8,7 +8,7 @@ export function stateMessage(state: ThreadState): { title: string; detail: strin
     case 'unsupportedAgent':
       return {
         title: 'Agent not supported',
-        detail: `Highwater currently supports Pi, Claude Code and Codex, not ${state.providerId}.`,
+        detail: 'The Highwater plugin supports threads from Pi, Claude Code and Codex.',
       };
     case 'noEnvironment':
       return {

@@ -117,9 +117,7 @@ describe('EconomicsTrack cost scaling', () => {
     const view = render(EconomicsTrack, { props });
     await view.rerender({ ...props, cacheView: 'share' });
     const onReadoutChange = props.onReadoutChange;
-    expect(onReadoutChange).toHaveBeenLastCalledWith(
-      expect.stringContaining('Source-normalized denominator of 100 prompt tokens'),
-    );
+    expect(onReadoutChange).toHaveBeenLastCalledWith(expect.stringContaining('100 input tokens'));
     expect(onReadoutChange).toHaveBeenLastCalledWith(expect.stringContaining('50.0%'));
   });
 

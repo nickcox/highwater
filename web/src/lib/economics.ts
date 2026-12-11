@@ -86,7 +86,7 @@ export function describeEconomicsCode(
 
   if (code === 'cacheWriteNotRetainedByPi' && !isPiSource(source)) {
     return {
-      title: 'Source did not retain cache-write detail',
+      title: 'The agent did not record cache writes separately',
       impact:
         'The source normalizes cache writes to zero and may drop upstream write tokens; this is not a measured zero.',
     };

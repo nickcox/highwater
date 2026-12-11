@@ -153,7 +153,7 @@ describe('CallDetails input comparison', () => {
     call.reportedPromptTokens = call.tokenAnalysis.calculatedVisibleTokens! + 50;
     render(CallDetails, { props: { call, indexed, pinned: true } });
     expect(
-      screen.getByText('Reported − reconstructed (approximate)').nextElementSibling,
+      screen.getByText('Reported input minus estimated context').nextElementSibling,
     ).toHaveTextContent('50 tokens');
     expect(screen.queryByText('Residual')).toBeNull();
     expect(screen.queryByText('Calculated request')).toBeNull();
@@ -439,7 +439,7 @@ describe('CallDetails change lists', () => {
     ];
     const indexed = indexTestAnalysis(analysis);
     render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });
-    expect(screen.getByRole('region', { name: 'Turn' })).toHaveTextContent('≈ 2 s');
+    expect(screen.getByRole('region', { name: 'Turn' })).toHaveTextContent('About 2 s');
     await fireEvent.click(screen.getByRole('button', { name: 'What turn elapsed time measures' }));
     expect(screen.getByText(/Estimated from the user message/)).toBeVisible();
   });
@@ -471,7 +471,7 @@ describe('CallDetails change lists', () => {
       expect(turn).toHaveTextContent(text);
     }
     await fireEvent.click(screen.getByRole('button', { name: "About this turn's status" }));
-    expect(screen.getByText(/It may still be running/)).toBeVisible();
+    expect(screen.getByText(/The turn may still be running/)).toBeVisible();
     await fireEvent.click(screen.getByRole('button', { name: 'What turn elapsed time measures' }));
     expect(screen.getByText(/latest recorded entry in this turn/)).toBeVisible();
   });
@@ -498,7 +498,7 @@ describe('CallDetails change lists', () => {
     render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });
     expect(screen.getByRole('region', { name: 'Turn' })).not.toHaveTextContent('≈');
     await fireEvent.click(screen.getByRole('button', { name: 'What turn elapsed time measures' }));
-    expect(screen.getByText(/Whole-turn time reported by the harness/)).toBeVisible();
+    expect(screen.getByText(/Whole-turn time reported by the agent/)).toBeVisible();
   });
 
   // Analyses from Highwater 0.5.6 and earlier do not say whether a duration is estimated.
@@ -787,7 +787,7 @@ describe('CallDetails cost', () => {
     expect(trigger).toHaveFocus();
   });
 
-  it('labels an API-equivalent range and explains the rate, the inference and the recorded zero', () => {
+  it('labels a subscription cost range and explains the rate, the inference and the recorded zero', () => {
     const value = renderCost({
       kind: 'apiEquivalent',
       amount: 0.084,
@@ -804,7 +804,7 @@ describe('CallDetails cost', () => {
         source: 'https://openai.com/index/gpt-5-6/',
       },
     });
-    expect(value).toHaveTextContent(/≈ \D*0\.084–\D*0\.090?\s*API-equivalent/);
+    expect(value).toHaveTextContent(/\D*0\.084–\D*0\.090?\s*Covered by a subscription/);
     const explanation = document.querySelector('.cost-explanation')!;
     expect(explanation).toHaveTextContent('Treated as a subscription');
     expect(explanation).toHaveTextContent('what the call would have cost at the API rate');
@@ -837,11 +837,11 @@ describe('CallDetails cost', () => {
 
 describe('CallDetails recorded costs', () => {
   it.each([
-    ['pi', true, true, 'Harness-recorded cost total'],
+    ['pi', true, true, 'Total cost recorded by Pi'],
     ['opencode', false, false, 'Reported cost total'],
     ['claude-code', false, false, null],
     ['codex', false, false, null],
-    ['copilot', true, false, 'Copilot-recorded cost total'],
+    ['copilot', true, false, 'Total cost recorded by Copilot app and CLI'],
     ['vscode-copilot', false, false, null],
   ] as const)(
     'shows the recorded cost fields for %s',
@@ -872,7 +872,7 @@ describe('CallDetails recorded costs', () => {
         expect(screen.getByText(totalLabel).nextElementSibling).toHaveTextContent('0.45');
       else expect(screen.queryByText(/cost total$/)).toBeNull();
       expect(Boolean(screen.queryByText(/component completeness/))).toBe(audited);
-      expect(Boolean(screen.queryByText(/recorded prompt cost/))).toBe(audited);
+      expect(Boolean(screen.queryByText(/Input cost recorded by Pi/))).toBe(audited);
     },
   );
 });
@@ -885,7 +885,7 @@ describe('CallDetails for VS Code Copilot', () => {
     const indexed = indexTestAnalysis(analysis);
     render(CallDetails, { props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true } });
     expect(
-      screen.getByText('Copilot recorded this call as a retry after an error.'),
+      screen.getByText('VS Code Copilot Chat recorded this call as a retry after an error.'),
     ).toBeInTheDocument();
     expect(screen.queryByText(/component completeness/)).toBeNull();
   });

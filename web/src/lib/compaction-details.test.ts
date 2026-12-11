@@ -67,12 +67,12 @@ describe('compactionRuleSentence', () => {
     [
       'copilot',
       { rule: 'keptLastMessages', messagesKept: 6, messagesAddedWhileRunning: 4 },
-      'Copilot kept the last 6 messages from when the compaction started, and the 4 messages added while it ran.',
+      'Copilot app and CLI kept the last 6 messages from when the compaction started, and the 4 messages added while it ran.',
     ],
     [
       'copilot',
       { rule: 'keptLastMessages', messagesKept: 1 },
-      'Copilot kept the last 1 message from when the compaction started.',
+      'Copilot app and CLI kept the last 1 message from when the compaction started.',
     ],
     [
       'pi',
@@ -88,7 +88,7 @@ describe('compactionRuleSentence', () => {
     [
       'vscode-copilot',
       { rule: 'inferredFromInput' },
-      "VS Code Copilot does not record what it kept, so this was worked out from the next call's input.",
+      "VS Code Copilot Chat does not record what it kept, so this was worked out from the next call's input.",
     ],
     ['codex', {}, null],
   ] as const)('describes %s with %o', (source, details, expected) => {
@@ -123,10 +123,10 @@ describe('compactionPanel', () => {
     );
     expect(panel.summaryCall).toBe(call);
     expect(Object.fromEntries(panel.rows.map((row) => [row.label, row.value]))).toMatchObject({
-      Started: 'Automatically by Copilot',
+      Started: 'Automatically by Copilot app and CLI',
       When: 'Started before call 2 and ran in the background; applied before call 4',
-      'Messages, as Copilot counts them': '163 before · 157 removed · 6 kept',
-      'Tokens, as Copilot counts them': '56,958 after',
+      'Messages, as Copilot app and CLI counts them': '163 before · 157 removed · 6 kept',
+      'Tokens, as Copilot app and CLI counts them': '56,958 after',
       'After it, in tokens': '6,592 conversation',
       'Its own call': 'Call 3 · 217K input · $1.95',
     });

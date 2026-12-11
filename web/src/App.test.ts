@@ -186,7 +186,7 @@ async function expandLifespans(): Promise<void> {
 }
 
 function economicsTrackButton(name: string): HTMLButtonElement {
-  const group = screen.getByRole('group', { name: 'Economics track' });
+  const group = screen.getByRole('group', { name: 'Cache & cost track' });
   const button = [...group.querySelectorAll<HTMLButtonElement>('button')].find(
     (candidate) => candidate.textContent?.trim() === name,
   );
@@ -677,7 +677,7 @@ describe('Context River interactions', () => {
     expect(callDetails.textContent).toContain('Context changes · 2 added / 0 retained / 0 dropped');
     expect(
       callDetails.querySelector('.usage-breakdown')?.querySelector('summary'),
-    ).toHaveTextContent('Usage and economics');
+    ).toHaveTextContent('Usage, cache and cost');
     expect((callDetails.querySelector('.usage-breakdown') as HTMLDetailsElement).open).toBe(false);
     expect((callDetails.querySelector('.technical-identifiers') as HTMLDetailsElement).open).toBe(
       false,
@@ -811,7 +811,7 @@ describe('Context River interactions', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Cache & cost' }));
     await waitFor(() => expect(document.querySelector('.track-event-trigger')).not.toBeNull());
     await fireEvent.click(document.querySelector('.track-event-trigger')!);
-    const breakdown = () => screen.queryByRole('dialog', { name: 'Economics event breakdown' });
+    const breakdown = () => screen.queryByRole('dialog', { name: 'Cache & cost event breakdown' });
     await waitFor(() => expect(breakdown()).not.toBeNull());
 
     (document.activeElement as HTMLElement | null)?.blur();

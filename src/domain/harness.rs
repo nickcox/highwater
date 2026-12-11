@@ -45,8 +45,8 @@ impl Harness {
             Self::OpenCode => "OpenCode",
             Self::ClaudeCode => "Claude Code",
             Self::Codex => "Codex",
-            Self::Copilot => "Copilot",
-            Self::VsCodeCopilot => "VS Code Copilot",
+            Self::Copilot => "Copilot app and CLI",
+            Self::VsCodeCopilot => "VS Code Copilot Chat",
             #[cfg(test)]
             Self::Test(name) => name,
         }
@@ -95,12 +95,21 @@ impl Harness {
         }
     }
 
+    /// Names used in existing session references and the source locations API.
+    pub(crate) fn legacy_name(self) -> &'static str {
+        match self {
+            Self::Copilot => "Copilot",
+            Self::VsCodeCopilot => "VS Code Copilot",
+            _ => self.display_name(),
+        }
+    }
+
     /// The reference a session is listed under: a hash of the fields `write` adds, keyed by
     /// the harness. Pi's references are made differently.
     pub(crate) fn session_reference(self, write: impl FnOnce(&mut blake3::Hasher)) -> String {
         let mut hash = blake3::Hasher::new_derive_key(&format!(
             "Highwater {} session reference v1",
-            self.display_name()
+            self.legacy_name()
         ));
         write(&mut hash);
         format!("{}-{}", self.as_str(), &hash.finalize().to_hex()[..12])

@@ -3,8 +3,12 @@
 use super::types::{
     FamilyTotal, Finding, FindingCost, Report, SessionCost, SessionReport, UsdRange,
 };
-use crate::domain::grouped;
-use std::io::{self, Write};
+use crate::domain::{grouped, Harness};
+use std::{
+    collections::HashMap,
+    io::{self, Write},
+    sync::LazyLock,
+};
 
 /// Tools listed for each session.
 const TOOL_LIMIT: usize = 5;
@@ -38,7 +42,7 @@ pub(super) fn write(out: &mut impl Write, report: &Report) -> io::Result<()> {
     }
     writeln!(
         out,
-        "Amounts are in USD. For calls covered by a subscription, the estimate uses API rates, not the subscription price."
+        "Cost is in USD at API rates, including what subscription calls would have cost."
     )?;
     if !report.command_families.is_empty() {
         writeln!(out, "\nShell commands by family, over all sessions")?;
@@ -89,15 +93,15 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
     writeln!(
         out,
         "\n{} · {child}{} · {} · {date}",
-        session.reference, session.title, session.harness
+        session.reference,
+        session.title,
+        agent_name(&session.harness)
     )?;
     let mut facts = vec![plural(session.calls, "call")];
     if !session.models.is_empty() {
         facts.push(session.models.join(", "));
     }
-    if let Some(cost) = session_cost(&session.cost) {
-        facts.push(cost);
-    }
+    facts.push(session_cost(&session.cost));
     if let Some(average) = session.average_context_tokens {
         // Failed attempts are left out of the count: they recorded nothing to miss.
         let prompt = session.tokens.coverage.prompt;
@@ -112,11 +116,11 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         };
         facts.push(format!(
             "average context {} tokens{coverage}",
-            grouped(average)
+            compact_tokens(average)
         ));
     }
-    if let Some(peak) = session.peak_context_tokens {
-        facts.push(format!("peak {}", grouped(peak)));
+    if let Some(peak) = session.peak_recorded_input {
+        facts.push(format!("Peak recorded input {}", compact_tokens(peak)));
     }
     if session.user_turns > 0 {
         facts.push(plural(session.user_turns, "user turn"));
@@ -133,6 +137,13 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         });
     }
     writeln!(out, "  {}", facts.join(" · "))?;
+    if session.failed_attempt_calls > 0 {
+        writeln!(
+            out,
+            "  {} not counted",
+            plural(session.failed_attempt_calls, "failed attempt")
+        )?;
+    }
     let input = &session.cost_by_input;
     writeln!(out, "  Input cost: uncached {} · reads {} · writes {} · output {} · median/max uncached {}/{} tokens",
         json_usd(&input["uncached"]["usd"]), json_usd(&input["cacheRead"]["usd"]), json_usd(&input["cacheWrite"]["usd"]), json_usd(&input["output"]["usd"]), json_count(&input["medianUncached"]), json_count(&input["largestUncached"]))?;
@@ -143,7 +154,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .map(|b| {
             format!(
                 "{}: {} {}",
-                b.prompt,
+                b.prompt.replace('K', "k"),
                 plural(b.calls, "call"),
                 b.usd.map(usd).unwrap_or_else(|| "unknown cost".into())
             )
@@ -285,11 +296,22 @@ fn write_family(out: &mut impl Write, family: &FamilyTotal) -> io::Result<()> {
 }
 
 fn write_finding(out: &mut impl Write, finding: &Finding, session: Option<&str>) -> io::Result<()> {
+    // Keep the JSON summary as it was, including the agent ID at the start.
+    let summary = finding
+        .facts
+        .get("harness")
+        .and_then(serde_json::Value::as_str)
+        .and_then(|id| {
+            finding
+                .summary
+                .strip_prefix(id)
+                .map(|rest| format!("{}{rest}", agent_name(id)))
+        });
     writeln!(
         out,
         "  {:>8}  {}",
         cost(&finding.estimated_cost),
-        finding.summary
+        summary.as_deref().unwrap_or(&finding.summary)
     )?;
     if let Some(item) = finding.items.first() {
         let reference = session.or(item.reference.as_deref()).unwrap_or("");
@@ -302,35 +324,49 @@ fn write_finding(out: &mut impl Write, finding: &Finding, session: Option<&str>)
     Ok(())
 }
 
-// Keep these labels in sync with web/src/lib/kind-labels.ts. JSON keeps the internal names.
+static ITEM_TYPE_LABELS: LazyLock<HashMap<&str, [&str; 2]>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../../web/src/lib/kind-labels.json"))
+        .expect("valid item type labels")
+});
+
 pub(super) fn kind_label(kind: &str) -> &str {
-    match kind {
-        "system" => "System",
-        "toolDefinition" => "Tool definition",
-        "userMessage" => "User message",
-        "assistantMessage" => "Assistant message",
-        "toolResult" => "Tool result",
-        "compactionSummary" => "Compaction summary",
-        "customMessage" => "Agent-added context",
-        "branchSummary" => "Branch summary",
-        "thinking" => "Thinking",
-        "unrecordedContext" => "Unrecorded request context",
-        "other" => "Other",
-        _ => kind,
-    }
+    ITEM_TYPE_LABELS
+        .get(kind)
+        .map_or("Other", |labels| labels[0])
 }
 
 fn kind_group_label(kind: &str) -> &str {
-    match kind {
-        "toolDefinition" => "Tool definitions",
-        "userMessage" => "User messages",
-        "assistantMessage" => "Assistant messages",
-        "toolResult" => "Tool results",
-        "compactionSummary" => "Compaction summaries",
-        "branchSummary" => "Branch summaries",
-        "other" => "Other context",
-        _ => kind_label(kind),
+    ITEM_TYPE_LABELS
+        .get(kind)
+        .map_or("Other context", |labels| labels[1])
+}
+
+pub(super) fn agent_name(id: &str) -> &str {
+    Harness::ALL
+        .into_iter()
+        .find(|agent| agent.as_str() == id)
+        .map(Harness::display_name)
+        .unwrap_or(id)
+}
+
+/// Decimal suffixes with up to one fractional digit, as on the River axis.
+pub(super) fn compact_tokens(tokens: u64) -> String {
+    for (unit, suffix) in [
+        (1_000_000_000_000, 't'),
+        (1_000_000_000, 'b'),
+        (1_000_000, 'm'),
+        (1_000, 'k'),
+    ] {
+        if tokens >= unit - unit / 20_000 {
+            let tenths = (tokens as u128 * 10 + unit as u128 / 2) / unit as u128;
+            return if tenths.is_multiple_of(10) {
+                format!("{}{suffix}", tenths / 10)
+            } else {
+                format!("{}.{}{suffix}", tenths / 10, tenths % 10)
+            };
+        }
     }
+    grouped(tokens)
 }
 
 fn cost(cost: &FindingCost) -> String {
@@ -338,7 +374,7 @@ fn cost(cost: &FindingCost) -> String {
         .map_or_else(|| format!("{}tt", grouped(cost.token_turns)), usd)
 }
 
-fn session_cost(cost: &SessionCost) -> Option<String> {
+fn session_cost(cost: &SessionCost) -> String {
     let total = match (cost.billed, cost.api_equivalent) {
         (Some(billed), Some(api)) => Some(UsdRange {
             low: billed.low + api.low,
@@ -346,15 +382,9 @@ fn session_cost(cost: &SessionCost) -> Option<String> {
         }),
         (billed, api) => billed.or(api),
     };
-    let label = if cost.billed.is_none() && cost.api_equivalent.is_some() {
-        "Cost at API rates"
-    } else {
-        "Cost"
-    };
     let mut text = match total {
-        Some(total) => format!("{label}: ≈ {}", usd_range(total)),
-        None if cost.unknown_calls > 0 => "Cost: unknown".into(),
-        None => return None,
+        Some(total) => format!("Cost: {}", usd_range(total)),
+        None => "Cost: unknown".into(),
     };
     if cost.unknown_calls > 0 {
         if total.is_some() {
@@ -367,12 +397,12 @@ fn session_cost(cost: &SessionCost) -> Option<String> {
     }
     if let (Some(billed), Some(api)) = (cost.billed, cost.api_equivalent) {
         text.push_str(&format!(
-            "; {} billed per token, {} at API rates for other calls",
+            " · {} billed per token · {} covered by a subscription",
             usd_range(billed),
             usd_range(api)
         ));
     }
-    Some(text)
+    text
 }
 
 fn usd_range(value: UsdRange) -> String {

@@ -1568,12 +1568,11 @@ fn report_text_shows_small_partial_costs_and_ranges() {
         unknown_calls,
     };
     report.sessions[0].cost = api_cost(0.0009, 0.0009, 1);
-    assert!(report_text(&report)
-        .contains("Cost at API rates: ≈ <$0.01 (partial); 1 call without a price"));
+    assert!(report_text(&report).contains("Cost: <$0.01 (partial); 1 call without a price"));
     report.sessions[0].cost = api_cost(1.42, 2.71, 2);
     assert!(report_text(&report).contains("$1.42–$2.71 (partial); 2 calls without a price"));
     report.sessions[0].cost = api_cost(0.0, 0.0, 0);
-    assert!(report_text(&report).contains("Cost at API rates: ≈ $0.00"));
+    assert!(report_text(&report).contains("Cost: $0.00"));
     assert!(!report_text(&report).contains("(partial)"));
     report.sessions[0].cost = SessionCost {
         billed: None,
@@ -1593,7 +1592,17 @@ fn report_text_shows_small_partial_costs_and_ranges() {
         }),
         unknown_calls: 1,
     };
-    assert!(report_text(&report).contains("Cost: ≈ $1,235.76–$1,235.86 (partial); 1 call without a price; $1,234.56 billed per token, $1.20–$1.30 at API rates for other calls"));
+    report.sessions[0].failed_attempt_calls = 2;
+    let text = report_text(&report);
+    assert!(text.contains("Cost: $1,235.76–$1,235.86 (partial); 1 call without a price · $1,234.56 billed per token · $1.20–$1.30 covered by a subscription"));
+    assert!(text.contains("\n  2 failed attempts not counted\n"));
+    assert_eq!(text.matches("at API rates").count(), 1);
+    assert!(!text.contains('≈'));
+    report.sessions[0].failed_attempt_calls = 1;
+    assert!(report_text(&report).contains("\n  1 failed attempt not counted\n"));
+    assert!(serde_json::to_value(&report).unwrap()["sessions"][0]
+        .get("failedAttemptCalls")
+        .is_none());
 }
 
 #[test]
@@ -1612,17 +1621,27 @@ fn report_text_groups_counts_and_uses_singular_turns_calls_and_kind_labels() {
             usd: None,
         },
     );
-    session.context_by_kind = vec![KindTotal {
-        kind: "toolResult".into(),
+    session.context_by_kind = [
+        ("toolResult", 63),
+        ("customMessage", 25),
+        ("unrecordedContext", 12),
+    ]
+    .into_iter()
+    .map(|(kind, tokens)| KindTotal {
+        kind: kind.into(),
         items: 1,
-        token_turns: 100,
-        share: 1.0,
+        token_turns: tokens,
+        share: tokens as f64 / 100.0,
         estimated_cost: None,
-    }];
+    })
+    .collect();
     let text = report_text(&report);
     assert!(text.contains("median/max uncached 9,357/20,122 tokens"));
     assert!(text.contains("Turns by starter: user: 1 turn, 1 call,"));
-    assert!(text.contains("Context, by tokens sent: Tool results 100%"));
+    assert!(text.contains("Context, by tokens sent: Tool results 63%, Agent-added context 25%, Unrecorded request context 12%"));
+    assert!(!text.contains("toolResult"));
+    assert!(!text.contains("customMessage"));
+    assert!(!text.contains("unrecordedContext"));
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(
         json["sessions"][0]["contextByKind"][0]["kind"],
@@ -1630,6 +1649,30 @@ fn report_text_groups_counts_and_uses_singular_turns_calls_and_kind_labels() {
     );
     report.sessions.clear();
     assert!(report_text(&report).contains("Use --all to include sessions from every directory."));
+}
+
+#[test]
+fn report_text_uses_compact_units_for_recorded_input_not_calculated_context() {
+    use crate::domain::ReportedUsage;
+    let mut session =
+        report_with_usage(&[29_000, 176_000, 1_234_567].map(|tokens| ReportedUsage {
+            input_total: Some(tokens),
+            ..Default::default()
+        }));
+    assert_eq!(session.peak_recorded_input, Some(1_234_567));
+    session.peak_context_tokens = Some(987);
+    session.average_context_tokens = Some(176_000);
+    let report = report_of(session);
+    let text = report_text(&report);
+    assert!(text.contains("Peak recorded input 1.2m"), "{text}");
+    assert!(text.contains("average context 176k tokens"), "{text}");
+    assert!(text.contains("<50k: 1 call"), "{text}");
+    assert!(!text.contains("<50K"));
+    let json = serde_json::to_value(&report).unwrap();
+    let session = &json["sessions"][0];
+    assert_eq!(session["peakContextTokens"], 987);
+    assert!(session.get("peakRecordedInput").is_none());
+    assert_eq!(session["costByContextSize"][0]["prompt"], "<50K");
 }
 
 #[test]

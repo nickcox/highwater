@@ -86,7 +86,7 @@
           ? 'Whole-turn elapsed time, including tool work.'
           : indexed.analysis.session.source === 'vscode-copilot'
             ? 'From the saved request and completion timestamps, including tool work.'
-            : 'Whole-turn time reported by the harness, including tool work.',
+            : 'Whole-turn time reported by the agent, including tool work.',
   );
   const statuses = {
     completed: 'Completed',
@@ -103,8 +103,8 @@
       <span class="status-group">
         <span class="status">{statuses[turn.status]}</span>
         {#if unfinished}<InfoPopover id={`${timingId}-status`} label="About this turn's status">
-            The harness has not recorded the end of this turn. It may still be running, or it may
-            have stopped without one, for example after an interruption.
+            The turn may still be running. If it has stopped, the agent did not record when it
+            ended.
           </InfoPopover>{/if}
       </span>
     {/if}
@@ -164,7 +164,7 @@
           ? unfinished
             ? '≥ '
             : estimatedElapsed
-              ? '≈ '
+              ? 'About '
               : ''
           : ''}{responseDuration(turn.durationMs)}
       </dd>
@@ -189,7 +189,7 @@
       <dl>
         <div>
           <dt>Cost</dt>
-          <dd title={cost?.title}>{cost?.value ?? 'Unknown'}</dd>
+          <dd>{cost?.value ?? 'Unknown'}</dd>
         </div>
         <div>
           <dt>Input</dt>

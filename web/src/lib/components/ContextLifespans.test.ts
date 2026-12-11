@@ -116,7 +116,7 @@ describe('ContextLifespans browsing', () => {
     expect(screen.getByText('1 of 4 items')).toBeInTheDocument();
     expect(screen.getByText('retained tail')).toBeInTheDocument();
 
-    await fireEvent.change(screen.getByRole('combobox', { name: 'Filter by kind' }), {
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Filter by item type' }), {
       target: { value: 'userMessage' },
     });
     expect(screen.getByText('1 of 4 items')).toBeInTheDocument();

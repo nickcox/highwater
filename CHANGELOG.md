@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- `highwater report`, `session show` and `session turns` list matching locations instead of opening the first session when a reference matches more than one.
+
+- The viewer, bb plugin and CLI use the same agent names and distinguish **Peak context** from **Peak recorded input**. Text reports match the viewer's item type and cost labels, and **Cache & cost** uses clearer labels and closes without a separate **Off** button.
+
 - The call inspector shows the cost breakdown recorded by Copilot app and CLI and no longer shows empty cost breakdown fields for OpenCode.
 
 - Cache-miss estimates in `highwater report` now use the one-hour write rate even when the price data has no short write rate.

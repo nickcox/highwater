@@ -49,7 +49,7 @@ test('hidden child costs are combined and cost filters use the combined amount',
   await page.goto('/');
   await page.getByRole('button', { name: /^Session:/ }).click();
   const grid = page.getByRole('grid', { name: 'Sessions' });
-  await expect(grid).toContainText('≈ $1.25');
+  await expect(grid).toContainText('$1.25');
   await expect(grid).toContainText('Includes 1 child session');
   await page.getByLabel('Cost', { exact: true }).selectOption('over1');
   await expect(grid.locator('tbody tr')).toHaveCount(1);

@@ -13,7 +13,7 @@ describe('SessionSummary', () => {
     expect(container.querySelectorAll('.primary-metrics > div')).toHaveLength(4);
     expect(screen.getByText('Model calls')).toBeInTheDocument();
     expect(screen.getByText('Context items')).toBeInTheDocument();
-    expect(screen.getByText('Peak calculated context')).toBeInTheDocument();
+    expect(screen.getByText('Peak context')).toBeInTheDocument();
     expect(container.querySelectorAll('.primary-metrics > div')[3]).toHaveTextContent(/^Cost/);
     expect(screen.queryByTestId('estimate-caveat')).not.toBeInTheDocument();
 
@@ -52,7 +52,7 @@ describe('SessionSummary', () => {
       props: { indexed: indexTestAnalysis(testAnalysis()) },
     });
     const cost = container.querySelectorAll('.primary-metrics > div')[3];
-    expect(cost.querySelector('b')).toHaveTextContent(/^≈ \D*0\.06 \(Partial\)$/);
+    expect(cost.querySelector('b')).toHaveTextContent(/^\D*0\.06 \(Partial\)$/);
     expect(cost.querySelector('.metric-note')).toHaveTextContent(/^3 calls/);
     expect(cost).toHaveTextContent('1 call without a price');
     expect(cost).not.toHaveTextContent('API-equivalent');
@@ -73,18 +73,18 @@ describe('SessionSummary', () => {
       props: { indexed: indexTestAnalysis(analysis) },
     });
     const cost = container.querySelectorAll('.primary-metrics > div')[3];
-    expect(cost.querySelector('b')).toHaveTextContent(/^≈ \D*1\.55–\D*1\.80$/);
+    expect(cost.querySelector('b')).toHaveTextContent(/^\D*1\.55–\D*1\.80$/);
     expect(cost.querySelector('.metric-note')).toHaveTextContent(/^3 calls/);
     expect(cost).toHaveTextContent(
-      /≈ \D*0\.05 billed per token · ≈ \D*1\.50–\D*1\.75 covered by a subscription/,
+      /\D*0\.05 billed per token · \D*1\.50–\D*1\.75 covered by a subscription/,
     );
     expect(cost).toHaveTextContent('1 failed attempt not counted');
     const note = container.querySelector('#session-cost-note');
     expect(note).toHaveTextContent('Prices from models.dev');
-    expect(note).toHaveTextContent('Adds the costs of calls shown in the session.');
     const details = container.querySelector('details.session-details')!;
-    expect(details).toHaveTextContent('API-equivalent cost (USD)');
-    expect(details).not.toHaveTextContent('What cost covers');
+    expect(details).toHaveTextContent('Cost covered by a subscription (USD)');
+    expect(details).toHaveTextContent('What cost covers');
+    expect(details).toHaveTextContent('Adds the costs of calls shown in the session.');
     expect(details).not.toHaveTextContent('Price data');
   });
 
@@ -100,7 +100,7 @@ describe('SessionSummary', () => {
     const compact = render(SessionSummary, {
       props: { indexed: indexTestAnalysis(analysis), compact: true },
     });
-    expect(compact.container.querySelector('.compact-metrics')).toHaveTextContent('Cost unknown');
+    expect(compact.container.querySelector('.compact-metrics')).toHaveTextContent('Cost: Unknown');
     expect(compact.container.querySelector('.session-details')).toHaveTextContent(
       'Adds the costs of calls shown in the session.',
     );
@@ -109,7 +109,7 @@ describe('SessionSummary', () => {
   it.each([
     ['traceRecordsUnavailable', 'No matching call traces', false],
     ['traceRecordsIncomplete', 'Some calls have no matching trace', false],
-    ['traceRecordsUnreadable', 'Could not read the Copilot trace database', true],
+    ['traceRecordsUnreadable', 'Could not read the VS Code Copilot Chat trace database', true],
   ])('shows a visible session notice for %s', (code, title, warning) => {
     const analysis = testAnalysis();
     analysis.reconstruction = { status: 'partial', explanationCodes: [code] };
@@ -237,17 +237,18 @@ describe('SessionSummary related sessions', () => {
 });
 
 describe('SessionSummary in a narrow view', () => {
-  it('puts the four main figures on one line', () => {
+  it('shows the four main figures in a compact row', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const { container } = render(SessionSummary, { props: { indexed, compact: true } });
     expect(container.querySelector('.primary-metrics')).toBeNull();
-    const parts = [...container.querySelectorAll('.compact-metrics span')].map(
-      (part) => part.textContent,
+    const parts = [...container.querySelectorAll('.compact-metrics span')].map((part) =>
+      part.textContent.replace(/\s+/g, ' ').trim(),
     );
     expect(parts).toHaveLength(4);
     expect(parts[0]).toBe(`${formatInteger(indexed.analysis.modelCalls.length)} calls`);
     expect(parts[1]).toBe(`${formatInteger(indexed.analysis.contextItems.length)} items`);
-    expect(parts[2]).toMatch(/ peak$|^Peak unknown$/);
+    expect(parts[2]).toBe('Peak context: 95');
+    expect(parts[3]).toMatch(/^Cost: /);
     expect(container.querySelector('details.session-details')).not.toBeNull();
   });
 });

@@ -190,7 +190,9 @@ fn write_text(
         writeln!(
             out,
             "{indent}{} · {} · {} · {time}",
-            row.reference, row.title, row.harness
+            row.reference,
+            row.title,
+            text::agent_name(row.harness)
         )?;
         let mut details = Vec::new();
         if let Some(dir) = row.working_directory {
@@ -331,7 +333,7 @@ mod tests {
         let mut out = Vec::new();
         write_text(&mut out, &[row], &Scope::sessions(), 0, 20, None).unwrap();
         let text = String::from_utf8(out).unwrap();
-        assert!(text.starts_with("  pi-child · Child · pi"));
+        assert!(text.starts_with("  pi-child · Child · Pi"));
         assert!(text.contains("2 child sessions"));
         assert!(!text.contains("[0 more sessions]"));
     }

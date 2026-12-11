@@ -25,7 +25,7 @@
     sourceCompactions.length > 0
       ? `Removed at the compaction before call ${sourceCompactions.map((event) => event.beforeModelCall).join(', ')}`
       : summaryCompaction
-        ? `Replaces ${formatInteger(summaryCompaction.sourceItemIds.length)} items removed at the compaction before call ${summaryCompaction.beforeModelCall}`
+        ? `Replaces ${formatInteger(summaryCompaction.sourceItemIds.length)} ${summaryCompaction.sourceItemIds.length === 1 ? 'item' : 'items'} removed at the compaction before call ${summaryCompaction.beforeModelCall}`
         : null,
   );
 </script>

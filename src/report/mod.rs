@@ -55,7 +55,7 @@ pub(crate) struct ScopeArgs {
     /// Only sessions updated on or after this date (YYYY-MM-DD, UTC).
     #[arg(long, value_name = "YYYY-MM-DD", value_parser = parse_date)]
     since: Option<NaiveDate>,
-    /// Only sessions from this harness: pi, opencode, claude-code, codex, copilot or vscode-copilot.
+    /// Select sessions from one agent: pi, opencode, claude-code, codex, copilot or vscode-copilot.
     #[arg(long)]
     harness: Option<String>,
 }
@@ -257,11 +257,7 @@ fn select<'a>(
     if !references.is_empty() {
         let mut selected = Vec::new();
         for reference in references {
-            let session = sessions
-                .iter()
-                .find(|session| &session.id == reference)
-                .ok_or_else(|| format!("no session has the reference {reference}"))?;
-            selected.push(vec![session]);
+            selected.push(vec![resolve_session(sessions, reference)?]);
         }
         return Ok((Scope::sessions(), selected));
     }
@@ -405,12 +401,40 @@ fn analyse(locator: &SessionLocator, config: AnalysisConfig) -> Analysed {
     Ok((normalized, analysis))
 }
 
+fn resolve_session<'a>(
+    sessions: &'a [SessionFile],
+    reference: &str,
+) -> Result<&'a SessionFile, Error> {
+    let mut matches = sessions.iter().filter(|session| session.id == reference);
+    let first = matches
+        .next()
+        .ok_or_else(|| format!("no session has the reference {reference}"))?;
+    let Some(second) = matches.next() else {
+        return Ok(first);
+    };
+    let mut paths: Vec<_> = [first, second]
+        .into_iter()
+        .chain(matches)
+        .map(|session| session.source_locator().path())
+        .collect();
+    paths.sort_unstable();
+    let paths = paths
+        .iter()
+        .map(|path| format!("  {}", path.display()))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let locator = first.source_locator();
+    let option = locator.source_option();
+    let location = match locator {
+        SessionLocator::OpenCode { .. } => "database",
+        SessionLocator::File(_) => "source folder",
+    };
+    Err(format!("More than one session has the reference {reference}:\n{paths}\nTo choose one, use {option} with only its {location} and add --no-default-sources.").into())
+}
+
 fn show(args: ShowArgs) -> Result<(), Error> {
     let sessions = crate::server::discover_session_sources(args.sources.clone(), &args.session)?;
-    let session = sessions
-        .iter()
-        .find(|session| session.id == args.session)
-        .ok_or_else(|| format!("no session has the reference {}", args.session))?;
+    let session = resolve_session(&sessions, &args.session)?;
     let loaded = source::load(session.source_locator(), None)?;
     let item = loaded
         .normalized

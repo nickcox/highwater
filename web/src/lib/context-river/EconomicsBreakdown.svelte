@@ -35,7 +35,7 @@
   class="event-breakdown"
   role="dialog"
   tabindex="-1"
-  aria-label="Economics event breakdown"
+  aria-label="Cache &amp; cost event breakdown"
   style={positionStyle}
   onkeydown={keydown}
 >

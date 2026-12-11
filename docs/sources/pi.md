@@ -67,4 +67,4 @@ The catalogue prefers the first ordinary user message and skips extension messag
 
 The header is the first `session` record in the first five lines, allowing a preceding non-header record. The latest non-empty `session_info.name` supplies the display name, falling back to the project and short ID. Names set by `/name`, `--name` or `pi.setSessionName()` are supported; undocumented `title` records are not used as names. The listing scans the whole file for names, but after the bounded message search it parses only lines whose text contains `"session_info"`. Listings are cached by file size and modification time, so unchanged files are not read again.
 
-The session table's **Model**, **Calls** and **Peak input** come from loading each file in full in the background, so they count the calls on the active branch. Its cost uses those same calls and excludes abandoned branches.
+The session table's **Model**, **Calls** and **Peak recorded input** come from loading each file in full in the background, so they count the calls on the active branch. Its cost uses those same calls and excludes abandoned branches.

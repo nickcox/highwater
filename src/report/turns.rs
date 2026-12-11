@@ -134,7 +134,7 @@ pub(crate) fn session(args: SessionArgs) -> Result<(), Error> {
 
 fn format_context(tokens: Option<u64>) -> String {
     tokens
-        .map(|n| format!("{:.0}K", n as f64 / 1000.0))
+        .map(text::compact_tokens)
         .unwrap_or_else(|| "?".into())
 }
 
@@ -184,10 +184,7 @@ fn footer(total: usize, offset: usize, shown: usize) -> Option<String> {
 
 fn turns(args: TurnsArgs) -> Result<(), Error> {
     let sessions = crate::server::discover_session_sources(args.sources, &args.session)?;
-    let session = sessions
-        .iter()
-        .find(|s| s.id == args.session)
-        .ok_or_else(|| format!("no session has the reference {}", args.session))?;
+    let session = super::resolve_session(&sessions, &args.session)?;
     let (normalized, analysis) = analyse(
         session.source_locator(),
         AnalysisConfig {
@@ -225,12 +222,10 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
             .iter()
             .filter_map(|call| call.cost_assessment.amount)
             .reduce(|sum, amount| sum + amount);
-        let cost = usd
-            .map(|usd| format!("{} (estimate)", text::usd(usd)))
-            .unwrap_or_else(|| "? (unknown cost)".into());
+        let cost = usd.map(text::usd).unwrap_or_else(|| "unknown".into());
         writeln!(
             out,
-            "{} · {} · {} ({} by the user) · {} · {}",
+            "{} · {} · {} ({} by the user) · Cost: {} · {}",
             args.session,
             text::plural(analysis.model_calls.len(), "call"),
             text::plural(total, "turn"),
@@ -240,8 +235,8 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
         )?;
         writeln!(
             out,
-            "{:<5} {:>7} {:>7}  {:>11}  {:>7}  {:>5} {:>6}  {:<24}  prompt",
-            "turn", "calls", "break", "context", "cost", "tools", "failed", "most run"
+            "{:<5} {:>7} {:>7}  {:>15}  {:>7}  {:>5} {:>6}  {:<24}  prompt",
+            "turn", "calls", "break", "recorded input", "Cost", "tools", "failed", "most run"
         )?;
         for row in &selected {
             let pause = format_break(row.break_seconds);
@@ -259,7 +254,7 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
                 .unwrap_or_else(|| format!("[{}]", row.starter));
             writeln!(
                 out,
-                "t{:<4} {:>3}–{:<3} {:>7}  {:>4} → {:>4}  {:>7}  {:>5} {:>6}  {:<24}  {}",
+                "t{:<4} {:>3}–{:<3} {:>7}  {:>6} → {:>6}  {:>7}  {:>5} {:>6}  {:<24}  {}",
                 row.turn,
                 row.first_call,
                 row.last_call,
@@ -286,8 +281,8 @@ mod tests {
 
     #[test]
     fn compact_text_formats_context_breaks_and_columns() {
-        assert_eq!(format_context(Some(360329)), "360K");
-        assert_eq!(format_context(Some(382605)), "383K");
+        assert_eq!(format_context(Some(360329)), "360.3k");
+        assert_eq!(format_context(Some(382605)), "382.6k");
         assert_eq!(format_context(None), "?");
         assert_eq!(format_break(Some(360)), "6 min");
         assert_eq!(format_break(Some(5399)), "90 min");

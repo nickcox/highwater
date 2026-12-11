@@ -126,7 +126,7 @@ describe('CallComposition', () => {
     });
     await fireEvent.click(screen.getByRole('button', { name: 'At call' }));
     const tree = screen.getByRole('listbox', { name: /Context composition · Call 2 treemap/ });
-    expect(screen.getByText(/Estimated tokens · 220 present items/)).toBeInTheDocument();
+    expect(screen.getByText(/Estimated tokens · 220 items present/)).toBeInTheDocument();
     expect(screen.getByText('Compare with provider usage')).toBeInTheDocument();
     expect(document.querySelector('.reconciliation')).not.toHaveAttribute('open', '');
     expect(screen.getByText('Provider prompt')).not.toBeVisible();

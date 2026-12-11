@@ -93,6 +93,8 @@ pub(super) struct SourceSet {
 
 #[derive(Clone, serde::Serialize)]
 pub(super) struct SearchLocation {
+    #[serde(skip)]
+    harness: Harness,
     label: &'static str,
     option: &'static str,
     paths: Vec<String>,
@@ -103,7 +105,11 @@ pub(super) const SOURCES_HELP_URL: &str = concat!(env!("CARGO_PKG_REPOSITORY"), 
 pub(super) fn empty_state_text(searched: &[SearchLocation]) -> String {
     let mut lines = vec!["No local sessions found. Locations checked:".to_owned()];
     for source in searched {
-        lines.push(format!("  {} ({}):", source.label, source.option));
+        lines.push(format!(
+            "  {} ({}):",
+            source.harness.display_name(),
+            source.option
+        ));
         if source.paths.is_empty() {
             lines.push("    Not searched.".into());
         }
@@ -174,7 +180,8 @@ impl SourceSet {
                     }
                 }
                 searched.push(SearchLocation {
-                    label: harness.display_name(),
+                    harness,
+                    label: harness.legacy_name(),
                     option: if harness == Harness::Pi {
                         "--pi-root"
                     } else {

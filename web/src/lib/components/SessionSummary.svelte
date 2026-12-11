@@ -104,21 +104,23 @@
 <section class="summary" aria-label="Session summary">
   {#if compact}
     <p class="compact-metrics" title={cost ? `${cost.label}: ${cost.note}` : undefined}>
-      <span>{formatInteger(analysis.modelCalls.length)} calls</span>
-      <span>{formatInteger(analysis.contextItems.length)} items</span>
       <span>
-        {session.peakCalculatedVisibleTokens === null
-          ? 'Peak unknown'
-          : `${formatMetric(session.peakCalculatedVisibleTokens)} peak`}
+        {formatInteger(analysis.modelCalls.length)}
+        {analysis.modelCalls.length === 1 ? 'call' : 'calls'}
       </span>
-      <span>{costValue === 'Unknown' ? 'Cost unknown' : costValue}</span>
+      <span>
+        {formatInteger(analysis.contextItems.length)}
+        {analysis.contextItems.length === 1 ? 'item' : 'items'}
+      </span>
+      <span>Peak context: {formatMetric(session.peakCalculatedVisibleTokens)}</span>
+      <span>Cost: {costValue}</span>
     </p>
   {:else}
     <div class="primary-metrics">
       <div><span>Model calls</span><b>{formatInteger(analysis.modelCalls.length)}</b></div>
       <div><span>Context items</span><b>{formatInteger(analysis.contextItems.length)}</b></div>
       <div>
-        <span>Peak calculated context</span>
+        <span>Peak context</span>
         <b>
           {session.peakCalculatedVisibleTokens === null
             ? 'Unknown'
@@ -128,8 +130,7 @@
       <div class="cost-metric">
         {#if cost}
           <span>
-            {cost.label}<InfoPopover id="session-cost-note" label="How the cost is worked out">
-              {cost.title}
+            {cost.label}<InfoPopover id="session-cost-note" label="Where prices come from">
               <span class="price-source">
                 Prices from models.dev {priceData.modelsDevCommit.slice(0, 7)} ({priceData.modelsDevCommittedAt.slice(
                   0,
@@ -230,17 +231,15 @@
             </div>
             {#if costSummary.billed.calls > 0 || !['claude-code', 'codex'].includes(session.source)}
               <div>
-                <dt>Billed cost (USD)</dt>
+                <dt>Cost billed per token (USD)</dt>
                 <dd>
-                  {costSummary.billed.calls > 0
-                    ? formatCostSubtotal(costSummary.billed, true)
-                    : 'None'}
+                  {costSummary.billed.calls > 0 ? formatCostSubtotal(costSummary.billed) : 'None'}
                 </dd>
               </div>
             {/if}
             <div>
               <dt>
-                Recorded by {harnessName(session.source)} (USD)<InfoPopover
+                Cost recorded by {harnessName(session.source)} (USD)<InfoPopover
                   id="recorded-cost-note"
                   label="About the recorded cost"
                 >
@@ -256,16 +255,19 @@
             </div>
             {#if costSummary.apiEquivalent.calls > 0}
               <div>
-                <dt>API-equivalent cost (USD)</dt>
-                <dd>{formatCostSubtotal(costSummary.apiEquivalent, true)}</dd>
+                <dt>
+                  {['claude-code', 'codex'].includes(session.source) &&
+                  costSummary.billed.calls === 0
+                    ? 'Cost (USD)'
+                    : 'Cost covered by a subscription (USD)'}
+                </dt>
+                <dd>{formatCostSubtotal(costSummary.apiEquivalent)}</dd>
               </div>
             {/if}
-            {#if compact || !cost}
-              <div>
-                <dt>What cost covers</dt>
-                <dd>{SESSION_COST_EXPLANATION}</dd>
-              </div>
-            {/if}
+            <div>
+              <dt>What cost covers</dt>
+              <dd>{SESSION_COST_EXPLANATION}</dd>
+            </div>
           </dl>
         </section>
         <section>
@@ -468,17 +470,11 @@
   .compact-metrics {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 0;
+    gap: 2px 12px;
     margin: 0 0 4px;
     color: var(--text-strong);
     font-weight: 600;
     font-variant-numeric: tabular-nums;
-  }
-  .compact-metrics span:not(:last-child)::after {
-    content: '·';
-    margin: 0 6px;
-    color: var(--secondary);
-    font-weight: 400;
   }
   .primary-metrics {
     display: grid;

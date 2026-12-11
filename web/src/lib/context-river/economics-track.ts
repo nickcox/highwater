@@ -340,7 +340,7 @@ function projectCacheCall(call: ModelCall, analysis: SessionAnalysis): CacheTrac
     ];
     note = isPiSource(analysis.session.source)
       ? 'Non-cache-read input may include writes; Pi does not retain the write/fresh split.'
-      : 'Non-cache-read input may include writes; the source does not retain the write/fresh split.';
+      : 'This total may include cache writes. The agent does not record how much is fresh input.';
   } else {
     return incomplete(
       'unsupported',

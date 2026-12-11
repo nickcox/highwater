@@ -11,7 +11,7 @@ const copilotTraceNotes = {
       'For those calls, the chat session file supplies what it recorded. Timing and detailed token usage are unavailable, and system prompt and tool definition details may be incomplete.',
   },
   traceRecordsUnreadable: {
-    title: 'Could not read the Copilot trace database',
+    title: 'Could not read the VS Code Copilot Chat trace database',
     detail: chatFileOnly,
   },
 } as const;
@@ -52,7 +52,7 @@ export const reconstructionLimitLabels: Record<string, string> = {
   projectedRequestBoundaries:
     'Migrated assistant records may omit original request boundaries or include synthetic attempts.',
   unrecordedHarnessCalls:
-    "The harness's own model calls, such as title generation and compaction, are not recorded.",
+    "The agent's own model calls, such as title generation and compaction, are not recorded.",
   inferredUnsentHistory:
     "A forked or spawned thread's first call reported far less input than its parent's history, so the oldest inherited items are shown as not sent. Where that history ends was inferred from usage.",
   inferredContextReset:
@@ -60,7 +60,7 @@ export const reconstructionLimitLabels: Record<string, string> = {
   unverifiedCompactionRetention:
     'A compaction does not record which recent messages it kept; only its summary is carried forward.',
   unrenderedAttachments:
-    'Some context the harness added was recorded without its text, so its size is unknown.',
+    'Some context the agent added was recorded without its text, so its size is unknown.',
   unrecordedRounds:
     "A request that was stopped or interrupted recorded its model calls as one, so its calls' context and output are not split.",
   traceRecordsIncomplete:

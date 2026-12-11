@@ -1598,7 +1598,7 @@
         individual-item view, colour-blended connections show lossy summarization, not conserved
         tokens or source contributions to the summary. {verticalAxisDescription}.
         {inputComparison.size > 0
-          ? 'The dashed reported-input reference is recorded after each call. Hatched unreconciled input is its approximate excess over reconstructed content, not recovered items or cost attribution. Where a session does not record its system prompt or tools, an Unrecorded request context item is measured from the reported input at the first call and after each compaction or model change, so the hatching shows change since then. Scaling includes the reference. Missing comparisons break the line.'
+          ? 'The dashed reported-input reference is recorded after each call. Hatched unreconciled input is its approximate excess over the estimated context, not recovered items or cost attribution. Where a session does not record its system prompt or tools, an Unrecorded request context item is measured from the reported input at the first call and after each compaction or model change, so the hatching shows change since then. Scaling includes the reference. Missing comparisons break the line.'
           : ''}
         {indexed.analysis.displayWeightUnit === 'unavailable'
           ? 'Token geometry is unavailable; ribbon regions are structural placeholders, not measured token widths.'
@@ -1755,7 +1755,7 @@
                 ? itemTypeColor(ribbon.groupKind, $activePalette)
                 : itemColor(indexed, ribbon.itemId, $activePalette)}
               {@const ribbonLabel = isGroup
-                ? `Item type ${kindGroupLabel(ribbon.groupKind!)} · ${ribbon.memberItemIds?.length ?? 0} items`
+                ? `Item type ${kindGroupLabel(ribbon.groupKind!)} · ${ribbon.memberItemIds?.length ?? 0} ${ribbon.memberItemIds?.length === 1 ? 'item' : 'items'}`
                 : itemAccessibleLabel(ribbon.itemId)}
               <g
                 class="ribbon-group"
@@ -2018,7 +2018,10 @@
             {formatVerticalTick(hoveredGroup.total)}
             {verticalAxisUnit} at call {hoveredGroup.callIndex ?? '—'}
           </span>
-          <span>{hoveredGroup.itemCount.toLocaleString()} items</span>
+          <span>
+            {hoveredGroup.itemCount.toLocaleString()}
+            {hoveredGroup.itemCount === 1 ? 'item' : 'items'}
+          </span>
         </div>
       {/if}
       {#if riverDisplayMode === 'itemTypes'}
@@ -2050,7 +2053,7 @@
             </span>{/if}
           {#if activeInputComparison}
             <span class="input-comparison-readout">
-              Call {activeInputComparison.callIndex}: reconstructed {formatVerticalTick(
+              Call {activeInputComparison.callIndex}: estimated context {formatVerticalTick(
                 activeInputComparison.reconstructed,
               )} · reported {formatVerticalTick(activeInputComparison.reported)} · {#if activeInputComparison.reconstructed > activeInputComparison.reported}estimate
                 exceeds reported by ~{formatVerticalTick(
@@ -2125,7 +2128,7 @@
     />
   {/if}
   {#if economicsTrackMode !== 'off'}
-    <div class="economics-readout" aria-label="Economics call readout">
+    <div class="economics-readout" aria-label="Cache &amp; cost call readout">
       {economicsReadout || 'Hover or focus a call to see its values.'}
     </div>
   {/if}

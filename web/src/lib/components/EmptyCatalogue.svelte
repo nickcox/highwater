@@ -1,5 +1,12 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { harnessName } from '../cost-assessment';
+
+  function agentLabel(label: string, option: string): string {
+    if (option === '--copilot-home') return harnessName('copilot');
+    if (option === '--vscode-user-dir') return harnessName('vscode-copilot');
+    return label;
+  }
 
   interface SearchLocation {
     label: string;
@@ -33,7 +40,7 @@
   <p>Locations checked and the options that change them:</p>
   <dl>
     {#each sources.locations as { label, option, paths } (option)}
-      <dt>{label} (<code>{option}</code>)</dt>
+      <dt>{agentLabel(label, option)} (<code>{option}</code>)</dt>
       {#each paths as path}
         <dd>{path}</dd>
       {:else}

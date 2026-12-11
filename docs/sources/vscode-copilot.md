@@ -19,11 +19,11 @@ Without explicit source flags, Highwater reads VS Code's and VS Code Insiders' u
 
 Only sessions with at least one request are listed; most session files are empty. The title is the custom title, otherwise the first typed prompt. References are `vscode-copilot-…`, derived from the session ID.
 
-VS Code Copilot records no Git branch in its session files, so the session table leaves the branch blank. Highwater does not read the folder's current checkout.
+VS Code Copilot Chat records no Git branch in its session files, so the session table leaves the branch blank. Highwater does not read the folder's current checkout.
 
 ## Typed prompts
 
-Highwater records each request’s full `message.text` in request order and skips bb messages in typed prompts. It also uses `message.text` to mark bb request items as harness messages, so the report does not count them as user turns. The Turn section uses the typed prompt. The item preview and context accounting use `renderedUserMessage` when available, including attachments and injected context. A bb request can still have a turn range in the viewer.
+Highwater records each request’s full `message.text` in request order and skips bb messages in typed prompts. It also uses `message.text` to mark bb request items as agent messages, so the report does not count them as user turns. The Turn section uses the typed prompt. The item preview and context accounting use `renderedUserMessage` when available, including attachments and injected context. A bb request can still have a turn range in the viewer.
 
 ## Session file format
 
@@ -109,4 +109,4 @@ A session's analysis is identified by the session file's size and modification t
 
 The catalogue takes the first request’s message text, independently of its custom title.
 
-The session table's **Model**, **Calls** and **Peak input** come from loading each session file in full in the background. The cost uses the same calls.
+The session table's **Model**, **Calls** and **Peak recorded input** come from loading each session file in full in the background. The cost uses the same calls.

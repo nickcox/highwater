@@ -140,7 +140,7 @@
   );
   let projectionDescription = $derived(
     scope === 'atCall'
-      ? `${formatMetric(projection?.items.length ?? 0)} present items`
+      ? `${formatMetric(projection?.items.length ?? 0)} ${projection?.items.length === 1 ? 'item' : 'items'} present`
       : `${formatMetric(projection?.scopeCallCount ?? 0)} model calls included`,
   );
   let unitLabel = $derived(scope === 'atCall' ? 'Estimated tokens' : 'Estimated token-turns');
@@ -294,7 +294,7 @@
       reasons.push(`${formatMetric(overflowItemCount)} overflowed subtotals`);
     if (tinyPositiveItemCount > 0)
       reasons.push(
-        `${formatMetric(tinyPositiveItemCount)} positive items too small to render at this layout size`,
+        `${formatMetric(tinyPositiveItemCount)} ${tinyPositiveItemCount === 1 ? 'item too small to show' : 'items too small to show'}`,
       );
     return reasons.join('; ');
   }
@@ -310,9 +310,7 @@
       );
     }
     if (projection.partialItemCallCount > 0) {
-      caveats.push(
-        `${formatMetric(projection.partialItemCallCount)} item-call estimates have partial payload coverage; subtotals remain qualified.`,
-      );
+      caveats.push(`Some estimates use only part of the item’s content.`);
     }
     if (projection.unavailableCoverageItemCallCount > 0) {
       caveats.push(
@@ -454,13 +452,15 @@
           </InfoPopover>{/if}
       </strong>
       <span>
-        {formatMetric(projection.items.length)} items
+        {formatMetric(projection.items.length)}
+        {projection.items.length === 1 ? 'item' : 'items'}
         {#if projection.unmeasuredItemCount > 0}
           · {formatMetric(projection.measuredItemCount)} with numeric estimates
         {/if}
       </span>
       {#if projection.unmeasuredItemCount > 0}<span>
-          {formatMetric(projection.unmeasuredItemCount)} items unavailable
+          {formatMetric(projection.unmeasuredItemCount)}
+          {projection.unmeasuredItemCount === 1 ? 'item' : 'items'} without an estimate
         </span>{/if}
     </div>
     <!-- How the estimates were made and exactly how many there are, for checking the estimator. -->
@@ -532,7 +532,8 @@
         <p class="omission-note" role="status">
           Treemap shows {formatMetric(treemap.rectangles.length)} of {formatMetric(
             projection.items.length,
-          )} items. {omissionDescription()}.
+          )}
+          {projection.items.length === 1 ? 'item' : 'items'}. {omissionDescription()}.
           <button type="button" onclick={() => setPresentation('list')}>View all in List</button>
         </p>
       {/if}
@@ -543,7 +544,7 @@
           {height}
           viewBox={`0 0 ${treemap.width} ${height}`}
           role="listbox"
-          aria-label={`${scopeHeading} treemap; ${treemap.rectangles.length} visible tiles of ${projection.items.length} items; use arrow keys to inspect`}
+          aria-label={`${scopeHeading} treemap; ${treemap.rectangles.length} visible ${treemap.rectangles.length === 1 ? 'tile' : 'tiles'} of ${projection.items.length} ${projection.items.length === 1 ? 'item' : 'items'}; use arrow keys to inspect`}
           aria-activedescendant={activeOptionId}
           tabindex="0"
           onkeydown={handleListKeydown}
@@ -649,7 +650,7 @@
       <div
         class="composition-list"
         role="listbox"
-        aria-label={`${scopeHeading} items ranked by estimated contribution; ${rankedItems.length} items`}
+        aria-label={`${scopeHeading} items ranked by estimated contribution; ${rankedItems.length} ${rankedItems.length === 1 ? 'item' : 'items'}`}
         aria-activedescendant={activeOptionId}
         tabindex="0"
         bind:this={listElement}

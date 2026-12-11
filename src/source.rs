@@ -44,6 +44,27 @@ pub(crate) enum SessionLocator {
 }
 
 impl SessionLocator {
+    /// The option that can restrict discovery to the location containing this session.
+    pub(crate) fn source_option(&self) -> &'static str {
+        match self {
+            Self::File(file) => match file.reader {
+                FileReader::Pi => "--pi-root",
+                FileReader::ClaudeCode(_) => "--claude-root",
+                FileReader::VsCodeCopilot => "--vscode-user-dir",
+                FileReader::Codex => "--codex-home",
+                FileReader::Copilot => "--copilot-home",
+            },
+            Self::OpenCode { .. } => "--opencode-db",
+        }
+    }
+
+    pub(crate) fn path(&self) -> &std::path::Path {
+        match self {
+            Self::File(file) => &file.path,
+            Self::OpenCode { database, .. } => database,
+        }
+    }
+
     pub(crate) fn harness(&self) -> Harness {
         match self {
             Self::File(file) => match file.reader {

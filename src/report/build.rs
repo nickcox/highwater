@@ -93,6 +93,12 @@ pub(super) fn session_report(
                 .unwrap_or_default(),
         },
         peak_context_tokens: summary.peak_calculated_visible_tokens,
+        peak_recorded_input: analysis
+            .model_calls
+            .iter()
+            .filter_map(|call| call.reported_prompt_tokens)
+            .max(),
+        failed_attempt_calls: summary.cost_summary.totals.failed_attempt_calls,
         compactions: analysis.compactions.len(),
         compaction_calls: compaction_calls(analysis),
         user_turns: turns,

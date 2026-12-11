@@ -136,6 +136,93 @@ fn empty_discovery_explains_the_locations_in_serve_report_and_list() {
 }
 
 #[test]
+fn commands_reject_ambiguous_session_references_and_explain_how_to_choose() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().canonicalize().unwrap();
+    for (option, locations, paths, kind) in [
+        {
+            let locations = [root.join("first"), root.join("second")];
+            let paths = locations.each_ref().map(|dir| {
+                std::fs::create_dir(dir).unwrap();
+                let path = dir.join("tools.jsonl");
+                std::fs::write(&path, include_str!("../fixtures/pi/tools.jsonl")).unwrap();
+                path
+            });
+            ("--pi-root", locations, paths, "source folder")
+        },
+        {
+            let paths = [root.join("first.db"), root.join("second.db")];
+            for path in &paths {
+                let db = rusqlite::Connection::open(path).unwrap();
+                db.execute_batch(include_str!("../fixtures/opencode/legacy-schema.sql"))
+                    .unwrap();
+                db.execute_batch(include_str!("../fixtures/opencode/simple.sql"))
+                    .unwrap();
+            }
+            ("--opencode-db", paths.clone(), paths, "database")
+        },
+    ] {
+        let single = cli(&root)
+            .args([
+                "session",
+                "list",
+                "--all",
+                "--json",
+                "--no-default-sources",
+                option,
+            ])
+            .arg(&locations[0])
+            .output()
+            .unwrap();
+        assert!(
+            single.status.success(),
+            "{}",
+            String::from_utf8_lossy(&single.stderr)
+        );
+        let list: serde_json::Value = serde_json::from_slice(&single.stdout).unwrap();
+        let reference = list["sessions"][0]["reference"].as_str().unwrap();
+        for args in [
+            vec!["report", reference, "--json"],
+            vec!["session", "show", reference, "item"],
+            vec!["session", "turns", reference],
+        ] {
+            let output = cli(&root)
+                .args(args)
+                .args(["--no-default-sources", option])
+                .arg(&locations[0])
+                .arg(option)
+                .arg(&locations[1])
+                .output()
+                .unwrap();
+            assert!(!output.status.success());
+            assert!(output.stdout.is_empty());
+            assert_eq!(String::from_utf8_lossy(&output.stderr).trim_end(), format!(
+                "More than one session has the reference {reference}:\n  {}\n  {}\nTo choose one, use {option} with only its {kind} and add --no-default-sources.",
+                paths[0].display(), paths[1].display(),
+            ));
+        }
+        let chosen = cli(&root)
+            .args([
+                "report",
+                reference,
+                "--json",
+                "--no-default-sources",
+                option,
+            ])
+            .arg(&locations[1])
+            .output()
+            .unwrap();
+        assert!(
+            chosen.status.success(),
+            "{}",
+            String::from_utf8_lossy(&chosen.stderr)
+        );
+        let report: serde_json::Value = serde_json::from_slice(&chosen.stdout).unwrap();
+        assert_eq!(report["sessions"][0]["ref"], reference);
+    }
+}
+
+#[test]
 fn invalid_report_harness_and_date_explain_valid_inputs() {
     let home = tempfile::tempdir().unwrap();
     let harness = cli(home.path())
@@ -145,7 +232,7 @@ fn invalid_report_harness_and_date_explain_valid_inputs() {
     assert!(!harness.status.success());
     assert_eq!(
         String::from_utf8_lossy(&harness.stderr).trim_end(),
-        "--harness claude: unknown harness. Choose from pi, opencode, claude-code, codex, copilot, vscode-copilot."
+        "--harness claude: unknown agent. Choose from pi, opencode, claude-code, codex, copilot, vscode-copilot."
     );
     let since = cli(home.path())
         .args(["report", "--since", "2026/01/01"])

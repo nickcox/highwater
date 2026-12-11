@@ -100,7 +100,7 @@ export function estimateSummary(indexed: IndexedAnalysis): EstimateSummary {
 
   if (analysis.contextItems.some((item) => item.kind === 'unrecordedContext')) {
     reasons.push(
-      'Content the source does not record, such as the system prompt and tool definitions, is measured from reported usage as "Unrecorded request context".',
+      'Content the agent does not record, such as the system prompt and tool definitions, is measured from reported usage as "Unrecorded request context".',
     );
   }
   const coverage = tokenAnalysis.itemEstimateCoverage;

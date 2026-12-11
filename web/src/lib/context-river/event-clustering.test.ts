@@ -25,9 +25,9 @@ describe('economics event clustering', () => {
     expect(clusters.flatMap((cluster) => cluster.events).map(({ id }) => id)).toEqual(
       events.map(({ id }) => id),
     );
-    expect(clusters[0]?.compositionLabel).toContain('3 economics events');
+    expect(clusters[0]?.compositionLabel).toContain('3 events');
     expect(clusters[0]?.compositionLabel).toContain('1 compaction');
-    expect(clusters[0]?.badgeLabel).toBe('3 · C1 M1 Δ1');
+    expect(clusters[0]?.badgeLabel).toBe('3 events');
     expect(clusters[0]?.callRanges).toBe('2-4');
   });
 

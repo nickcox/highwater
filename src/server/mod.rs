@@ -129,7 +129,7 @@ pub(crate) struct ServeArgs {
     pub tokenization: TokenizationArg,
     #[arg(long, hide = true)]
     pub perf_diagnostics: bool,
-    /// Skip computing Cost, Model, Calls and Peak input, and turn off prompt search.
+    /// Skip computing Cost, Model, Calls and Peak recorded input, and turn off prompt search.
     #[arg(
         long,
         env = "HIGHWATER_NO_SESSION_FIGURES",
@@ -382,7 +382,7 @@ pub(crate) fn discover_harness_sources(
                 .find(|harness| harness.as_str() == name)
                 .ok_or_else(|| {
                     let values = Harness::ALL.map(Harness::as_str).join(", ");
-                    format!("--harness {name}: unknown harness. Choose from {values}.")
+                    format!("--harness {name}: unknown agent. Choose from {values}.")
                 })
         })
         .transpose()?;

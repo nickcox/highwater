@@ -1,0 +1,13 @@
+{
+  "system": ["System", "System"],
+  "toolDefinition": ["Tool definition", "Tool definitions"],
+  "userMessage": ["User message", "User messages"],
+  "assistantMessage": ["Assistant message", "Assistant messages"],
+  "toolResult": ["Tool result", "Tool results"],
+  "compactionSummary": ["Compaction summary", "Compaction summaries"],
+  "customMessage": ["Agent-added context", "Agent-added context"],
+  "branchSummary": ["Branch summary", "Branch summaries"],
+  "thinking": ["Thinking", "Thinking"],
+  "unrecordedContext": ["Unrecorded request context", "Unrecorded request context"],
+  "other": ["Other", "Other context"]
+}

@@ -45,24 +45,11 @@ export function eventCompositionLabel<T extends ClusterableEconomicsEvent>(
     .sort(([left], [right]) => left.localeCompare(right))
     .map(([label, count]) => `${count} ${label}${count === 1 ? '' : 's'}`)
     .join(' · ');
-  return `${events.length} economics event${events.length === 1 ? '' : 's'} · ${typeSummary}`;
+  return `${events.length} event${events.length === 1 ? '' : 's'} · ${typeSummary}`;
 }
 
 export function eventBadgeText<T extends ClusterableEconomicsEvent>(events: readonly T[]): string {
-  const abbreviations: Record<ClusterableEconomicsEvent['kind'], string> = {
-    compaction: 'C',
-    targetChange: 'M',
-    ratioChange: 'Δ',
-  };
-  const counts = new Map<string, number>();
-  for (const event of events) {
-    const label = abbreviations[event.kind];
-    counts.set(label, (counts.get(label) ?? 0) + 1);
-  }
-  return `${events.length} · ${[...counts.entries()]
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([label, count]) => `${label}${count}`)
-    .join(' ')}`;
+  return `${events.length} events`;
 }
 
 export function eventCallRanges<T extends ClusterableEconomicsEvent>(events: readonly T[]): string {

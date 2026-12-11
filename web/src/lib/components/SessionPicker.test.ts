@@ -231,7 +231,7 @@ describe('session table control', () => {
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     await fireEvent.click(button());
     expect(search()).toHaveFocus();
-    expect(screen.getByRole('combobox', { name: 'Harness' })).toBeVisible();
+    expect(screen.getByRole('combobox', { name: 'Agent' })).toBeVisible();
     expect(button()).toHaveAttribute('aria-expanded', 'true');
     await fireEvent.click(button());
     expect(button()).toHaveFocus();
@@ -271,7 +271,7 @@ describe('session table control', () => {
   it('counts harness filters, keeps the open session visible in the button and clears harness but not children', async () => {
     setup();
     await fireEvent.click(button());
-    await fireEvent.change(screen.getByRole('combobox', { name: 'Harness' }), {
+    await fireEvent.change(screen.getByRole('combobox', { name: 'Agent' }), {
       target: { value: 'codex' },
     });
     expect(button()).toHaveAccessibleName(/1 filter/);
@@ -279,7 +279,7 @@ describe('session table control', () => {
     expect(screen.getByText('The open session is hidden by these filters.')).toBeVisible();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Child sessions' }));
     await fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
-    expect(screen.getByRole('combobox', { name: 'Harness' })).toHaveValue('all');
+    expect(screen.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
     expect(screen.getByRole('checkbox')).toBeChecked();
     expect(button()).not.toHaveAccessibleName(/filter/);
   });
@@ -326,7 +326,7 @@ describe('session table control', () => {
     ];
     const onSelect = setup([...rows, rows[0]]);
     await fireEvent.click(button());
-    expect(grid()).toHaveTextContent('≈ $4.00');
+    expect(grid()).toHaveTextContent('$4.00');
     expect(
       [...grid().querySelectorAll('.narrow-project')].map((span) =>
         span.parentElement?.textContent?.trim(),
@@ -414,7 +414,7 @@ it('shows figures progress, unavailable values and the reason for a partial tota
   await fireEvent.click(screen.getByRole('button', { name: 'Duration' }));
   await rerender({ ...props, figures: { enabled: false, checked: 0, total: 4 } });
   expect(screen.getByText('Session figures are off (--no-session-figures).')).toBeVisible();
-  for (const name of ['Cost', 'Model', 'Calls', 'Peak input', 'Duration']) {
+  for (const name of ['Cost', 'Model', 'Calls', 'Peak recorded input', 'Duration']) {
     expect(screen.queryByRole('columnheader', { name })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name })).not.toBeInTheDocument();
   }
@@ -451,7 +451,7 @@ it('orders the filter controls with a hidden search label first', async () => {
     ),
   ).toEqual([
     'Search',
-    'Harness',
+    'Agent',
     'Project',
     'Model',
     'Changed',
@@ -482,7 +482,7 @@ it('ignores saved filters on arrival and writes only sort and child sessions', a
     expect(button()).not.toHaveAccessibleName(/filter/);
     await fireEvent.click(button());
     expect(search()).toHaveValue('');
-    expect(screen.getByRole('combobox', { name: 'Harness' })).toHaveValue('all');
+    expect(screen.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
     expect(screen.getByRole('combobox', { name: 'Project' })).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Changed' })).toHaveValue('any');
     expect(screen.getByRole('combobox', { name: 'Cost' })).toHaveValue('any');

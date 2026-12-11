@@ -43,7 +43,7 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
 
   const picker = page.getByRole('button', { name: /^Session:/ });
   await picker.click();
-  await page.getByRole('combobox', { name: 'Harness' }).selectOption('claude-code');
+  await page.getByRole('combobox', { name: 'Agent' }).selectOption('claude-code');
   // The parent's first prompt has the same text, so find the subagent's row by its id.
   const subagentRow = page.locator(`tbody tr[data-session-id="${subagent.id}"]`);
   await expect(subagentRow).not.toBeAttached();
@@ -62,7 +62,7 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   expect(analysis.compactions).toHaveLength(1);
   // The reconstruction limits are listed in the estimate-quality note.
   const coverage = page.locator('#estimate-quality-note');
-  await expect(coverage).toContainText("The harness's own model calls");
+  await expect(coverage).toContainText("The agent's own model calls");
   await expect(coverage).toContainText('Some compaction records have no request usage');
   await expect(page.locator('.cost-metric')).toContainText('Cost');
   // No billed/subscription split under the tile; its note explains how the cost is worked out.
@@ -87,9 +87,9 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await chooseSession(page, withCheckpoint.id);
   await page.locator('#session-details-summary').click();
   await expect(page.locator('#session-details')).not.toContainText("Claude Code's own total");
-  await expect(page.locator('#session-details')).toContainText('API-equivalent cost (USD)');
+  await expect(page.locator('#session-details')).toContainText('Cost (USD)');
   const headerCost = page.locator('.cost-metric b');
-  await expect(headerCost).toHaveText(/^≈/);
+  await expect(headerCost).toHaveText('<$0.01');
   await picker.click();
   const costCell = page.locator(`tbody tr[data-session-id="${withCheckpoint.id}"] td:last-child`);
   await expect(costCell).toHaveText(await headerCost.innerText());
@@ -103,7 +103,7 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(picker).toBeVisible();
   await picker.click();
-  const harness = page.getByRole('combobox', { name: 'Harness' });
+  const harness = page.getByRole('combobox', { name: 'Agent' });
   await expect(harness).toBeHidden();
   await page.getByRole('button', { name: /^Filters \(/ }).click();
   await expect(harness).toBeVisible();

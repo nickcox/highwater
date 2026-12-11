@@ -18,9 +18,15 @@ describe('call timing presentation', () => {
   });
   it('explains the timing basis and uses neutral wording when it is missing', () => {
     expect(timingExplanation('pi-message-timestamps', false)).toMatch(/^From Pi starting/);
-    expect(timingExplanation('copilot-usage-duration', false)).toMatch(/usage record/);
-    expect(timingExplanation('vscode-copilot-trace-spans', false)).toMatch(/trace records/);
-    expect(timingExplanation(null, true)).toMatch(/require timing from the Copilot trace/);
+    expect(timingExplanation('copilot-usage-duration', false)).toMatch(
+      /recorded by Copilot app and CLI/,
+    );
+    expect(timingExplanation('vscode-copilot-trace-spans', false)).toMatch(
+      /VS Code Copilot Chat.*trace/,
+    );
+    expect(timingExplanation(null, true)).toMatch(
+      /require timing from the VS Code Copilot Chat trace/,
+    );
     expect(timingExplanation(null, false)).toMatch(/unavailable for this call/);
   });
 });

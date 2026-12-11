@@ -1,15 +1,15 @@
 import { formatCost, formatSessionCost } from './context-river/format';
 import type { CostAssessment, CostSubtotal, CostTotals } from './types';
 
-/** How the interface names a harness in sentences. */
+/** How the interface names an agent in sentences. */
 export function harnessName(source: string): string {
   if (source === 'pi') return 'Pi';
   if (source === 'opencode') return 'OpenCode';
   if (source === 'claude-code') return 'Claude Code';
   if (source === 'codex') return 'Codex';
-  if (source === 'vscode-copilot') return 'VS Code Copilot';
-  if (source === 'copilot') return 'Copilot';
-  return 'the harness';
+  if (source === 'vscode-copilot') return 'VS Code Copilot Chat';
+  if (source === 'copilot') return 'Copilot app and CLI';
+  return 'the agent';
 }
 
 /** Claude Code and Codex do not record whether a call was covered by a subscription. */
@@ -27,7 +27,7 @@ export function costKindLabel(cost: CostAssessment, source: string): string {
     case 'estimated':
       return 'Estimated';
     case 'apiEquivalent':
-      return 'API-equivalent';
+      return 'Covered by a subscription';
     case 'free':
       return 'Free';
     default:
@@ -41,18 +41,16 @@ function range(low: number, high: number | null, format: (value: number) => stri
   return lower === upper ? lower : `${lower}–${upper}`;
 }
 
-/** A call's cost as shown in the inspector: estimates and ranges are marked "≈". */
+/** A call's cost as shown in the inspector. */
 export function formatAssessedCost(cost: CostAssessment): string {
   if (cost.amount === null) return 'Unknown';
-  const text = range(cost.amount, cost.amountHigh, (value) => formatCost(value));
-  return cost.kind === 'estimated' || cost.kind === 'apiEquivalent' ? `≈ ${text}` : text;
+  return range(cost.amount, cost.amountHigh, formatCost);
 }
 
-/** A session subtotal: whole cents, with "≈" whenever it includes estimates. */
-export function formatCostSubtotal(subtotal: CostSubtotal, approximate: boolean): string {
+/** A session subtotal in whole cents. */
+export function formatCostSubtotal(subtotal: CostSubtotal): string {
   if (subtotal.low === null) return 'Unknown';
-  const text = range(subtotal.low, subtotal.high, (value) => formatSessionCost(value));
-  return approximate || subtotal.high !== subtotal.low ? `≈ ${text}` : text;
+  return range(subtotal.low, subtotal.high, formatSessionCost);
 }
 
 const dateFormat = new Intl.DateTimeFormat('en-AU', {
@@ -96,7 +94,7 @@ export function costRuleText(cost: CostAssessment, source: string): string {
   switch (cost.classificationRule) {
     case 'recordedCost':
       return source === 'vscode-copilot' || source === 'copilot'
-        ? 'Billed per token; this is what Copilot recorded charging, in credits at $0.01 each.'
+        ? `Billed per token; this is what ${harness} recorded charging, in credits at $0.01 each.`
         : `Billed per token; this is the cost ${harness} recorded.`;
     case 'billingModeTable':
       if (unknownBilling(cost, source))
@@ -125,7 +123,7 @@ export function costRuleText(cost: CostAssessment, source: string): string {
 
 /** Shown under a range: why the amount is not a single figure. */
 export const RANGE_EXPLANATION =
-  'A range because the harness did not record whether its output count already includes reasoning tokens.';
+  'A range because the agent did not record whether its output count already includes reasoning tokens.';
 
 export const SESSION_COST_EXPLANATION =
   'Adds the costs of calls shown in the session. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost.';
@@ -166,12 +164,12 @@ export function sessionCost(summary: CostTotals): SessionCostLine | null {
   return {
     label: 'Cost',
     amount: total.low,
-    value: formatCostSubtotal(total, true),
+    value: formatCostSubtotal(total),
     note: calls(total.calls),
     title: SESSION_COST_EXPLANATION,
     split:
       summary.billed.calls > 0 && summary.apiEquivalent.calls > 0
-        ? `${formatCostSubtotal(summary.billed, true)} billed per token · ${formatCostSubtotal(summary.apiEquivalent, true)} covered by a subscription`
+        ? `${formatCostSubtotal(summary.billed)} billed per token · ${formatCostSubtotal(summary.apiEquivalent)} covered by a subscription`
         : null,
   };
 }

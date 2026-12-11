@@ -1,4 +1,5 @@
 import type { SessionListItem } from './api/client';
+import { harnessName as displayAgentName } from './cost-assessment';
 
 const sameYear = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
@@ -31,12 +32,7 @@ export function formatByteSize(bytes: number | null): string | null {
 }
 
 export function harnessName(session: SessionListItem): string {
-  if (session.harness === 'opencode') return 'OpenCode';
-  if (session.harness === 'claude-code') return 'Claude Code';
-  if (session.harness === 'codex') return 'Codex';
-  if (session.harness === 'vscode-copilot') return 'VS Code Copilot';
-  if (session.harness === 'copilot') return 'Copilot';
-  return 'Pi';
+  return displayAgentName(session.harness ?? 'pi');
 }
 
 export function pickerTitle(s: SessionListItem): string {

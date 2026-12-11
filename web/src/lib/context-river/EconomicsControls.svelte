@@ -42,7 +42,7 @@
   class="economics-track-header"
   bind:this={headerElement}
   role="group"
-  aria-label="Economics track controls and legend"
+  aria-label="Cache &amp; cost controls and legend"
   onpointerdown={(event) => event.stopPropagation()}
   onclick={(event) => event.stopPropagation()}
 >
@@ -59,8 +59,8 @@
   <div id="economics-expanded" hidden={mode === 'off'}>
     {#if mode !== 'off'}
       <div class="economics-track-controls">
-        <div class="toggle-group" role="group" aria-label="Economics track">
-          <span class="toggle-label">Economics</span>
+        <div class="toggle-group" role="group" aria-label="Cache &amp; cost track">
+          <span class="toggle-label">Cache &amp; cost</span>
           <button
             type="button"
             aria-pressed={mode === 'cache'}
@@ -70,9 +70,6 @@
           </button>
           <button type="button" aria-pressed={mode === 'cost'} onclick={() => onModeChange('cost')}>
             Cost
-          </button>
-          <button type="button" aria-pressed={false} onclick={() => onModeChange('off')}>
-            Off
           </button>
         </div>
         {#if mode === 'cache'}
@@ -102,9 +99,7 @@
             ? cacheView === 'share'
               ? "Cache share per call · share of each call's input · fixed 0–100% axis"
               : 'Prompt tokens per call · session-wide scale'
-            : mode === 'cost'
-              ? 'Cost per call · USD · session-wide scale · recorded or estimated'
-              : 'Economics off · details remain available in the inspector'}
+            : 'Cost per call · USD · session-wide scale'}
         </span>
       </div>
     {/if}
@@ -135,7 +130,7 @@
             <div class="track-legend">
               <span><i class="swatch cost"></i>Billed · USD</span>
               {#if hasApiEquivalentCost}<span>
-                  <i class="swatch api-equivalent"></i>API-equivalent (subscription) · USD
+                  <i class="swatch api-equivalent"></i>Subscription · USD
                 </span>{/if}
             </div>
           </div>
@@ -164,7 +159,7 @@
         </div>
         {#if mode === 'cost'}
           <p class="availability-summary">
-            Billed calls show the cost the harness recorded, or an estimate at the provider's rate
+            Billed calls show the cost the agent recorded, or an estimate at the provider's rate
             when it recorded none. Subscription calls show what they would have cost at the lab's
             API rate. A shaded bar marks a range. {costCopy.note}
           </p>

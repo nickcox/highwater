@@ -5,7 +5,6 @@
   import { createOverlayFocus } from './overlay-focus';
   import type { IndexedAnalysis } from '../types';
   import { formatCostTick, formatInteger, formatPercent, formatRatioPercent } from './format';
-  import { usageNormalizationLabel } from '../cost-basis';
   import { costKindLabel, formatAssessedCost } from '../cost-assessment';
   import { formatVerticalTick, verticalScaleTicks } from './vertical-scale';
   import type { CallColumn } from './types';
@@ -130,7 +129,6 @@
   let lastPublishedReadout = '';
   let lastPublishedEventBreakdownSignature = '';
 
-  let usageMappingLabel = $derived(usageNormalizationLabel(indexed.analysis.session.source));
   let cacheProjection = $derived(mode === 'cache' ? projectCacheTrack(indexed.analysis) : null);
   let costProjection = $derived(mode === 'cost' ? projectCostTrack(indexed.analysis) : null);
   let cachePointsByCall = $derived(
@@ -185,7 +183,6 @@
           baseline,
           innerHeight,
           targetChangesByCall,
-          usageMappingLabel,
         })
       : [],
   );
@@ -461,29 +458,26 @@
       const buckets = point.segments
         .map((segment) => `${segment.label} ${formatInteger(segment.value)}`)
         .join(' · ');
-      const share =
-        point.shareStatus === 'complete'
-          ? `${cacheShareText(point)} · ${usageMappingLabel} denominator of ${formatInteger(point.shareDenominator ?? 0)} prompt tokens`
-          : cacheShareText(point);
+      const share = cacheShareText(point);
       const promptTokens = call.economics.promptTokens;
       const ratio = call.economics.cacheReadRatio;
       const ratioLabel =
         promptTokens === null || promptTokens <= 0
-          ? 'cache-read share unavailable; prompt-token denominator is zero or unavailable'
+          ? 'Cache-read share unavailable: no input tokens or no recorded total'
           : ratio === null
-            ? `cache-read share unavailable of ${formatInteger(promptTokens)} prompt tokens`
-            : `cache-read share ${formatRatioPercent(ratio)} of ${formatInteger(promptTokens)} prompt tokens`;
+            ? `cache-read share unavailable of ${formatInteger(promptTokens)} input tokens`
+            : `cache-read share ${formatRatioPercent(ratio)} of ${formatInteger(promptTokens)} input tokens`;
       const costLabel =
         call.costAssessment.amount === null
           ? ''
-          : ` · ${costKindLabel(call.costAssessment, indexed.analysis.session.source)} cost ${formatAssessedCost(call.costAssessment)} USD`;
+          : ` · Cost ${formatAssessedCost(call.costAssessment)} USD (${costKindLabel(call.costAssessment, indexed.analysis.session.source)})`;
       const pinnedLabel =
         pinnedCallIndex === callIndex && hoveredCallIndex !== callIndex ? ' · pinned' : '';
       return `Call ${callIndex}${pinnedLabel} · ${buckets} · ${mode === 'cache' && cacheView === 'share' ? `${share} · ` : ''}${ratioLabel}${costLabel}`;
     }
     return call.costAssessment.amount === null
       ? `Call ${callIndex} · cost unavailable`
-      : `Call ${callIndex} · ${costKindLabel(call.costAssessment, indexed.analysis.session.source)} cost ${formatAssessedCost(call.costAssessment)} USD`;
+      : `Call ${callIndex} · Cost ${formatAssessedCost(call.costAssessment)} USD (${costKindLabel(call.costAssessment, indexed.analysis.session.source)})`;
   }
 
   interface BarScale {
@@ -496,7 +490,7 @@
   function layoutCacheBars(
     projection: EconomicsTrackProjection<CacheTrackPoint>,
     columnsByCall: ReadonlyMap<number, CallColumn>,
-    options: BarScale & { cacheView: CacheViewMode; usageMappingLabel: string },
+    options: BarScale & { cacheView: CacheViewMode },
   ): CacheBar[] {
     return projection.points.flatMap((point) => {
       const x = columnsByCall.get(point.callIndex)?.x;
@@ -524,8 +518,7 @@
       baseline,
       innerHeight,
       targetChangesByCall,
-      usageMappingLabel,
-    }: BarScale & { cacheView: CacheViewMode; usageMappingLabel: string },
+    }: BarScale & { cacheView: CacheViewMode },
   ): CacheBar {
     let nextY = baseline;
     const sourceSegments: Array<CacheTrackPoint['segments'][number] | CacheShareSegment> =
@@ -546,20 +539,16 @@
       .join(' · ');
     const share = cacheShareText(point);
     const ratio = call ? formatPercent(call.economics.cacheReadRatio) : 'Unknown';
-    const denominator =
-      call?.economics.promptTokens === null || call?.economics.promptTokens === undefined
-        ? `${usageMappingLabel} prompt-token denominator unavailable`
-        : `${usageMappingLabel} denominator of ${formatInteger(call.economics.promptTokens)} prompt tokens`;
     const change = point.discontinuity;
     const targetChange = targetChangesByCall.get(point.callIndex)?.label;
     const targetLabel = targetChange ? ` · ${targetChange}.` : '';
     const changeLabel = change
       ? ` · ${cacheShareChangeLabel(change, point.callIndex)} (${(change.delta * 100).toFixed(1)} percentage points, ${change.magnitude})`
       : '';
-    const viewLabel = cacheView === 'share' ? ` · ${share} · ${denominator}` : '';
+    const viewLabel = cacheView === 'share' ? ` · ${share}` : '';
     const showsPin = point.status === 'complete' || point.status === 'zero';
     const labelDetail = showsPin
-      ? ` · prompt ${formatInteger(point.promptTokens ?? 0)} tokens · ${buckets}${viewLabel} · cache-read share ${ratio} ${denominator}${point.note ? ` · ${point.note}` : ''}${targetLabel}${changeLabel}`
+      ? ` · ${formatInteger(point.promptTokens ?? 0)} input tokens · ${buckets}${viewLabel} · cache-read share ${ratio}${point.note ? ` · ${point.note}` : ''}${targetLabel}${changeLabel}`
       : ` · ${point.note}`;
     return { point, x, segments, labelDetail, showsPin };
   }
@@ -590,7 +579,7 @@
       point.kind === 'recorded' ? ` · cost components ${point.componentStatus}` : '';
     const ariaLabel =
       (point.status === 'known' || point.status === 'zero') && assessed
-        ? `Call ${point.callIndex} · ${costKindLabel(assessed, indexed.analysis.session.source)} cost ${formatAssessedCost(assessed)} USD${components}${targetLabel}`
+        ? `Call ${point.callIndex} · Cost ${formatAssessedCost(assessed)} USD (${costKindLabel(assessed, indexed.analysis.session.source)})${components}${targetLabel}`
         : point.status === 'partial'
           ? `Call ${point.callIndex} · cost unavailable · some recorded cost components are present`
           : `Call ${point.callIndex} · cost unavailable`;
@@ -723,10 +712,10 @@
         y2={tick.y}
       />
     {/each}
-    <g class="track-event-header" aria-label="Economics event annotations">
+    <g class="track-event-header" aria-label="Cache &amp; cost events">
       <text x={margin.left + 4} y={eventHeaderTop + 12}>Events</text>
     </g>
-    <g class="track-event-lane" aria-label="Economics event lane">
+    <g class="track-event-lane" aria-label="Event markers">
       <rect
         x={margin.left}
         y={eventLaneTop}
