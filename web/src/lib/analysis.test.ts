@@ -210,7 +210,9 @@ describe('indexAnalysis', () => {
     const indexed = indexTestAnalysis(analysis);
     expect(indexed.itemById.get('a')?.kind).toBe('other');
     expect(indexed.itemById.get('a')?.preview?.expandedText).toBe('first line\nsecond line');
-    expect(indexed.compactionBySummaryId.get('summary')?.id).toBe('compact-1');
+    expect(indexed.compactionsBySummaryId.get('summary')?.map((event) => event.id)).toEqual([
+      'compact-1',
+    ]);
     expect(indexed.compactionBySourceId.get('a')).toHaveLength(1);
   });
 

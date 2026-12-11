@@ -11,6 +11,7 @@
   import { childSessionOf, sessionHref } from '../session-links';
   import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { kindLabel } from '../kind-labels';
+  import { latestCompactionForSummary } from '../compaction';
   import { systemPromptChange, versionChain } from '../item-versions';
   import { presenceCount } from '../context-river/lifespans';
   import { describeTokenDiagnostic } from '../diagnostics';
@@ -60,9 +61,7 @@
   );
 
   let sourceCompactions = $derived(item ? (indexed.compactionBySourceId.get(item.id) ?? []) : []);
-  let summaryCompaction = $derived(
-    item ? (indexed.compactionBySummaryId.get(item.id) ?? null) : null,
-  );
+  let summaryCompaction = $derived(item ? latestCompactionForSummary(indexed, item.id) : null);
   let compaction = $derived(
     summaryCompaction
       ? compactionPanel(summaryCompaction, indexed.analysis.session.source, indexed.callByIndex)

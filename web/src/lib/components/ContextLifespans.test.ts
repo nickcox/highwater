@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { indexTestAnalysis } from '../testing/wire-analysis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { testAnalysis } from '../context-river/test-data';
+import { compactionCallAnalysis, testAnalysis } from '../context-river/test-data';
 import { sessionScenario } from '../testing/session-scenarios';
 import { compositionScenario } from '../testing/composition-scenarios';
 import { versionScenario } from '../testing/version-scenario';
@@ -38,6 +38,24 @@ async function expandLifespans(): Promise<void> {
 }
 
 describe('ContextLifespans browsing', () => {
+  it('marks the removed range before a Pi compaction that only reads its own input', async () => {
+    const analysis = compactionCallAnalysis();
+    analysis.session.source = 'pi';
+    const { container } = render(ContextLifespans, {
+      props: {
+        indexed: indexTestAnalysis(analysis),
+        onSelectItem: vi.fn(),
+        onHoverItem: emptyHover,
+      },
+    });
+    await expandLifespans();
+    const removed = container.querySelector('[data-lifespan-item-id="a"] .segment');
+    expect(removed).toHaveClass('compacted');
+    expect(container.querySelector('[data-lifespan-item-id="retained"] .segment')).not.toHaveClass(
+      'compacted',
+    );
+  });
+
   it('distinguishes pointer positions from label and keyboard activation, without pinning on hover', async () => {
     const onSelectItem = vi.fn();
     const onHoverItem = vi.fn();

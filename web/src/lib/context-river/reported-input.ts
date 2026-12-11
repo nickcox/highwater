@@ -1,7 +1,7 @@
 import { area, line, curveLinear } from 'd3-shape';
 import type { IndexedAnalysis, ModelCall } from '../types';
 import type { CallColumn, RiverLayoutOptions } from './types';
-import { compactionCallOutsideContext } from './layout';
+import { compactionSource } from '../compaction';
 
 export interface InputComparison {
   callIndex: number;
@@ -136,7 +136,7 @@ export interface InputReferenceRun {
 export function inputReferenceBreaks(indexed: IndexedAnalysis): Set<number> {
   return new Set(
     indexed.analysis.compactions.flatMap((compaction) => {
-      const own = compactionCallOutsideContext(indexed, compaction);
+      const { separateCall: own } = compactionSource(indexed, compaction);
       return own === null ? [compaction.beforeModelCall] : [own, compaction.beforeModelCall];
     }),
   );

@@ -7,6 +7,7 @@
   import type { ContextItem, IndexedAnalysis } from '../types';
   import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { kindLabel } from '../kind-labels';
+  import { latestCompactionForSummary } from '../compaction';
   import {
     coverageLabel,
     exposureLabel,
@@ -18,9 +19,7 @@
   let { item, indexed }: { item: ContextItem | null; indexed: IndexedAnalysis } = $props();
 
   let sourceCompactions = $derived(item ? (indexed.compactionBySourceId.get(item.id) ?? []) : []);
-  let summaryCompaction = $derived(
-    item ? (indexed.compactionBySummaryId.get(item.id) ?? null) : null,
-  );
+  let summaryCompaction = $derived(item ? latestCompactionForSummary(indexed, item.id) : null);
   let lineageText = $derived(
     sourceCompactions.length > 0
       ? `Removed at the compaction before call ${sourceCompactions.map((event) => event.beforeModelCall).join(', ')}`

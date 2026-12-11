@@ -24,6 +24,7 @@
     type LifespanSortMode,
   } from '../context-river/lifespans';
   import { versionChain } from '../item-versions';
+  import { compactionSource } from '../compaction';
   import { coverageLabel, exposureLabel, formatInteger } from '../context-river/format';
 
   let {
@@ -315,7 +316,7 @@
 
   function isCompactedEnd(itemId: string, range: PresenceRange): boolean {
     return (indexed.compactionBySourceId.get(itemId) ?? []).some(
-      (event) => event.beforeModelCall === range.endCall + 1,
+      (event) => compactionSource(indexed, event).endCall === range.endCall,
     );
   }
 

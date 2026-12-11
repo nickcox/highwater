@@ -236,7 +236,6 @@ export function validateAndIndexAnalysis(analysis: SessionAnalysis): IndexedAnal
 
   const callIndexes = new Set(analysis.modelCalls.map((call) => call.index));
   const compactionById = new Map<string, CompactionEvent>();
-  const compactionBySummaryId = new Map<string, CompactionEvent>();
   const compactionsBySummaryId = new Map<string, CompactionEvent[]>();
   const compactionBySourceId = new Map<string, CompactionEvent[]>();
   const compactionsByRetainedId = new Map<string, CompactionEvent[]>();
@@ -263,7 +262,6 @@ export function validateAndIndexAnalysis(analysis: SessionAnalysis): IndexedAnal
       }
     }
     compactionById.set(compaction.id, compaction);
-    compactionBySummaryId.set(compaction.summaryItemId, compaction);
     addToMap(compactionsBySummaryId, compaction.summaryItemId, compaction);
     for (const id of compaction.sourceItemIds) addToMap(compactionBySourceId, id, compaction);
     for (const id of compaction.retainedItemIds) addToMap(compactionsByRetainedId, id, compaction);
@@ -291,7 +289,6 @@ export function validateAndIndexAnalysis(analysis: SessionAnalysis): IndexedAnal
     outgoingLineage,
     incomingLineage,
     compactionById,
-    compactionBySummaryId,
     compactionsBySummaryId,
     compactionBySourceId,
     compactionsByRetainedId,

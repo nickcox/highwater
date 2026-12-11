@@ -6,6 +6,7 @@ import { compositionScenario } from './testing/composition-scenarios';
 import { sessionScenario, type SessionScenario } from './testing/session-scenarios';
 import type { SessionAnalysis } from './types';
 import { palettes } from './theme/palettes';
+import { latestCompactionForSummary } from './compaction';
 
 const scenarios: SessionScenario[] = [
   'empty',
@@ -66,16 +67,34 @@ function updateParityHash(input: SessionAnalysis, hash: Hash): void {
   // Compare the new stable slots in the original Dark-colour representation. This keeps the
   // pinned digests checking that assignment, index order and geometry have not changed.
   const legacyIndexed = Object.fromEntries(
-    Object.entries(indexed).map(([key, value]) =>
-      key === 'itemColorSlotById'
-        ? [
+    Object.entries(indexed).flatMap(([key, value]): [string, unknown][] => {
+      // Keep checking the old summary lookup against the pinned hash as well as the full lists.
+      if (key === 'compactionsBySummaryId') {
+        return [
+          [
+            'compactionBySummaryId',
+            new Map(
+              [...indexed.compactionsBySummaryId.keys()].map((id) => [
+                id,
+                latestCompactionForSummary(indexed, id),
+              ]),
+            ),
+          ],
+          [key, value],
+        ];
+      }
+      if (key === 'itemColorSlotById') {
+        return [
+          [
             'itemColorById',
             new Map(
               [...indexed.itemColorSlotById].map(([id, slot]) => [id, palettes.dark.items[slot]]),
             ),
-          ]
-        : [key, value],
-    ),
+          ],
+        ];
+      }
+      return [[key, value]];
+    }),
   );
   hash.update(serialize(legacyIndexed));
   hash.update(serialize(projectCumulativeComposition(indexed, null)));

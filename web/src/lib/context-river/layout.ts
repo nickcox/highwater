@@ -1,5 +1,6 @@
 import { scaleLinear } from 'd3-scale';
 import { compactionMergePaths } from './compaction-merge';
+import { compactionMarkerCall, compactionSource } from '../compaction';
 import { area, curveLinear, curveMonotoneX } from 'd3-shape';
 import type { CompactionEvent, ContextItemKind, IndexedAnalysis } from '../types';
 import type {
@@ -11,32 +12,6 @@ import type {
   RiverLayoutOptions,
   VersionMarkLayout,
 } from './types';
-
-/**
- * The compaction's own call, when it is the call just before the compaction. Its marker is
- * drawn on that call; otherwise the marker is drawn between the calls either side of it.
- */
-export function compactionMarkerCall(compaction: CompactionEvent): number | null {
-  const own = compaction.details.summaryCall;
-  return own !== null && own === compaction.beforeModelCall - 1 ? own : null;
-}
-
-/**
- * The compaction's own call, when it is the call just before the compaction and does not
- * contain the items the compaction removed. Pi records its compaction calls this way: the call
- * reads only the compaction's input. The removed and kept items' last call is then the one
- * before it.
- */
-export function compactionCallOutsideContext(
-  indexed: IndexedAnalysis,
-  compaction: CompactionEvent,
-): number | null {
-  const own = compactionMarkerCall(compaction);
-  const context = own === null ? undefined : indexed.contextSetByCall.get(own);
-  if (own === null || !context || compaction.sourceItemIds.some((id) => context.has(id)))
-    return null;
-  return own;
-}
 
 /** How a compaction's flows run in the River. */
 interface CompactionFlow {
@@ -55,8 +30,8 @@ function compactionFlow(
   compaction: CompactionEvent,
   geometry: ReadonlyMap<string, ReadonlyMap<number, RibbonPoint>>,
 ): CompactionFlow {
-  const own = compactionCallOutsideContext(indexed, compaction);
-  if (own === null) return { sourceCall: compaction.beforeModelCall - 1, input: null };
+  const { endCall: sourceCall, separateCall: own } = compactionSource(indexed, compaction);
+  if (own === null) return { sourceCall, input: null };
   const [inputId, ...others] = indexed.callByIndex.get(own)?.contextItemIds ?? [];
   const presence = inputId === undefined ? undefined : indexed.itemById.get(inputId)?.presence;
   const point = inputId === undefined ? undefined : geometry.get(inputId)?.get(own);
@@ -69,7 +44,7 @@ function compactionFlow(
     point !== undefined &&
     point.y1 > point.y0 &&
     geometry.get(compaction.summaryItemId)?.has(compaction.beforeModelCall) === true;
-  return { sourceCall: own - 1, input: usable ? { itemId: inputId, callIndex: own } : null };
+  return { sourceCall, input: usable ? { itemId: inputId, callIndex: own } : null };
 }
 
 export function pathFor(points: readonly RibbonPoint[], linear: boolean): string {

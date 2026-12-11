@@ -1,4 +1,5 @@
 import { emptyCompactionDetails } from '../compaction-details';
+import { latestCompactionForSummary } from '../compaction';
 import { describe, expect, it } from 'vitest';
 import { indexTestAnalysis } from '../testing/wire-analysis';
 import { curveLinear, curveMonotoneX, line, type CurveFactory } from 'd3-shape';
@@ -216,6 +217,7 @@ describe('layoutContextRiver', () => {
     expect(
       indexed.compactionsBySummaryId.get('summary')?.map((event) => event.beforeModelCall),
     ).toEqual([3, 4]);
+    expect(latestCompactionForSummary(indexed, 'summary')?.id).toBe('compact-2');
     expect(source.points[source.points.length - 1]?.x).toBe(layout.columns[1].x);
     expect(summary.points[0].x).toBe(firstBoundary.x);
     expect(layout.lineageConnectors.map((connector) => connector.compactionId)).toEqual([

@@ -482,7 +482,6 @@ export interface IndexedAnalysis {
   outgoingLineage: Map<string, LineageEdge[]>;
   incomingLineage: Map<string, LineageEdge[]>;
   compactionById: Map<string, CompactionEvent>;
-  compactionBySummaryId: Map<string, CompactionEvent>;
   compactionsBySummaryId: Map<string, CompactionEvent[]>;
   compactionBySourceId: Map<string, CompactionEvent[]>;
   compactionsByRetainedId: Map<string, CompactionEvent[]>;

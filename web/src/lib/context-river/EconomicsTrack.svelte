@@ -8,7 +8,7 @@
   import { costKindLabel, formatAssessedCost } from '../cost-assessment';
   import { formatVerticalTick, verticalScaleTicks } from './vertical-scale';
   import type { CallColumn } from './types';
-  import { compactionMarkerCall } from './layout';
+  import { compactionMarkerCall } from '../compaction';
   import EventGlyph from './EventGlyph.svelte';
   import { clusterEconomicsEvents, type EconomicsEventCluster } from './event-clustering';
   import {
