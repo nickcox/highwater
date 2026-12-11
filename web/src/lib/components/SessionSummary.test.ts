@@ -84,7 +84,9 @@ describe('SessionSummary', () => {
     const details = container.querySelector('details.session-details')!;
     expect(details).toHaveTextContent('Cost covered by a subscription (USD)');
     expect(details).toHaveTextContent('What cost covers');
-    expect(details).toHaveTextContent('Adds the costs of calls shown in the session.');
+    expect(details).toHaveTextContent(
+      'Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription.',
+    );
     expect(details).not.toHaveTextContent('Price data');
   });
 
@@ -102,7 +104,7 @@ describe('SessionSummary', () => {
     });
     expect(compact.container.querySelector('.compact-metrics')).toHaveTextContent('Cost: Unknown');
     expect(compact.container.querySelector('.session-details')).toHaveTextContent(
-      'Adds the costs of calls shown in the session.',
+      'Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription.',
     );
   });
 

@@ -93,7 +93,10 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await picker.click();
   const costCell = page.locator(`tbody tr[data-session-id="${withCheckpoint.id}"] td:last-child`);
   await expect(costCell).toHaveText(await headerCost.innerText());
-  await expect(costCell).toHaveAttribute('title', /recorded per-call charges or estimates/);
+  await expect(costCell).toHaveAttribute(
+    'title',
+    /Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription\./,
+  );
   await picker.click();
   await expect(page.locator('#session-details')).toContainText('Not recorded');
   await expect(page.locator('#recorded-cost-note')).toContainText(

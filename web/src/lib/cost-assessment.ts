@@ -116,7 +116,7 @@ export const RANGE_EXPLANATION =
   'A range because the agent did not record whether its output count already includes reasoning tokens.';
 
 export const SESSION_COST_EXPLANATION =
-  'Adds the costs of calls shown in the session. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost.';
+  'Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription.';
 
 export function sessionCostValue(cost: SessionCostLine | null, partial: boolean): string {
   return cost?.amount != null ? `${cost.value}${partial ? ' (Partial)' : ''}` : 'Unknown';
