@@ -241,7 +241,7 @@ struct DerivedCalls {
     peak_calculated_visible: Option<u64>,
     usage_totals: UsageSnapshot,
     economics_summary: EconomicsSummary,
-    cost_summary: CostSummary,
+    cost_assessments: Vec<pricing::CostAssessment>,
 }
 
 fn derive_calls(
@@ -539,7 +539,7 @@ fn derive_calls(
         peak_calculated_visible,
         usage_totals,
         economics_summary,
-        cost_summary: pricing::summarize(cost_assessments).with_price_data(pricing::embedded()),
+        cost_assessments,
     }
 }
 
@@ -748,7 +748,7 @@ fn assemble_analysis(
         peak_calculated_visible,
         usage_totals,
         economics_summary,
-        cost_summary,
+        cost_assessments,
     } = calls;
     let DerivedItems {
         context_items,
@@ -868,12 +868,9 @@ fn assemble_analysis(
         .turns
         .iter()
         .map(|turn| {
-            let calls = &session.model_calls[turn.first_call - 1..turn.last_call];
-            let usage = session_usage_subtotals(calls);
-            let costs: Vec<_> = calls
-                .iter()
-                .map(|call| assess_cost(call, session.source.kind))
-                .collect();
+            let range = turn.first_call - 1..turn.last_call;
+            let usage = session_usage_subtotals(&session.model_calls[range.clone()]);
+            let costs = cost_assessments[range].iter().cloned();
             crate::api::AnalysisTurn {
                 turn: turn.clone(),
                 summary: crate::api::TurnSummary {
@@ -936,7 +933,7 @@ fn assemble_analysis(
             maximum_absolute_residual_percent: maximum,
             negative_residual_calls: negative_residuals,
             missing_provider_usage_calls: missing_provider_usage,
-            cost_summary,
+            cost_summary: pricing::summarize(cost_assessments).with_price_data(pricing::embedded()),
         },
         display_weight_unit: chart_unit.as_str().into(),
         model_calls,
