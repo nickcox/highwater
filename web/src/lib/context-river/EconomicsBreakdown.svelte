@@ -67,8 +67,8 @@
     {#each breakdown.events as event (event.id)}
       <li>
         <span class="event-list-label">
-          <EventGlyph kind={event.kind} direction={event.direction} size={18} />{event.label} · call
-          {event.callIndex}
+          <EventGlyph kind={event.kind} direction={event.direction} size={18} />
+          <span>{event.label} · call {event.callIndex}</span>
         </span>
         <span class="event-actions">
           {#if event.kind === 'compaction'}
@@ -128,17 +128,18 @@
     overflow-wrap: anywhere;
   }
   .event-list-label {
-    display: inline-flex;
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
     align-items: center;
     gap: 4px;
   }
   li button {
-    flex: 0 0 auto;
+    max-width: 100%;
     padding: 3px 6px;
     font-size: 10px;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
   }
-  @container highwater (max-width: 620px) {
+  @container river-chart (max-width: 570px) {
     .event-breakdown {
       position: static;
       width: 100%;
@@ -148,6 +149,8 @@
   }
   .event-actions {
     display: flex;
+    flex: 0 0 auto;
+    max-width: 50%;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: 4px;

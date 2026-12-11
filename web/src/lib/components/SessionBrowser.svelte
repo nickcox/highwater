@@ -386,6 +386,7 @@
 
 <style>
   div[role='region'] {
+    container: session-browser / inline-size;
     grid-column: 1 / -1;
     min-width: 0;
     max-height: 60vh;
@@ -546,12 +547,12 @@
   .narrow-project {
     display: none;
   }
-  @container highwater (max-width:1200px) {
+  @container session-browser (max-width: 1150px) {
     .hide-wide {
       display: none;
     }
   }
-  @container highwater (max-width:850px) {
+  @container session-browser (max-width: 820px) {
     .hide-medium {
       display: none;
     }
@@ -562,7 +563,7 @@
       width: 40%;
     }
   }
-  @container highwater (max-width:540px) {
+  @container session-browser (max-width: 510px) {
     .search-field {
       flex-basis: 100%;
       min-width: 0;
@@ -573,6 +574,12 @@
     }
     th:first-child {
       width: 45%;
+    }
+    .column-changed {
+      width: 30%;
+    }
+    .column-cost {
+      width: 25%;
     }
   }
 </style>

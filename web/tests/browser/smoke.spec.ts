@@ -2099,7 +2099,7 @@ test('the call number stays between the call buttons without overflow across too
   }
 });
 
-test('the Context River header buttons stay on one row by shortening their labels', async ({
+test('the Context River header uses short labels and wraps the actions only when needed', async ({
   page,
 }) => {
   test.skip(integrated, 'This header-layout regression uses deterministic long-session data.');
@@ -2118,15 +2118,15 @@ test('the Context River header buttons stay on one row by shortening their label
         '[aria-label^="Clear selected"]',
       ].map((selector) => document.querySelector(selector)!.getBoundingClientRect().top),
     );
-  // Below 1050px the View details link joins the header; just above and below each label
-  // change, the title and Chart help share a row, and so do the other buttons.
-  for (const [width, label] of [
-    [1040, 'Copy view link'],
-    [620, 'Copy view link'],
-    [600, 'Copy link'],
-    [450, 'Copy link'],
-    [430, 'Copy link'],
-    [390, 'Copy link'],
+  const header = page.locator('.river-panel .panel-head');
+  // Below 1050px View details joins the header. The action buttons stay together even
+  // when the group moves below the title and help button.
+  for (const [width, label, wraps] of [
+    [1040, 'Copy view link', false],
+    [690, 'Copy view link', false],
+    [650, 'Copy link', false],
+    [520, 'Copy link', false],
+    [320, 'Copy link', true],
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await expect(copy).toHaveText(label, { useInnerText: true });
@@ -2134,6 +2134,15 @@ test('the Context River header buttons stay on one row by shortening their label
     expect(Math.abs(help - title)).toBeLessThan(10);
     expect(Math.abs(details - copyTop)).toBeLessThan(10);
     expect(Math.abs(clear - copyTop)).toBeLessThan(10);
+    const layout = await header.evaluate((el) => {
+      const [title, actions] = Array.from(el.children, (child) => child.getBoundingClientRect());
+      return {
+        belowTitle: actions.top >= title.bottom,
+        besideTitle: actions.left >= title.right,
+        overflows: el.scrollWidth > el.clientWidth,
+      };
+    });
+    expect(layout).toEqual({ belowTitle: wraps, besideTitle: !wraps, overflows: false });
   }
 });
 
@@ -2622,6 +2631,8 @@ test('isolated economics events support touch, keyboard, and Escape focus return
     const dialog = page.getByRole('dialog', { name: 'Economics event breakdown' });
     await expect(dialog).toBeVisible();
     await expect(dialog).toContainText('1 event');
+    const label = dialog.locator('.event-list-label > span');
+    expect(await label.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(false);
     await page.keyboard.press('Escape');
     await expect(singleton).toBeFocused();
 
@@ -3152,6 +3163,13 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
   await page.setViewportSize({ width: 1440, height: 1000 });
   await page.getByRole('button', { name: 'bash: npm test', exact: true }).click();
   await page.getByRole('button', { name: 'Pin model call 1', exact: true }).click();
+  // The inspector is narrow even when the page is wide. Moving it below the River
+  // gives the same metric grid enough space for two columns.
+  const metrics = page.locator('.call-details .essential-metrics');
+  await expect(metrics).toHaveCSS('grid-template-columns', /^\S+$/);
+  await page.setViewportSize({ width: 800, height: 1000 });
+  await expect(metrics).toHaveCSS('grid-template-columns', /^\S+ \S+$/);
+  await page.setViewportSize({ width: 1440, height: 1000 });
   const inspectFirst = page
     .locator('.item-details')
     .getByRole('button', { name: 'Inspect first included call · 1', exact: true });

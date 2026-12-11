@@ -350,6 +350,18 @@ test('the compact density shows the full River navigation from a narrower width'
       .getByRole('button', { name, exact: true })
       .evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
+  // Without Copy link, the title and actions fit together even in this narrow panel.
+  await setWidth(400);
+  const header = app.locator('.river-panel .panel-head');
+  await expect(header.getByRole('button', { name: 'Copy view link' })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: 'View details' })).toBeVisible();
+  await expect(header.getByRole('button', { name: /^Clear selected/ })).toBeVisible();
+  const onSameRow = await header.evaluate((el) => {
+    const [title, actions] = Array.from(el.children, (child) => child.getBoundingClientRect());
+    return title.right <= actions.left && title.bottom > actions.top;
+  });
+  expect(onSameRow).toBe(true);
+
   // The session view is 24px narrower than the embed: 506px uses the menu.
   await setWidth(530);
   await expect(fitAll).toBeHidden();
@@ -358,6 +370,22 @@ test('the compact density shows the full River navigation from a narrower width'
   await expect(fitAll).toBeVisible();
   expect(await rowTop('Latest call')).toBe(await rowTop('Fit all calls'));
   expect(await rowTop('Item types')).toBe(await rowTop('Visible calls'));
+});
+
+test('the compact panel uses two columns for call metrics only when they fit', async ({ page }) => {
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  const app = page.locator('#embed');
+  const metrics = app.locator('.call-details .essential-metrics');
+  await expect(metrics).toBeVisible();
+  for (const [width, columns] of [
+    [400, 2],
+    [320, 1],
+  ]) {
+    await app.evaluate((el, width) => {
+      el.style.width = `${width}px`;
+    }, width);
+    await expect(metrics).toHaveCSS('grid-template-columns', columns === 2 ? /^\S+ \S+$/ : /^\S+$/);
+  }
 });
 
 test('a narrow panel keeps view controls visible and puts zoom controls in a menu', async ({
@@ -403,7 +431,7 @@ test('a narrow panel keeps view controls visible and puts zoom controls in a men
   expect(chartTop).toBeLessThan(900);
 
   // The navigation waits until its controls and the scale and display toggles each fit on one
-  // row. The chart header keeps its short labels until the full ones fit on one row too.
+  // row. The chart header switches labels based on the width inside the chart panel.
   await page.setViewportSize({ width: 700, height: 900 });
   await app.evaluate((el) => {
     el.style.width = '575px';
@@ -425,7 +453,7 @@ test('a narrow panel keeps view controls visible and puts zoom controls in a men
   await expect(app.locator('.compact-metrics')).toBeVisible();
   expect(await listColumns()).toBe(1);
   await app.evaluate((el) => {
-    el.style.width = '640px';
+    el.style.width = '700px';
   });
   await expect(app.getByRole('button', { name: 'Chart help' })).not.toHaveText('?', {
     useInnerText: true,

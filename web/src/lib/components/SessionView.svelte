@@ -969,10 +969,15 @@
     margin-top: 14px;
     min-width: 0;
   }
+  .river-panel {
+    container: river-panel / inline-size;
+  }
   .panel-head {
     display: flex;
+    /* Move the actions below the title only when both groups cannot fit on one row. */
+    flex-wrap: wrap;
     justify-content: space-between;
-    gap: 16px;
+    gap: 8px 16px;
     align-items: start;
     margin-bottom: 10px;
     min-width: 0;
@@ -1112,25 +1117,16 @@
       display: inline-block;
     }
   }
-  /* With View details shown, the header fits on one row in about 595px of app width with the full
-     labels, and in about 420px with the short ones. Below that the buttons go on their own row
-     under the title. */
-  /* Chart help's trigger has the same two labels, so it switches with the other buttons. */
+  /* Chart help switches to its short label at the same width as the action buttons. */
   .panel-head :global(.short-label) {
     display: none;
   }
-  @container highwater (max-width: 610px) {
+  @container river-panel (max-width: 610px) {
     .panel-head :global(.long-label) {
       display: none;
     }
     .panel-head :global(.short-label) {
       display: inline;
-    }
-  }
-  @container highwater (max-width: 440px) {
-    .river-panel > .panel-head {
-      flex-direction: column;
-      gap: 8px;
     }
   }
   @container highwater (max-width: 850px) {

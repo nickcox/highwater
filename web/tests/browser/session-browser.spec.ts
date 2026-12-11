@@ -36,7 +36,7 @@ test('debounces typed prompt search and shows a highlighted match and indexing p
   expect(sent).toEqual(['release']);
 });
 
-for (const width of [500, 1280]) {
+for (const width of [320, 500, 1280]) {
   test(`session browser filters, sorts and closes at ${width}px`, async ({ page }) => {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');
     await page.setViewportSize({ width, height: 900 });
@@ -46,7 +46,15 @@ for (const width of [500, 1280]) {
     await browse.click();
     const search = page.getByRole('textbox', { name: 'Search sessions' });
     await expect(search).toBeFocused();
-    await expect(page.getByRole('grid', { name: 'Sessions' })).toBeVisible();
+    const table = page.getByRole('grid', { name: 'Sessions' });
+    await expect(table).toBeVisible();
+    if (width === 320) {
+      const overflows = await table.evaluate((el) => {
+        const scroller = el.parentElement!;
+        return scroller.scrollWidth > scroller.clientWidth;
+      });
+      expect(overflows).toBe(false);
+    }
     if (width === 1280) {
       const section = await page.getByRole('region', { name: 'Session browser' }).boundingBox();
       expect(section!.width).toBeGreaterThan(1100);

@@ -374,7 +374,7 @@
     background: transparent;
     border-color: var(--api-cost);
   }
-  @container highwater (max-width: 620px) {
+  @container river-chart (max-width: 570px) {
     .economics-track-controls {
       align-items: start;
     }

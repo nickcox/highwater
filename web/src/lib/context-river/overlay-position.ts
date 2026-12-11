@@ -46,7 +46,7 @@ export function positionEconomicsBreakdown(
   element: HTMLElement | null,
   breakdown: EconomicsEventBreakdown | null,
 ): string {
-  if (!breakdown || !element || window.innerWidth <= 620) return '';
+  if (!breakdown || !element || getComputedStyle(element).position !== 'fixed') return '';
   const point = anchorPoint(host, breakdown);
   const track = trackElement(host);
   if (!point || !track) return '';
@@ -73,5 +73,5 @@ export function positionEconomicsBreakdown(
       : above >= 8
         ? above
         : Math.max(8, Math.min(window.innerHeight - height - 8, below));
-  return `left:${left}px;top:${top}px;width:${width}px`;
+  return `left:${left}px;top:${top}px`;
 }

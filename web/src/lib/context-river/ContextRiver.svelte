@@ -2147,6 +2147,7 @@
   .chart-frame {
     position: relative;
     max-width: 100%;
+    container: river-chart / inline-size;
   }
   /* The legends sit in the chart's horizontal scroller; sticky, like the Cache & cost header,
      they stay in view while a zoomed chart is scrolled, starting where the plot does. */

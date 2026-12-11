@@ -565,7 +565,7 @@
   .detail-columns {
     clear: both;
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
     align-items: start;
     gap: 14px 24px;
     margin-top: 10px;
@@ -614,12 +614,5 @@
   code {
     overflow-wrap: anywhere;
     color: var(--secondary);
-  }
-  /* Narrower views show the figures on one line instead (see SessionView), so the four
-     figures stay in one row whenever they are shown separately. */
-  @container highwater (max-width: 800px) {
-    .detail-columns {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

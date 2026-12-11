@@ -788,6 +788,7 @@
 <style>
   .composition {
     min-width: 0;
+    container: composition / inline-size;
   }
   .composition-controls,
   .scope-controls,
@@ -1084,15 +1085,12 @@
     border-radius: var(--radius);
     background: var(--plot);
   }
-  @container highwater (max-width: 650px) {
-    .reconciliation dl {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
+  @container composition (max-width: 590px) {
     .composition-header {
       align-items: flex-start;
     }
   }
-  @container highwater (max-width: 440px) {
+  @container composition (max-width: 390px) {
     .composition-row {
       grid-template-columns: 10px minmax(0, 1fr);
     }

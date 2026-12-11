@@ -801,6 +801,9 @@
     color: var(--text);
     min-width: 0;
     max-width: 100%;
+    /* Use at most two columns, with at least 10rem per column when there is room. */
+    --detail-column-gap: 14px;
+    --detail-column-width: min(100%, max(10rem, (100% - var(--detail-column-gap)) / 2));
   }
   header {
     position: sticky;
@@ -841,8 +844,8 @@
   .detail-rows,
   .technical-values {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 7px 14px;
+    grid-template-columns: repeat(auto-fit, minmax(var(--detail-column-width), 1fr));
+    gap: 7px var(--detail-column-gap);
     margin: 0;
   }
   .cost-explanation p {
@@ -876,8 +879,8 @@
   }
   .change-lists {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px 14px;
+    grid-template-columns: repeat(auto-fit, minmax(var(--detail-column-width), 1fr));
+    gap: 8px var(--detail-column-gap);
     margin-top: 10px;
   }
   .change-lists.single {
@@ -992,13 +995,5 @@
   .error-mark {
     color: var(--error);
     margin-left: 6px;
-  }
-  @container highwater (max-width: 520px) {
-    .essential-metrics,
-    .detail-rows,
-    .technical-values,
-    .change-lists {
-      grid-template-columns: 1fr;
-    }
   }
 </style>

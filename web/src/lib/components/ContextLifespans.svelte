@@ -654,6 +654,9 @@
 </section>
 
 <style>
+  .lifespans {
+    container: lifespans / inline-size;
+  }
   .lifespan-disclosure {
     min-width: 0;
   }
@@ -705,9 +708,6 @@
   .result-count {
     color: var(--secondary);
     white-space: nowrap;
-  }
-  .lifespan-content {
-    container: lifespans / inline-size;
   }
   .browse-controls {
     display: grid;
@@ -1078,8 +1078,12 @@
         'scope'
         'reset';
     }
+    .result-count {
+      white-space: normal;
+      text-align: right;
+    }
   }
-  @container highwater (max-width: 700px) {
+  @container lifespans (max-width: 650px) {
     .axis-row,
     .row {
       grid-template-columns: 120px minmax(0, 1fr);
@@ -1089,28 +1093,23 @@
       display: none;
     }
   }
-  @container highwater (max-width: 420px) {
-    .browse-controls {
-      grid-template-columns: minmax(0, 1fr);
-    }
-    .browse-controls > * {
-      grid-column: auto;
-    }
-    .result-count {
-      white-space: normal;
-      text-align: right;
-    }
-  }
   .compact-browse {
     display: flex;
     justify-content: flex-end;
     margin-bottom: 8px;
   }
   .compact-browse .browse-controls {
-    width: min(300px, calc(100cqw - 48px));
+    width: min(300px, calc(100cqw - 46px));
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      'search'
+      'kind'
+      'sort'
+      'scope'
+      'reset';
   }
-  /* Narrow views: each item's full label on its own line above a full-width bar. */
-  @container highwater (max-width: 520px) {
+  /* In a narrow panel, show each label above a full-width bar. */
+  @container lifespans (max-width: 470px) {
     .axis-row,
     .row {
       grid-template-columns: minmax(0, 1fr);
