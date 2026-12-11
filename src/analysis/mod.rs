@@ -255,7 +255,7 @@ fn derive_calls(
     let derived_transitions = &prepared.transitions;
     let destination_estimates = &prepared.destination_estimates;
     let (cumulative_usages, usage_totals) = usage_rollup(&session.model_calls);
-    let (call_economics, economics_summary) = if session.source.kind.records_usage_only() {
+    let (call_economics, economics_summary) = if session.source.kind.uses_usage_only_economics() {
         economics::derive_usage_only(&session.model_calls)
     } else {
         economics::derive_with_cost_basis(&session.model_calls, session.source.cost_basis)
@@ -900,7 +900,7 @@ fn assemble_analysis(
         session: SessionSummary {
             id: session.id.clone(),
             source: session.source.kind,
-            records_cost_components: !session.source.kind.records_usage_only(),
+            records_cost_components: session.source.kind.records_cost_components(),
             call_timing_basis: session.source.kind.call_timing_basis(),
             title: session.title.clone(),
             working_directory: session.working_directory.clone(),

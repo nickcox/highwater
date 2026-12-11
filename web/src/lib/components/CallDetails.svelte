@@ -130,9 +130,10 @@
           (compaction) => compaction.details.summaryCall === call.index,
         )),
   );
-  let costCopy = $derived(
-    describeCostBasis(indexed.analysis.economics.costBasis, indexed.analysis.session.source),
-  );
+  let source = $derived(indexed.analysis.session.source);
+  let showCostComponents = $derived(indexed.analysis.session.recordsCostComponents !== false);
+  let showRecordedTotals = $derived(showCostComponents || source === 'opencode');
+  let costCopy = $derived(describeCostBasis(indexed.analysis.economics.costBasis, source));
   let costAssessment = $derived(call?.costAssessment ?? null);
   let costRate = $derived(costAssessment ? costRateLine(costAssessment) : null);
   let timingText = $derived(timingExplanation(call?.timing.basis ?? null, traceUnavailable));
@@ -498,7 +499,7 @@
           <dt>{inputShareLabel(call.economics.policyId)}</dt>
           <dd>{freshRatioValue()}</dd>
         </div>
-        {#if indexed.analysis.session.recordsCostComponents !== false}
+        {#if showCostComponents && source !== 'copilot'}
           <div>
             <dt>{costCopy.label} component completeness</dt>
             <dd>{call.economics.costCompleteness}</dd>
@@ -507,10 +508,14 @@
             <dt>{costCopy.promptLabel}</dt>
             <dd>{formatCost(call.economics.piPromptCost)}</dd>
           </div>
+        {/if}
+        {#if showRecordedTotals}
           <div>
             <dt>Reported total tokens</dt>
             <dd>{formatMetric(call.reportedTotalTokens)}</dd>
           </div>
+        {/if}
+        {#if showCostComponents}
           <div>
             <dt>{costCopy.componentPrefix} input cost</dt>
             <dd>{formatCost(call.cost?.input)}</dd>
@@ -527,6 +532,8 @@
             <dt>{costCopy.componentPrefix} cache-write cost</dt>
             <dd>{formatCost(call.cost?.cacheWrite)}</dd>
           </div>
+        {/if}
+        {#if showRecordedTotals}
           <div>
             <dt>{costCopy.totalLabel}</dt>
             <dd>{formatCost(call.cost?.total)}</dd>

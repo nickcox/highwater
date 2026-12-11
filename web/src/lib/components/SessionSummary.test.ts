@@ -123,17 +123,28 @@ describe('SessionSummary', () => {
     expect(notice?.classList.contains('unreadable')).toBe(warning);
   });
 
-  it.each([true, false, undefined])('uses the cost-component fact %s for diagnostics', (fact) => {
-    const analysis = testAnalysis();
-    analysis.session.source = 'vscode-copilot';
-    analysis.session.recordsCostComponents = fact;
-    const { container } = render(SessionSummary, {
-      props: { indexed: indexTestAnalysis(analysis) },
-    });
-    const diagnostics = container.querySelector('.diagnostics');
-    if (fact === false) expect(diagnostics).not.toHaveTextContent('component coverage');
-    else expect(diagnostics).toHaveTextContent('component coverage');
-  });
+  it.each([
+    ['pi', true, true],
+    ['opencode', false, false],
+    ['claude-code', false, false],
+    ['codex', false, false],
+    ['copilot', true, false],
+    ['vscode-copilot', false, false],
+    ['pi', undefined, true],
+  ] as const)(
+    'shows audited cost component coverage for %s (%s) only when it applies',
+    (source, fact, visible) => {
+      const analysis = testAnalysis();
+      analysis.session.source = source;
+      analysis.session.recordsCostComponents = fact;
+      const { container } = render(SessionSummary, {
+        props: { indexed: indexTestAnalysis(analysis) },
+      });
+      const diagnostics = container.querySelector('.diagnostics');
+      if (visible) expect(diagnostics).toHaveTextContent('component coverage');
+      else expect(diagnostics).not.toHaveTextContent('component coverage');
+    },
+  );
 
   it('has no own-total row when the harness recorded none', () => {
     const { container } = render(SessionSummary, {

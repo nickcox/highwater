@@ -57,7 +57,7 @@ Each line is one JSON event, `{type, data, id, timestamp, parentId}`. An unfinis
 - **Truncation and clearing (untested).** `session.truncation` removes the oldest `messagesRemovedDuringTruncation` messages, and `session.context_cleared` removes them all, without a summary.
 - **Subagents.** A subagent's events are written to the main session's file with its `agentId`. They are left out (`subagentCallsNotShown`).
 
-**Session cost.** The session cost uses recorded per-call charges and estimates at API rates, including compaction calls when their usage is recorded. It does not use the `session.usage_checkpoint` total.
+**Session cost.** The session cost uses recorded per-call charges and estimates at API rates, including compaction calls when their usage is recorded. It does not use the `session.usage_checkpoint` total. The call inspector shows the recorded cost breakdown when available. Pi's cost checks do not apply to these charges.
 
 ## User turns
 

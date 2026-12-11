@@ -52,9 +52,16 @@ impl Harness {
         }
     }
 
-    /// Records token usage but not Pi's cost components, so the cache figures leave out the
-    /// cost interpretation (`economics::derive_usage_only`).
-    pub(crate) fn records_usage_only(self) -> bool {
+    pub(crate) fn records_cost_components(self) -> bool {
+        match self {
+            Self::Pi | Self::Copilot => true,
+            Self::OpenCode | Self::ClaudeCode | Self::Codex | Self::VsCodeCopilot => false,
+            #[cfg(test)]
+            Self::Test(_) => true,
+        }
+    }
+
+    pub(crate) fn uses_usage_only_economics(self) -> bool {
         match self {
             Self::ClaudeCode | Self::Codex | Self::Copilot | Self::VsCodeCopilot => true,
             Self::Pi | Self::OpenCode => false,

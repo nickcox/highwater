@@ -835,6 +835,48 @@ describe('CallDetails cost', () => {
   });
 });
 
+describe('CallDetails recorded costs', () => {
+  it.each([
+    ['pi', true, true, 'Harness-recorded cost total'],
+    ['opencode', false, false, 'Reported cost total'],
+    ['claude-code', false, false, null],
+    ['codex', false, false, null],
+    ['copilot', true, false, 'Copilot-recorded cost total'],
+    ['vscode-copilot', false, false, null],
+  ] as const)(
+    'shows the recorded cost fields for %s',
+    (source, components, audited, totalLabel) => {
+      const analysis = testAnalysis();
+      analysis.session.source = source;
+      analysis.session.recordsCostComponents = components;
+      analysis.economics.costBasis = source === 'pi' ? 'piModelRates' : 'unknown';
+      analysis.modelCalls[0].cost = components
+        ? { input: 0.12, output: 0.24, cacheRead: 0.03, cacheWrite: 0.06, total: 0.45 }
+        : { input: null, output: null, cacheRead: null, cacheWrite: null, total: 0.45 };
+      const indexed = indexTestAnalysis(analysis);
+      render(CallDetails, {
+        props: { call: indexed.analysis.modelCalls[0], indexed, pinned: true },
+      });
+
+      for (const [label, value] of [
+        [/^(Pi-rate|Reported) input cost$/, '0.12'],
+        [/^(Pi-rate|Reported) output cost$/, '0.24'],
+        [/^(Pi-rate|Reported) cache-read cost$/, '0.03'],
+        [/^(Pi-rate|Reported) cache-write cost$/, '0.06'],
+      ] as const) {
+        const term = screen.queryByText(label);
+        if (components) expect(term?.nextElementSibling).toHaveTextContent(value);
+        else expect(term).toBeNull();
+      }
+      if (totalLabel)
+        expect(screen.getByText(totalLabel).nextElementSibling).toHaveTextContent('0.45');
+      else expect(screen.queryByText(/cost total$/)).toBeNull();
+      expect(Boolean(screen.queryByText(/component completeness/))).toBe(audited);
+      expect(Boolean(screen.queryByText(/recorded prompt cost/))).toBe(audited);
+    },
+  );
+});
+
 describe('CallDetails for VS Code Copilot', () => {
   it('notes a retried call and leaves out cost components Copilot does not record', () => {
     const analysis = testAnalysis();

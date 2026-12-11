@@ -309,7 +309,7 @@
               {formatInteger(economics.usageCompleteness.unsupported)} unsupported
             </dd>
           </div>
-          {#if session.recordsCostComponents !== false}
+          {#if session.recordsCostComponents !== false && session.source !== 'copilot'}
             <div>
               <dt>
                 {costCopy.label} component coverage (complete / partial / missing / unsupported)

@@ -535,6 +535,18 @@ fn export_live_contract() {
     .expect("legacy replay");
     let opencode = crate::source::analyze_reconstructed(replay, config(TokenizationPolicy::Auto))
         .expect("qualified analysis");
+    assert!(!opencode.session.records_cost_components);
+    let costs = opencode
+        .model_calls
+        .iter()
+        .filter_map(|call| call.cost.as_ref());
+    assert!(costs.clone().any(|cost| cost.total.is_some()));
+    for cost in costs {
+        assert_eq!(
+            [cost.input, cost.output, cost.cache_read, cost.cache_write],
+            [None; 4]
+        );
+    }
     cases.push(("opencode-sqlite-auto".into(), opencode));
     writer
         .execute_batch(include_str!("../../fixtures/opencode/compaction.sql"))
@@ -643,6 +655,19 @@ fn export_live_contract() {
         let mut analysis =
             analyze(loaded.normalized, config(TokenizationPolicy::Auto)).expect("Copilot analysis");
         crate::source::add_reconstruction(&mut analysis, loaded.limitations);
+        assert!(analysis.session.records_cost_components);
+        assert!(analysis
+            .model_calls
+            .iter()
+            .any(|call| call.cost.as_ref().is_some_and(|cost| {
+                [cost.input, cost.output, cost.cache_read, cost.cache_write]
+                    .iter()
+                    .all(Option::is_some)
+            })));
+        assert!(analysis
+            .model_calls
+            .iter()
+            .all(|call| call.economics.pi_prompt_cost.is_none()));
         cases.push((format!("copilot-{}-auto", number + 1), analysis));
     }
 

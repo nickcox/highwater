@@ -29,6 +29,46 @@ fn assert_exhausted_session_exposure(analysis: &Analysis, items: usize, calls: u
 }
 
 #[test]
+fn recorded_cost_component_capability_is_independent_of_economics_policy() {
+    let cases = [
+        (Harness::Pi, true, true),
+        (Harness::OpenCode, false, true),
+        (Harness::ClaudeCode, false, false),
+        (Harness::Codex, false, false),
+        (Harness::Copilot, true, false),
+        (Harness::VsCodeCopilot, false, false),
+    ];
+    assert_eq!(cases.map(|(harness, _, _)| harness), Harness::ALL);
+    for (harness, records_components, applies_source_cost_basis) in cases {
+        let mut session = fake_session();
+        session.source.kind = harness;
+        session.source.cost_basis = CostBasis::PiModelRates;
+        let analysis = analyze(
+            session,
+            AnalysisConfig {
+                tokenization: TokenizationPolicy::Off,
+                perf_diagnostics: false,
+            },
+        )
+        .expect("analysis");
+        let json = serde_json::to_value(analysis).expect("analysis JSON");
+        assert_eq!(
+            json["session"]["recordsCostComponents"], records_components,
+            "{harness:?}"
+        );
+        assert_eq!(
+            json["economics"]["costBasis"],
+            if applies_source_cost_basis {
+                "piModelRates"
+            } else {
+                "unknown"
+            },
+            "{harness:?}"
+        );
+    }
+}
+
+#[test]
 fn inconsistent_placeholder_evidence_is_rejected_before_projection() {
     use crate::pi::PiSourceAdapter;
     let original = PiSourceAdapter

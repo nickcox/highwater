@@ -159,10 +159,9 @@ pub(crate) fn derive_with_cost_basis(
     })
 }
 
-/// Cache figures for a source that records usage but no cost components (Claude Code,
-/// and VS Code Copilot, which records only a total). The audited provider/API policies
-/// still decide which buckets make up the prompt; the cost interpretation, which is about
-/// Pi's recorded cost components, is left out.
+/// The audited provider/API policies still decide which buckets make up the prompt.
+/// Leave out the cost interpretation because it assumes Pi's rates, even if the reader
+/// supplies cost components, as Copilot app and CLI do.
 pub(crate) fn derive_usage_only(
     calls: &[NormalizedModelCall],
 ) -> (Vec<CallEconomics>, EconomicsSummary) {
