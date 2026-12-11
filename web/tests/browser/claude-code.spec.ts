@@ -103,7 +103,10 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(picker).toBeVisible();
   await picker.click();
-  await expect(page.getByRole('combobox', { name: 'Harness' })).toBeVisible();
+  const harness = page.getByRole('combobox', { name: 'Harness' });
+  await expect(harness).toBeHidden();
+  await page.getByRole('button', { name: /^Filters \(/ }).click();
+  await expect(harness).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     .toBe(true);

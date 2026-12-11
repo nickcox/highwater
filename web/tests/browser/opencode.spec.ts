@@ -146,6 +146,8 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(picker).toBeVisible();
   await picker.click();
+  await expect(harness).toBeHidden();
+  await page.getByRole('button', { name: /^Filters \(/ }).click();
   await expect(harness).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
