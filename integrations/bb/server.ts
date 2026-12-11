@@ -122,11 +122,10 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
         const { threadId, ...item } = parsed.data;
         const session = await resolve(threadId, signal);
         if (session.state !== 'resolved') return jsonState(session);
-        const { binaryPath, sessionId, legacyPi, hostId } = session;
         const result = await host.call(
           'itemContent',
-          { binaryPath, sessionId, ...(legacyPi ? { legacyPi } : {}), ...item },
-          { hostId, signal },
+          { ...session.target, ...item },
+          { hostId: session.hostId, signal },
         );
         signal.throwIfAborted();
         if (result.status === 'error') return jsonState(hostErrorState(result));
@@ -161,12 +160,7 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
         if (session.state !== 'resolved') return session;
         const result = await host.call(
           'summary',
-          {
-            binaryPath: session.binaryPath,
-            sessionId: session.sessionId,
-            ifNoneMatch,
-            ...(session.legacyPi ? { legacyPi: session.legacyPi } : {}),
-          },
+          { ...session.target, ifNoneMatch },
           { hostId: session.hostId, signal },
         );
         if (result.status === 'error') return hostErrorState(result);

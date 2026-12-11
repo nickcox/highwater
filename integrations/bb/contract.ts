@@ -19,7 +19,7 @@ export {
 
 const binary = z.object({ binaryPath: z.string().max(4096).nullable() }).strict();
 const etag = z.string().max(1024).nullable();
-const sessionId = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
+export const sessionReferenceSchema = z.string().regex(/^[A-Za-z0-9_-]{1,160}$/);
 export const errorSchema = z
   .object({
     status: z.literal('error'),
@@ -35,10 +35,19 @@ export const statusSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('failed'), message: z.string() }).strict(),
 ]);
 export type HostStatus = z.infer<typeof statusSchema>;
-const legacyPi = z.literal(true).optional();
-const analysisInput = binary.extend({ sessionId, ifNoneMatch: etag, legacyPi }).strict();
+const sessionReference = {
+  sessionId: sessionReferenceSchema,
+  legacyPi: z.literal(true).optional(),
+};
+const sessionTargetSchema = binary.extend(sessionReference).strict();
+export type SessionTarget = z.infer<typeof sessionTargetSchema>;
+const analysisInput = sessionTargetSchema.extend({ ifNoneMatch: etag });
 const notModified = z.object({ status: z.literal('notModified'), etag: z.string() }).strict();
 const transferId = z.string().uuid();
+export const MAX_PIECE_BYTES = 4 * 1024 * 1024;
+export const MAX_ANALYSIS_BYTES = 64 * 1024 * 1024;
+export const MAX_PIECES = Math.ceil(MAX_ANALYSIS_BYTES / MAX_PIECE_BYTES);
+const analysisPiece = z.string().max(4 * Math.ceil(MAX_PIECE_BYTES / 3));
 
 export const rpcContract = defineRpcContract({
   threadLabels: {
@@ -58,7 +67,7 @@ export const hostContract = defineRpcContract({
       })
       .strict(),
     output: z.union([
-      z.object({ found: z.literal(true), sessionId, legacyPi }).strict(),
+      z.object({ found: z.literal(true), ...sessionReference }).strict(),
       z.object({ found: z.literal(false) }).strict(),
       errorSchema,
     ]),
@@ -75,19 +84,19 @@ export const hostContract = defineRpcContract({
           etag: z.string(),
           transferId,
           pieceCount: z.number().int().positive(),
-          firstPiece: z.string().max(5_592_408),
+          firstPiece: analysisPiece,
         })
         .strict(),
     ]),
   },
   itemContent: {
-    input: binary.extend({ sessionId, legacyPi, ...itemContentInputSchema.shape }).strict(),
+    input: sessionTargetSchema.extend(itemContentInputSchema.shape),
     output: z.union([itemContentPageSchema.extend({ status: z.literal('ok') }), errorSchema]),
   },
   readAnalysisPiece: {
     input: z.object({ transferId, index: z.number().int().nonnegative() }).strict(),
     output: z.union([
-      z.object({ piece: z.string().max(5_592_408) }).strict(),
+      z.object({ piece: analysisPiece }).strict(),
       z.object({ expired: z.literal(true) }).strict(),
     ]),
     experimental_retryable: true,

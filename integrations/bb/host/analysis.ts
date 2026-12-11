@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Readable, Writable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
-import type { Summary } from '../contract';
+import { MAX_ANALYSIS_BYTES, MAX_PIECE_BYTES, type Summary } from '../contract';
 import { HostFailure, highwaterError, readBody, request, type HighwaterServer } from './http';
 import { summariseAnalysis } from './summary';
 
@@ -69,8 +69,8 @@ export class Analyses {
   private readonly generations = new Map<string, number>();
   private closed = false;
   constructor(private readonly options: AnalysisOptions = {}) {
-    this.pieceBytes = options.pieceBytes ?? 4 * 1024 * 1024;
-    if (this.pieceBytes < 1 || this.pieceBytes > 4 * 1024 * 1024)
+    this.pieceBytes = options.pieceBytes ?? MAX_PIECE_BYTES;
+    if (this.pieceBytes < 1 || this.pieceBytes > MAX_PIECE_BYTES)
       throw new Error('Invalid analysis piece size');
     this.memoryBytes = options.memoryBytes ?? 64 * 1024 * 1024;
     this.now = options.now ?? Date.now;
@@ -147,7 +147,7 @@ export class Analyses {
           input = null;
           const chunks: Buffer[] = [];
           let length = 0;
-          const limit = this.options.compressedBytes ?? 64 * 1024 * 1024;
+          const limit = this.options.compressedBytes ?? MAX_ANALYSIS_BYTES;
           await pipeline(
             Readable.from([body]),
             createGzip(),

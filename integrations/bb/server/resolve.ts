@@ -1,16 +1,16 @@
 import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk';
-import { hostContract, type HostErrorResult, type ThreadState } from '../contract';
+import {
+  hostContract,
+  type HostErrorResult,
+  type SessionTarget,
+  type ThreadState,
+} from '../contract';
 
 export type HighwaterHost = ExperimentalHostClient<typeof hostContract>;
 export interface ResolvedSession {
   state: 'resolved';
   hostId: string;
-  harness: 'pi' | 'claude-code' | 'codex';
-  providerThreadId: string;
-  sessionId: string;
-  legacyPi?: true;
-  binaryPath: string | null;
-  /** The running Highwater version, which can differ from the pin only with an explicit binary. */
+  target: SessionTarget;
   version: string;
 }
 export function hostErrorState(error: HostErrorResult): ThreadState {
@@ -97,11 +97,11 @@ export async function resolveThread(
   return {
     state: 'resolved',
     hostId: environment.hostId,
-    harness,
-    providerThreadId,
-    sessionId: found.sessionId,
-    ...(found.legacyPi ? { legacyPi: found.legacyPi } : {}),
-    binaryPath,
+    target: {
+      binaryPath,
+      sessionId: found.sessionId,
+      ...(found.legacyPi ? { legacyPi: found.legacyPi } : {}),
+    },
     version: status.version,
   };
 }

@@ -1,9 +1,5 @@
-import type { HostErrorResult } from '../contract';
+import { MAX_ANALYSIS_BYTES, MAX_PIECE_BYTES, MAX_PIECES, type HostErrorResult } from '../contract';
 import type { HighwaterHost, ResolvedSession } from './resolve';
-
-const MAX_PIECE_BYTES = 4 * 1024 * 1024;
-const MAX_ANALYSIS_BYTES = 64 * 1024 * 1024;
-const MAX_PIECES = MAX_ANALYSIS_BYTES / MAX_PIECE_BYTES;
 const invalidTransfer = (): HostErrorResult => ({
   status: 'error',
   httpStatus: 502,
@@ -26,16 +22,7 @@ export async function readAnalysis(
   const options = { hostId: session.hostId, signal };
   for (let attempt = 0; attempt < 2; attempt++) {
     signal.throwIfAborted();
-    const opened = await host.call(
-      'openAnalysis',
-      {
-        binaryPath: session.binaryPath,
-        sessionId: session.sessionId,
-        ifNoneMatch,
-        ...(session.legacyPi ? { legacyPi: session.legacyPi } : {}),
-      },
-      options,
-    );
+    const opened = await host.call('openAnalysis', { ...session.target, ifNoneMatch }, options);
     if (opened.status !== 'ok') return opened;
     try {
       if (opened.pieceCount > MAX_PIECES) return invalidTransfer();

@@ -1,8 +1,9 @@
 import { z } from 'zod';
+import { sessionReferenceSchema } from '../contract';
 import { HostFailure, highwaterError, readBody, request, type HighwaterServer } from './http';
 
 const entrySchema = z.object({
-  id: z.string().regex(/^[A-Za-z0-9_-]{1,160}$/),
+  id: sessionReferenceSchema,
   harness: z.string(),
   fileName: z.string(),
   parentReference: z.string().nullable().optional(),
