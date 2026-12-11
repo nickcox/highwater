@@ -13,6 +13,7 @@
   import { clusterEconomicsEvents, type EconomicsEventCluster } from './event-clustering';
   import {
     cacheShareChangeLabel,
+    cacheShareDeltaLabel,
     projectCacheTrack,
     projectCostTrack,
     type CacheShareSegment,
@@ -543,7 +544,7 @@
     const targetChange = targetChangesByCall.get(point.callIndex)?.label;
     const targetLabel = targetChange ? ` · ${targetChange}.` : '';
     const changeLabel = change
-      ? ` · ${cacheShareChangeLabel(change, point.callIndex)} (${(change.delta * 100).toFixed(1)} percentage points, ${change.magnitude})`
+      ? ` · ${cacheShareChangeLabel(change, point.callIndex)} (${cacheShareDeltaLabel(change)}, ${change.magnitude})`
       : '';
     const viewLabel = cacheView === 'share' ? ` · ${share}` : '';
     const showsPin = point.status === 'complete' || point.status === 'zero';

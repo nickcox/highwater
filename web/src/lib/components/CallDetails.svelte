@@ -37,7 +37,8 @@
   import CopyButton from './CopyButton.svelte';
   import ItemContribution from './ItemContribution.svelte';
   import { callInputComparison } from '../context-river/reported-input';
-  import { cacheShareChangeLabel } from '../context-river/economics-track';
+  import { cacheShareChangeLabel, cacheShareDeltaLabel } from '../context-river/economics-track';
+  import { cachePolicy } from '../economics-policy';
   import { callChanges, itemContributions } from './item-contribution';
   import { summariseTools } from './tool-summary';
   import { responseDuration, effectiveOutputRate, timingExplanation } from './call-timing';
@@ -146,22 +147,12 @@
     return displayItemLabel(indexed.itemById.get(id), id);
   }
 
-  function inputBucketLabel(policyId: string | null): string {
-    if (
-      policyId === 'anthropic-messages-cache-v1' ||
-      policyId === 'github-copilot-messages-cache-v1' ||
-      policyId === 'github-copilot-responses-cache-v1'
-    )
-      return 'Fresh input';
-    if (policyId === 'openai-completions-cache-v1') return 'Uncached input';
-    if (
-      policyId === 'openai-responses-cache-read-v1' ||
-      policyId === 'openai-codex-responses-cache-read-v1'
-    ) {
-      return 'Non-cache-read input (may include writes)';
-    }
-    return 'Input as recorded';
-  }
+  let inputCategory = $derived(cachePolicy(call?.economics.policyId)?.inputCategory);
+  const inputBucketLabels = {
+    fresh: 'Fresh input',
+    uncached: 'Uncached input',
+    nonRead: 'Non-cache-read input (may include writes)',
+  };
 
   function cacheWriteValue(): string {
     if (!call) return 'Unknown';
@@ -179,16 +170,11 @@
     }
   }
 
-  function inputShareLabel(policyId: string | null): string {
-    if (
-      policyId === 'anthropic-messages-cache-v1' ||
-      policyId === 'github-copilot-messages-cache-v1' ||
-      policyId === 'github-copilot-responses-cache-v1'
-    )
-      return 'Fresh-input share';
-    if (policyId === 'openai-completions-cache-v1') return 'Uncached-input share';
-    return 'Fresh / uncached input share';
-  }
+  const inputShareLabels = {
+    fresh: 'Fresh-input share',
+    uncached: 'Uncached-input share',
+    nonRead: 'Fresh / uncached input share',
+  };
 
   function cacheWriteLabel(): string {
     if (!call) return 'Cache write';
@@ -221,10 +207,7 @@
 
   function freshRatioValue(): string {
     if (!call) return 'Unknown';
-    if (
-      call.economics.policyId === 'openai-responses-cache-read-v1' ||
-      call.economics.policyId === 'openai-codex-responses-cache-read-v1'
-    ) {
+    if (inputCategory === 'nonRead') {
       return 'Unavailable; writes may be included in non-read input';
     }
     return ratioValue(call.economics.freshRatio);
@@ -456,7 +439,7 @@
       {/if}
       <dl class="detail-rows">
         <div>
-          <dt>{inputBucketLabel(call.economics.policyId)}</dt>
+          <dt>{inputCategory ? inputBucketLabels[inputCategory] : 'Input as recorded'}</dt>
           <dd>{formatMetric(call.usage.input)}</dd>
         </div>
         <div>
@@ -476,7 +459,7 @@
           <dd>{cacheWriteShareValue()}</dd>
         </div>
         <div>
-          <dt>{inputShareLabel(call.economics.policyId)}</dt>
+          <dt>{inputShareLabels[inputCategory ?? 'nonRead']}</dt>
           <dd>{freshRatioValue()}</dd>
         </div>
         {#if showCostComponents && source !== 'copilot'}
@@ -527,7 +510,7 @@
           <p>
             Adjacent-call change: {formatInteger(change.previousPromptTokens)} to
             {formatInteger(change.currentPromptTokens)} prompt tokens; change of
-            {(change.delta * 100).toFixed(1)} percentage points ({change.magnitude}). Method:
+            {cacheShareDeltaLabel(change)} ({change.magnitude}). Method:
             {change.method}.
             {#if change.compactionBefore}Compaction {change.compactionBefore} is nearby context.{/if}
           </p>

@@ -1,6 +1,6 @@
 import type { CacheRatioDiscontinuity, CostKind, ModelCall, SessionAnalysis } from '../types';
 import { isPiSource } from '../cost-basis';
-import { ECONOMICS_POLICIES, type EconomicsCacheCategory } from '../economics-policy';
+import { cachePolicy, type EconomicsCacheCategory } from '../economics-policy';
 import { formatRatioPercent } from './format';
 
 export type EconomicsTrackMode = 'cache' | 'cost' | 'off';
@@ -101,21 +101,6 @@ export interface CacheTrackProjection extends EconomicsTrackProjection<CacheTrac
   presentation: CachePresentationMetadata;
 }
 
-const THREE_BUCKET_POLICIES = new Set([
-  'anthropic-messages-cache-v1',
-  'github-copilot-messages-cache-v1',
-  'github-copilot-responses-cache-v1',
-]);
-const OPENAI_CHAT_POLICY = 'openai-completions-cache-v1';
-const OPENAI_RESPONSES_POLICIES = new Set([
-  'openai-responses-cache-read-v1',
-  'openai-codex-responses-cache-read-v1',
-]);
-
-const POLICY_CATEGORIES: Record<string, readonly CacheSegmentKind[]> = Object.fromEntries(
-  Object.entries(ECONOMICS_POLICIES).map(([id, policy]) => [id, policy.categories]),
-);
-
 const CATEGORY_LABELS: Record<CacheSegmentKind, { label: string; shortLabel: string }> = {
   cacheRead: { label: 'Cache read', shortLabel: 'Read' },
   cacheWrite: { label: 'Cache write', shortLabel: 'Write' },
@@ -135,6 +120,10 @@ const CATEGORY_ORDER: CacheSegmentKind[] = [
 /** For example "Cache-read share dropped from 50.0% on call 1 to 0.0% on call 2". */
 export function cacheShareChangeLabel(change: CacheRatioDiscontinuity, callIndex: number): string {
   return `Cache-read share ${change.direction === 'drop' ? 'dropped' : 'rose'} from ${formatRatioPercent(change.previousRatio)} on call ${change.previousCallIndex} to ${formatRatioPercent(change.currentRatio)} on call ${callIndex}`;
+}
+
+export function cacheShareDeltaLabel(change: CacheRatioDiscontinuity): string {
+  return `${(change.delta * 100).toFixed(1)} percentage points`;
 }
 
 export function projectCacheTrack(analysis: SessionAnalysis): CacheTrackProjection {
@@ -157,16 +146,19 @@ export function projectCachePresentation(
     ...new Set(
       analysis.modelCalls
         .map((call) => call.economics.policyId)
-        .filter(
-          (policy): policy is string => policy !== null && POLICY_CATEGORIES[policy] !== undefined,
-        ),
+        .filter((id): id is string => id !== null && cachePolicy(id) !== undefined),
     ),
   ];
   const pointByCall = new Map(points.map((point) => [point.callIndex, point]));
   const categories = CATEGORY_ORDER.flatMap((kind) => {
-    const categoryPolicyIds = applicablePolicyIds.filter((policy) =>
-      POLICY_CATEGORIES[policy]?.includes(kind),
-    );
+    const categoryPolicyIds = applicablePolicyIds.filter((id) => {
+      const policy = cachePolicy(id)!;
+      return (
+        kind === 'cacheRead' ||
+        kind === policy.inputCategory ||
+        (kind === 'cacheWrite' && policy.cacheWriteStatus === 'reported')
+      );
+    });
     if (categoryPolicyIds.length === 0) return [];
     const categoryPoints = analysis.modelCalls.flatMap((call) => {
       if (!categoryPolicyIds.includes(call.economics.policyId ?? '')) return [];
@@ -189,11 +181,7 @@ export function projectCachePresentation(
       (point) => point.status === 'unsupported',
     ).length;
     let availability: CacheCategoryAvailability;
-    let note = '';
-    if (kind === 'cacheWrite' && categoryPolicyIds.includes(OPENAI_CHAT_POLICY)) {
-      availability = 'notReported';
-      note = 'Chat Completions does not report a separate cache-write bucket.';
-    } else if (completeCalls === 0) {
+    if (completeCalls === 0) {
       availability =
         unsupportedCalls === applicableCalls
           ? 'unsupported'
@@ -212,19 +200,10 @@ export function projectCachePresentation(
     } else {
       availability = allCoveredValuesAreZero ? 'measuredZero' : 'available';
     }
-    if (kind === 'nonRead') {
-      note = 'Read-only Responses policies cannot establish a separate fresh/write split.';
-    }
-    if (
-      kind === 'cacheWrite' &&
-      categoryPolicyIds.some((policy) => OPENAI_RESPONSES_POLICIES.has(policy))
-    ) {
-      // These read-only Responses policies never contribute a separate write series.
-      availability = 'notRetained';
-      note = isPiSource(analysis.session.source)
-        ? 'The audited read-only policy does not establish separate cache-write detail from Pi.'
-        : 'The audited read-only policy does not establish separate cache-write detail from the source.';
-    }
+    const note =
+      kind === 'nonRead'
+        ? 'Read-only Responses policies cannot establish a separate fresh/write split.'
+        : '';
     return [
       {
         kind,
@@ -251,12 +230,12 @@ export function projectCachePresentation(
       `${unsupportedCallCount} call${unsupportedCallCount === 1 ? '' : 's'} lack a supported cache interpretation; raw call details remain available.`,
     );
   }
-  if (applicablePolicyIds.includes(OPENAI_CHAT_POLICY)) {
+  if (applicablePolicyIds.some((id) => cachePolicy(id)?.cacheWriteStatus === 'notReported')) {
     notes.push(
       'Chat Completions does not report cache writes separately; its input series is labeled uncached.',
     );
   }
-  if (applicablePolicyIds.some((policy) => OPENAI_RESPONSES_POLICIES.has(policy))) {
+  if (applicablePolicyIds.some((id) => cachePolicy(id)?.cacheWriteStatus === 'notRetainedByPi')) {
     notes.push(
       isPiSource(analysis.session.source)
         ? 'Read-only Responses policies: non-cache-read input may include writes; the audited Pi policy does not establish the write/fresh split.'
@@ -316,37 +295,31 @@ function projectCacheCall(call: ModelCall, analysis: SessionAnalysis): CacheTrac
   if (input === null || cacheRead === null) {
     return incomplete('partial', 'Required normalized prompt buckets are incomplete.');
   }
-  let segments: CacheTrackSegment[];
-  let note = '';
-  if (THREE_BUCKET_POLICIES.has(economics.policyId)) {
-    if (cacheWrite === null) {
-      return incomplete('partial', 'Recorded cache-write usage is incomplete.');
-    }
-    segments = [
-      { kind: 'cacheRead', label: 'Cache read', value: cacheRead },
-      { kind: 'cacheWrite', label: 'Cache write', value: cacheWrite },
-      { kind: 'fresh', label: 'Fresh input', value: input },
-    ];
-  } else if (economics.policyId === OPENAI_CHAT_POLICY) {
-    segments = [
-      { kind: 'cacheRead', label: 'Cache read', value: cacheRead },
-      { kind: 'uncached', label: 'Uncached input', value: input },
-    ];
-    note = 'The audited Chat Completions target does not report a separate cache-write bucket.';
-  } else if (OPENAI_RESPONSES_POLICIES.has(economics.policyId)) {
-    segments = [
-      { kind: 'cacheRead', label: 'Cache read', value: cacheRead },
-      { kind: 'nonRead', label: 'Non-cache-read input', value: input },
-    ];
-    note = isPiSource(analysis.session.source)
-      ? 'Non-cache-read input may include writes; Pi does not retain the write/fresh split.'
-      : 'This total may include cache writes. The agent does not record how much is fresh input.';
-  } else {
+  const policy = cachePolicy(economics.policyId);
+  if (!policy) {
     return incomplete(
       'unsupported',
       'Cache policy unsupported; raw fields remain in call details.',
     );
   }
+  const segments: CacheTrackSegment[] = [
+    { kind: 'cacheRead', label: 'Cache read', value: cacheRead },
+  ];
+  let note = '';
+  if (policy.cacheWriteStatus === 'reported') {
+    if (cacheWrite === null) {
+      return incomplete('partial', 'Recorded cache-write usage is incomplete.');
+    }
+    segments.push({ kind: 'cacheWrite', label: 'Cache write', value: cacheWrite });
+  } else if (policy.cacheWriteStatus === 'notReported') {
+    note = 'The audited Chat Completions target does not report a separate cache-write bucket.';
+  } else {
+    note = isPiSource(analysis.session.source)
+      ? 'Non-cache-read input may include writes; Pi does not retain the write/fresh split.'
+      : 'This total may include cache writes. The agent does not record how much is fresh input.';
+  }
+  const kind = policy.inputCategory;
+  segments.push({ kind, label: CATEGORY_LABELS[kind].label, value: input });
 
   const status = economics.promptTokens === 0 ? 'zero' : 'complete';
   const shareStatus: CacheShareStatus = economics.promptTokens === 0 ? 'zeroPrompt' : 'complete';

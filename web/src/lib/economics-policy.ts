@@ -7,7 +7,7 @@ export const ECONOMICS_POLICIES = {
     cacheWriteStatus: 'reported',
     hasFreshRatio: true,
     hasWriteRatio: true,
-    categories: ['cacheRead', 'cacheWrite', 'fresh'],
+    inputCategory: 'fresh',
   },
   // Claude through VS Code Copilot, whose trace records split the input as Anthropic does.
   'github-copilot-messages-cache-v1': {
@@ -16,7 +16,7 @@ export const ECONOMICS_POLICIES = {
     cacheWriteStatus: 'reported',
     hasFreshRatio: true,
     hasWriteRatio: true,
-    categories: ['cacheRead', 'cacheWrite', 'fresh'],
+    inputCategory: 'fresh',
   },
   'github-copilot-responses-cache-v1': {
     provider: 'github-copilot',
@@ -24,7 +24,7 @@ export const ECONOMICS_POLICIES = {
     cacheWriteStatus: 'reported',
     hasFreshRatio: true,
     hasWriteRatio: true,
-    categories: ['cacheRead', 'cacheWrite', 'fresh'],
+    inputCategory: 'fresh',
   },
   'openai-completions-cache-v1': {
     provider: 'openai',
@@ -32,7 +32,7 @@ export const ECONOMICS_POLICIES = {
     cacheWriteStatus: 'notReported',
     hasFreshRatio: true,
     hasWriteRatio: false,
-    categories: ['cacheRead', 'uncached'],
+    inputCategory: 'uncached',
   },
   'openai-responses-cache-read-v1': {
     provider: 'openai',
@@ -40,7 +40,7 @@ export const ECONOMICS_POLICIES = {
     cacheWriteStatus: 'notRetainedByPi',
     hasFreshRatio: false,
     hasWriteRatio: false,
-    categories: ['cacheRead', 'nonRead'],
+    inputCategory: 'nonRead',
   },
   'openai-codex-responses-cache-read-v1': {
     provider: 'openai-codex',
@@ -48,6 +48,14 @@ export const ECONOMICS_POLICIES = {
     cacheWriteStatus: 'notRetainedByPi',
     hasFreshRatio: false,
     hasWriteRatio: false,
-    categories: ['cacheRead', 'nonRead'],
+    inputCategory: 'nonRead',
   },
 } as const;
+
+export type CachePolicyId = keyof typeof ECONOMICS_POLICIES;
+
+export function cachePolicy(id: unknown) {
+  return typeof id === 'string' && Object.prototype.hasOwnProperty.call(ECONOMICS_POLICIES, id)
+    ? ECONOMICS_POLICIES[id as CachePolicyId]
+    : undefined;
+}

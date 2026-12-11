@@ -1,6 +1,6 @@
 import type { CallEconomics, EconomicsSummary, ModelCall } from './types';
 import { AnalysisValidationError, assertUnique, assertSafeToken } from './analysis-validation';
-import { ECONOMICS_POLICIES } from './economics-policy';
+import { cachePolicy } from './economics-policy';
 
 const KNOWN_ECONOMICS_COST_BASES = new Set([
   'piModelRates',
@@ -183,10 +183,7 @@ function assertCallEconomics(call: ModelCall): void {
     throw new AnalysisValidationError(`Call ${call.index} has an invalid calculated prompt cost`);
   }
 
-  const policy =
-    economics.policyId === null
-      ? null
-      : ECONOMICS_POLICIES[economics.policyId as keyof typeof ECONOMICS_POLICIES];
+  const policy = cachePolicy(economics.policyId);
   if (economics.policyId === null) {
     if (
       economics.usageCompleteness !== 'unsupported' ||
@@ -375,7 +372,7 @@ export function assertEconomicsSummary(summary: EconomicsSummary, calls: ModelCa
   }
   assertUnique(summary.supportedPolicyIds, 'economics policy ID');
   for (const id of summary.supportedPolicyIds) {
-    if (typeof id !== 'string' || !Object.prototype.hasOwnProperty.call(ECONOMICS_POLICIES, id)) {
+    if (!cachePolicy(id)) {
       throw new AnalysisValidationError(
         `Analysis has an unsupported economics policy ${String(id)}`,
       );
