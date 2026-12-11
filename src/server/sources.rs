@@ -1106,17 +1106,8 @@ impl MixedScanner {
             .filter(|entry| entry.harness == Harness::ClaudeCode)
         {
             if let Some(parent) = entry.forked_from_reference.as_deref() {
-                let mut seen = HashSet::from([entry.id.as_str()]);
-                let mut current = Some(parent);
-                entry.forked_from_reference = loop {
-                    let Some(id) = current.filter(|id| seen.insert(*id)) else {
-                        break None;
-                    };
-                    if claude_ids.contains(id) {
-                        break Some(id.to_owned());
-                    }
-                    current = redirects.get(id).copied();
-                };
+                entry.forked_from_reference =
+                    listed_fork_parent(&entry.id, parent, &claude_ids, &redirects);
             }
         }
         // Repeated user data folders can find the same session twice.
@@ -1156,17 +1147,8 @@ impl MixedScanner {
         entries.extend(codex.into_iter().map(|entry| {
             let mut entry = entry.clone();
             if let Some(parent) = entry.forked_from_reference.as_deref() {
-                let mut seen = HashSet::from([entry.id.as_str()]);
-                let mut current = Some(parent);
-                entry.forked_from_reference = loop {
-                    let Some(id) = current.filter(|id| seen.insert(*id)) else {
-                        break None;
-                    };
-                    if codex_ids.contains(id) {
-                        break Some(id.to_owned());
-                    }
-                    current = history_redirects.get(id).copied();
-                };
+                entry.forked_from_reference =
+                    listed_fork_parent(&entry.id, parent, &codex_ids, &history_redirects);
             }
             entry
         }));
@@ -1193,4 +1175,20 @@ impl MixedScanner {
         });
         Ok(entries)
     }
+}
+
+fn listed_fork_parent<'a>(
+    fork: &str,
+    mut parent: &'a str,
+    listed: &HashSet<String>,
+    redirects: &HashMap<&str, &'a str>,
+) -> Option<String> {
+    let mut seen = HashSet::from([fork]);
+    while seen.insert(parent) {
+        if listed.contains(parent) {
+            return Some(parent.to_owned());
+        }
+        parent = redirects.get(parent)?;
+    }
+    None
 }
