@@ -9,7 +9,8 @@ describe('describeEconomicsCode', () => {
     );
     expect(describeEconomicsCode('piModelRateCostBasis')).toEqual({
       title: 'Cost basis: Configured Pi model rates',
-      impact: 'A recorded zero does not confirm the call was free.',
+      impact:
+        '$0 usually means the harness had no price for the model, such as on a subscription login.',
     });
   });
 

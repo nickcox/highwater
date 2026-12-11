@@ -11,7 +11,7 @@ describe('cost basis copy', () => {
       expect(copy.promptLabel).toBe('Harness-recorded prompt cost');
       const recorder = basis === 'piModelRates' ? 'Pi' : 'The harness';
       expect(copy.note).toBe(
-        `${recorder} records cost using its configured model rates. A recorded zero does not confirm the call was free.`,
+        `${recorder} records cost using its configured model rates. $0 usually means the harness had no price for the model, such as on a subscription login.`,
       );
     },
   );

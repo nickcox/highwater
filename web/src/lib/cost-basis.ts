@@ -9,7 +9,8 @@ export interface CostBasisCopy {
   note: string;
 }
 
-export const RECORDED_ZERO_NOTE = 'A recorded zero does not confirm the call was free.';
+export const RECORDED_ZERO_NOTE =
+  '$0 usually means the harness had no price for the model, such as on a subscription login.';
 
 const COST_BASIS_COPY: Record<EconomicsCostBasis, CostBasisCopy> = {
   piModelRates: {

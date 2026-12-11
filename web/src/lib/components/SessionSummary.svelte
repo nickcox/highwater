@@ -326,8 +326,8 @@
             <div>
               <dt>Cache-write limits</dt>
               <dd>
-                Some calls do not retain cache-write detail. A recorded zero for those calls is not
-                a measured zero. See each call's audited policy.
+                Some calls do not record cache writes, so a 0 for those calls may hide real writes.
+                See each call's audited policy.
               </dd>
             </div>
           {/if}
