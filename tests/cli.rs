@@ -1,12 +1,9 @@
 mod common;
 
 use std::{
-    io::{BufRead, BufReader},
     net::TcpListener,
     path::Path,
     process::{Command, Stdio},
-    sync::mpsc,
-    time::Duration,
 };
 
 fn cli(home: &Path) -> Command {
@@ -86,23 +83,7 @@ fn empty_discovery_explains_the_locations_in_serve_report_and_list() {
         .stdout(Stdio::piped())
         .spawn()
         .unwrap();
-    let stdout = child.stdout.take().unwrap();
-    let (send, receive) = mpsc::channel();
-    std::thread::spawn(move || {
-        let mut lines = Vec::new();
-        for line in BufReader::new(stdout).lines() {
-            let Ok(line) = line else {
-                break;
-            };
-            let listening = line.starts_with("Listening on http://127.0.0.1:");
-            lines.push(line);
-            if listening {
-                break;
-            }
-        }
-        let _ = send.send(lines);
-    });
-    let lines = receive.recv_timeout(Duration::from_secs(10));
+    let lines = common::startup_lines(child.stdout.take().unwrap());
     let _ = child.kill();
     let _ = child.wait();
     let lines = lines.expect("server startup output");

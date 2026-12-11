@@ -5,7 +5,7 @@ use serde_json::Value;
 use std::{
     fmt::Debug,
     fs::{self, FileTimes, OpenOptions},
-    io::{BufRead, BufReader, Read, Write},
+    io::{Read, Write},
     net::TcpStream,
     path::Path,
     process::{Child, Command, Stdio},
@@ -46,15 +46,13 @@ impl Server {
             child,
             address: String::new(),
         };
-        let stdout = BufReader::new(server.child.stdout.take().expect("server stdout"));
-        server.address = stdout
-            .lines()
-            .find_map(|line| {
-                line.expect("startup output")
-                    .strip_prefix("Listening on http://")
-                    .map(str::to_owned)
-            })
-            .expect("listening address");
+        let lines = common::startup_lines(server.child.stdout.take().expect("server stdout"))
+            .expect("startup output");
+        server.address = lines
+            .last()
+            .and_then(|line| line.strip_prefix(common::LISTENING_PREFIX))
+            .expect("listening address")
+            .to_owned();
         server
     }
 
