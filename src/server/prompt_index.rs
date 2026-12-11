@@ -169,9 +169,14 @@ pub(super) fn search(
         Ok(())
     };
     match backend {
-        Backend::Disk(paths) => paths
-            .read_only(read)
-            .ok_or(rusqlite::Error::InvalidQuery)??,
+        Backend::Disk(paths) => {
+            if let Some(result) = paths
+                .read_only(read)
+                .map_err(|_| rusqlite::Error::InvalidQuery)?
+            {
+                result?;
+            }
+        }
         Backend::Memory(db) => read(&mut db.blocking_lock())?,
         Backend::Pending => {}
         Backend::Unavailable => return Ok(None),

@@ -128,7 +128,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
         last_activity_ms: None,
     };
     catalog
-        .install_totals(vec![(key, figures(1), true)])
+        .install_worker_batch(vec![(key, figures(1), true)], false)
         .unwrap();
     for revision in [2, 3] {
         session.source_revision = Some(revision);
@@ -142,7 +142,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
     }
     let current = TotalKey::of(&session).unwrap();
     catalog
-        .install_totals(vec![(current.clone(), figures(2), true)])
+        .install_worker_batch(vec![(current.clone(), figures(2), true)], false)
         .unwrap();
     let snapshot = catalog.snapshot().unwrap();
     assert!(snapshot.previous_totals.is_empty());

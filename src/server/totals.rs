@@ -1011,7 +1011,10 @@ mod tests {
         catalog.install(growing, true).unwrap();
         let (batch, raced) = worker.finish_batch([(&job, read)]);
         assert!(raced);
-        assert!(catalog.install_totals(batch).unwrap().is_some());
+        assert!(catalog
+            .install_worker_batch(batch, false)
+            .unwrap()
+            .is_some());
         let snapshot = catalog.snapshot().unwrap();
         assert!(snapshot.totals.is_empty());
         let previous = snapshot.figures(&growing_key).unwrap().clone();
@@ -1036,7 +1039,10 @@ mod tests {
         let (_, stop) = watch::channel(false);
         let (batch, _, _) =
             worker.next(&snapshot, &stop, || panic!("stable file requested a scan"));
-        assert!(catalog.install_totals(batch).unwrap().is_some());
+        assert!(catalog
+            .install_worker_batch(batch, false)
+            .unwrap()
+            .is_some());
         let snapshot = catalog.snapshot().unwrap();
         let current = &snapshot.totals[&quiet_key];
         assert_eq!(current.calls.as_ref().unwrap().count, 8);

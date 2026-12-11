@@ -165,8 +165,8 @@ fn list_response(
             let (total, calls, worker_activity) = if !snapshot.figures_enabled {
                 (None, None, None)
             } else if let Some(key) = snapshot.total_keys.get(session.source_locator()) {
-                checked += usize::from(snapshot.totals.contains_key(key));
                 let figures = snapshot.figures(key);
+                checked += usize::from(figures.is_some());
                 (
                     figures.map(|row| &row.cost),
                     figures.map(|row| &row.calls),

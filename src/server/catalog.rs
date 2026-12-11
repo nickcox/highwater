@@ -226,14 +226,6 @@ impl SessionCatalog {
         Ok(changed.then_some(snapshot.revision))
     }
 
-    #[cfg(test)]
-    pub(super) fn install_totals(
-        &self,
-        totals: super::totals::Batch,
-    ) -> Result<Option<u64>, AppError> {
-        self.install_worker_batch(totals, false)
-    }
-
     pub(super) fn install_worker_batch(
         &self,
         totals: super::totals::Batch,

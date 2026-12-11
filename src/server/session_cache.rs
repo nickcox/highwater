@@ -148,14 +148,22 @@ pub(super) struct CachePaths {
 }
 
 impl CachePaths {
-    pub(super) fn read_only<T>(&self, query: impl FnOnce(&mut Connection) -> T) -> Option<T> {
+    pub(super) fn read_only<T>(
+        &self,
+        query: impl FnOnce(&mut Connection) -> T,
+    ) -> Result<Option<T>> {
+        match fs::metadata(&self.database) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(error) => return Err(error.into()),
+        }
         // SQLite closes before the shared lock is released, including on Windows.
-        let guard = File::open(&self.readers).ok()?;
-        guard.try_lock_shared().ok()?;
-        self.check_ownership().ok()?;
-        let mut db = connect(&self.database, OpenFlags::SQLITE_OPEN_READ_ONLY).ok()?;
-        check_schema(&db).ok()?;
-        Some(query(&mut db))
+        let guard = File::open(&self.readers)?;
+        guard.try_lock_shared().map_err(io::Error::from)?;
+        self.check_ownership()?;
+        let mut db = connect(&self.database, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        check_schema(&db)?;
+        Ok(Some(query(&mut db)))
     }
 
     fn sqlite_companions(&self) -> [PathBuf; 3] {
@@ -420,6 +428,7 @@ impl Cache {
             .as_ref()
             .expect("disk cache")
             .read_only(|db| query(db))
+            .unwrap_or_default()
             .unwrap_or_else(|| Ok(Rows::new()))
     }
 

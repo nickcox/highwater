@@ -946,6 +946,25 @@ fn prompt_search_contract() {
 }
 
 #[test]
+fn shared_prompt_index_waits_for_a_missing_database_but_reports_a_broken_one() {
+    let fixture = prompt_fixture();
+    fs::create_dir_all(fixture.cache.parent().unwrap()).unwrap();
+    let lock = fs::File::create(fixture.cache.with_extension("db.lock")).unwrap();
+    lock.try_lock().unwrap();
+    let reader = fixture.cached_server();
+    wait_for(|| reader.catalogue()["promptRevision"] != "0");
+    assert_eq!(
+        search(&reader, "question"),
+        serde_json::json!({
+            "indexed": 0, "total": 1, "truncated": false, "results": []
+        })
+    );
+    fs::File::create(fixture.cache.with_extension("db.lock.readers")).unwrap();
+    fs::write(&fixture.cache, "not a Highwater database").unwrap();
+    assert_eq!(reader.get("/api/sessions/search?q=question", None).0, 500);
+}
+
+#[test]
 fn reader_searches_writer_index_and_filters_stale_references_before_pruning() {
     let fixture = prompt_fixture();
     let second = fs::read_to_string(&fixture.log)

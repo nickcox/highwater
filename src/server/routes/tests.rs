@@ -12,14 +12,12 @@ async fn body(response: Response) -> bytes::Bytes {
         .expect("body")
 }
 
-#[tokio::test]
-async fn ambiguous_short_references_never_select_an_arbitrary_file() {
-    use axum::response::IntoResponse;
+fn listed_pi() -> SessionFile {
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: "/private/first.jsonl".into(),
         reader: crate::source::FileReader::Pi,
     });
-    let first = SessionFile {
+    SessionFile {
         git_branch: None,
         git_branches: Vec::new(),
         first_prompt: None,
@@ -40,7 +38,43 @@ async fn ambiguous_short_references_never_select_an_arbitrary_file() {
         source_revision: None,
         opencode_prompt: None,
         modified_nanos: None,
+    }
+}
+
+#[tokio::test]
+async fn growing_session_with_previous_figures_still_counts_as_checked() {
+    use crate::server::{
+        totals::{SessionTotals, TotalKey},
+        SessionCatalog,
     };
+    let mut session = listed_pi();
+    let key = TotalKey::of(&session).unwrap();
+    let catalog = SessionCatalog::new("test".into(), vec![session.clone()], true);
+    let figures = SessionTotals {
+        calls: Some(crate::session_totals::SessionCalls {
+            count: 1,
+            peak_input: None,
+            models: vec![],
+        }),
+        cost: None,
+        last_activity_ms: None,
+    };
+    catalog
+        .install_worker_batch(vec![(key, figures, true)], false)
+        .unwrap();
+    session.byte_size = Some(2);
+    catalog.install(vec![session], true).unwrap();
+    let snapshot = catalog.snapshot().unwrap();
+    assert!(snapshot.totals.is_empty());
+    let response = list_response(&snapshot, LiveAvailability::Active, &HeaderMap::new()).unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body(response).await).unwrap();
+    assert_eq!(json["figures"]["checked"], 1);
+    assert_eq!(json["sessions"][0]["calls"]["count"], 1);
+}
+
+#[tokio::test]
+async fn ambiguous_short_references_never_select_an_arbitrary_file() {
+    let first = listed_pi();
     let mut second = first.clone();
     second.path = "/private/second.jsonl".into();
     second.locator = crate::source::SessionLocator::File(crate::source::FileLocator {
