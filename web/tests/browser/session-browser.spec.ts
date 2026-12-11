@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { mockApi } from './mock-api';
+import { generation, mockApi } from './mock-api';
 
 test.use({ hasTouch: true });
 
@@ -44,9 +44,24 @@ test('the Copilot badge leaves room for the session title at 340px', async ({ pa
   await mockApi(page);
   await page.route('**/api/sessions', (route) =>
     route.fulfill({
+      headers: {
+        etag: '"catalog-v0"',
+        'X-Highwater-Server-Generation': generation,
+        'X-Highwater-Catalog-Revision': '0',
+        'X-Highwater-Live-Updates': 'active',
+      },
       json: {
         sessions: [
-          { id: 'browser-smoke', displayName: 'Review the release notes', harness: 'copilot' },
+          {
+            id: 'browser-smoke',
+            fileName: 'browser-smoke.jsonl',
+            displayName: 'Review the release notes',
+            harness: 'copilot',
+            startedAt: null,
+            modifiedAt: null,
+            workingDirectory: null,
+            byteSize: 1,
+          },
         ],
       },
     }),

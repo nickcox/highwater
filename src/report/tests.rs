@@ -1667,11 +1667,10 @@ fn report_text_groups_counts_and_uses_singular_turns_calls_and_kind_labels() {
 #[test]
 fn report_text_keeps_calculated_peak_and_uses_compact_units() {
     use crate::domain::ReportedUsage;
-    let mut session =
-        report_with_usage(&[29_000, 176_000, 1_234_567].map(|tokens| ReportedUsage {
-            input_total: Some(tokens),
-            ..Default::default()
-        }));
+    let mut session = report_with_usage(&[29_000, 176_000, 903_000].map(|tokens| ReportedUsage {
+        input_total: Some(tokens),
+        ..Default::default()
+    }));
     session.peak_context_tokens = Some(1_234_567);
     session.average_context_tokens = Some(176_000);
     let report = report_of(session);
@@ -1688,6 +1687,13 @@ fn report_text_keeps_calculated_peak_and_uses_compact_units() {
     assert_eq!(session["peakContextTokens"], 1_234_567);
     assert!(session.get("peakRecordedInput").is_none());
     assert_eq!(session["costByContextSize"][0]["prompt"], "<50K");
+
+    let mut unrecorded = report_with_usage(&[ReportedUsage::default()]);
+    assert_eq!(unrecorded.average_context_tokens, None);
+    unrecorded.peak_context_tokens = Some(8);
+    let text = report_text(&report_of(unrecorded));
+    assert!(text.contains("peak context 8"), "{text}");
+    assert!(!text.contains("average recorded input"));
 }
 
 #[test]
