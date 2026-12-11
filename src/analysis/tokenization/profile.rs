@@ -429,6 +429,36 @@ pub(crate) fn normalised_claude_model(model: &str) -> Option<String> {
     id.starts_with("claude-").then_some(id)
 }
 
+enum ClaudeVersion<'a> {
+    VersionFirst(u32),
+    Named(&'a str, (u32, u32)),
+    Unversioned,
+}
+
+impl<'a> ClaudeVersion<'a> {
+    fn parse(id: &'a str) -> Option<Self> {
+        let mut parts = id.split('-').skip(1);
+        let name = parts.next()?;
+        let number = |part: &str| part.parse::<u32>().ok();
+        // Claude 3 used version-first names such as `claude-3-5-sonnet`.
+        if let Some(major) = number(name) {
+            return (major >= 3).then_some(Self::VersionFirst(major));
+        }
+        if name == "instant" || name.strip_prefix('v').and_then(number).is_some() {
+            return None;
+        }
+        let Some(major) = parts.next().and_then(number) else {
+            return Some(Self::Unversioned);
+        };
+        let minor = parts
+            .next()
+            .and_then(number)
+            .filter(|minor| *minor < 100)
+            .unwrap_or(0);
+        Some(Self::Named(name, (major, minor)))
+    }
+}
+
 /// The tokenizer family and rule for a Claude model ID, or `None` when the ID is not
 /// a Claude model or comes before Claude 3, whose tokenizer was different.
 fn claude_generation(model: &str) -> Option<(TokenizerFamily, &'static str)> {
@@ -440,37 +470,13 @@ fn claude_generation(model: &str) -> Option<(TokenizerFamily, &'static str)> {
     const ASSUMED: (TokenizerFamily, &str) =
         (TokenizerFamily::ClaudeV5, "assumed-latest-claude-ctok");
     let id = normalised_claude_model(model)?;
-    let parts: Vec<&str> = id.split('-').skip(1).collect();
-    let number = |part: Option<&&str>| part.and_then(|part| part.parse::<u32>().ok());
-    // Claude 3 named the version first (`claude-3-5-sonnet`); later models name it last.
-    if let Some(major) = number(parts.first()) {
-        return match major {
-            0..=2 => None,
-            3 => Some(V3),
-            _ => Some(ASSUMED),
-        };
-    }
-    let name = *parts.first()?;
-    // `claude-instant-1`, `claude-v1` and `claude-v2` predate Claude 3.
-    if name == "instant"
-        || name
-            .strip_prefix('v')
-            .is_some_and(|version| version.parse::<u32>().is_ok())
-    {
-        return None;
-    }
-    let Some(major) = number(parts.get(1)) else {
-        return Some(ASSUMED);
-    };
-    let minor = number(parts.get(2))
-        .filter(|minor| *minor < 100)
-        .unwrap_or(0);
-    let version = (major, minor);
-    Some(match (name, version) {
-        (_, version) if version < (4, 7) && major >= 3 => V3,
-        ("opus", (4, 7)) => V4_7,
-        ("opus", (4, 8)) | ("sonnet" | "fable", (5, 0)) => V4_8,
-        ("opus", (5, _)) | ("sonnet" | "haiku" | "fable", (5, _)) => V5,
+    use ClaudeVersion::*;
+    Some(match ClaudeVersion::parse(&id)? {
+        VersionFirst(3) => V3,
+        Named(_, (major, minor)) if major >= 3 && (major, minor) < (4, 7) => V3,
+        Named("opus", (4, 7)) => V4_7,
+        Named("opus", (4, 8)) | Named("sonnet" | "fable", (5, 0)) => V4_8,
+        Named("opus" | "sonnet" | "haiku" | "fable", (5, _)) => V5,
         _ => ASSUMED,
     })
 }
@@ -503,26 +509,13 @@ fn gemini_rule(model: &str) -> Option<&'static str> {
 /// only until the next user message. A model this does not recognise is assumed to
 /// behave like the newest ones.
 pub(crate) fn claude_keeps_prior_thinking(model: &str) -> Option<bool> {
-    claude_generation(model)?;
     let id = normalised_claude_model(model)?;
-    let parts: Vec<&str> = id.split('-').skip(1).collect();
-    let number = |part: Option<&&str>| part.and_then(|part| part.parse::<u32>().ok());
-    if number(parts.first()).is_some() {
-        // `claude-3-…`: Claude 3, 3.5 and 3.7 keep only the last turn.
-        return Some(false);
-    }
-    let name = *parts.first()?;
-    let Some(major) = number(parts.get(1)) else {
-        return Some(true);
-    };
-    let minor = number(parts.get(2))
-        .filter(|minor| *minor < 100)
-        .unwrap_or(0);
-    let version = (major, minor);
-    Some(match name {
-        "opus" => version >= (4, 5),
-        "sonnet" => version >= (4, 6),
-        "haiku" => version >= (5, 5),
+    use ClaudeVersion::*;
+    Some(match ClaudeVersion::parse(&id)? {
+        VersionFirst(_) => false,
+        Named("opus", version) => version >= (4, 5),
+        Named("sonnet", version) => version >= (4, 6),
+        Named("haiku", version) => version >= (5, 5),
         _ => true,
     })
 }
@@ -534,6 +527,32 @@ fn is_openai_provider(provider: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn claude_classifiers_distinguish_legacy_names_and_unknown_versions() {
+        for model in ["claude-2.1", "claude-instant-1", "claude-v2", "unknown"] {
+            assert_eq!(claude_generation(model), None, "{model}");
+            assert_eq!(claude_keeps_prior_thinking(model), None, "{model}");
+        }
+        for (model, rule, keeps) in [
+            ("anthropic/claude-3-5-sonnet", "claude-v3-ctok", false),
+            (
+                "us.anthropic.claude-opus-4-7-20260101-v1:0",
+                "claude-v4.7-ctok",
+                true,
+            ),
+            ("claude-opus-4-700@20260101", "claude-v3-ctok", false),
+            ("claude-6-sonnet", "assumed-latest-claude-ctok", false),
+            ("claude-future", "assumed-latest-claude-ctok", true),
+        ] {
+            assert_eq!(
+                claude_generation(model).map(|(_, rule)| rule),
+                Some(rule),
+                "{model}"
+            );
+            assert_eq!(claude_keeps_prior_thinking(model), Some(keeps), "{model}");
+        }
+    }
 
     #[test]
     fn gpt6_assumption_is_scoped_to_openai_and_verified_copilot_route() {
