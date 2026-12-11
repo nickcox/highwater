@@ -31,6 +31,11 @@ pub(super) fn add_unrecorded_context(
         return;
     }
     let calls = &session.model_calls;
+    let items: HashMap<&str, &NormalizedContextItem> = session
+        .context_items
+        .iter()
+        .map(|item| (item.id.as_ref(), item))
+        .collect();
     let mut added = Vec::new();
     let mut start = 0;
     while start < calls.len() {
@@ -46,8 +51,8 @@ pub(super) fn add_unrecorded_context(
             model = model.or(reached_model(&calls[end]));
             end += 1;
         }
-        let measured = calls[start..end].iter().find_map(|call| {
-            measure(session, registry, policy, call).map(|measure| (call.index, measure))
+        let measured = (start..end).find_map(|position| {
+            measure(&items, registry, policy, &calls[position]).map(|result| (position, result))
         });
         if let Some((anchor, Some(item))) = measured {
             // A Copilot session file reports input only on a request's last call, so the
@@ -55,26 +60,26 @@ pub(super) fn add_unrecorded_context(
             // with the content measured later.
             let first =
                 if session.source.kind == Harness::VsCodeCopilot || is_web_search(&calls[start]) {
-                    calls[start].index
+                    start
                 } else {
                     anchor
                 };
-            added.push((item, first, calls[end - 1].index));
+            added.push((item, first..end));
         }
         start = end;
     }
-    for (mut item, first, last) in added.into_iter().rev() {
+    let calls = &mut session.model_calls;
+    let new_items = added.into_iter().map(|(mut item, range)| {
         item.presence = vec![PresenceRange {
-            start_call: first,
-            end_call: last,
+            start_call: range.start + 1,
+            end_call: range.end,
         }];
-        for call in &mut session.model_calls {
-            if (first..=last).contains(&call.index) {
-                call.context_item_ids.insert(0, item.id.clone());
-            }
+        for call in &mut calls[range] {
+            call.context_item_ids.insert(0, item.id.clone());
         }
-        session.context_items.insert(0, item);
-    }
+        item
+    });
+    session.context_items.splice(..0, new_items);
 }
 
 /// The model a call was sent to, or `None` for a failed attempt, which did not reach one.
@@ -97,7 +102,7 @@ fn starts_segment(model: Option<&Option<String>>, call: &NormalizedModelCall) ->
 /// `None` when the call cannot measure (no complete reported input, or an item without an
 /// estimate), so the next call is tried; `Some(None)` when it measures no unrecorded content.
 fn measure(
-    session: &NormalizedSession,
+    items: &HashMap<&str, &NormalizedContextItem>,
     registry: &mut ProfileRegistry,
     policy: TokenizationPolicy,
     call: &NormalizedModelCall,
@@ -114,11 +119,6 @@ fn measure(
         return Some(None);
     }
     let reported = call.reported_usage.prompt().total()?;
-    let items: HashMap<&str, &NormalizedContextItem> = session
-        .context_items
-        .iter()
-        .map(|item| (item.id.as_ref(), item))
-        .collect();
     let profile = registry.profile_index(&call.target, policy);
     let (mut recorded, mut approximate) = (0_u64, false);
     for id in &call.context_item_ids {
