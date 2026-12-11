@@ -42,7 +42,7 @@ pub(super) fn write(out: &mut impl Write, report: &Report) -> io::Result<()> {
     }
     writeln!(
         out,
-        "Cost is in USD. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost."
+        "Cost is in USD: recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription."
     )?;
     if !report.command_families.is_empty() {
         writeln!(out, "\nShell commands by family, over all sessions")?;

@@ -47,7 +47,7 @@ highwater session turns SESSION --offset 30
 
 ## Costs
 
-Cost is in US dollars. It uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost. The text report separates calls billed per token from calls covered by a subscription when both appear in a session. It shows a range when the estimates differ at the displayed precision, `<$0.01` for positive amounts below one cent, and counts calls without a price and failed attempts not counted. See [Cost assessment](data-semantics.md#cost-assessment).
+Cost is in USD: recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription. The text report separates calls billed per token from calls covered by a subscription when both appear in a session. It shows a range when the estimates differ at the displayed precision, `<$0.01` for positive amounts below one cent, and counts calls without a price and failed attempts not counted. See [Cost assessment](data-semantics.md#cost-assessment).
 
 **Token-turns** are an item's tokens multiplied by the number of calls it was sent with. They add up to about the session's reported input.
 

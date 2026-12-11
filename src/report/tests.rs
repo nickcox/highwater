@@ -1589,7 +1589,9 @@ fn report_text_shows_small_partial_costs_and_ranges() {
         unknown_calls,
     };
     report.sessions[0].cost = api_cost(0.0009, 0.0009, 1);
-    assert!(report_text(&report).contains("Cost: <$0.01 (partial); 1 call without a price"));
+    let text = report_text(&report);
+    assert!(text.lines().any(|line| line == "Cost is in USD: recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription."));
+    assert!(text.contains("Cost: <$0.01 (partial); 1 call without a price"));
     report.sessions[0].cost = api_cost(1.42, 2.71, 2);
     assert!(report_text(&report).contains("$1.42–$2.71 (partial); 2 calls without a price"));
     report.sessions[0].cost = api_cost(0.0, 0.0, 0);
@@ -1619,7 +1621,7 @@ fn report_text_shows_small_partial_costs_and_ranges() {
     let text = report_text(&report);
     assert!(text.contains("Cost: $1,235.76–$1,235.86 (partial); 1 call without a price · $1,234.56 billed per token · $1.20–$1.30 covered by a subscription"));
     assert!(text.contains("\n  2 failed attempts not counted\n"));
-    assert_eq!(text.matches("at API rates").count(), 1);
+    assert_eq!(text.matches("otherwise API prices").count(), 1);
     assert!(!text.contains('≈'));
     report.sessions[0].failed_attempt_calls = 1;
     assert!(report_text(&report).contains("\n  1 failed attempt not counted\n"));
