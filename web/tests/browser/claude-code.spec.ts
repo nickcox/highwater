@@ -70,11 +70,9 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
     'covered by a subscription',
   ]);
   await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   const river = page.getByRole('application', { name: 'Context River' });
-  await river
-    .getByRole('option', { name: /^Compaction summary,/ })
-    .or(river.getByRole('button', { name: 'Compaction summary', exact: true }))
-    .click();
+  await river.getByRole('button', { name: 'Compaction summary', exact: true }).click();
   await expect(page.locator('.item-details')).toContainText('Compaction summary');
   await page.getByRole('tab', { name: 'Composition' }).click();
   await expect(page.getByRole('heading', { name: /^Cumulative context usage ·/ })).toBeVisible();

@@ -189,11 +189,9 @@ test('integrated OpenCode modern checkpoints, usage-only calls and WAL refresh',
   expect(analysis.modelCalls[1].sourceRecordId).toBe('msg_empty');
   expect(analysis.compactions).toHaveLength(1);
   expect(analysis.compactions[0].retainedItemIds).toEqual([]);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
   const river = page.getByRole('application', { name: 'Context River' });
-  await river
-    .getByRole('option', { name: /^Compaction checkpoint,/ })
-    .or(river.getByRole('button', { name: 'Compaction checkpoint', exact: true }))
-    .click();
+  await river.getByRole('button', { name: 'Compaction checkpoint', exact: true }).click();
   await page.locator('.item-details summary').filter({ hasText: 'Content preview' }).click();
   await page.locator('.item-details').getByRole('button', { name: 'Show more' }).click();
   await expect(
