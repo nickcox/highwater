@@ -105,10 +105,8 @@ pub(crate) struct MessageRecord {
     /// Modern row type and sequence are storage authority, not JSON fields.
     pub native_kind: Option<String>,
     pub sequence: Option<i64>,
-    // Retain storage timestamps for audits; they are not model timing evidence.
-    #[cfg_attr(not(test), expect(dead_code))]
+    // Times for session activity, not model call timing.
     pub created_at_ms: i64,
-    #[cfg_attr(not(test), expect(dead_code))]
     pub updated_at_ms: i64,
     /// Row IDs/relationships are authoritative; they need not be repeated here.
     pub data: Value,
@@ -124,10 +122,9 @@ pub(crate) struct MessageRecord {
 #[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct PartRecord {
     pub id: String,
-    // Retain storage timestamps for audits; they are not model timing evidence.
+    // Retain creation time for audits. Updated time contributes to session activity.
     #[cfg_attr(not(test), expect(dead_code))]
     pub created_at_ms: i64,
-    #[cfg_attr(not(test), expect(dead_code))]
     pub updated_at_ms: i64,
     pub data: Value,
 }
