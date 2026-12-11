@@ -1,7 +1,7 @@
 import { AnalysisValidationError } from './analysis-validation';
 import { responseDuration } from './components/call-timing';
 import { formatCost, formatInteger, formatMetric } from './context-river/format';
-import { harnessName } from './cost-assessment';
+import { agentName } from './agent-names';
 import type { CompactionDetails, CompactionEvent, ModelCall } from './types';
 
 const TRIGGERS = new Set(['automatic', 'manual']);
@@ -95,7 +95,7 @@ const plural = (count: number, one: string, many: string) =>
 /** The rule as a sentence, with the numbers filled in. `retained` is how many of Highwater's
  * items the compaction kept. */
 export function compactionRuleSentence(compaction: CompactionEvent, source: string): string | null {
-  const harness = harnessName(source);
+  const harness = agentName(source);
   const details = compaction.details;
   const retained = compaction.retainedItemIds.length;
   switch (details.rule) {
@@ -131,7 +131,7 @@ export function compactionPanel(
   callByIndex: ReadonlyMap<number, ModelCall>,
 ): CompactionPanel {
   const details = compaction.details;
-  const harness = harnessName(source);
+  const harness = agentName(source);
   const rows: CompactionRow[] = [];
   if (details.trigger)
     rows.push({

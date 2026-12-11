@@ -1,3 +1,5 @@
+import type { PresenceRange } from '../types';
+
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat();
 const currency = new Intl.NumberFormat(undefined, {
@@ -17,6 +19,14 @@ const sessionCurrency = new Intl.NumberFormat(undefined, {
 
 export function formatMetric(value: number | null | undefined): string {
   return value === null || value === undefined ? 'Unknown' : compact.format(value);
+}
+
+export function formatPresenceRanges(ranges: readonly PresenceRange[]): string {
+  return ranges
+    .map(({ startCall, endCall }) =>
+      startCall === endCall ? `call ${startCall}` : `calls ${startCall}–${endCall}`,
+    )
+    .join(', ');
 }
 
 export function formatInteger(value: number): string {

@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { harnessName } from '../cost-assessment';
+  import { agentName } from '../agent-names';
 
   function agentLabel(label: string, option: string): string {
-    if (option === '--copilot-home') return harnessName('copilot');
-    if (option === '--vscode-user-dir') return harnessName('vscode-copilot');
+    if (option === '--copilot-home') return agentName('copilot');
+    if (option === '--vscode-user-dir') return agentName('vscode-copilot');
     return label;
   }
 

@@ -1,4 +1,5 @@
 import type { CostTotals, WireSessionAnalysis } from '../types';
+import type { KnownAgent } from '../agent-names';
 import {
   parseAvailability,
   parseGeneration,
@@ -18,7 +19,7 @@ export interface SessionListItem {
   lastActivityAt?: string;
   byteSize: number | null;
   modifiedAt: string | null;
-  harness?: 'pi' | 'opencode' | 'claude-code' | 'codex' | 'copilot' | 'vscode-copilot';
+  harness?: KnownAgent;
   parentReference?: string | null;
   forkedFromReference?: string;
   /** A Claude Code subagent's type, such as `statusline-setup`. */

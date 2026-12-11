@@ -7,10 +7,10 @@
   import { copilotTraceNotice } from '../reconstruction';
   import InfoPopover from './InfoPopover.svelte';
   import { describeCostBasis } from '../cost-basis';
+  import { agentName } from '../agent-names';
   import { recordedCoverageNote } from '../recorded-usage';
   import {
     formatCostSubtotal,
-    harnessName,
     SESSION_COST_EXPLANATION,
     sessionCostValue,
     sessionCostCoverage,
@@ -206,7 +206,7 @@
                     id="reasoning-tokens-note"
                     label="Why reasoning tokens are not recorded"
                   >
-                    {harnessName(session.source)} does not record reasoning tokens separately for these
+                    {agentName(session.source)} does not record reasoning tokens separately for these
                     calls. Any reasoning is included in the output tokens.
                   </InfoPopover>{:else}{formatMetric(session.reportedReasoningTokens)}{/if}
               </dd>
@@ -239,7 +239,7 @@
             {/if}
             <div>
               <dt>
-                Cost recorded by {harnessName(session.source)} (USD)<InfoPopover
+                Cost recorded by {agentName(session.source)} (USD)<InfoPopover
                   id="recorded-cost-note"
                   label="About the recorded cost"
                 >
@@ -275,7 +275,7 @@
           <dl>
             <div>
               <dt>Provider</dt>
-              <dd>{providers} · recorded by {harnessName(session.source)}</dd>
+              <dd>{providers} · recorded by {agentName(session.source)}</dd>
             </div>
             <div>
               <dt>Model</dt>

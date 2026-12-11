@@ -6,6 +6,7 @@
   import { tick } from 'svelte';
   import type { FiguresProgress, SessionListItem } from '../api/client';
   import { harnessName, sessionLabels } from '../session-label';
+  import { shortAgentBadge } from '../agent-names';
   import SessionBrowser from './SessionBrowser.svelte';
   import {
     restore,
@@ -67,13 +68,7 @@
   let labels = $derived(sessionLabels(unique, browserState.harness === 'all'));
   let label = $derived(selected ? labels.get(selected.id)! : 'Choose a session');
   let shortBadge = $derived(
-    browserState.harness !== 'all'
-      ? null
-      : selected?.harness === 'copilot'
-        ? 'Copilot'
-        : selected?.harness === 'vscode-copilot'
-          ? 'VS Code Copilot'
-          : null,
+    browserState.harness === 'all' ? shortAgentBadge(selected?.harness) : undefined,
   );
   let visibleLabel = $derived(
     shortBadge && selected

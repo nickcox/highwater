@@ -26,6 +26,7 @@
     coverageLabel,
     exposureLabel,
     formatMetric,
+    formatPresenceRanges,
     formatWeight,
   } from '../context-river/format';
 
@@ -139,28 +140,7 @@
   }
 
   function versionSummary(other: ContextItem, number: number): string {
-    return `Version ${number} · ${rangesLabel(other)} · ${formatMetric(versionTokens(other))} tokens`;
-  }
-
-  function rangesLabel(other: ContextItem): string {
-    return other.presence
-      .map((range) =>
-        range.startCall === range.endCall
-          ? `call ${range.startCall}`
-          : `calls ${range.startCall}–${range.endCall}`,
-      )
-      .join(', ');
-  }
-
-  function presenceLabel(): string {
-    if (!item || item.presence.length === 0) return 'No model-call presence';
-    return item.presence
-      .map((range) =>
-        range.startCall === range.endCall
-          ? `call ${range.startCall}`
-          : `calls ${range.startCall}–${range.endCall}`,
-      )
-      .join(', ');
+    return `Version ${number} · ${formatPresenceRanges(other.presence)} · ${formatMetric(versionTokens(other))} tokens`;
   }
 </script>
 
@@ -219,9 +199,8 @@
           {#if item.presence.length === 0}
             No model-call presence
           {:else}
-            {presenceLabel()} · present in {formatMetric(presenceCount(item))} of {formatMetric(
-              callCount,
-            )} calls ({formatMetric(item.presence.length)} ranges)
+            {formatPresenceRanges(item.presence)} · present in {formatMetric(presenceCount(item))} of
+            {formatMetric(callCount)} calls ({formatMetric(item.presence.length)} ranges)
           {/if}
         </dd>
       </div>

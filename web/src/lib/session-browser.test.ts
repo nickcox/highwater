@@ -3,6 +3,7 @@ import type { SessionListItem } from './api/client';
 import {
   defaults,
   formatDuration,
+  harnessOf,
   pickerFirstPrompt,
   restore,
   matches,
@@ -15,7 +16,7 @@ import {
   projectBranchLine,
   branchTooltip,
 } from './session-browser';
-import { pickerTitle } from './session-label';
+import { harnessName, pickerTitle } from './session-label';
 const session = (id: string, overrides: Partial<SessionListItem> = {}): SessionListItem => ({
   id,
   displayName: id,
@@ -63,6 +64,12 @@ describe('session browser', () => {
       );
     }
   });
+  it('infers an agent from the catalogue reference only for filtering', () => {
+    const row = session('vscode-copilot-example');
+    expect(harnessOf(row)).toBe('vscode-copilot');
+    expect(harnessName(row)).toBe('Pi');
+  });
+
   it('counts repeated fork markers and removes Markdown heading marks from the first prompt', () => {
     const row = session('one', {
       displayName: 'Review (fork) (fork) (fork)',

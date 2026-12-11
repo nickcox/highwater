@@ -24,7 +24,7 @@
     type SessionBrowserState,
   } from '../session-browser';
   import { formatSessionTime, harnessName, pickerTitle } from '../session-label';
-  import { harnessName as displayAgentName } from '../cost-assessment';
+  import { agentNames } from '../agent-names';
   import { formatInteger, formatMetric } from '../context-river/format';
   let {
     sessions,
@@ -279,8 +279,8 @@
       <label>
         Agent<select aria-label="Agent" bind:value={browserState.harness}>
           <option value="all">All agents</option>
-          {#each ['pi', 'opencode', 'claude-code', 'codex', 'copilot', 'vscode-copilot'] as agent (agent)}
-            <option value={agent}>{displayAgentName(agent)}</option>
+          {#each Object.entries(agentNames) as [agent, [name]] (agent)}
+            <option value={agent}>{name}</option>
           {/each}
         </select>
       </label>

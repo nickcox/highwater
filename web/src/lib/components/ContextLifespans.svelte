@@ -25,7 +25,12 @@
   } from '../context-river/lifespans';
   import { versionChain } from '../item-versions';
   import { compactionSource } from '../compaction';
-  import { coverageLabel, exposureLabel, formatInteger } from '../context-river/format';
+  import {
+    coverageLabel,
+    exposureLabel,
+    formatInteger,
+    formatPresenceRanges,
+  } from '../context-river/format';
 
   let {
     indexed,
@@ -290,14 +295,7 @@
     if (presence.length === 0) return 'No model-call presence';
     const versionCount = versionsOf(item).length;
     const versions = versionCount > 1 ? ` · ${versionCount} versions` : '';
-    const ranges = presence
-      .map((range) =>
-        range.startCall === range.endCall
-          ? `call ${range.startCall}`
-          : `calls ${range.startCall}–${range.endCall}`,
-      )
-      .join(', ');
-    return `Present at ${ranges}${versions}`;
+    return `Present at ${formatPresenceRanges(presence)}${versions}`;
   }
 
   function coveredCalls(item: ContextItem): number {

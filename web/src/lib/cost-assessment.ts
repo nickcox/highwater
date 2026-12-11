@@ -1,16 +1,6 @@
 import { formatCost, formatSessionCost } from './context-river/format';
 import type { CostAssessment, CostSubtotal, CostTotals } from './types';
-
-/** How the interface names an agent in sentences. */
-export function harnessName(source: string): string {
-  if (source === 'pi') return 'Pi';
-  if (source === 'opencode') return 'OpenCode';
-  if (source === 'claude-code') return 'Claude Code';
-  if (source === 'codex') return 'Codex';
-  if (source === 'vscode-copilot') return 'VS Code Copilot Chat';
-  if (source === 'copilot') return 'Copilot app and CLI';
-  return 'the agent';
-}
+import { agentName } from './agent-names';
 
 /** Claude Code and Codex do not record whether a call was covered by a subscription. */
 function unknownBilling(cost: CostAssessment, source: string): boolean {
@@ -85,12 +75,12 @@ export function recordedByHarnessLine(cost: CostAssessment, source: string): str
   if (cost.amount !== null && cost.amountHigh === null && cost.recordedByHarness === cost.amount) {
     return null;
   }
-  return `Recorded by ${harnessName(source)}: ${formatCost(cost.recordedByHarness)}`;
+  return `Recorded by ${agentName(source)}: ${formatCost(cost.recordedByHarness)}`;
 }
 
 /** Why the call was priced this way, in one sentence. */
 export function costRuleText(cost: CostAssessment, source: string): string {
-  const harness = harnessName(source);
+  const harness = agentName(source);
   switch (cost.classificationRule) {
     case 'recordedCost':
       return source === 'vscode-copilot' || source === 'copilot'
