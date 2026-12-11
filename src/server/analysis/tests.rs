@@ -23,7 +23,7 @@ fn executor_loads_the_locator_reader_not_the_key_reader() {
     };
     let mut key = pi_analysis_cache_key(&locator.path, config()).expect("key");
     let expected = execute_analysis(locator.clone(), config(), key.clone()).expect("Pi analysis");
-    key.reader = FileReader::ClaudeCode(FileKind::Main);
+    key.identity.reader = FileReader::ClaudeCode(FileKind::Main);
     let result = execute_analysis(locator, config(), key).expect("Pi locator loads Pi fixture");
     assert_eq!(result.body, expected.body);
 }
@@ -38,10 +38,10 @@ async fn injected_executor_receives_the_original_file_locator() {
     let service = Arc::new(AnalysisService::new(Arc::new(move |file, _, key| {
         assert_eq!(file, expected);
         assert_eq!(
-            key.path,
+            key.identity.path,
             fs::canonicalize(&file.path).expect("canonical path")
         );
-        assert_eq!(key.reader, file.reader);
+        assert_eq!(key.identity.reader, file.reader);
         Ok(response(1))
     })));
     service
@@ -546,6 +546,10 @@ fn typed_key_equality_and_encoding_cover_every_input() {
     let file = pi_analysis_cache_key(&path, config()).unwrap();
     let base = AnalysisCacheKey::File(file.clone());
     let mut keys = vec![base.clone()];
+    let with_identity = |identity| FileAnalysisKey {
+        identity,
+        ..file.clone()
+    };
     for reader in [
         FileReader::ClaudeCode(FileKind::Main),
         FileReader::ClaudeCode(FileKind::Subagent),
@@ -553,25 +557,25 @@ fn typed_key_equality_and_encoding_cover_every_input() {
         FileReader::Codex,
         FileReader::Copilot,
     ] {
-        keys.push(AnalysisCacheKey::File(FileAnalysisKey {
+        keys.push(AnalysisCacheKey::File(with_identity(FileIdentity {
             reader,
-            ..file.clone()
-        }));
+            ..file.identity.clone()
+        })));
     }
     keys.extend(
         [
-            FileAnalysisKey {
+            with_identity(FileIdentity {
                 path: path.with_extension("other"),
-                ..file.clone()
-            },
-            FileAnalysisKey {
-                byte_size: file.byte_size + 1,
-                ..file.clone()
-            },
-            FileAnalysisKey {
-                modified_nanos: file.modified_nanos + 1,
-                ..file.clone()
-            },
+                ..file.identity.clone()
+            }),
+            with_identity(FileIdentity {
+                byte_size: file.identity.byte_size + 1,
+                ..file.identity.clone()
+            }),
+            with_identity(FileIdentity {
+                modified_nanos: file.identity.modified_nanos + 1,
+                ..file.identity.clone()
+            }),
             FileAnalysisKey {
                 compact_previews: true,
                 ..file.clone()
@@ -588,18 +592,18 @@ fn typed_key_equality_and_encoding_cover_every_input() {
                 output_version: file.output_version + 1,
                 ..file.clone()
             },
-            FileAnalysisKey {
+            with_identity(FileIdentity {
                 auxiliary: Some(AuxiliaryFingerprint::VsCodeTraces([1; 32])),
-                ..file.clone()
-            },
-            FileAnalysisKey {
+                ..file.identity.clone()
+            }),
+            with_identity(FileIdentity {
                 auxiliary: Some(AuxiliaryFingerprint::VsCodeTraces([2; 32])),
-                ..file.clone()
-            },
-            FileAnalysisKey {
+                ..file.identity.clone()
+            }),
+            with_identity(FileIdentity {
                 auxiliary: Some(AuxiliaryFingerprint::CopilotWorkspace([1; 32])),
-                ..file.clone()
-            },
+                ..file.identity.clone()
+            }),
         ]
         .into_iter()
         .map(AnalysisCacheKey::File),

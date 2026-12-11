@@ -527,19 +527,15 @@ fn claude_code_cache_keys_and_etags_differ_from_pi_keys_for_the_same_file() {
         perf_diagnostics: false,
     };
     let pi = pi_analysis_cache_key(&path, config).expect("Pi key");
-    assert_eq!(pi.reader, crate::source::FileReader::Pi);
-    let claude_code = analysis::FileAnalysisKey {
-        reader: crate::source::FileReader::ClaudeCode(FileKind::Main),
-        ..pi.clone()
-    };
+    assert_eq!(pi.identity.reader, crate::source::FileReader::Pi);
+    let mut claude_code = pi.clone();
+    claude_code.identity.reader = crate::source::FileReader::ClaudeCode(FileKind::Main);
     assert_ne!(
         etag_for_key(&analysis::AnalysisCacheKey::File(pi.clone())),
         etag_for_key(&analysis::AnalysisCacheKey::File(claude_code.clone()))
     );
-    let subagent = analysis::FileAnalysisKey {
-        reader: crate::source::FileReader::ClaudeCode(FileKind::Subagent),
-        ..pi.clone()
-    };
+    let mut subagent = pi.clone();
+    subagent.identity.reader = crate::source::FileReader::ClaudeCode(FileKind::Subagent);
     assert_ne!(
         etag_for_key(&analysis::AnalysisCacheKey::File(claude_code.clone())),
         etag_for_key(&analysis::AnalysisCacheKey::File(subagent.clone()))

@@ -200,10 +200,8 @@ fn copilot_cache_keys_and_etags_differ_from_pi_keys_for_the_same_file() {
         perf_diagnostics: false,
     };
     let pi = pi_analysis_cache_key(&path, config).expect("Pi key");
-    let copilot = analysis::FileAnalysisKey {
-        reader: crate::source::FileReader::VsCodeCopilot,
-        ..pi.clone()
-    };
+    let mut copilot = pi.clone();
+    copilot.identity.reader = crate::source::FileReader::VsCodeCopilot;
     assert_ne!(pi, copilot);
     assert_ne!(
         etag_for_key(&analysis::AnalysisCacheKey::File(pi.clone())),

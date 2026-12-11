@@ -1314,12 +1314,12 @@ fn cache_key_tracks_filesystem_fingerprint_and_configuration() {
     let first = pi_analysis_cache_key(&path, auto).expect("first fingerprint");
     rewrite_with_changed_mtime(&path, b"xyz");
     let second = pi_analysis_cache_key(&path, auto).expect("rewritten fingerprint");
-    assert_eq!(first.byte_size, second.byte_size);
-    assert_ne!(first.modified_nanos, second.modified_nanos);
+    assert_eq!(first.identity.byte_size, second.identity.byte_size);
+    assert_ne!(first.identity.modified_nanos, second.identity.modified_nanos);
 
     std_fs::write(&path, b"longer").expect("size rewrite");
     let third = pi_analysis_cache_key(&path, auto).expect("size fingerprint");
-    assert_ne!(second.byte_size, third.byte_size);
+    assert_ne!(second.identity.byte_size, third.identity.byte_size);
     let strict = pi_analysis_cache_key(
         &path,
         AnalysisConfig {
@@ -1373,11 +1373,13 @@ fn vanished_source_during_parse_failure_is_not_reported_as_bad_format() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let path = directory.path().join("never-created.jsonl");
     let key = analysis::FileAnalysisKey {
-        path: path.clone(),
-        auxiliary: None,
-        byte_size: 1,
-        modified_nanos: 1,
-        reader: crate::source::FileReader::Pi,
+        identity: analysis::FileIdentity {
+            path: path.clone(),
+            auxiliary: None,
+            byte_size: 1,
+            modified_nanos: 1,
+            reader: crate::source::FileReader::Pi,
+        },
         tokenization: TokenizationPolicy::Auto,
         schema_version: crate::analysis::ANALYSIS_SCHEMA_VERSION,
         output_version: crate::analysis::ANALYSIS_OUTPUT_VERSION,
@@ -1418,11 +1420,13 @@ fn analysis_publishes_a_stable_response() {
 fn analysis_cache_enforces_entry_and_byte_limits() {
     let path = PathBuf::from("fixtures/pi/simple.jsonl");
     let key = |byte_size| analysis::FileAnalysisKey {
-        path: path.clone(),
-        auxiliary: None,
-        byte_size,
-        modified_nanos: 0,
-        reader: crate::source::FileReader::Pi,
+        identity: analysis::FileIdentity {
+            path: path.clone(),
+            auxiliary: None,
+            byte_size,
+            modified_nanos: 0,
+            reader: crate::source::FileReader::Pi,
+        },
         tokenization: TokenizationPolicy::Heuristic,
         schema_version: crate::analysis::ANALYSIS_SCHEMA_VERSION,
         output_version: crate::analysis::ANALYSIS_OUTPUT_VERSION,
@@ -1455,11 +1459,13 @@ fn analysis_cache_reuses_entries_and_evicts_oldest() {
     .expect("analysis");
     let path = PathBuf::from("fixtures/pi/simple.jsonl");
     let key = |byte_size| analysis::FileAnalysisKey {
-        path: path.clone(),
-        auxiliary: None,
-        byte_size,
-        modified_nanos: 0,
-        reader: crate::source::FileReader::Pi,
+        identity: analysis::FileIdentity {
+            path: path.clone(),
+            auxiliary: None,
+            byte_size,
+            modified_nanos: 0,
+            reader: crate::source::FileReader::Pi,
+        },
         tokenization: config.tokenization,
         schema_version: crate::analysis::ANALYSIS_SCHEMA_VERSION,
         output_version: crate::analysis::ANALYSIS_OUTPUT_VERSION,

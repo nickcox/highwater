@@ -37,11 +37,7 @@ pub(super) enum AnalysisCacheKey {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct FileAnalysisKey {
-    pub path: PathBuf,
-    pub auxiliary: Option<AuxiliaryFingerprint>,
-    pub byte_size: u64,
-    pub modified_nanos: u128,
-    pub reader: FileReader,
+    pub identity: FileIdentity,
     pub tokenization: TokenizationPolicy,
     pub schema_version: u32,
     pub output_version: u32,
@@ -489,13 +485,8 @@ pub(super) fn file_cache_key(
     reader: FileReader,
     config: AnalysisConfig,
 ) -> Result<FileAnalysisKey, FlightError> {
-    let identity = file_identity(path, reader)?;
     Ok(FileAnalysisKey {
-        path: identity.path,
-        auxiliary: identity.auxiliary,
-        byte_size: identity.byte_size,
-        modified_nanos: identity.modified_nanos,
-        reader: identity.reader,
+        identity: file_identity(path, reader)?,
         tokenization: config.tokenization,
         schema_version: crate::analysis::ANALYSIS_SCHEMA_VERSION,
         output_version: crate::analysis::ANALYSIS_OUTPUT_VERSION,
@@ -503,7 +494,7 @@ pub(super) fn file_cache_key(
     })
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(super) struct FileIdentity {
     pub path: PathBuf,
     pub auxiliary: Option<AuxiliaryFingerprint>,
@@ -512,7 +503,7 @@ pub(super) struct FileIdentity {
     pub reader: FileReader,
 }
 
-pub(super) fn file_identity(path: &Path, reader: FileReader) -> Result<FileIdentity, FlightError> {
+fn file_size_and_mtime(path: &Path) -> Result<(u64, u128), FlightError> {
     let metadata = fs::metadata(path).map_err(FlightError::Io)?;
     let modified_nanos = metadata
         .modified()
@@ -520,6 +511,11 @@ pub(super) fn file_identity(path: &Path, reader: FileReader) -> Result<FileIdent
         .duration_since(UNIX_EPOCH)
         .map_err(FlightError::Fingerprint)?
         .as_nanos();
+    Ok((metadata.len(), modified_nanos))
+}
+
+pub(super) fn file_identity(path: &Path, reader: FileReader) -> Result<FileIdentity, FlightError> {
+    let (byte_size, modified_nanos) = file_size_and_mtime(path)?;
     let canonical_path = fs::canonicalize(path).map_err(FlightError::Io)?;
     // A Copilot session's analysis also reads its trace database.
     let auxiliary = match reader {
@@ -538,7 +534,7 @@ pub(super) fn file_identity(path: &Path, reader: FileReader) -> Result<FileIdent
     Ok(FileIdentity {
         path: canonical_path,
         auxiliary,
-        byte_size: metadata.len(),
+        byte_size,
         modified_nanos,
         reader,
     })
@@ -549,7 +545,7 @@ pub(super) fn execute_analysis(
     config: AnalysisConfig,
     response_key: FileAnalysisKey,
 ) -> Result<Arc<CachedResponse>, FlightError> {
-    let source_bytes = response_key.byte_size;
+    let source_bytes = response_key.identity.byte_size;
     let started = Instant::now();
     let path = &locator.path;
     let loaded = match source::load_file(&locator) {
@@ -611,65 +607,44 @@ pub(super) fn classify_parse_failure(
     }
 }
 fn fingerprint_matches(path: &Path, key: &FileAnalysisKey) -> Result<bool, FlightError> {
-    let metadata = fs::metadata(path).map_err(FlightError::Io)?;
-    let modified_nanos = metadata
-        .modified()
-        .map_err(FlightError::Io)?
-        .duration_since(UNIX_EPOCH)
-        .map_err(FlightError::Fingerprint)?
-        .as_nanos();
-    Ok(metadata.len() == key.byte_size && modified_nanos == key.modified_nanos)
+    Ok(file_size_and_mtime(path)? == (key.identity.byte_size, key.identity.modified_nanos))
 }
 pub(super) fn hash_bytes(hasher: &mut blake3::Hasher, value: &[u8]) {
     hasher.update(&(value.len() as u64).to_le_bytes());
     hasher.update(value);
 }
 
-fn hash_file_identity(
-    hasher: &mut blake3::Hasher,
-    path: &Path,
-    reader: FileReader,
-    byte_size: u64,
-    modified_nanos: u128,
-    auxiliary: Option<&AuxiliaryFingerprint>,
-) {
-    hash_bytes(hasher, path.as_os_str().as_encoded_bytes());
-    hasher.update(&[match reader {
-        FileReader::Pi => 0,
-        FileReader::ClaudeCode(FileKind::Main) => 1,
-        FileReader::ClaudeCode(FileKind::Subagent) => 2,
-        FileReader::VsCodeCopilot => 3,
-        FileReader::Codex => 4,
-        FileReader::Copilot => 5,
-    }]);
-    hasher.update(&byte_size.to_le_bytes());
-    hasher.update(&modified_nanos.to_le_bytes());
-    match auxiliary {
-        None => {
-            hasher.update(&[0]);
-        }
-        Some(AuxiliaryFingerprint::VsCodeTraces(hash)) => {
-            hasher.update(&[1]);
-            hasher.update(hash);
-        }
-        Some(AuxiliaryFingerprint::CopilotWorkspace(hash)) => {
-            hasher.update(&[2]);
-            hasher.update(hash);
+impl FileIdentity {
+    fn hash_into(&self, hasher: &mut blake3::Hasher) {
+        hash_bytes(hasher, self.path.as_os_str().as_encoded_bytes());
+        hasher.update(&[match self.reader {
+            FileReader::Pi => 0,
+            FileReader::ClaudeCode(FileKind::Main) => 1,
+            FileReader::ClaudeCode(FileKind::Subagent) => 2,
+            FileReader::VsCodeCopilot => 3,
+            FileReader::Codex => 4,
+            FileReader::Copilot => 5,
+        }]);
+        hasher.update(&self.byte_size.to_le_bytes());
+        hasher.update(&self.modified_nanos.to_le_bytes());
+        match self.auxiliary.as_ref() {
+            None => {
+                hasher.update(&[0]);
+            }
+            Some(AuxiliaryFingerprint::VsCodeTraces(hash)) => {
+                hasher.update(&[1]);
+                hasher.update(hash);
+            }
+            Some(AuxiliaryFingerprint::CopilotWorkspace(hash)) => {
+                hasher.update(&[2]);
+                hasher.update(hash);
+            }
         }
     }
-}
 
-impl FileIdentity {
     pub(super) fn digest(&self) -> blake3::Hash {
         let mut hasher = blake3::Hasher::new();
-        hash_file_identity(
-            &mut hasher,
-            &self.path,
-            self.reader,
-            self.byte_size,
-            self.modified_nanos,
-            self.auxiliary.as_ref(),
-        );
+        self.hash_into(&mut hasher);
         hasher.finalize()
     }
 }
@@ -680,14 +655,7 @@ pub(super) fn etag_for_key(key: &AnalysisCacheKey) -> String {
     let (tokenization, schema, output, compact) = match key {
         AnalysisCacheKey::File(key) => {
             hasher.update(b"file");
-            hash_file_identity(
-                &mut hasher,
-                &key.path,
-                key.reader,
-                key.byte_size,
-                key.modified_nanos,
-                key.auxiliary.as_ref(),
-            );
+            key.identity.hash_into(&mut hasher);
             (
                 key.tokenization,
                 key.schema_version,
