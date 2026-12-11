@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { generation, mockApi } from './mock-api';
+import { catalogueHeaders, mockApi } from './mock-api';
 
 const base = {
   harness: 'claude-code',
@@ -21,12 +21,7 @@ async function catalogue(page: Page) {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      headers: {
-        etag: '"browser-calls"',
-        'X-Highwater-Server-Generation': generation,
-        'X-Highwater-Catalog-Revision': '0',
-        'X-Highwater-Live-Updates': 'active',
-      },
+      headers: catalogueHeaders('"browser-calls"'),
       body: JSON.stringify({
         sessions: [
           {

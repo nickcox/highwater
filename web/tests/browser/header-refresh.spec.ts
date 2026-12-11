@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { generation, mockApi } from './mock-api';
+import { catalogueHeaders, generation, mockApi } from './mock-api';
 
 for (const width of [500, 1280]) {
   test(`catalogue refresh keeps the header stable at ${width}px`, async ({ page }) => {
@@ -23,12 +23,7 @@ for (const width of [500, 1280]) {
       await refresh;
       await route.fulfill({
         status: 304,
-        headers: {
-          etag: '"catalog-v0"',
-          'X-Highwater-Server-Generation': generation,
-          'X-Highwater-Catalog-Revision': '1',
-          'X-Highwater-Live-Updates': 'active',
-        },
+        headers: catalogueHeaders('"catalog-v0"', 1),
       });
     });
     const requested = page.waitForRequest(

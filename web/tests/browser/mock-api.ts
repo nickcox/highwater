@@ -6,6 +6,15 @@ import { toWireAnalysis } from '../../src/lib/testing/wire-analysis';
 
 export const generation = '0123456789abcdef0123456789abcdef';
 
+export function catalogueHeaders(etag: string, revision = 0) {
+  return {
+    etag,
+    'X-Highwater-Server-Generation': generation,
+    'X-Highwater-Catalog-Revision': String(revision),
+    'X-Highwater-Live-Updates': 'active',
+  };
+}
+
 export async function mockApi(
   page: Page,
   sourceAnalysis: SessionAnalysis | WireSessionAnalysis = testAnalysis(),
@@ -55,12 +64,7 @@ export async function mockApi(
     await route.fulfill({
       status: 200,
       contentType: 'application/json',
-      headers: {
-        etag: '"catalog-v0"',
-        'X-Highwater-Server-Generation': generation,
-        'X-Highwater-Catalog-Revision': '0',
-        'X-Highwater-Live-Updates': 'active',
-      },
+      headers: catalogueHeaders('"catalog-v0"'),
       body: JSON.stringify({
         sessions: [
           {

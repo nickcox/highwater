@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { generation, mockApi } from './mock-api';
+import { catalogueHeaders, mockApi } from './mock-api';
 test('hidden child costs are combined and cost filters use the combined amount', async ({
   page,
 }) => {
@@ -26,12 +26,7 @@ test('hidden child costs are combined and cost filters use the combined amount',
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      headers: {
-        etag: '"browser-costs"',
-        'X-Highwater-Server-Generation': generation,
-        'X-Highwater-Catalog-Revision': '0',
-        'X-Highwater-Live-Updates': 'active',
-      },
+      headers: catalogueHeaders('"browser-costs"'),
       body: JSON.stringify({
         sessions: [
           { ...base, id: 'browser-smoke', displayName: 'Parent', total: total(0.75) },

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { palettes, paletteList, THEME_KEY } from '../../src/lib/theme/palettes';
-import { generation, mockApi } from './mock-api';
+import { catalogueHeaders, mockApi } from './mock-api';
 import { economicsScenario } from './economics-scenario';
 import { expectThemePreference, selectTheme, themeRadio } from './theme-picker';
 
@@ -280,12 +280,7 @@ test('Theme remains available in empty and error states', async ({ page }) => {
     route.fulfill({
       status: 200,
       contentType: 'application/json',
-      headers: {
-        'X-Highwater-Server-Generation': generation,
-        'X-Highwater-Catalog-Revision': '0',
-        'X-Highwater-Live-Updates': 'active',
-        etag: '"empty-catalog"',
-      },
+      headers: catalogueHeaders('"empty-catalog"'),
       body: JSON.stringify({ sessions: [] }),
     }),
   );
