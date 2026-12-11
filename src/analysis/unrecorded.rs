@@ -1,7 +1,11 @@
-//! Readers can omit system prompts, tool definitions or web search results. Estimate the missing
-//! content from the first measurable call in each segment. Do not carry an estimate across changes
-//! in model, compaction, tool loadout or a Codex web search. Pi records its system context, so it
-//! is excluded. See "Pi system context" in docs/data-semantics.md.
+//! Claude Code, OpenCode and VS Code Copilot can omit system prompts and tool definitions.
+//! Codex omits its built-in tool definitions, and Copilot omits tool definitions. Codex web
+//! search results stay in context but are not recorded.
+//!
+//! The first measurable call in a segment has little other context, so its reported input less
+//! the recorded items estimates the missing content. Start a new segment when the model or tool
+//! loadout changes, after compaction, or at a Codex web search response. Pi records its system
+//! context, so it is excluded. See "Pi system context" in docs/data-semantics.md.
 
 use super::tokenization::{ProfileRegistry, TokenCoverage, TokenizationPolicy};
 use crate::domain::{
@@ -43,8 +47,9 @@ pub(super) fn add_unrecorded_context(
             measure(&items, registry, policy, &calls[position]).map(|result| (position, result))
         });
         if let Some((anchor, Some(item))) = measured {
-            // VS Code Copilot reports input only on the last call. Web search results can only be
-            // measured after the call that ran the search.
+            // VS Code Copilot reports input only on the last call, but earlier calls sent the same
+            // system prompt and tools. Codex web search results enter context at the search
+            // response, even though they can only be measured on a later call.
             let first =
                 if session.source.kind == Harness::VsCodeCopilot || is_web_search(&calls[start]) {
                     start
@@ -55,17 +60,17 @@ pub(super) fn add_unrecorded_context(
         }
         start = end;
     }
-    let calls = &mut session.model_calls;
-    let new_items = added.into_iter().map(|(mut item, range)| {
+    let mut new_items = Vec::with_capacity(added.len());
+    for (mut item, range) in added {
         item.presence = vec![PresenceRange {
             start_call: range.start + 1,
             end_call: range.end,
         }];
-        for call in &mut calls[range] {
+        for call in &mut session.model_calls[range] {
             call.context_item_ids.insert(0, item.id.clone());
         }
-        item
-    });
+        new_items.push(item);
+    }
     session.context_items.splice(..0, new_items);
 }
 

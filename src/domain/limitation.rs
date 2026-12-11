@@ -13,6 +13,7 @@ pub(crate) enum Limitation {
     UnknownCompactionPrompt,
     /// A summary has no matching compaction marker, so no history reset is inferred (OpenCode).
     UnpairedCompactionSummary,
+    /// OpenCode does not establish whether a call came before or after tool result pruning.
     AmbiguousPruningBoundary,
     MissingCompactionUsage,
     /// A compaction does not identify the messages it kept, so only the summary
@@ -28,9 +29,11 @@ pub(crate) enum Limitation {
     /// Some calls have no trace records (deleted, never written, or not matching
     /// the session file), so they use the session file alone (VS Code Copilot).
     TraceRecordsIncomplete,
+    /// No model call could be matched to a trace record (VS Code Copilot).
     TraceRecordsUnavailable,
     TraceRecordsUnreadable,
     UnsupportedContent,
+    /// OpenCode selected one layout using recorded recency and whether a projection exists.
     StorageGenerationSelection,
     /// A compaction billing record may aggregate multiple requests (OpenCode).
     AggregatedCompactionUsage,

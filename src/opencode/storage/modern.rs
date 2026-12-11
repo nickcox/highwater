@@ -122,6 +122,7 @@ pub(super) fn legacy_step_tokens(
     bytes: &mut usize,
 ) -> Result<(StepTokens, usize), StorageError> {
     let (max_rows, max_bytes) = limits;
+    // Step-finish records are small. Skip large parts before parsing their JSON.
     let mut statement = tx.prepare(
         "SELECT p.id, p.message_id, json_extract(p.data, '$.tokens') FROM part p \
          WHERE p.session_id = ?1 AND octet_length(p.data) < 65536 AND json_extract(p.data, '$.type') = 'step-finish' \

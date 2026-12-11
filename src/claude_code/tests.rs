@@ -743,14 +743,18 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
         )
     };
     let records = [
+        // Calls 1 and 2 are one turn because the reply continues after the tool call.
         prompt("u1", "null", 0, "", "first"),
         reply("a1", "u1", 2, "tool_use", ""),
         tool_result("r1", "a1", 3, "tool-a1"),
         reply("a2", "r1", 7, "end_turn", ""),
+        // A meta message does not start a turn.
         prompt("m1", "\"a2\"", 8, r#""isMeta":true,"#, "meta"),
+        // The second prompt is interrupted before a final reply, so call 3 is not in a turn.
         prompt("u2", "\"m1\"", 10, "", "second"),
         reply("a3", "u2", 11, "tool_use", ""),
         tool_result("r3", "a3", 12, "tool-a3"),
+        // The background task notification starts its own turn at call 4.
         prompt(
             "u3",
             "\"r3\"",
@@ -759,6 +763,7 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
             "task done",
         ),
         reply("a4", "u3", 25, "end_turn", ""),
+        // The API error ends the turn at call 5 with a failed status.
         prompt("u4", "\"a4\"", 30, "", "third"),
         reply(
             "a5",
@@ -767,6 +772,7 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
             "stop_sequence",
             r#""isApiErrorMessage":true,"#,
         ),
+        // Call 6 has a tool result but no final reply, so the turn is unfinished.
         prompt("u5", "\"a5\"", 40, "", "fourth"),
         reply("a6", "u5", 41, "tool_use", ""),
         tool_result("r6", "a6", 44, "tool-a6"),

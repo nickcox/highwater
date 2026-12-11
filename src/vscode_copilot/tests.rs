@@ -438,6 +438,7 @@ fn usage_is_the_requests_input_on_its_last_call_and_reasoning_per_round() {
     assert_eq!(usage(1).output, None);
     assert_eq!(usage(1).input, None);
     assert_eq!(usage(1).cache_read, None);
+    // The second request made one call, so its output belongs to that call.
     assert_eq!(usage(2).output, Some(42));
     assert_eq!(
         usage(2).output_reasoning_relationship,
@@ -471,6 +472,7 @@ fn a_request_without_rounds_uses_its_markdown_response() {
     let path = user_dir().join("workspaceStorage/4e5f6a7b/chatSessions/22222222-remote.jsonl");
     let loaded = load(&path).expect("load");
     let session = loaded.session;
+    // The stopped second request made several calls but saved no rounds, so it counts as one.
     assert_eq!(session.model_calls.len(), 2);
     assert!(loaded.limitations.contains(&Limitation::UnrecordedRounds));
     let combined = &session.model_calls[1].reported_usage;
@@ -490,6 +492,7 @@ fn a_request_without_rounds_uses_its_markdown_response() {
             .session;
     assert_eq!(window.working_directory, None);
     assert_eq!(window.title, None);
+    // The second request failed before any response, so it adds no call.
     assert_eq!(window.model_calls.len(), 1);
     assert!(!window
         .context_items
@@ -501,6 +504,7 @@ fn a_request_without_rounds_uses_its_markdown_response() {
 fn request_credits_are_attributed_only_to_single_call_requests() {
     let session = load(&agent_session()).expect("load").session;
     let cost = |call: usize| session.model_calls[call].reported_usage.cost.total;
+    // The first request's credits cover both calls, so neither gets an individual cost.
     assert_eq!(cost(0), None);
     assert_eq!(cost(1), None);
     assert_eq!(cost(2), Some(0.0025));

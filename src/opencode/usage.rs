@@ -6,7 +6,6 @@ use crate::domain::{
 };
 use serde_json::Value;
 use thiserror::Error;
-use OutputReasoningRelationship::{ExcludesReasoning, IncludesReasoning, Unknown};
 
 #[derive(Debug, Error)]
 #[error("opencode usage contains invalid numbers")]
@@ -45,6 +44,8 @@ pub(crate) fn evident_accounting(
     tokens: Option<&Value>,
     evidence: Option<&Value>,
 ) -> OutputReasoningRelationship {
+    use OutputReasoningRelationship::{ExcludesReasoning, IncludesReasoning, Unknown};
+
     const COUNTERS: [&str; 5] = [
         "/input",
         "/output",
@@ -94,6 +95,8 @@ pub(crate) fn normalize(
     measured: bool,
     output_reasoning_relationship: OutputReasoningRelationship,
 ) -> Result<ReportedUsage, InvalidUsage> {
+    use OutputReasoningRelationship::{ExcludesReasoning, IncludesReasoning, Unknown};
+
     let tokens = match tokens {
         Some(tokens) if tokens.is_object() => Some(tokens),
         Some(_) => return Err(InvalidUsage),
@@ -155,6 +158,7 @@ pub(crate) fn normalize(
 mod tests {
     use super::*;
     use serde_json::json;
+    use OutputReasoningRelationship::{ExcludesReasoning, IncludesReasoning, Unknown};
 
     #[test]
     fn older_and_newer_output_policies_include_reasoning_exactly_once() {
@@ -164,14 +168,7 @@ mod tests {
             let usage = normalize(Some(tokens), Some(&json!(0.25)), true, policy).expect("usage");
             assert_eq!(usage.output, Some(30));
             assert_eq!(usage.recorded_output, tokens["output"].as_u64());
-            assert_eq!(
-                usage.output_reasoning_relationship,
-                match policy {
-                    IncludesReasoning => IncludesReasoning,
-                    ExcludesReasoning => ExcludesReasoning,
-                    Unknown => unreachable!("audited vectors"),
-                }
-            );
+            assert_eq!(usage.output_reasoning_relationship, policy);
             assert_eq!(usage.reasoning, Some(10));
             assert_eq!(
                 (

@@ -492,8 +492,9 @@ fn gemini_rule(model: &str) -> Option<&'static str> {
     }
 }
 
-/// The thresholds come from Anthropic's "Thinking block preservation by model". Unrecognised Claude
-/// models are assumed to behave like the newest ones.
+/// `Some(false)` means thinking stays only until the next user message. `None` means the ID is not
+/// recognised as Claude 3 or later. The thresholds come from Anthropic's "Thinking block
+/// preservation by model". Unrecognised model families are assumed to keep thinking.
 pub(crate) fn claude_keeps_prior_thinking(model: &str) -> Option<bool> {
     let id = normalised_claude_model(model)?;
     use ClaudeVersion::*;

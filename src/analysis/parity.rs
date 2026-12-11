@@ -61,6 +61,7 @@ fn transitions_borrow_shared_ids_in_context_order() {
     }
 }
 
+// When fixture output changes on purpose, update the digest and say why in the commit message.
 #[test]
 fn fixture_outputs_match_pinned_digest() {
     let mut digest = blake3::Hasher::new();

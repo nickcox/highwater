@@ -297,6 +297,7 @@ fn validate_layout(tx: &Transaction<'_>) -> Result<Layout, StorageError> {
             // An unsupported stored table may be empty; a view must never
             // execute arbitrary expressions merely to inspect population.
             table_columns(tx, table)?;
+            // The table name comes only from the constant allowlist above, not user input.
             let populated: bool = tx.query_row(
                 &format!("SELECT EXISTS(SELECT 1 FROM \"{table}\" LIMIT 1)"),
                 [],

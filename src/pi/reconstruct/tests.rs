@@ -289,6 +289,7 @@ fn assistant_wall_clock_instants_are_normalized_independently() {
 }
 
 /// The digest covers the normalised representation, not the analysis response.
+/// When it changes on purpose, update the digest and say why in the commit message.
 #[test]
 fn normalized_fixture_parity() {
     let mut digest = blake3::Hasher::new();

@@ -97,6 +97,7 @@ pub(crate) struct CallToPrice<'a> {
     pub usage: &'a ReportedUsage,
 }
 
+// Minimum difference between the bounds, as a fraction of the low end's magnitude.
 const RANGE_THRESHOLD: f64 = 0.01;
 
 /// Count reasoning exactly once. If its overlap with the output bucket is unknown, calculate bounds
