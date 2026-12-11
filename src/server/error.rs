@@ -161,12 +161,6 @@ impl FlightError {
 
 #[derive(Debug, Error)]
 pub(crate) enum AppError {
-    #[error("cannot read session: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("source session is invalid: {0}")]
-    Source(#[from] SourceError),
-    #[error("analysis failed: {0}")]
-    Analysis(#[from] AnalysisError),
     #[error("{0}")]
     Shared(#[source] Arc<FlightError>),
     #[error("catalogue refresh is unavailable")]
@@ -240,13 +234,6 @@ impl IntoResponse for AppError {
                 StatusCode::FORBIDDEN,
                 "FOREIGN_ORIGIN",
                 "requests must address this server as 127.0.0.1 or localhost on its own port",
-            ),
-            Self::Io(error) => io_details(error),
-            Self::Source(error) => source_details(error),
-            Self::Analysis(_) => (
-                StatusCode::INTERNAL_SERVER_ERROR,
-                "SESSION_ANALYSIS_FAILED",
-                "analysis failed",
             ),
             Self::Shared(error) => error.details(),
             Self::CatalogRefreshUnavailable => (

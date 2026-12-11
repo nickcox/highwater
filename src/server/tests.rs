@@ -754,10 +754,10 @@ async fn internal_errors_use_server_status_and_redacted_messages() {
     assert!(body.contains("SESSION_ANALYSIS_FAILED"));
     assert!(!body.contains("/tmp/session.jsonl"));
 
-    let response = AppError::Io(std::io::Error::new(
+    let response = AppError::Shared(Arc::new(FlightError::Io(std::io::Error::new(
         std::io::ErrorKind::NotFound,
         "/tmp/missing.jsonl",
-    ))
+    ))))
     .into_response();
     assert_eq!(response.status(), StatusCode::NOT_FOUND);
     assert!(String::from_utf8(response_body(response).await)
@@ -1310,7 +1310,10 @@ fn cache_key_tracks_filesystem_fingerprint_and_configuration() {
     rewrite_with_changed_mtime(&path, b"xyz");
     let second = pi_analysis_cache_key(&path, auto).expect("rewritten fingerprint");
     assert_eq!(first.identity.byte_size, second.identity.byte_size);
-    assert_ne!(first.identity.modified_nanos, second.identity.modified_nanos);
+    assert_ne!(
+        first.identity.modified_nanos,
+        second.identity.modified_nanos
+    );
 
     std_fs::write(&path, b"longer").expect("size rewrite");
     let third = pi_analysis_cache_key(&path, auto).expect("size fingerprint");
