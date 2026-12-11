@@ -1,6 +1,4 @@
-//! Text to the marked stream (ctok's `normalize.py` and `constants.py`): normalisation, the class
-//! split, case marking and the boundary markers. Each rule mirrors ctok's measured behaviour; the
-//! comments name the ctok function it comes from.
+//! These measured rules come from ctok's `normalize.py` and `constants.py`.
 
 use super::model::Model;
 use std::sync::OnceLock;
@@ -42,7 +40,6 @@ pub(super) fn escaped_literal(character: char) -> char {
     }
 }
 
-/// Unicode general category as Python's two-letter code.
 fn category(character: char) -> &'static str {
     use GeneralCategory::*;
     match get_general_category(character) {
@@ -88,9 +85,8 @@ fn is_mark(character: char) -> bool {
     category_group(character) == 'M'
 }
 
-// ---- measured tables (`constants.py`) -----------------------------------------------------
+// Measured tables from ctok's `constants.py`.
 
-/// Non-ASCII symbols and punctuation that tile over the punctuation vocabulary.
 const PUNCT_SYMS: &str = "—»«•°„–−£§€…√→（№†└│།·─═█";
 /// CJK Symbols and Punctuation members of category So that read as punctuation.
 const IDEOGRAPHIC_SYMBOLS: &str = "〄〒〓〠〶〷〾〿";
@@ -102,7 +98,6 @@ const SYMBOL_LETTERS: [(u32, u32); 4] = [
     (0xA6E6, 0xA6EF),
 ];
 const VARIATION_SELECTORS: (u32, u32) = (0xFE00, 0xFE0F);
-/// Apostrophe suffixes that bind into the word before them.
 const CONTRACTION_SUFFIXES: [&str; 7] = ["s", "t", "d", "m", "ll", "re", "ve"];
 /// Unicode 16.0 case pairs that ctok adds on top of Python 3.13's Unicode 15.1 data.
 const NEW_CASE_PAIRS: [(char, char); 2] = [('\u{1c89}', '\u{1c8a}'), ('\u{a7cb}', '\u{0264}')];
@@ -115,10 +110,8 @@ fn is_new_cased(character: char) -> bool {
         .any(|(upper, lower)| *upper == character || *lower == character)
 }
 
-// ---- normalisation (`nfc`) ---------------------------------------------------------------
+// See `nfc` in ctok.
 
-/// NFC, the controls and private use the API strips, Thai SARA AM, curly quotes (v3 only) and
-/// the space separators the tokenizer treats as U+0020.
 pub(super) fn nfc(text: &str, fold_quotes: bool) -> String {
     let normalized: String = text.nfc().collect();
     let mut out = String::with_capacity(normalized.len());
@@ -148,7 +141,7 @@ pub(super) fn nfc(text: &str, fold_quotes: bool) -> String {
         .collect()
 }
 
-// ---- case (`_lower`, `_is_upper`, `_is_lower`, `mark_case`) -------------------------------
+// See `_lower`, `_is_upper`, `_is_lower` and `mark_case` in ctok.
 
 fn lower_char(character: char) -> String {
     if character == UNCASED {
@@ -186,8 +179,6 @@ fn span_is_upper(text: &[char]) -> bool {
     cased.peek().is_some() && cased.all(|character| is_upper(*character))
 }
 
-/// A whole span becomes ⟨caps⟩ + lowercase (all caps, long enough) or ⟨shift⟩ + lowercase
-/// (title case); anything else stays literal.
 fn mark_case(span: &[char], allcaps_min: Option<usize>, head_mark: bool) -> String {
     let literal = || span.iter().collect::<String>();
     if head_mark || span.contains(&'ẞ') {
@@ -234,7 +225,7 @@ fn mark_case(span: &[char], allcaps_min: Option<usize>, head_mark: bool) -> Stri
     literal()
 }
 
-// ---- classes (`classify`, `is_hard_cp`) ---------------------------------------------------
+// See `classify` and `is_hard_cp` in ctok.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Class {
@@ -304,9 +295,6 @@ fn classify(character: char) -> Class {
     Class::Hard
 }
 
-// ---- marks, digits and punctuation ----------------------------------------------------------
-
-/// A non-Alphabetic BMP mark (other than a variation selector) closes a word run.
 fn is_separator(character: char) -> bool {
     (character as u32) < 0x10000
         && is_mark(character)
@@ -319,7 +307,6 @@ fn syriac_vowel(character: char) -> bool {
     code == 0x0711 || (0x0730..=0x073F).contains(&code)
 }
 
-/// A combining mark with nothing before it that could be its base.
 fn stray_mark(character: char) -> bool {
     if syriac_vowel(character) {
         return false;
@@ -370,7 +357,6 @@ fn digit_border(character: char) -> bool {
         && (character as u32) < 0x10000
 }
 
-/// A uniform run of decimal digits (Nd) or other numbers (No).
 fn digit_run(body: &[char]) -> bool {
     let Some(first) = body.first() else {
         return false;
@@ -392,7 +378,6 @@ fn digit_eow(body: &[char]) -> bool {
 
 type Run = (Class, Vec<char>);
 
-/// A lone `'` that opens the word after it.
 fn opens_word(runs: &[Run], at: usize) -> bool {
     runs[at].1 == ['\'']
         && runs
@@ -406,7 +391,6 @@ fn takes_right_border(class: Class, body: &[char]) -> bool {
         || (matches!(class, Class::Digit | Class::Hard) && digit_run(body) && digit_eow(body))
 }
 
-/// Whether a lone apostrophe immediately before wordy run `at` supplies that word's ⟨bow⟩.
 fn contraction_seam(runs: &[Run], at: usize) -> bool {
     let suffix: String = runs[at].1.iter().collect();
     if !CONTRACTION_SUFFIXES.contains(&suffix.as_str()) || at == 0 {
@@ -419,7 +403,7 @@ fn contraction_seam(runs: &[Run], at: usize) -> bool {
     at < 2 || !takes_right_border(runs[at - 2].0, &runs[at - 2].1)
 }
 
-// ---- runs (`_runs`) ------------------------------------------------------------------------
+// See `_runs` in ctok.
 
 fn runs(norm: &[char]) -> Vec<Run> {
     let Some(first) = norm.first() else {
@@ -433,7 +417,6 @@ fn runs(norm: &[char]) -> Vec<Run> {
     }
     for character in &norm[1..] {
         let class = classify(*character);
-        // Consecutive unattached marks are one run, as are characters of the same class.
         let joins_stray_run =
             current_class == Class::StrayMark && class == Class::Wordy && stray_mark(*character);
         if joins_stray_run || class == current_class {
@@ -449,7 +432,7 @@ fn runs(norm: &[char]) -> Vec<Run> {
         }
     }
     out.push((current_class, current));
-    // A HARD run is split where the character kind changes; a variation selector rides its base.
+    // Keep variation selectors with their base when splitting runs by character kind.
     let mut split = Vec::with_capacity(out.len());
     for (class, body) in out {
         if class != Class::Hard || body.len() == 1 {
@@ -472,7 +455,7 @@ fn runs(norm: &[char]) -> Vec<Run> {
     split
 }
 
-// ---- the marked stream (`stream_norm`) ------------------------------------------------------
+// See `stream_norm` in ctok.
 
 fn seam() -> &'static regex::Regex {
     static SEAM: OnceLock<regex::Regex> = OnceLock::new();
@@ -481,8 +464,8 @@ fn seam() -> &'static regex::Regex {
     })
 }
 
-/// The marked stream over already-normalised text. `raw_head_space` says whether the raw text
-/// began with the space the frame absorbs.
+/// `raw_head_space` records a leading space from before normalisation, which the message frame
+/// absorbs.
 pub(super) fn stream_norm(norm: &str, model: &Model, raw_head_space: bool) -> String {
     let escaped: String = norm.chars().map(escape_literal).collect();
     let mut norm: Vec<char> = escaped.trim_end_matches('\n').chars().collect();

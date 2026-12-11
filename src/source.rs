@@ -43,7 +43,6 @@ pub(crate) enum SessionLocator {
 }
 
 impl SessionLocator {
-    /// The option that can restrict discovery to the location containing this session.
     pub(crate) fn source_option(&self) -> &'static str {
         match self {
             Self::File(file) => match file.reader {
@@ -78,7 +77,6 @@ impl SessionLocator {
     }
 }
 
-/// The portable reference an OpenCode session is listed under.
 pub(crate) fn opencode_reference(native_id: &str) -> String {
     Harness::OpenCode.session_reference(|hash| {
         hash.update(b"id\0");
@@ -99,7 +97,6 @@ pub(crate) fn claude_code_reference(session_id: &str, agent_id: Option<&str>) ->
     })
 }
 
-/// The portable reference a Copilot session is listed under.
 pub(crate) fn copilot_reference(session_id: &str) -> String {
     Harness::Copilot.session_reference(|hash| {
         hash.update(b"id\0");
@@ -107,7 +104,6 @@ pub(crate) fn copilot_reference(session_id: &str) -> String {
     })
 }
 
-/// The portable reference a Codex thread is listed under.
 pub(crate) fn codex_reference(thread_id: &str) -> String {
     Harness::Codex.session_reference(|hash| {
         hash.update(b"id\0");
@@ -125,7 +121,6 @@ pub(crate) struct LoadStats {
 pub(crate) struct LoadedSession {
     pub normalized: NormalizedSession,
     pub stats: LoadStats,
-    /// Limitations reported by the reader, if it provides them.
     pub limitations: BTreeSet<Limitation>,
 }
 
@@ -147,7 +142,7 @@ pub(crate) enum LoadError {
     Copilot(#[source] SourceError),
 }
 
-/// Synchronous, intended for a bounded blocking worker. No source mutation.
+/// Run this synchronous loader on a bounded blocking worker.
 pub(crate) fn load(
     locator: &SessionLocator,
     cancelled: Option<Arc<AtomicBool>>,
@@ -164,8 +159,6 @@ pub(crate) fn load(
                 .iter()
                 .map(|message| 1 + message.parts.len())
                 .sum();
-            // Session creation version is not enough to choose output accounting.
-            // Keep ambiguous output unavailable instead of double-counting reasoning.
             let reconstructed = replay::reconstruct(snapshot)?;
             Ok(LoadedSession {
                 normalized: reconstructed.session,
@@ -179,7 +172,6 @@ pub(crate) fn load(
     }
 }
 
-/// Load calls and typed prompts for the figures job, without requiring context reconstruction.
 pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedSession, LoadError> {
     match locator.reader {
         FileReader::Pi => {
@@ -201,7 +193,6 @@ pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedS
     }
 }
 
-/// Load exactly the file and reader supplied by discovery.
 pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadError> {
     let path = &locator.path;
     match locator.reader {
@@ -263,7 +254,6 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
     }
 }
 
-/// Reports partial reconstruction only when the reader found limitations.
 pub(crate) fn add_reconstruction(
     analysis: &mut crate::api::Analysis,
     limitations: BTreeSet<Limitation>,
@@ -278,7 +268,6 @@ pub(crate) fn add_reconstruction(
         });
 }
 
-/// Analyses an OpenCode replay and adds its limitations as reconstruction coverage.
 pub(crate) fn analyze_reconstructed(
     reconstructed: replay::ReplayResult,
     config: crate::analysis::AnalysisConfig,

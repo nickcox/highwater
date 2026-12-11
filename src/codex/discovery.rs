@@ -1,6 +1,3 @@
-//! Finds session files under a Codex home folder and reads the few fields the catalogue
-//! shows, without reconstructing the conversation.
-
 use crate::discovery::{DiscoveryError, FileStamp, ListedFile};
 use serde_json::Value;
 use std::{
@@ -17,7 +14,6 @@ const SESSION_FOLDER_DEPTH: usize = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SessionFile {
-    /// Canonical path inside the Codex home folder.
     pub path: PathBuf,
     pub stamp: FileStamp,
     pub modified: Option<SystemTime>,
@@ -27,9 +23,7 @@ pub(crate) struct SessionFile {
 pub(crate) struct Listing {
     pub first_prompt: Option<String>,
     pub git_branch: Option<String>,
-    /// The thread ID from `session_meta`.
     pub thread_id: Option<String>,
-    /// `session_meta.timestamp`, as written.
     pub started_at: Option<String>,
     pub working_directory: Option<String>,
     pub child: Option<ChildThread>,
@@ -38,14 +32,12 @@ pub(crate) struct Listing {
     pub has_responses: bool,
 }
 
-/// A thread started by another thread.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChildThread {
     pub parent_thread_id: String,
     /// What started it: `guardian` for an automatic review, otherwise the spawned agent's
     /// role or the last part of its path.
     pub kind: Option<String>,
-    /// A spawned agent's nickname.
     pub nickname: Option<String>,
 }
 
@@ -126,9 +118,8 @@ fn session_file(home: &Path, path: &Path) -> Result<Option<SessionFile>, Discove
     }))
 }
 
-/// Reads `session_meta` from the first line, then scans for call usage and an eligible
-/// local prompt or parent task. A fork without either scans to the end for a possible
-/// local prompt. The full reader decides whether incomplete or invalid lines are errors.
+/// A fork may need a full scan to find its first local prompt. Leave malformed lines to the full
+/// reader.
 pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
     let mut reader = super::open_text(&file.path)?;
     let mut listing = Listing::default();
@@ -225,8 +216,6 @@ fn read_meta(meta: &Value, listing: &mut Listing) {
     });
 }
 
-/// Listings keyed by path and file stamp, so an unchanged session is not read again on
-/// every catalogue refresh.
 pub(crate) type ListingCache = crate::discovery::ListingCache<Listing>;
 
 impl ListedFile for SessionFile {
@@ -239,7 +228,6 @@ impl ListedFile for SessionFile {
     }
 }
 
-/// Thread titles from `session_index.jsonl`, read again only when the file changes.
 #[derive(Debug, Default)]
 pub(crate) struct TitleIndex {
     stamp: Option<FileStamp>,
@@ -247,7 +235,6 @@ pub(crate) struct TitleIndex {
 }
 
 impl TitleIndex {
-    /// A missing or unreadable index leaves every thread without a title.
     pub(crate) fn refresh(&mut self, home: &Path) {
         let path = home.join("session_index.jsonl");
         let stamp = fs::symlink_metadata(&path)

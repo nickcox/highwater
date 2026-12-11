@@ -1,6 +1,6 @@
-//! v2 logical history, audited against OpenCode v2.0.20's history.ts and
-//! runner/to-llm-message.ts. Migration copies v1 counters without converting
-//! output/reasoning overlap, so v2 layout alone never selects a usage policy.
+//! See OpenCode v2.0.20's `history.ts` and `runner/to-llm-message.ts`. Migration copies v1 counters
+//! without converting output and reasoning overlap, so v2 layout alone never establishes
+//! accounting.
 use super::*;
 
 pub(super) fn turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<RecordedTurn> {
@@ -167,8 +167,6 @@ pub(super) fn replay(state: &mut State, message: &MessageRecord) -> Result<(), R
                 "Recorded system update",
                 TokenizationPayload::SystemPrompt {
                     text: value.into(),
-                    // Completeness of this frozen update text only. The
-                    // missing historical baseline remains qualified above.
                     complete: true,
                 },
                 None,
@@ -358,9 +356,8 @@ fn push_call(
     compaction: bool,
 ) {
     let index = state.session.model_calls.len() + 1;
-    // A billing aggregate has no authoritative single input window. Reduction,
-    // retry and plugin calls may use different shaped inputs; never allocate
-    // that unknown exposure to individual chronological conversation items.
+    // A billing aggregate can include retries and plugin calls with different inputs. Its usage
+    // cannot establish exposure for individual conversation items.
     let mut members = if compaction {
         Vec::new()
     } else {
@@ -503,9 +500,7 @@ fn assistant(state: &mut State, message: &MessageRecord) -> Result<(), ReplayErr
             _ => {}
         }
     }
-    // Every assistant is a projected attempt even without display blocks.
-    // Original migration may omit step provenance; expose that qualification
-    // rather than losing recorded usage-only or failed records.
+    // Migration can omit step provenance, even for records with usage or failed attempts.
     push_call(state, message, target.clone(), reported, calls, false);
     if !blocks.is_empty() {
         let index = state.item(
@@ -533,8 +528,7 @@ fn assistant(state: &mut State, message: &MessageRecord) -> Result<(), ReplayErr
         }
         let mut content = MessageContent::empty();
         if failed {
-            // v2's error result includes the recorded structured error, not a
-            // legacy plain-string output or a fabricated generic failure.
+            // A v2 tool error contains a structured error rather than legacy plain text.
             let error = tool_state.get("error").ok_or(ReplayError::InvalidRecords)?;
             if state.track_context {
                 content.parts.push(ContentPart::Text(error.to_string()));
@@ -578,7 +572,6 @@ fn assistant(state: &mut State, message: &MessageRecord) -> Result<(), ReplayErr
             },
             Some(id),
         );
-        // Inline content has no separate native row ID.
         state.session.context_items[index].source_record_id = Some(message.id.clone());
         if let Some(child_session) = child_session(tool_state) {
             state.session.context_items[index]
@@ -615,8 +608,7 @@ fn compaction(state: &mut State, message: &MessageRecord) -> Result<(), ReplayEr
         .limitations
         .insert(Limitation::UnknownCompactionPrompt);
     if usage_present {
-        // One projected billing aggregate, NOT proof of a single model request.
-        // Upstream includes retries/reduction calls and failed calls here.
+        // Upstream compaction billing includes retries, reduction calls and failed calls.
         state
             .limitations
             .insert(Limitation::AggregatedCompactionUsage);
@@ -677,7 +669,6 @@ fn compaction(state: &mut State, message: &MessageRecord) -> Result<(), ReplayEr
                 _ => None,
             },
             rule: Some(CompactionRule::RecentExchange),
-            // The call added above for the compaction's recorded usage.
             summary_call: usage_present.then_some(state.session.model_calls.len()),
             ..CompactionDetails::default()
         },

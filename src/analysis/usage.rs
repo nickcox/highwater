@@ -1,5 +1,3 @@
-//! Reported usage and cost rollups: per-call cumulative series and session subtotals.
-
 use super::*;
 
 #[derive(Debug, Clone, Copy)]
@@ -123,9 +121,8 @@ pub(super) fn usage_rollup(calls: &[NormalizedModelCall]) -> (Vec<UsageSnapshot>
     };
     (snapshots, final_snapshot)
 }
-/// Session subtotals over calls that recorded a value. Unlike the per-call
-/// cumulative series, one unknown call does not hide what was recorded; the
-/// coverage says how many calls each subtotal includes.
+/// Unlike the cumulative series, subtotals still include known calls when other calls report no
+/// usage.
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct SessionUsageSubtotals {
     pub(super) prompt: Option<u64>,
@@ -136,8 +133,8 @@ pub(super) struct SessionUsageSubtotals {
     pub(super) cost_coverage: RecordedCallCoverage,
 }
 
-/// A recorded token subtotal with per-field coverage. Overflow remains unavailable
-/// even if later calls record values that would fit on their own.
+/// A subtotal that overflows stays unavailable even if later calls report values that would fit on
+/// their own.
 #[derive(Debug, Default)]
 pub(crate) struct RecordedTokenSubtotal {
     pub(crate) value: Option<u64>,
@@ -170,8 +167,6 @@ fn add_recorded(total: &mut Option<u64>, overflowed: &mut bool, value: Option<u6
     *total = next;
 }
 
-/// Token subtotals over a session's calls, each with its own coverage. The report and the
-/// session summary both read these, so they count calls the same way.
 #[derive(Debug, Default)]
 pub(crate) struct ReportedTokenSubtotals {
     pub(crate) prompt: RecordedTokenSubtotal,
@@ -186,7 +181,6 @@ pub(crate) fn reported_token_subtotals(calls: &[NormalizedModelCall]) -> Reporte
     let mut subtotals = ReportedTokenSubtotals::default();
     for usage in calls.iter().map(|call| &call.reported_usage) {
         let failed_attempt = usage.placeholder.is_some();
-        // A prompt total is returned only when it is complete.
         let prompt = usage.prompt().total();
         subtotals.prompt.record(prompt, failed_attempt);
         subtotals.fresh_input.record(usage.input, failed_attempt);

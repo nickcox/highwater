@@ -76,7 +76,6 @@ fn duration(timing: &CallTiming) -> Option<u64> {
         .filter(|ms| *ms > 0 && *ms <= MAX_SAFE_JSON_INTEGER)
 }
 
-/// Reported output, including reasoning, per second of the call.
 fn rate(call: &NormalizedModelCall, ms: u64) -> Option<f64> {
     call.reported_usage
         .output
@@ -104,7 +103,6 @@ mod tests {
         assert_eq!(timing.duration_ms, Some(2000));
         assert_eq!(timing.effective_output_tokens_per_second, Some(50.0));
         assert_eq!(timing.basis, Some("vscode-copilot-trace-spans"));
-        // Without a trace span there is no start instant.
         call.timestamps.started_at_ms = None;
         let timing = super::call_timing(&call, Harness::VsCodeCopilot);
         assert_eq!(timing.duration_ms, None);

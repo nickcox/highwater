@@ -1,17 +1,13 @@
-//! The reconstructed vocabularies and the settings of each Claude tokenizer generation
-//! (ctok's `main.py`: `FAMILIES` and `TokenizerModel`).
+//! See `FAMILIES` and `TokenizerModel` in ctok's `main.py` for the vocabulary and frame settings.
 
 use super::normalize::{BOW, CAPS, EOW, SHIFT};
 use rustc_hash::FxHashMap;
 use serde::Deserialize;
 use std::{collections::HashSet, sync::OnceLock};
 
-/// A Claude tokenizer generation, as ctok's families divide them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Generation {
-    /// Claude 3 to Opus 4.6.
     V3,
-    /// Opus 4.7.
     V4_7,
     /// Opus 4.8, Sonnet 5 and Fable 5, which reuse the v4.7 vocabulary under a different
     /// message frame.
@@ -22,7 +18,6 @@ pub(crate) enum Generation {
 }
 
 impl Generation {
-    /// Whether the message frame absorbs trailing ASCII whitespace, so it costs nothing.
     pub(super) fn absorbs_trailing_whitespace(self) -> bool {
         self == Self::V5
     }
@@ -43,9 +38,7 @@ pub(super) struct Model {
     pub allcaps_min: Option<usize>,
     /// Whether the message frame ends in a ⟨bow⟩ that absorbs one leading space.
     pub frame_bow: bool,
-    /// Single-character pieces, which cost one token wherever no longer piece covers them.
     pub unit_pieces: HashSet<char>,
-    /// Byte sequences that are one token, for characters no piece covers.
     pub byte_tokens: HashSet<Vec<u8>>,
     pub byte_max_len: usize,
     pub trie: ReverseTrie,
@@ -149,7 +142,6 @@ fn build(source: &str, frame_bow: bool) -> Model {
 const V3_SOURCE: &str = include_str!("../../../../data/tokenization/claude-v3.json");
 const V4_7_SOURCE: &str = include_str!("../../../../data/tokenization/claude-v4.7.json");
 
-/// Built on first use and shared.
 pub(super) fn model(generation: Generation) -> &'static Model {
     static V3: OnceLock<Model> = OnceLock::new();
     static V4_7: OnceLock<Model> = OnceLock::new();

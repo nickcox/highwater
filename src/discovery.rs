@@ -1,5 +1,3 @@
-//! Shared stamps and listing cache for session file discovery.
-
 use std::{
     collections::{HashMap, HashSet},
     fs, io,
@@ -18,7 +16,6 @@ pub(crate) enum DiscoveryError {
     Cancelled,
 }
 
-/// A size and modification time, used to tell whether a file changed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FileStamp {
     pub byte_size: u64,
@@ -38,7 +35,6 @@ impl FileStamp {
     }
 }
 
-/// A discovered session file whose listing can be cached.
 pub(crate) trait ListedFile {
     fn path(&self) -> &Path;
     fn stamp(&self) -> FileStamp;
@@ -49,8 +45,6 @@ pub(crate) trait ListedFile {
 
 type ListingKey = (FileStamp, Option<FileStamp>);
 
-/// Listings keyed by path and stamps, so an unchanged session is not read again on every
-/// catalogue refresh.
 pub(crate) struct ListingCache<L> {
     entries: HashMap<PathBuf, (ListingKey, L)>,
     #[cfg(test)]
@@ -99,7 +93,6 @@ impl<L: Clone> ListingCache<L> {
         self.entries.clear();
     }
 
-    /// Forget files that were not found by the latest discovery.
     pub(crate) fn retain(&mut self, files: &[impl ListedFile]) {
         let current: HashSet<&Path> = files.iter().map(ListedFile::path).collect();
         self.entries
@@ -195,7 +188,6 @@ mod tests {
     }
 }
 
-/// Keep catalogue prompts small without splitting a Unicode character.
 pub(crate) fn compact_prompt(text: &str) -> Option<String> {
     compact_prompt_with_limit(text, 300)
 }

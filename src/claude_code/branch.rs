@@ -1,5 +1,4 @@
-//! Active branch selection. The rules are in docs/sources/claude-code.md, "Active branch";
-//! they are kept in this one module so a later way of showing several branches can replace it.
+//! See "Active branch" in docs/sources/claude-code.md.
 
 use super::records::Record;
 use crate::domain::SourceError;
@@ -10,7 +9,6 @@ fn invalid(message: impl Into<String>) -> SourceError {
 }
 
 pub(super) struct Branch {
-    /// Record indexes on the active branch, in conversation order.
     pub indexes: Vec<usize>,
     /// A compaction boundary's `logicalParentUuid` named the boundary, a record after it or a
     /// record not in the file, so the branch continued from the last record before the
@@ -18,7 +16,6 @@ pub(super) struct Branch {
     pub repaired_compaction_link: bool,
 }
 
-/// The active branch.
 pub(super) fn select(records: &[Record]) -> Result<Branch, SourceError> {
     let mut by_uuid = HashMap::new();
     for (index, record) in records.iter().enumerate() {
@@ -34,7 +31,6 @@ pub(super) fn select(records: &[Record]) -> Result<Branch, SourceError> {
             .copied()
             .ok_or_else(|| invalid(format!("broken parent link: missing record {uuid}")))
     };
-    // Validate the whole graph, including branches that are not selected.
     let mut children: HashMap<usize, Vec<usize>> = HashMap::new();
     for (index, record) in records.iter().enumerate() {
         if record.uuid().is_none() {
@@ -117,7 +113,6 @@ pub(super) fn select(records: &[Record]) -> Result<Branch, SourceError> {
     })
 }
 
-/// Whether `ancestor` is `index` or one of its parents. The parent graph is acyclic here.
 fn descends_from(
     records: &[Record],
     lookup: &impl Fn(&str) -> Result<usize, SourceError>,
@@ -142,9 +137,8 @@ fn last_record_before(records: &[Record], index: usize) -> Option<usize> {
         .rposition(|record| record.uuid().is_some())
 }
 
-/// A tool result whose parent's response continued in a later record. Parallel
-/// tool calls write one result as a child of the response's earlier record, so
-/// it has no children of its own without being the end of a branch.
+/// A parallel tool result can be a child of an earlier response record, with no children of its
+/// own, without ending a branch.
 fn is_side_tool_result(
     records: &[Record],
     by_uuid: &HashMap<&str, usize>,
@@ -170,8 +164,6 @@ fn is_side_tool_result(
     })
 }
 
-/// Tool results that are not on the chain, whose tool call is in a response on
-/// the chain, go after that response's last record, in file order.
 fn attach_parallel_tool_results(records: &[Record], chain: Vec<usize>) -> Vec<usize> {
     let on_chain: HashSet<usize> = chain.iter().copied().collect();
     let mut response_of_tool = HashMap::new();

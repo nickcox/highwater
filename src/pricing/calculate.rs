@@ -1,9 +1,7 @@
-//! Cost from token counts and per-million rates, choosing the long-prompt tier that applies.
-
 use super::table::Rates;
 
-/// Token counts for one call. `output_high` exceeds `output_low` only when the
-/// source did not record whether its output counter already includes reasoning.
+/// The output range accounts for uncertainty about whether the recorded output already includes
+/// reasoning.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct TokenCounts {
     pub input: u64,

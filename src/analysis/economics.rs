@@ -23,8 +23,8 @@ enum Policy {
     OpenAiResponses,
     OpenAiCodexResponses,
     GithubCopilotResponses,
-    /// Claude through VS Code Copilot. Copilot's trace records split cache reads and writes
-    /// from the input as Anthropic does. Only VS Code Copilot sessions use it.
+    /// VS Code Copilot's Claude traces separate cache reads and writes from uncached input, as
+    /// Anthropic does.
     GithubCopilotMessages,
 }
 
@@ -135,8 +135,6 @@ impl Policy {
     }
 }
 
-/// Derive reported-call economics from audited provider/API shapes.
-/// Unknown targets remain unsupported even when their raw usage fields are present.
 #[cfg(test)]
 pub(crate) fn derive(calls: &[NormalizedModelCall]) -> (Vec<CallEconomics>, EconomicsSummary) {
     derive_with_cost_basis(calls, CostBasis::PiModelRates)
@@ -173,7 +171,6 @@ pub(crate) fn derive_usage_only(
             _ => Policy::identify(&call.target),
         };
         let mut derived = derive_with(call, policy);
-        // A call without an audited policy stays unsupported throughout.
         if derived.policy_id.is_none() {
             return derived;
         }
@@ -707,10 +704,8 @@ mod tests {
             Some("github-copilot-messages-cache-v1")
         );
         assert_eq!(derived[0].prompt_tokens, Some(42_471));
-        // Pi's own economics leave the same target unsupported.
         let (pi, _) = derive(std::slice::from_ref(&call));
         assert_eq!(pi[0].policy_id, None);
-        // A call with no recorded API has no policy, and stays wholly unsupported.
         call.target.api = None;
         let (derived, _) = derive_usage_only(std::slice::from_ref(&call));
         assert_eq!(derived[0].policy_id, None);
@@ -732,7 +727,6 @@ mod tests {
         .session
         .model_calls;
         let (derived, summary) = derive_usage_only(&calls);
-        // msg_s6_2: 1 uncached, 400 read, 30 written.
         let second = &derived[1];
         assert_eq!(
             second.policy_id.as_deref(),

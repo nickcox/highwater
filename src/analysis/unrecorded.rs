@@ -1,18 +1,7 @@
-//! Request content a source does not record, inferred from reported usage.
-//!
-//! Claude Code, OpenCode and VS Code Copilot's session files do not record the system prompt or
-//! tool definitions they send, Codex's do not record its built-in tool definitions, and
-//! Copilot's do not record any of its tool definitions.
-//! At the first call of a segment that reports its input, that content is the reported
-//! input less the estimates of the call's recorded items, because the call has little else
-//! in context. A segment starts at the first call, at each compaction and at each change of
-//! model, since each can change the unrecorded content. It also starts at a Codex response
-//! that ran web searches, because their results stay in the context without being recorded.
-//! A failed attempt (such as Claude Code's `<synthetic>` error message) never reached a
-//! model, so its model is ignored. The item stays in context to the end of its segment; for
-//! VS Code Copilot, and from a web-search response, it also covers the segment's calls before
-//! the measuring call. Pi records its system context, so it is left out
-//! (see docs/data-semantics.md, "Pi system context").
+//! Readers can omit system prompts, tool definitions or web search results. Estimate the missing
+//! content from the first measurable call in each segment. Do not carry an estimate across changes
+//! in model, compaction, tool loadout or a Codex web search. Pi records its system context, so it
+//! is excluded. See "Pi system context" in docs/data-semantics.md.
 
 use super::tokenization::{ProfileRegistry, TokenCoverage, TokenizationPolicy};
 use crate::domain::{
@@ -21,7 +10,6 @@ use crate::domain::{
 };
 use std::collections::{BTreeMap, HashMap};
 
-/// Estimates go into `registry`, which the analysis keeps, so it does not tokenize these items again.
 pub(super) fn add_unrecorded_context(
     session: &mut NormalizedSession,
     registry: &mut ProfileRegistry,
@@ -55,9 +43,8 @@ pub(super) fn add_unrecorded_context(
             measure(&items, registry, policy, &calls[position]).map(|result| (position, result))
         });
         if let Some((anchor, Some(item))) = measured {
-            // A Copilot session file reports input only on a request's last call, so the
-            // segment's earlier calls, which carried the same system prompt and tools, start
-            // with the content measured later.
+            // VS Code Copilot reports input only on the last call. Web search results can only be
+            // measured after the call that ran the search.
             let first =
                 if session.source.kind == Harness::VsCodeCopilot || is_web_search(&calls[start]) {
                     start
@@ -82,17 +69,14 @@ pub(super) fn add_unrecorded_context(
     session.context_items.splice(..0, new_items);
 }
 
-/// The model a call was sent to, or `None` for a failed attempt, which did not reach one.
 fn reached_model(call: &NormalizedModelCall) -> Option<&Option<String>> {
     super::reached_a_model(call).then_some(&call.target.model)
 }
 
-/// A response that ran web searches, whose usage adds up several requests.
 fn is_web_search(call: &NormalizedModelCall) -> bool {
     call.stop_reason.as_deref() == Some("web-search-aggregate")
 }
 
-/// `model` is the segment's model so far, from its first call that reached one.
 fn starts_segment(model: Option<&Option<String>>, call: &NormalizedModelCall) -> bool {
     call.compaction_before.is_some()
         || is_web_search(call)
@@ -196,8 +180,6 @@ mod tests {
         );
         assert!(unrecorded(&session).is_empty());
 
-        // A call whose loadout is unknown starts its own segment, so its content is not
-        // spread over the calls whose loadout is known.
         let mut session = claude_code("compaction");
         session.model_calls[0].tool_loadout_known = true;
         add_unrecorded_context(
@@ -221,8 +203,6 @@ mod tests {
             TokenizationPolicy::Heuristic,
         );
         let items = unrecorded(&session);
-        // Calls 1 and 2 use one model; only call 2 reports its input. Call 3 changes model
-        // and reports none, so it measures nothing.
         assert_eq!(items.len(), 1);
         assert_eq!(
             items[0].presence,
@@ -250,7 +230,6 @@ mod tests {
                 (lifetime.first_call, lifetime.last_call)
             })
             .collect();
-        // The search response is not measured, but the item measured after it covers it.
         assert_eq!(spans, [(1, 1), (2, 3), (4, 4)]);
         let second = unrecorded(&session)[1];
         assert_eq!(second.metadata["measuredAtCall"], "3");
@@ -272,7 +251,6 @@ mod tests {
                 (lifetime.first_call, lifetime.last_call)
             })
             .collect();
-        // One before the compaction and one measured again at the call after it.
         assert_eq!(spans, [(1, 3), (4, 4)]);
         for call in &session.model_calls {
             assert_eq!(
@@ -286,7 +264,6 @@ mod tests {
             );
             assert!(call.context_item_ids[0].starts_with("unrecorded-context:"));
         }
-        // The first item is the first call's reported input less its recorded items.
         let first = &session.model_calls[0];
         let reported = first.reported_usage.prompt().total();
         let mut registry = ProfileRegistry::default();

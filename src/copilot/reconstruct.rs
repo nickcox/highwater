@@ -1,5 +1,4 @@
-//! Turns a Copilot session's event log into normalised model calls, context items and
-//! compactions. docs/sources/copilot.md describes the rules.
+//! See docs/sources/copilot.md for the reconstruction rules.
 
 use crate::{
     claude_code::reconstruct::assistant_label,
@@ -22,21 +21,16 @@ pub(crate) struct Reconstruction {
     pub records: usize,
 }
 
-/// The model call of the assistant turn in progress.
 struct OpenCall {
     call: usize,
     /// The usage record's `apiCallId`, which its `assistant.message` repeats.
     api_call_id: Option<String>,
-    /// Whether the `assistant.message` has been read, even without a response item.
     has_message: bool,
 }
 
-/// A compaction that has started and not yet been applied.
 struct CompactionStart {
     attempt: Option<String>,
-    /// The items in context when it started, in order.
     items: Vec<usize>,
-    /// The first call made after it started.
     next_call: usize,
     background: bool,
 }
@@ -185,24 +179,19 @@ struct State {
     version: Option<String>,
     items: Vec<NormalizedContextItem>,
     item_indexes: HashMap<Arc<str>, usize>,
-    /// Items in context for the next call, in order. System messages come first.
+    /// System messages precede conversation items.
     active: Vec<usize>,
     calls: Vec<NormalizedModelCall>,
-    /// Whether an assistant turn is in progress.
     in_turn: bool,
     open: Option<OpenCall>,
     user_turns: UserTurns,
     reply: Option<(usize, Option<i64>)>,
-    /// Tool name and arguments by tool-call ID, for labelling results.
     tool_calls: HashMap<String, (String, Value)>,
-    /// The model call that requested each tool call.
     tool_call_owner: HashMap<String, usize>,
-    /// The latest content of each skill, by name.
     skills: HashMap<String, String>,
     compactions: Vec<NormalizedCompaction>,
     next_compaction: Option<String>,
-    /// The compaction in progress. A background compaction runs while later calls add to the
-    /// context.
+    /// A background compaction runs while later calls add to the context.
     compaction_start: Option<CompactionStart>,
     limitations: BTreeSet<Limitation>,
 }
@@ -212,8 +201,7 @@ pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstructio
     replay(text, fallback_id, true)
 }
 
-/// `text` is the session's `events.jsonl`. An unfinished last line (no `\n` after it) is
-/// skipped. `fallback_id` is used when `session.start` has no session ID.
+/// Ignore an invalid final line without `\n` because Copilot may still be writing it.
 pub(super) fn replay(
     text: &str,
     fallback_id: &str,
@@ -424,7 +412,6 @@ impl State {
         }
     }
 
-    /// Adds an item without putting it in the context. The same ID is the same item.
     fn add(&mut self, item: NormalizedContextItem) -> usize {
         if let Some(index) = self.item_indexes.get(&item.id) {
             return *index;
@@ -435,7 +422,6 @@ impl State {
         index
     }
 
-    /// Adds an item and puts it at the end of the context.
     fn insert(&mut self, item: NormalizedContextItem) -> usize {
         let index = self.add(item);
         if !self.active.contains(&index) {
@@ -444,7 +430,6 @@ impl State {
         index
     }
 
-    /// The number of system messages at the front of the context.
     fn system_count(&self) -> usize {
         self.active
             .iter()
@@ -452,7 +437,6 @@ impl State {
             .count()
     }
 
-    /// A system message replaces the one before it, unless it repeats it exactly.
     fn apply_system(&mut self, line: usize, data: &Value) {
         let Some(content) = text(data, "content") else {
             return;
@@ -480,8 +464,8 @@ impl State {
         self.active.insert(0, index);
     }
 
-    /// The model is sent `transformedContent` (the message with the date and any attached
-    /// context); the label uses the text the user typed.
+    /// `transformedContent` is what the model received, including the date and attached context,
+    /// not what the user typed.
     fn apply_user(&mut self, line: usize, data: &Value, at: Option<i64>) {
         let prompt = super::prompt_record(data);
         let injected = matches!(prompt, PromptRecord::Excluded(PromptExclusion::Harness));
@@ -612,9 +596,8 @@ impl State {
         self.insert(skill);
     }
 
-    /// The call of the turn in progress, or a new one with the context as it is now. A
-    /// usage record and the message it belongs to share an `apiCallId`; a second one in the
-    /// same turn is another call.
+    /// The usage record and its message share an `apiCallId`. A second ID within the same turn
+    /// represents another call.
     fn call_for(&mut self, line: usize, api_call_id: Option<&str>, at: Option<i64>) -> usize {
         if let Some(open) = &self.open {
             let same = match (open.api_call_id.as_deref(), api_call_id) {
@@ -820,8 +803,8 @@ impl State {
             },
             bytes,
         ));
-        // Encrypted reasoning is sent back with later calls. Its size is the reported
-        // reasoning tokens, and it comes before the response's text and tool calls.
+        // Copilot sends encrypted reasoning back with later calls, so its size comes from the
+        // reported reasoning count.
         if let (true, Some(tokens)) = (thinking_reported, reasoning) {
             let thinking = NormalizedContextItem::reported_thinking(
                 format!("copilot:thinking:{line}"),
@@ -893,9 +876,8 @@ impl State {
         self.insert(result);
     }
 
-    /// Removes the oldest conversation messages, or all of them, keeping the system
-    /// messages. A response's reported reasoning comes before it and goes with it, and is
-    /// not counted.
+    /// Reasoning goes with its response and does not count as a separate message when removing
+    /// older messages.
     fn remove_oldest(&mut self, messages: Option<u64>) {
         let systems = self.system_count();
         let mut remaining = messages.unwrap_or(u64::MAX);
@@ -920,7 +902,6 @@ impl State {
         }
         let attempt = text(data, "compactionAttemptId");
         let start = start.filter(|start| start.attempt.is_none() || start.attempt == attempt);
-        // The summariser was sent the context as it was when the compaction started.
         let summarised = start
             .as_ref()
             .map_or_else(|| self.active.clone(), |start| start.items.clone());
@@ -932,7 +913,6 @@ impl State {
             return;
         }
         let systems = self.system_count();
-        // Where the compaction started: just after the last item that was in context then.
         let end = match &start {
             Some(start) => {
                 let items: HashSet<usize> = start.items.iter().copied().collect();
@@ -978,8 +958,6 @@ impl State {
             cut -= 1;
         }
         let sources: Vec<usize> = self.active.drain(systems..cut).collect();
-        // What remains up to where it started is what it kept; later items were added while
-        // it ran.
         let kept_end = end.max(systems) - sources.len();
         let retained_item_ids: Vec<String> = self.active[systems..kept_end]
             .iter()
@@ -1046,10 +1024,8 @@ impl State {
         self.next_compaction = Some(summary_item_id);
     }
 
-    /// The compaction's own call, from `compactionTokensUsed`, with `summarised` as its
-    /// context. It is added when the compaction is applied, so a background compaction's
-    /// call comes after the calls made while it ran, although it started before them.
-    /// One that covers several requests is marked as an aggregate. Returns its index.
+    /// The summariser's usage arrives when the compaction is applied, so its call follows the calls
+    /// made while it ran even though it started before them.
     fn compaction_call(
         &mut self,
         line: usize,
@@ -1147,7 +1123,6 @@ impl State {
     }
 }
 
-/// The API a call used, from the endpoint its usage record names.
 fn api(usage: &Value) -> Option<String> {
     match usage.get("apiEndpoint").and_then(Value::as_str)? {
         "/responses" | "ws:/responses" => Some("openai-responses".into()),
@@ -1228,7 +1203,6 @@ fn reported_cost(usage: &Value) -> ReportedCost {
     }
 }
 
-/// Who an event belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Origin {
     Main,

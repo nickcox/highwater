@@ -1,6 +1,3 @@
-//! Finds sessions under a Copilot home folder and reads the few fields the catalogue shows,
-//! without reconstructing the conversation.
-
 use super::reconstruct::{origin, Origin};
 use crate::discovery::{DiscoveryError, FileStamp, ListedFile};
 use serde_json::Value;
@@ -14,7 +11,6 @@ use std::{
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SessionFile {
-    /// Canonical path of the session's `events.jsonl`, inside the Copilot home folder.
     pub path: PathBuf,
     pub stamp: FileStamp,
     /// The `workspace.yaml` beside it, which holds the title. `None` when it is missing.
@@ -22,12 +18,10 @@ pub(crate) struct SessionFile {
     pub modified: Option<SystemTime>,
 }
 
-/// The fields of `workspace.yaml` that Highwater uses.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Workspace {
     pub id: Option<String>,
     pub cwd: Option<String>,
-    /// The session's title, named by the user or by Copilot.
     pub name: Option<String>,
     /// `github/autopilot` for the Copilot app, `github/cli` for the CLI.
     pub client_name: Option<String>,
@@ -40,8 +34,8 @@ pub(crate) struct Listing {
     pub git_branch: Option<String>,
     pub git_branches: Vec<String>,
     pub workspace: Workspace,
-    /// Whether the main agent recorded the usage of any call. A session without one has
-    /// nothing to chart; most are sessions Copilot opened for its own use.
+    /// Most sessions without a main agent's recorded usage are sessions Copilot opened for its own
+    /// use.
     pub has_responses: bool,
 }
 
@@ -101,8 +95,7 @@ fn session_file(home: &Path, folder: &Path) -> Result<Option<SessionFile>, Disco
     }))
 }
 
-/// Reads `workspace.yaml` from a session folder. A missing or unreadable file, or one that
-/// is not a regular file (such as a symbolic link), gives no fields.
+/// Do not follow a `workspace.yaml` symlink when reading a session's title.
 pub(crate) fn read_workspace(folder: &Path) -> Workspace {
     let path = folder.join("workspace.yaml");
     if !fs::symlink_metadata(&path).is_ok_and(|metadata| metadata.is_file()) {
@@ -181,8 +174,6 @@ fn scalar(value: &str) -> Option<String> {
     Some(value.trim().to_owned()).filter(|value| !value.is_empty())
 }
 
-/// Reads catalogue fields and branches, including branches recorded on resume.
-/// Only lines that can matter are parsed.
 pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
     let folder = file.path.parent().unwrap_or(&file.path);
     let mut listing = Listing {
@@ -250,8 +241,6 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
     Ok(listing)
 }
 
-/// Listings keyed by path and file stamps, so an unchanged session is not read again on
-/// every catalogue refresh.
 pub(crate) type ListingCache = crate::discovery::ListingCache<Listing>;
 
 impl ListedFile for SessionFile {

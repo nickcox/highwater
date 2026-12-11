@@ -1,6 +1,5 @@
-//! Writes, for each step between two consecutive Claude calls in the local sessions, the
-//! reported prompt growth and Highwater's estimate for each item added. Driven by
-//! `scripts/measure-claude-usage.py`; the export holds sizes and item kinds, never content.
+//! `scripts/measure-claude-usage.py` consumes this export. It contains sizes and item kinds, never
+//! content.
 
 use super::*;
 use crate::domain::{ModelTarget, TokenizationPayload};
@@ -47,8 +46,6 @@ fn is_claude(model: Option<&str>) -> bool {
     model.is_some_and(|model| claude_keeps_prior_thinking(model).is_some())
 }
 
-/// A step is kept when both calls are to the same Claude model, the second call only adds
-/// items (no compaction, nothing dropped) and both report their prompt size.
 #[test]
 #[ignore = "reads local sessions; run through scripts/measure-claude-usage.py"]
 fn export_claude_usage_steps() {
@@ -98,7 +95,6 @@ fn export_claude_usage_steps() {
             ) else {
                 continue;
             };
-            // The part of each estimate that comes from image sizes, fitted separately.
             let target = ModelTarget {
                 model: current.model.clone(),
                 ..ModelTarget::default()

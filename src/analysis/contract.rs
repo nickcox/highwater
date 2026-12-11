@@ -485,7 +485,6 @@ fn export_live_contract() {
         ),
     ));
 
-    // These fail in Rust, before any successful JSON reaches TypeScript.
     let mut dangling = fake_session();
     dangling.model_calls[0]
         .context_item_ids
@@ -516,7 +515,6 @@ fn export_live_contract() {
         Err(SourceError::InvalidStructure(_))
     ));
 
-    // Exercise the actual SQLite -> replay -> qualified public DTO path too.
     let temporary = tempfile::tempdir().expect("synthetic OpenCode fixture");
     let database = temporary.path().join("opencode.db");
     let writer = rusqlite::Connection::open(&database).expect("synthetic database");
@@ -554,7 +552,6 @@ fn export_live_contract() {
         .expect("qualified compaction analysis");
     cases.push(("opencode-compaction-auto".into(), compacted));
 
-    // Claude Code transcripts, through the same loader and coverage notice as HTTP.
     let claude_code = |fixture: &str, kind| {
         let loaded = crate::source::load(
             &crate::source::SessionLocator::File(crate::source::FileLocator {
@@ -602,7 +599,6 @@ fn export_live_contract() {
         ),
     ));
 
-    // Codex sessions, plain and compressed, through the same loader and coverage notice as HTTP.
     let codex_home = std::fs::canonicalize("fixtures/codex/home").expect("Codex fixtures");
     for file in crate::codex::discovery::find_files(&codex_home, None).expect("Codex discovery") {
         let loaded = crate::source::load(
@@ -628,7 +624,6 @@ fn export_live_contract() {
         cases.push((format!("codex-{number}-auto"), analysis));
     }
 
-    // Copilot sessions, through the same loader and coverage notice as HTTP.
     let copilot_home = std::fs::canonicalize("fixtures/copilot/home").expect("Copilot fixtures");
     for (number, file) in crate::copilot::discovery::find_files(&copilot_home, None)
         .expect("Copilot discovery")
@@ -736,7 +731,6 @@ fn export_live_contract() {
         push(&mut cases, name, session, TokenizationPolicy::Off);
     }
 
-    // One case per kind of cost assessment, priced from the embedded table.
     for (name, harness, provider, model, recorded_cost, output, timed) in [
         (
             "cost-recorded",
@@ -856,7 +850,6 @@ fn export_live_contract() {
         assert_safe_raw_integers(&json);
         let file = format!("{name}.json");
         if let Some(directory) = &export {
-            // Exactly the serializer used by execute_analysis, not a test-only wire representation.
             fs::write(
                 directory.join(&file),
                 serde_json::to_vec(&analysis).expect("response bytes"),

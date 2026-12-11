@@ -1,6 +1,3 @@
-//! One JSON record per transcript line, with accessors for the fields the
-//! reader uses. Unknown fields and record types are kept, not rejected.
-
 use crate::domain::SourceError;
 use serde_json::Value;
 use std::io::BufRead;
@@ -8,7 +5,6 @@ use std::io::BufRead;
 #[derive(Debug, Clone)]
 pub(super) struct Record {
     pub value: Value,
-    /// Bytes in the source line, excluding its line terminator.
     pub source_bytes: u64,
 }
 
@@ -62,7 +58,6 @@ impl Record {
             .filter(|id| !id.is_empty())
     }
 
-    /// Content blocks; a plain string is returned as `None` here.
     pub fn blocks(&self) -> &[Value] {
         self.message()
             .and_then(|message| message.get("content"))
@@ -95,9 +90,7 @@ impl Record {
     }
 }
 
-/// Claude Code appends one record per line while a session runs, so an
-/// unterminated final line that is not yet valid JSON is still being written and
-/// is skipped. Every newline-terminated line must be valid JSON.
+/// Skip an invalid final line without a newline because Claude Code may still be writing it.
 pub(super) fn parse(mut reader: impl BufRead) -> Result<Vec<Record>, SourceError> {
     let mut records = Vec::new();
     let mut raw = Vec::new();

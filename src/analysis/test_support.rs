@@ -1,5 +1,5 @@
-//! Test-only normalized inputs and controlled estimates. Derivation and serialization
-//! still use the production pipeline; injecting tiny numeric observations avoids huge payloads.
+//! Inject small numeric estimates to exercise the production derivation and serialisation without
+//! large payloads.
 
 use super::*;
 

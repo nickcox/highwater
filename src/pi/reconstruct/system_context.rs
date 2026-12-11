@@ -1,6 +1,5 @@
-//! Logical Pi prompt/loadout replay, independent of conversation summarization.
-//! Pi 1.0.4 transcript helpers ignore `replace`; we retain their append/patch behavior
-//! but mark such records uncertain until a complete checkpoint establishes a baseline.
+//! Pi 1.0.4 ignores `replace` in its transcript helpers. Apply its append and patch rules, but mark
+//! their result uncertain until a complete checkpoint.
 use super::*;
 use std::collections::BTreeMap;
 

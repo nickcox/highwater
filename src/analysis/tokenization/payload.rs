@@ -4,7 +4,6 @@ use crate::domain::{
 };
 use blake3::Hasher;
 
-/// Version of the streaming canonical payload encoding used for fingerprints.
 pub(crate) const PAYLOAD_SCHEMA_VERSION: u32 = 1;
 const PREVIEW_LIMIT: usize = 160;
 const EXPANDED_PREVIEW_LIMIT: usize = 640;
@@ -31,7 +30,6 @@ impl PreviewKind {
     }
 }
 
-/// How a profile writes a payload out for counting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct ProjectionRules {
     pub tool_calls: ToolCallRendering,
@@ -45,21 +43,20 @@ impl ProjectionRules {
     };
 }
 
-/// How an image is counted.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ImageSizing {
-    /// An `[image]` placeholder.
     Placeholder,
     /// Anthropic's rule: the image is scaled down to fit `long_edge` pixels on its longer
     /// side, then costs `width × height ÷ 750` tokens, at most `max_tokens`. An image whose
     /// size is unknown falls back to the placeholder.
-    Claude { long_edge: u32, max_tokens: u64 },
+    Claude {
+        long_edge: u32,
+        max_tokens: u64,
+    },
 }
 
-/// How a tool call is written out for counting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ToolCallRendering {
-    /// The tool's name and the arguments' JSON text.
     NameAndArguments,
     /// The form a Claude model reads: an `invoke` element with one `parameter` element per
     /// argument, string values written as they are rather than JSON-escaped. Measured against
@@ -79,7 +76,6 @@ pub(crate) struct PayloadPreview {
 #[derive(Debug, Clone)]
 pub(crate) struct ProjectedPayload {
     pub text: String,
-    /// Tokens for images, counted from their size rather than from `text`.
     pub image_tokens: u64,
     pub partial: bool,
     pub unavailable: bool,
@@ -89,10 +85,8 @@ pub(crate) struct ProjectedPayload {
 #[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
 pub(crate) struct PayloadFingerprint(pub(crate) blake3::Hash);
 
-/// Fingerprint a payload without materialising a canonical string.
-///
-/// Every field is length-prefixed and every optional/vector value has an
-/// explicit marker, so concatenated values cannot become ambiguous.
+/// Length prefixes and explicit markers for optional fields and vectors prevent ambiguous
+/// concatenations.
 pub(crate) fn payload_fingerprint(payload: &TokenizationPayload) -> PayloadFingerprint {
     let mut hasher = Hasher::new();
     hash_u32(&mut hasher, PAYLOAD_SCHEMA_VERSION);
@@ -100,8 +94,7 @@ pub(crate) fn payload_fingerprint(payload: &TokenizationPayload) -> PayloadFinge
     PayloadFingerprint(hasher.finalize())
 }
 
-/// What a tool result returned, without its tool call ID or tool name, so two calls that
-/// returned the same content have the same hash. `None` for other payloads.
+/// Exclude the call ID and tool name so identical results have the same hash.
 pub(crate) fn tool_result_hash(payload: &TokenizationPayload) -> Option<blake3::Hash> {
     let TokenizationPayload::ToolResult {
         content, is_error, ..
@@ -115,8 +108,6 @@ pub(crate) fn tool_result_hash(payload: &TokenizationPayload) -> Option<blake3::
     Some(hasher.finalize())
 }
 
-/// Hex is retained only as a test helper; the analysis hot path keeps
-/// `PayloadFingerprint` as a fixed-size in-memory key.
 #[cfg(test)]
 pub(crate) fn payload_hash(payload: &TokenizationPayload) -> String {
     payload_fingerprint(payload).0.to_hex().to_string()
@@ -214,8 +205,8 @@ pub(crate) fn preview_payload(payload: &TokenizationPayload) -> PayloadPreview {
         | TokenizationPayload::BranchSummary(summary) => {
             bounded_preview(summary, PreviewKind::Summary)
         }
-        // Thinking has no readable text here: its content is the provider's encrypted
-        // copy, and a recorded summary stays with the response item.
+        // The provider returns thinking in encrypted form. The recorded summary is separate and
+        // stays with the response.
         TokenizationPayload::ReportedThinking { tokens, .. } => bounded_preview(
             &format!("{tokens} reasoning tokens reported for this response"),
             PreviewKind::Summary,
@@ -554,7 +545,6 @@ pub(crate) fn project_payload(
         }
         TokenizationPayload::CompactionSummary(summary) => (summary.clone(), false, false),
         TokenizationPayload::BranchSummary(summary) => (summary.clone(), false, false),
-        // Counted from the reported size by the registry, never from text.
         TokenizationPayload::ReportedThinking { .. }
         | TokenizationPayload::UnrecordedContext { .. } => (String::new(), false, false),
         TokenizationPayload::Unavailable => {
@@ -573,8 +563,8 @@ pub(crate) fn project_payload(
     }
 }
 
-/// An image's tokens under Anthropic's sizing rule, or the `[image]` placeholder. Either way
-/// the estimate is partial: the rule is documented, not measured per image.
+/// The estimate is partial because Anthropic's rule is documented but has not been measured per
+/// image.
 fn project_image(
     image: &crate::domain::ImageDescriptor,
     sizing: ImageSizing,
@@ -649,7 +639,6 @@ fn tool_reference(name: &str) -> String {
     format!("[tool reference: {name}]")
 }
 
-/// A tool call as Claude reads it, or `None` when the arguments are not a JSON object.
 fn claude_invoke(name: &str, arguments: &str) -> Option<String> {
     let serde_json::Value::Object(arguments) = serde_json::from_str(arguments).ok()? else {
         return None;
@@ -818,7 +807,7 @@ fn hash_image(hasher: &mut Hasher, image: &crate::domain::ImageDescriptor) {
         hash_u64(hasher, u64::from(width));
         hash_u64(hasher, u64::from(height));
     }
-    // Keep the historical tag: only the Rust field name changed; encoding is v3.
+    // Keep the v3 tag to preserve fingerprints.
     match image.encoded_data_length {
         Some(value) => {
             hasher.update(b"byte-length");
@@ -995,12 +984,9 @@ mod tests {
 
     #[test]
     fn claude_images_are_counted_from_their_size_after_scaling() {
-        // Within the limits: width × height ÷ 750, rounded up.
         assert_eq!(claude_image_tokens(1000, 1000, 1568, 1600), 1334);
         assert_eq!(claude_image_tokens(200, 200, 1568, 1600), 54);
-        // A long side over the limit is scaled down to it first.
         assert_eq!(claude_image_tokens(3136, 784, 1568, 1600), 820);
-        // The token limit applies after that.
         assert_eq!(claude_image_tokens(1568, 1568, 1568, 1600), 1600);
         assert_eq!(claude_image_tokens(2576, 1449, 2576, 4784), 4784);
         assert_eq!(claude_image_tokens(1920, 1080, 2576, 4784), 2765);
@@ -1128,7 +1114,6 @@ mod tests {
             project_payload(&object, &ModelTarget::default(), ProjectionRules::GENERIC).text,
             "Checking.\nbash\n{\"command\":\"echo \\\"hi\\\"\\nls\",\"timeout\":5}"
         );
-        // Arguments that are not a JSON object are counted as they were recorded.
         for arguments in ["[1, 2]", "not json"] {
             assert_eq!(
                 project_payload(

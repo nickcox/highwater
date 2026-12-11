@@ -1,6 +1,3 @@
-//! Closed analysis vocabularies; wire DTOs remain strings at explicit assembly boundaries.
-//! Diagnostic ordering is lexical by wire spelling, not enum declaration order.
-
 use std::cmp::Ordering;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -18,13 +15,9 @@ pub(crate) enum DiagnosticCode {
     MissingSystemPrompt,
     MissingToolDefinitions,
     NegativeResidual,
-    /// Thinking produced by another model, which the target model does not read.
     ThinkingNotReadByModel,
-    /// A tool reference loads a tool definition into the request that is not recorded.
     UnrecordedToolDefinition,
-    /// An image counted from its size by the provider's documented rule.
     EstimatedImageSize,
-    /// A size derived from a call's reported input rather than counted.
     InferredFromReportedUsage,
 }
 

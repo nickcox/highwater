@@ -1,6 +1,3 @@
-//! Finds transcripts under a Claude Code projects directory and reads the few
-//! fields the catalogue shows, without reconstructing the conversation.
-
 use super::FileKind;
 use crate::discovery::{DiscoveryError, FileStamp, ListedFile};
 use serde_json::Value;
@@ -19,7 +16,6 @@ pub(super) const ACTIVITY_CHUNK_BYTES: usize = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct TranscriptFile {
-    /// Canonical path inside the configured root.
     pub path: PathBuf,
     pub kind: FileKind,
     pub stamp: FileStamp,
@@ -36,18 +32,14 @@ pub(crate) struct Listing {
     pub git_branches: Vec<String>,
     pub session_id: Option<String>,
     pub agent_id: Option<String>,
-    /// The latest custom title, otherwise the latest generated title.
     pub title: Option<String>,
-    /// The first `cwd` on a conversation record. The project directory's name is
-    /// not used, because it is wrong after the session has been relocated.
+    /// A relocated session can still be under its original project directory. Read `cwd` from the
+    /// transcript instead.
     pub working_directory: Option<String>,
-    /// The first conversation record's timestamp, as written.
     pub started_at: Option<String>,
-    /// The last conversation record's timestamp, as written.
     pub last_activity_at: Option<String>,
     pub subagent: Option<SubagentMetadata>,
-    /// Whether any assistant record appears. A transcript without one, such as a session
-    /// closed before its first prompt was sent, has nothing to chart.
+    /// A transcript closed before the first prompt was sent can have no responses to chart.
     pub has_responses: bool,
 }
 
@@ -105,7 +97,6 @@ pub(crate) fn find_files(
     Ok(files)
 }
 
-/// The directories directly inside `path`, not following symbolic links.
 fn directories(path: &Path) -> Result<Vec<PathBuf>, DiscoveryError> {
     let mut output = Vec::new();
     for entry in entries(path)? {
@@ -159,7 +150,6 @@ fn transcript(
     }))
 }
 
-/// `agent-x.jsonl` has its metadata in `agent-x.meta.json`.
 fn metadata_path(transcript: &Path) -> PathBuf {
     let stem = transcript
         .file_stem()
@@ -168,9 +158,8 @@ fn metadata_path(transcript: &Path) -> PathBuf {
     transcript.with_file_name(format!("{stem}.meta.json"))
 }
 
-/// Read the catalogue fields from one transcript. Lines are only parsed when a
-/// cheap text check says they can hold a needed field. An unfinished or invalid
-/// line is skipped: the full reader decides whether the transcript is valid.
+/// Use a cheap text check before parsing large records. Leave invalid lines to the full reader so
+/// they do not prevent listing.
 pub(crate) fn read_listing(file: &TranscriptFile) -> io::Result<Listing> {
     let mut reader = BufReader::new(fs::File::open(&file.path)?);
     let mut listing = Listing::default();
@@ -279,7 +268,6 @@ pub(crate) fn read_listing(file: &TranscriptFile) -> io::Result<Listing> {
     Ok(listing)
 }
 
-/// Read backwards, retaining at most one complete line and a fixed-size chunk.
 fn last_activity(path: &Path) -> io::Result<Option<String>> {
     let mut file = fs::File::open(path)?;
     let mut position = file.seek(SeekFrom::End(0))?;
@@ -336,7 +324,6 @@ fn string_field(line: &str, key: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// A missing or unreadable metadata file leaves every field empty.
 fn read_subagent_metadata(path: &Path) -> SubagentMetadata {
     let read = || -> Option<Value> {
         let mut bytes = Vec::new();

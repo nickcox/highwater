@@ -37,14 +37,12 @@ pub(crate) enum TokenizerFamily {
     ClaudeV4_7,
     ClaudeV4_8,
     ClaudeV5,
-    /// Gemini 3 and 4, counted with the Gemma 4 vocabulary.
     Gemini,
     CharacterHeuristic,
     Unavailable,
 }
 
 impl TokenizerFamily {
-    /// The Claude tokenizer generation, for the Claude families.
     pub(crate) fn claude_generation(self) -> Option<super::claude::Generation> {
         use super::claude::Generation;
         match self {
@@ -91,7 +89,6 @@ pub(crate) enum TokenizationMethod {
     ModelTokenizer,
     ApiSerializationEstimate,
     CharacterHeuristic,
-    /// A size the provider reported, such as a response's reasoning tokens.
     ReportedUsage,
     Unavailable,
 }
@@ -196,10 +193,8 @@ impl TokenizationProfile {
         &self.projection_target
     }
 
-    /// How payloads are written out for this profile's tokenizer. Claude models read tool
-    /// calls as `invoke` elements, and their image limits are from Anthropic's documentation:
-    /// 1,568 px and about 1,600 tokens up to Opus 4.6 and Sonnet 4.6, 2,576 px and 4,784
-    /// tokens from Opus 4.7 and Sonnet 5.
+    /// Claude image limits come from Anthropic's documentation: 1,568 px and about 1,600 tokens up
+    /// to Opus 4.6 and Sonnet 4.6, then 2,576 px and 4,784 tokens from Opus 4.7 and Sonnet 5.
     pub(crate) fn projection_rules(&self) -> super::ProjectionRules {
         use super::{ImageSizing, ProjectionRules, ToolCallRendering};
         let images = match self.family {
@@ -260,7 +255,6 @@ pub(crate) fn resolve_profile(
         );
     }
 
-    // The same holds for Gemini models.
     if let Some(rule) = target.model.as_deref().and_then(gemini_rule) {
         return build_profile(
             target,
@@ -459,14 +453,12 @@ impl<'a> ClaudeVersion<'a> {
     }
 }
 
-/// The tokenizer family and rule for a Claude model ID, or `None` when the ID is not
-/// a Claude model or comes before Claude 3, whose tokenizer was different.
+/// Claude releases before 3 used a different tokenizer.
 fn claude_generation(model: &str) -> Option<(TokenizerFamily, &'static str)> {
     const V3: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV3, "claude-v3-ctok");
     const V4_7: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV4_7, "claude-v4.7-ctok");
     const V4_8: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV4_8, "claude-v4.8-ctok");
     const V5: (TokenizerFamily, &str) = (TokenizerFamily::ClaudeV5, "claude-v5-ctok");
-    // An unmeasured model uses the newest measured generation, and its rule says so.
     const ASSUMED: (TokenizerFamily, &str) =
         (TokenizerFamily::ClaudeV5, "assumed-latest-claude-ctok");
     let id = normalised_claude_model(model)?;
@@ -481,10 +473,8 @@ fn claude_generation(model: &str) -> Option<(TokenizerFamily, &'static str)> {
     })
 }
 
-/// The rule for a Gemini model ID that the Gemma 4 vocabulary counts, or `None`. Measured
-/// against Gemini's `countTokens` with the tokenizer benchmark: Gemini 3 models matched
-/// exactly on 97% of samples, and Gemini 4 models were within 2% on average. Earlier and
-/// later versions, and aliases such as `gemini-pro-latest`, keep the character estimate.
+/// Compared with Gemini's `countTokens`, the Gemma 4 vocabulary matched 97% of Gemini 3 samples
+/// exactly and was within 2% on average for Gemini 4.
 fn gemini_rule(model: &str) -> Option<&'static str> {
     let mut id = model.trim().to_ascii_lowercase();
     if let Some((_, rest)) = id.rsplit_once('/') {
@@ -502,12 +492,8 @@ fn gemini_rule(model: &str) -> Option<&'static str> {
     }
 }
 
-/// Whether a Claude model keeps thinking from earlier turns in context, or `None` for a
-/// model that is not a Claude 3 or later model. From Anthropic's "Thinking block
-/// preservation by model": Opus 4.5 and later, Sonnet 4.6 and later, Haiku 5.5 and later,
-/// and the Fable and Mythos models keep all earlier turns; earlier models keep thinking
-/// only until the next user message. A model this does not recognise is assumed to
-/// behave like the newest ones.
+/// The thresholds come from Anthropic's "Thinking block preservation by model". Unrecognised Claude
+/// models are assumed to behave like the newest ones.
 pub(crate) fn claude_keeps_prior_thinking(model: &str) -> Option<bool> {
     let id = normalised_claude_model(model)?;
     use ClaudeVersion::*;
@@ -815,7 +801,6 @@ mod tests {
                 );
             }
         }
-        // Unmeasured versions and aliases keep the character estimate.
         for model in [
             "gemini-2.5-pro",
             "gemini-1.5-flash",

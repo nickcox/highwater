@@ -1,5 +1,3 @@
-//! Resolve duplicate response observations after every selected source has been read.
-
 use super::{Groups, Id, Inventory};
 use crate::domain::Harness;
 use std::collections::HashMap;
@@ -13,9 +11,8 @@ pub(super) struct Observation {
     pub harness: Harness,
     pub native_call: Id,
     pub copied_call: Option<Id>,
-    /// Prefer an accepted call, then evidence-qualified or more complete observations.
     pub quality: [bool; 6],
-    /// Known fields of successful observations. Missing fields do not contradict known ones.
+    /// Missing fields do not contradict known ones.
     pub evidence: [Option<Id>; 6],
 }
 

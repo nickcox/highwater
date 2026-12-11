@@ -743,18 +743,14 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
         )
     };
     let records = [
-        // Completed after a tool call: calls 1–2.
         prompt("u1", "null", 0, "", "first"),
         reply("a1", "u1", 2, "tool_use", ""),
         tool_result("r1", "a1", 3, "tool-a1"),
         reply("a2", "r1", 7, "end_turn", ""),
-        // A meta message does not start a turn.
         prompt("m1", "\"a2\"", 8, r#""isMeta":true,"#, "meta"),
-        // Interrupted while a tool ran: call 3 is not in a turn.
         prompt("u2", "\"m1\"", 10, "", "second"),
         reply("a3", "u2", 11, "tool_use", ""),
         tool_result("r3", "a3", 12, "tool-a3"),
-        // A background task's notification is a turn like any prompt: call 4.
         prompt(
             "u3",
             "\"r3\"",
@@ -763,7 +759,6 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
             "task done",
         ),
         reply("a4", "u3", 25, "end_turn", ""),
-        // An API error ends the turn as failed: call 5.
         prompt("u4", "\"a4\"", 30, "", "third"),
         reply(
             "a5",
@@ -772,7 +767,6 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
             "stop_sequence",
             r#""isApiErrorMessage":true,"#,
         ),
-        // The last turn has no recorded end.
         prompt("u5", "\"a5\"", 40, "", "fourth"),
         reply("a6", "u5", 41, "tool_use", ""),
         tool_result("r6", "a6", 44, "tool-a6"),
@@ -853,9 +847,8 @@ fn tool_references_become_their_own_content_part() {
     assert_eq!(references.len(), 1);
 }
 
-/// Claude Code 2.1.287 can write a boundary whose `logicalParentUuid` and preserved
-/// segment tail name a record written after it. The compaction fixture rewritten that way
-/// must give the same branch and retained items as the original.
+/// Claude Code 2.1.287 can point both the logical parent and the preserved tail at a record written
+/// after the boundary.
 #[test]
 fn a_boundary_naming_a_later_record_continues_from_the_record_before_it() {
     let original = fs::read_to_string(fixture_root().join("-synthetic-project/compaction.jsonl"))
@@ -895,14 +888,11 @@ fn a_boundary_naming_a_later_record_continues_from_the_record_before_it() {
         )
     };
     assert_eq!(summary(&after), summary(&before));
-    // A loop that does not go through a boundary is still rejected.
     let looped = format!("{}\n{}\n", user("a", Some("b")), user("b", Some("a")));
     assert!(load_text(&looped).is_err());
 }
 
-/// Claude Code 2.1.304 can write a boundary whose `logicalParentUuid` names a record that
-/// is not in the file. The compaction fixture rewritten that way must give the same branch
-/// and retained items as the original.
+/// Claude Code 2.1.304 can name a logical parent that is missing from the file.
 #[test]
 fn a_boundary_naming_a_missing_record_continues_from_the_record_before_it() {
     let original = fs::read_to_string(fixture_root().join("-synthetic-project/compaction.jsonl"))
@@ -1219,7 +1209,6 @@ fn listing_first_prompt_is_a_skill_command_as_typed() {
         Some("/review the open PR")
     );
 
-    // A bare built-in command followed by ordinary context is left out.
     let listing = activity_listing(
         br#"{"type":"user","message":{"content":"<command-name>/statusline</command-name>"}}
 {"type":"user","isMeta":true,"message":{"content":"Configure the status line"}}
@@ -1274,7 +1263,6 @@ fn listing_branches_follow_record_order_and_leave_out_head() {
     assert!(listing.git_branches.is_empty());
     let escaped = activity_listing(b"{\"gitBranch\":\"topic\\\"name\"}\n");
     assert_eq!(escaped.git_branch.as_deref(), Some("topic\"name"));
-    // Records copied from another session keep that session's branch.
     let fork = activity_listing(
         br#"{"gitBranch":"original","forkedFrom":{"sessionId":"parent"}}
 {"gitBranch":"fork"}

@@ -5,11 +5,9 @@ use std::sync::Arc;
 #[derive(Debug, Clone, Copy, Eq, Hash, PartialEq)]
 struct ItemIndex(usize);
 
-/// What a compaction entry records besides its summary.
 pub(super) struct CompactionRecord {
     pub first_kept_position: Option<usize>,
     pub tokens_before: Option<u64>,
-    /// The usage of the call that wrote the summary.
     pub usage: Option<ReportedUsage>,
     pub recorded_at_ms: Option<i64>,
 }
@@ -36,8 +34,8 @@ struct TurnStart {
     latest_at_ms: Option<i64>,
 }
 
-/// Authoritative stable-index storage. Nothing is filtered or reordered until
-/// `finish`; compaction only changes active membership, never stored indexes.
+/// Keep indexes stable during replay. Compaction changes membership without reordering the stored
+/// items.
 pub(super) struct ReconstructionState {
     pub(super) id: String,
     source: SourceDescriptor,
@@ -52,7 +50,6 @@ pub(super) struct ReconstructionState {
     system: system_context::SystemReplay,
     global: Vec<ItemIndex>,
     legacy_tools: Vec<ItemIndex>,
-    /// Thinking items that leave the context at the next user message.
     turn_thinking: Vec<ItemIndex>,
     compactions: Vec<NormalizedCompaction>,
     last_compaction: Option<String>,
@@ -160,8 +157,6 @@ impl ReconstructionState {
             .collect();
     }
 
-    /// Add the thinking of a response that has just been applied. Only a response that
-    /// joined the context gets one.
     pub(super) fn apply_reported_thinking(
         &mut self,
         response_id: &str,
@@ -193,7 +188,6 @@ impl ReconstructionState {
             model,
         );
         let index = insert_item(&mut self.items, &mut self.item_indices, item);
-        // Thinking comes before the response's text and tool calls.
         self.active.insert(position, index);
         if !keeps {
             self.turn_thinking.push(index);
@@ -260,7 +254,6 @@ impl ReconstructionState {
         }
     }
 
-    /// A response a fork copied from its parent: an item in the context, not a call.
     pub(super) fn apply_inherited_response(
         &mut self,
         mut item: NormalizedContextItem,
@@ -380,7 +373,6 @@ impl ReconstructionState {
         });
     }
 
-    /// A compaction's own call, made with the previous call's model. Returns its index.
     fn push_compaction_call(
         &mut self,
         members: &[ItemIndex],
@@ -419,7 +411,6 @@ impl ReconstructionState {
         index
     }
 
-    /// Visibility filtering, pruning, and output ordering happen only here.
     pub(super) fn finish(mut self, last_activity_ms: Option<i64>) -> NormalizedSession {
         self.finish_turn(true);
         NormalizedSession {

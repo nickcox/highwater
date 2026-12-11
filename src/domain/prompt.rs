@@ -1,5 +1,3 @@
-//! Prompt provenance is kept separately from the model's context items.
-
 use super::{ContentPart, NormalizedSession, TokenizationPayload};
 use std::collections::BTreeMap;
 
@@ -154,8 +152,7 @@ impl CataloguePrompt {
     }
 }
 
-/// Full text in source-record order. Parent tasks remain available on the session
-/// with their provenance, but are excluded here.
+/// Parent tasks have provenance on the session but were not typed into this session.
 pub(crate) fn typed_prompts(session: &NormalizedSession) -> impl Iterator<Item = &str> {
     session
         .prompt_records
@@ -182,7 +179,6 @@ fn bb_starter(line: &str) -> Option<&'static str> {
     }
 }
 
-// Keep a word boundary between adjacent prompts or text parts.
 pub(crate) fn append_prompt(text: &mut String, prompt: &str) {
     if !text.is_empty() {
         text.push('\n');

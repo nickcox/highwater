@@ -1,4 +1,4 @@
-//! Read-only OpenAI Codex session files. See docs/sources/codex.md.
+//! See docs/sources/codex.md for the session format.
 
 pub(crate) mod discovery;
 mod prompt;
@@ -22,7 +22,6 @@ pub(crate) fn is_compressed(path: &Path) -> bool {
     path.extension().and_then(|extension| extension.to_str()) == Some("zst")
 }
 
-/// The session file's text, decompressed when needed.
 pub(crate) fn open_text(path: &Path) -> io::Result<Box<dyn BufRead>> {
     let mut file = File::open(path)?;
     if !is_compressed(path) {
@@ -37,7 +36,7 @@ pub(crate) fn open_text(path: &Path) -> io::Result<Box<dyn BufRead>> {
     )))))
 }
 
-/// Synchronous; intended for a bounded blocking worker. Never writes.
+/// Run this synchronous reader on a bounded blocking worker.
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, true)
 }
@@ -69,7 +68,6 @@ pub(crate) fn load_text(
     reconstruct::replay(text, fallback, track_context)
 }
 
-/// The decoded text of every zstd frame in turn. Skippable frames are passed over.
 enum Frames {
     Between(Cursor<Vec<u8>>),
     InFrame(Box<StreamingDecoder<Cursor<Vec<u8>>, FrameDecoder>>),

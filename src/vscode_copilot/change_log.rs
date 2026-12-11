@@ -6,16 +6,13 @@ use crate::domain::SourceError;
 use serde_json::Value;
 use std::io::BufRead;
 
-/// The replayed session and the number of change lines applied.
 #[derive(Debug)]
 pub(crate) struct Replayed {
     pub session: Value,
     pub changes: usize,
 }
 
-/// VS Code appends changes while a session runs, so an unterminated final line that is
-/// not yet valid JSON is still being written and is skipped. Every newline-terminated
-/// line must be valid JSON and must apply to the session as replayed so far.
+/// Skip an invalid final line without a newline because VS Code may still be writing it.
 pub(crate) fn replay(mut reader: impl BufRead) -> Result<Replayed, SourceError> {
     let mut session = None;
     let mut changes = 0_usize;
@@ -126,8 +123,6 @@ fn child<'a>(value: &'a mut Value, key: &Value) -> Option<&'a mut Value> {
     }
 }
 
-/// An object key is added or replaced. An array index replaces an item, or appends
-/// when it is one past the end.
 fn set(parent: &mut Value, key: &Value, value: Value) -> Option<()> {
     match (parent, key) {
         (Value::Object(object), Value::String(key)) => {

@@ -527,7 +527,6 @@ fn an_app_session_has_one_call_per_assistant_turn() {
         session.working_directory.as_deref(),
         Some("/synthetic/project")
     );
-    // The subagent's call is left out; call 4 is the compaction's own call.
     assert_eq!(session.model_calls.len(), 5);
     assert_eq!(loaded.records, 34);
 
@@ -648,7 +647,6 @@ fn a_compaction_keeps_the_last_messages_from_when_it_started() {
             "User · Summarise",
         ]
     );
-    // The repeated system message is the same item.
     assert_eq!(
         session
             .context_items
@@ -815,7 +813,6 @@ fn line(kind: &str, data: &str) -> String {
     format!(r#"{{"type":"{kind}","data":{data}}}"#)
 }
 
-/// One model call: a turn with a usage record and a response.
 fn call(id: &str, reasoning: u64) -> String {
     [
         line("assistant.turn_start", "{}"),
@@ -897,7 +894,6 @@ fn a_usage_record_without_a_duration_has_no_start_time() {
     assert_eq!(timestamps.started_at_ms, None);
 }
 
-/// A session folder in a temporary Copilot home, with `events` as its event log.
 fn temporary_session(events: &[String]) -> (tempfile::TempDir, super::discovery::SessionFile) {
     let directory = tempfile::tempdir().expect("temporary directory");
     let home = fs::canonicalize(directory.path()).expect("home");

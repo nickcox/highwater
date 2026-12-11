@@ -586,7 +586,6 @@ fn compaction_reasoning_is_preserved_in_subsequent_context_and_token_turns() {
         if with_text {
             fixture.text("summary", "Summary text");
         }
-        // Terminal summaries keep their structural identity without exposure.
         let terminal = fixture.replay().expect("terminal reasoning summary");
         let summary_id = terminal.session.compactions[0].summary_item_id.clone();
         let terminal_item = terminal
@@ -1107,7 +1106,6 @@ fn stored_total_shows_whether_output_includes_reasoning() {
 
 #[test]
 fn unaudited_writer_and_unverified_transport_stay_explicit() {
-    // Without a total that fits either layout, the overlap stays unknown.
     let fixture = Fixture::new(false);
     fixture.user("user_1", 10, json!({"type":"text","text":"Task"}));
     fixture.assistant("assistant_1", "user_1", 20, false);
@@ -1166,7 +1164,6 @@ fn source_neutral_loader_preserves_replay_limitations() {
     assert_eq!(loaded.normalized.source.kind, Harness::OpenCode);
     assert_eq!(loaded.stats.records, 5);
     assert_eq!(loaded.stats.selected_records, 5);
-    // The fixture's stored total shows output excludes reasoning.
     assert!(!loaded
         .limitations
         .contains(&Limitation::UnknownOutputAccounting));

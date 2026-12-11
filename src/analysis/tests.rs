@@ -258,7 +258,6 @@ fn session_token_turn_overflow_preserves_valid_items_but_not_a_partial_subtotal(
             .push(item.id.clone());
         session.context_items.push(item);
     }
-    // Exact safe boundary remains numeric, including an observed zero.
     let boundary = analysis_with_controlled_estimates(
         &session,
         &[vec![Some(MAX_SAFE_JSON_INTEGER - 1), Some(1), Some(0)]],
@@ -1255,8 +1254,6 @@ fn a_failed_attempt_is_estimated_for_the_model_the_session_was_using() {
         session.model_calls[position].reported_usage = failed.reported_usage.clone();
     };
 
-    // A failed first call takes the next call's model; a session where every call failed keeps
-    // each call's own.
     let mut first = session.clone();
     fail(&mut first, 0);
     assert_eq!(
@@ -1294,7 +1291,6 @@ fn a_failed_attempt_is_estimated_for_the_model_the_session_was_using() {
         .all(|item| item.token_estimates.len() == 1));
 }
 
-/// A terminal compaction on the fake session, with the given details, analysed.
 fn analyze_with_compaction_details(
     details: crate::domain::CompactionDetails,
 ) -> Result<Analysis, AnalysisError> {

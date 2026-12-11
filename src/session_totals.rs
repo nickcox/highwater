@@ -1,5 +1,3 @@
-//! Call figures for the session catalogue.
-
 use crate::domain::NormalizedModelCall;
 use serde::{Deserialize, Serialize};
 
@@ -7,7 +5,6 @@ use serde::{Deserialize, Serialize};
 #[serde(rename_all = "camelCase")]
 pub(crate) struct SessionCalls {
     pub count: u64,
-    /// The largest recorded input of one call, from the calls whose input is fully recorded.
     pub peak_input: Option<u64>,
     /// Most calls first. Calls with no model are counted only in `count`.
     pub models: Vec<ModelCalls>,

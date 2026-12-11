@@ -1,5 +1,3 @@
-//! Lossless allowlisted v2 rows, ordered by native sequence, in the caller's
-//! read transaction. Inline content remains JSON until logical replay.
 use super::{
     cancelled, charge, field, object, raw_text, safe_instant, MessageRecord, StorageError,
 };
@@ -113,10 +111,8 @@ fn figures_object(kind: &str, raw: &str) -> Result<Value, StorageError> {
     object(raw)
 }
 
-/// Adds each modern record's legacy step-finish token counters, when the record
-/// has exactly one such step. OpenCode writes both layouts for the same message
-/// ID; the legacy step keeps the provider total the modern record lacks. Only the
-/// `tokens` object is read, so large tool parts are never loaded.
+/// When both layouts contain the same message ID, its unique legacy step has the provider total the
+/// modern record lacks. Read only `tokens` to avoid loading large tool parts.
 pub(super) fn legacy_step_tokens(
     tx: &Transaction<'_>,
     native_id: &str,
@@ -126,7 +122,6 @@ pub(super) fn legacy_step_tokens(
     bytes: &mut usize,
 ) -> Result<(StepTokens, usize), StorageError> {
     let (max_rows, max_bytes) = limits;
-    // Skip large payloads before parsing JSON: step-finish records are small.
     let mut statement = tx.prepare(
         "SELECT p.id, p.message_id, json_extract(p.data, '$.tokens') FROM part p \
          WHERE p.session_id = ?1 AND octet_length(p.data) < 65536 AND json_extract(p.data, '$.type') = 'step-finish' \
@@ -152,7 +147,6 @@ pub(super) fn legacy_step_tokens(
             }
             field(hasher, tokens.as_deref().unwrap_or("").as_bytes());
         }
-        // A message with more than one step has no single counterpart.
         steps
             .entry(message_id)
             .and_modify(|existing| *existing = None)

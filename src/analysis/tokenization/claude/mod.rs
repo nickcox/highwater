@@ -10,7 +10,6 @@ mod normalize;
 
 pub(crate) use model::Generation;
 
-/// Tokens for `text` as the content of one user message, without the message's fixed overhead.
 pub(crate) fn count(text: &str, generation: Generation) -> u64 {
     let text = if generation.absorbs_trailing_whitespace() {
         text.trim_end_matches([' ', '\t', '\n', '\r', '\u{000b}', '\u{000c}'])
@@ -48,7 +47,6 @@ mod tests {
         assert!(
             count("hello world    ", Generation::V4_8) > count("hello world", Generation::V4_8)
         );
-        // A non-breaking space is not ASCII whitespace, so it still costs a token.
         assert!(count("hello world\u{a0}", Generation::V5) > count("hello world", Generation::V5));
     }
 

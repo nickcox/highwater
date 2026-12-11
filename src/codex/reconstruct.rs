@@ -1,5 +1,4 @@
-//! Turns a Codex session file into normalized model calls, context items and compactions.
-//! docs/sources/codex.md describes the rules.
+//! See docs/sources/codex.md for the reconstruction rules.
 
 use crate::{
     claude_code::reconstruct::assistant_label,
@@ -18,7 +17,6 @@ pub(crate) struct Reconstruction {
     pub records: usize,
 }
 
-/// The response whose usage has not arrived yet.
 struct OpenResponse {
     call: usize,
     item: Option<usize>,
@@ -26,7 +24,6 @@ struct OpenResponse {
     /// An input item (such as a tool output) was recorded after the response's own items.
     /// Another output item then starts a new call.
     after_input: bool,
-    /// The first call of its turn.
     starts_turn: bool,
 }
 
@@ -59,14 +56,11 @@ struct State {
     recorded: HashMap<String, usize>,
     calls: Vec<NormalizedModelCall>,
     open: Option<OpenResponse>,
-    /// Reasoning stays in the context until the end of its turn.
     turn_thinking: Vec<usize>,
-    /// Tool name and arguments by call ID, for labelling results.
     tool_calls: HashMap<String, (String, String)>,
     compactions: Vec<NormalizedCompaction>,
     next_compaction: Option<String>,
     limitations: BTreeSet<Limitation>,
-    /// Items from this index on were made in the current turn.
     turn_start: usize,
     turn_has_call: bool,
 }
@@ -76,9 +70,8 @@ pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstructio
     replay(text, fallback_id, true)
 }
 
-/// `text` is the session file's text. Records are separated only by `\n`, because text
-/// inside them can hold U+2028. An unfinished last line (no `\n` after it) is skipped.
-/// `fallback_id` is used when `session_meta` has no thread ID.
+/// Split only on `\n` because records can contain U+2028. Ignore an invalid final line without `\n`
+/// because Codex may still be writing it.
 pub(super) fn replay(
     text: &str,
     fallback_id: &str,
@@ -238,7 +231,6 @@ impl State {
         self.push_turn(turn, duration_ms, estimated, status);
     }
 
-    /// Adds a turn that has at least one call. A turn with no calls is left out.
     fn push_turn(
         &mut self,
         turn: TurnStart,
@@ -292,7 +284,6 @@ impl State {
         });
     }
 
-    /// Adds an item without putting it in the context. The same ID is the same item.
     fn add(&mut self, item: NormalizedContextItem) -> usize {
         if let Some(index) = self.item_indexes.get(&item.id) {
             return *index;
@@ -303,7 +294,6 @@ impl State {
         index
     }
 
-    /// Adds an item and puts it at the end of the context.
     fn insert(&mut self, item: NormalizedContextItem) -> usize {
         let index = self.add(item);
         if !self.active.contains(&index) {
@@ -379,7 +369,6 @@ impl State {
         self.loadout = self.active.len();
     }
 
-    /// Reasoning from earlier turns is not sent with the next turn's calls.
     fn end_turn(&mut self) {
         self.close_response();
         let ending: HashSet<usize> = self.turn_thinking.drain(..).collect();
@@ -454,9 +443,8 @@ impl State {
         }
     }
 
-    /// The parent's history is context for the thread's own first call, but its calls were
-    /// the parent's. Its responses become plain items; their reasoning is left out, because
-    /// it does not outlast the parent's turn.
+    /// Inherited responses provide context but are not calls by this thread. Their reasoning is
+    /// left out because it does not outlast the parent's turn.
     fn apply_inherited_item(&mut self, line: usize, payload: &Value, kind: &str) {
         let id = format!("codex:item:{line}");
         let block = match kind {
@@ -503,8 +491,6 @@ impl State {
         self.insert(response);
     }
 
-    /// The response an output item belongs to. A new call starts at a response's first
-    /// output item, with the items in context at that point.
     fn response(&mut self, line: usize, record: &Value) -> &mut OpenResponse {
         if self.open.as_ref().is_some_and(|open| open.after_input) {
             self.close_response();
@@ -637,7 +623,6 @@ impl State {
             self.leave_out(call, &unsent);
             self.limitations.insert(Limitation::InferredUnsentHistory);
         } else if starts_turn && call > 0 && self.calls[call].compaction_before.is_none() {
-            // Everything before this turn was replaced by something the file does not record.
             let loadout: HashSet<usize> = self.active[..self.loadout].iter().copied().collect();
             let earlier: Vec<usize> = context
                 .iter()
@@ -677,7 +662,6 @@ impl State {
         }
     }
 
-    /// Takes items out of a call's context, and out of the context from then on.
     fn leave_out(&mut self, call: usize, indexes: &[usize]) {
         let leaving: HashSet<usize> = indexes.iter().copied().collect();
         let ids: HashSet<&str> = indexes
@@ -728,7 +712,6 @@ impl State {
         let index = self.items.len();
         self.item_indexes.insert(thinking.id.clone(), index);
         self.items.push(thinking);
-        // Reasoning comes before the response's text and tool calls.
         if let Some(position) = self.active.iter().position(|active| *active == item) {
             self.active.insert(position, index);
             if !keeps {
@@ -959,11 +942,9 @@ impl State {
         self.next_compaction = Some(summary_id);
     }
 
-    /// The compaction's own call, from the usage record Codex 0.167 and later keep in the
-    /// `compacted` record (`latest_token_usage_record`, whose `response_id` is the
-    /// `compaction_response_id`). It is sent the whole context: measured on local sessions,
-    /// its input equals the previous call's input and output, plus a few dozen tokens of
-    /// prompt and any tool output since. Returns its index.
+    /// Codex 0.167 and later record `latest_token_usage_record` for `compaction_response_id`. In
+    /// local sessions its input matched the previous input and output plus the later tool output
+    /// and a short prompt.
     fn compaction_call(&mut self, line: usize, record: &Value, payload: &Value) -> Option<usize> {
         let response = text(payload, "compaction_response_id")?;
         let usage_record = payload.get("latest_token_usage_record")?;
@@ -1153,8 +1134,7 @@ fn output_text(payload: &Value) -> String {
         .join("\n")
 }
 
-/// The call ID, tool name and arguments of a tool call. Web and tool searches record
-/// their request rather than arguments.
+/// Web and tool searches record their request rather than arguments.
 fn tool_call(payload: &Value, kind: &str) -> (String, String, String) {
     let id = text(payload, "call_id")
         .or_else(|| text(payload, "id"))
@@ -1192,7 +1172,7 @@ fn tool_call(payload: &Value, kind: &str) -> (String, String, String) {
     }
 }
 
-/// Text and image parts. An image is recorded as a `data:` URL.
+/// Images are recorded as `data:` URLs.
 fn message_content(content: Option<&Value>) -> MessageContent {
     let parts = match content {
         Some(Value::String(text)) => vec![ContentPart::Text(text.clone())],
@@ -1270,9 +1250,8 @@ fn has_image(content: &MessageContent) -> bool {
         .any(|part| matches!(part, ContentPart::Image(_)))
 }
 
-/// Codex writes its own context (instructions, environment details, AGENTS.md) as
-/// developer messages and as user messages that start with a tag. Those are labelled from
-/// the tag; a user's own message gets `None`.
+/// Codex records its own instructions and environment details as developer messages or user
+/// messages that start with a tag.
 pub(super) fn harness_label(role: &str, first_line: Option<&str>) -> Option<String> {
     let line = first_line.unwrap_or("");
     let tag = line
@@ -1536,7 +1515,6 @@ mod tests {
         assert!(turn.duration_estimated);
     }
 
-    /// Two turns with one response each; the first response reasons.
     fn two_turns(model: &str) -> NormalizedSession {
         let usage = |reasoning: u64| {
             format!(
@@ -1742,7 +1720,6 @@ mod tests {
             .limitations
             .contains(&Limitation::MissingCompactionUsage));
 
-        // Without its usage record, a compaction has no call.
         let without = read(&[
             record("session_meta", r#"{"id":"thread"}"#),
             turn("t1"),

@@ -1,5 +1,3 @@
-//! Normalized-session invariants checked before any metric is derived.
-
 use super::*;
 
 #[derive(Debug)]
@@ -378,8 +376,6 @@ pub(super) fn validate_normalized_session(
     })
 }
 
-/// A background compaction starts no later than the call it is applied before, and its own
-/// call is one of the session's calls. The harness's counts are safe JSON integers.
 fn validate_compaction_details(
     compaction: &NormalizedCompaction,
     calls: usize,

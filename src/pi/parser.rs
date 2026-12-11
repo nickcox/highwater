@@ -8,7 +8,6 @@ pub(crate) struct PiEntry {
     pub parent: Option<String>,
     pub kind: String,
     pub value: Value,
-    /// Bytes in the source record excluding its line terminator.
     pub source_bytes: u64,
     /// Source order is meaningful for Pi's rendered system sections only.
     pub system_section_order: Vec<String>,
@@ -26,10 +25,8 @@ pub(crate) enum PiParseError {
     },
 }
 
-/// Parse JSONL records. Pi appends one record per line while a session is live,
-/// so an unterminated final line that is not yet valid UTF-8 JSON is a record
-/// still being written: it is skipped, and the next change notification
-/// re-reads the completed file. Every newline-terminated line must be valid.
+/// An invalid final line without a newline may still be in progress. Skip it so the next file read
+/// can pick up the finished record.
 pub(crate) fn parse_reader<R: BufRead>(mut reader: R) -> Result<Vec<PiEntry>, PiParseError> {
     let mut entries = Vec::new();
     let mut raw = Vec::new();
@@ -102,7 +99,6 @@ pub(crate) fn parse_reader<R: BufRead>(mut reader: R) -> Result<Vec<PiEntry>, Pi
     Ok(entries)
 }
 
-/// Read just section keys in source order, leaving ordinary Value canonicalization intact.
 fn section_order(record: &str, field: &str) -> Vec<String> {
     use serde::{
         de::{IgnoredAny, MapAccess, Visitor},

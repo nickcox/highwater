@@ -1,5 +1,4 @@
-//! Reads one session's records from Copilot's trace database, read-only. See
-//! docs/sources/vscode-copilot.md, "Trace database".
+//! See "Trace database" in docs/sources/vscode-copilot.md.
 
 use crate::domain::MAX_SAFE_JSON_INTEGER;
 use rusqlite::{limits::Limit, params_from_iter, Connection, OpenFlags};
@@ -42,8 +41,7 @@ pub(crate) fn database_for(session: &Path) -> Option<PathBuf> {
     Some(user.join("globalStorage/github.copilot-chat/agent-traces.db"))
 }
 
-/// A fingerprint of the trace database and its write-ahead log: their sizes and
-/// modification times. A session's analysis is out of date when it changes.
+/// WAL-only writes can invalidate an analysis without changing the main database file.
 pub(crate) fn fingerprint(database: &Path) -> [u8; 32] {
     let mut hasher = blake3::Hasher::new();
     for path in [database.to_path_buf(), database.with_extension("db-wal")] {
@@ -65,11 +63,10 @@ pub(crate) fn fingerprint(database: &Path) -> [u8; 32] {
     *hasher.finalize().as_bytes()
 }
 
-/// One model call.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct TraceCall {
     pub span_id: String,
-    /// Recorded as `retry-error-panel/editAgent`.
+    /// `retry-error-panel/editAgent`.
     pub retry: bool,
     /// What Copilot charged for the call, in billionths of a credit.
     pub usage_nano_credits: Option<u64>,
@@ -86,9 +83,7 @@ pub(crate) struct TraceCall {
     pub output: Option<u64>,
     pub reasoning: Option<u64>,
     pub finish_reason: Option<String>,
-    /// The system instructions' text, when the call recorded them.
     pub system: Option<String>,
-    /// Each tool definition by name, as recorded JSON, when the call recorded them.
     pub tools: Option<Vec<(String, String)>>,
     pub output_text: String,
     /// `(id, name, arguments)` of the tool calls in the response.
@@ -96,20 +91,17 @@ pub(crate) struct TraceCall {
     /// A `<conversation-summary>` in the call's input: Copilot replaced the older part of the
     /// conversation with it.
     pub summary: Option<String>,
-    /// IDs of the tool calls and tool results in the call's input.
     pub input_tool_call_ids: HashSet<String>,
-    /// Tool results in the call's input, by tool-call ID, as the model was sent them.
+    /// The model may receive a different result from the one the tool returned.
     input_tool_results: Vec<(String, String)>,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Traces {
-    /// In start order.
     pub calls: Vec<TraceCall>,
-    /// Tool results by tool-call ID, as the tool returned them.
     pub tool_results: HashMap<String, String>,
-    /// Tool results by tool-call ID as a later call's input sent them to the model. Copilot
-    /// can shorten a result (a long terminal output, for example) before sending it.
+    /// Copilot can shorten tool results, such as long terminal output, before sending them to the
+    /// model.
     pub sent_tool_results: HashMap<String, String>,
 }
 
@@ -121,8 +113,7 @@ pub(crate) enum TraceError {
     UnsupportedLayout,
 }
 
-/// `Ok(None)` when the database does not exist. Never writes, and never opens with
-/// `immutable=1`, which would ignore recent records in the write-ahead log.
+/// Do not open with `immutable=1` because it would ignore recent WAL records.
 pub(crate) fn load(
     database: &Path,
     session_id: &str,
@@ -168,7 +159,6 @@ pub(crate) fn load(
     // One read transaction, so the spans and their attributes come from one state.
     connection.execute_batch("BEGIN")?;
     let result = read(&connection, session_id, track_context);
-    // A read transaction has nothing to commit; ending it only releases the snapshot.
     let _ = connection.execute_batch("COMMIT");
     result.map(Some)
 }
@@ -289,7 +279,6 @@ fn attributes<'a>(
     Ok(output)
 }
 
-/// The `<conversation-summary>` block in a text, tags included.
 fn conversation_summary(text: &str) -> Option<String> {
     const OPEN: &str = "<conversation-summary>";
     const CLOSE: &str = "</conversation-summary>";

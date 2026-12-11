@@ -459,10 +459,8 @@ fn modern_record_takes_its_accounting_from_the_matching_legacy_step_total() {
             false
         )
     );
-    // Counters that differ from the modern record are not evidence for it.
     step("prt_step", 116, 21);
     assert_eq!(call(&f), (None, OutputReasoningRelationship::Unknown, true));
-    // Oversized parts are not read for usage evidence, even if marked as steps.
     step("prt_step", 115, 20);
     f.writer
         .execute(
@@ -471,7 +469,6 @@ fn modern_record_takes_its_accounting_from_the_matching_legacy_step_total() {
         )
         .unwrap();
     assert_eq!(call(&f), (None, OutputReasoningRelationship::Unknown, true));
-    // Two steps for one message have no single counterpart.
     step("prt_step", 115, 20);
     step("prt_step_2", 115, 20);
     assert_eq!(call(&f), (None, OutputReasoningRelationship::Unknown, true));

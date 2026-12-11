@@ -1,5 +1,4 @@
-//! Turns the active branch into normalized model calls, context items and
-//! compactions. docs/sources/claude-code.md describes the rules.
+//! See docs/sources/claude-code.md for the reconstruction rules.
 
 use super::records::Record;
 use crate::{
@@ -72,10 +71,7 @@ struct State<'a> {
     limitations: BTreeSet<Limitation>,
     tool_names: HashMap<String, (String, Value)>,
     failed_tools: HashSet<String>,
-    /// The latest response, whose thinking item is added once its usage is final.
     open_response: Option<String>,
-    /// Thinking items that leave the context at the next user message, for models
-    /// that keep thinking only for the current turn.
     turn_thinking: Vec<usize>,
 }
 
@@ -146,7 +142,6 @@ pub(super) fn reconstruct(
     // Duration records can be siblings of the next user message, not on the selected
     // branch themselves. Consider them only when their parent is on that branch.
     let mut markers: HashMap<&str, Vec<(usize, u64)>> = HashMap::new();
-    // Branches without duration records have their turns estimated from timestamps instead.
     let mut recorded_durations = false;
     if track_context {
         let parents: HashSet<_> = on_branch()
@@ -334,8 +329,6 @@ impl PendingTurn {
         })
     }
 
-    /// A turn whose final reply ended normally or with an API error, timed from the prompt
-    /// to that reply. A turn that was interrupted or is still running is left out.
     fn estimate(self, end: usize, last: &Record) -> Option<RecordedTurn> {
         let status = final_reply_status(last)?;
         let duration_ms = timestamp_ms(last)
@@ -470,7 +463,6 @@ impl State<'_> {
             response.has_thinking |= has_thinking;
             let (call, item) = (response.call, response.item);
             if response.failed {
-                // Later records of a failed attempt add nothing.
                 return Ok(());
             }
             self.calls[call].reported_usage = reported_usage(usage)?;
@@ -581,9 +573,8 @@ impl State<'_> {
         Ok(())
     }
 
-    /// Anthropic sends a response's thinking back with later requests and bills it as
-    /// input, rebuilding it from the signature whatever the transcript shows. Its size is
-    /// the response's reported reasoning tokens, so it becomes its own item.
+    /// Anthropic rebuilds thinking from the signature and bills it as input even when the
+    /// transcript has no readable thinking text.
     fn finish_response(&mut self) {
         let Some(message_id) = self.open_response.take() else {
             return;
@@ -794,7 +785,6 @@ impl State<'_> {
             metadata.insert("toolName".into(), tool_name.clone());
         }
         metadata.insert("isError".into(), is_error.to_string());
-        // A subagent's transcript is listed under the session ID and its agent ID.
         let session_id = record.value.get("sessionId").and_then(Value::as_str);
         let agent_id = record
             .value
@@ -918,8 +908,6 @@ impl State<'_> {
         });
     }
 
-    /// Items in `preservedSegment` stay; the rest end at the last call before
-    /// the boundary.
     fn apply_boundary(&mut self, record: &Record) {
         self.finish_response();
         self.limitations.insert(Limitation::MissingCompactionUsage);
@@ -1013,8 +1001,6 @@ impl State<'_> {
             .map(str::to_owned)
     }
 
-    /// The UUIDs from `tailUuid` back to `headUuid` along their original
-    /// parents, or `None` when that walk does not reach the head.
     fn preserved_records(&self, segment: &Value) -> Option<HashSet<String>> {
         let head = segment.get("headUuid")?.as_str()?;
         let tail = segment.get("tailUuid")?.as_str()?;
@@ -1044,7 +1030,6 @@ impl State<'_> {
             .last_mut()
             .filter(|pending| pending.summary_item_id.is_none());
         let Some(pending) = pending else {
-            // A summary without a boundary is shown as an ordinary item.
             self.insert(item);
             return;
         };
@@ -1089,7 +1074,6 @@ impl State<'_> {
             })
             .collect();
         NormalizedSession {
-            // The catalogue reader already finds the last activity in the transcript.
             last_activity_ms: None,
             prompt_records: Vec::new(),
             turns,
@@ -1297,8 +1281,7 @@ pub(crate) fn assistant_label(payload: &TokenizationPayload) -> String {
     }
 }
 
-/// Labels for Claude Code's built-in file, shell and search tools. Other tools
-/// keep a generic label rather than guessing what their arguments mean.
+/// Keep labels generic for tools whose argument schemas are not known.
 pub(super) fn tool_action(name: &str, input: &Value) -> Option<ToolAction> {
     let path = || {
         input

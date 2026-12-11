@@ -1,6 +1,5 @@
-//! Stored OpenCode accounting is not Pi accounting. A session's creation version
-//! cannot select an output policy, because later versions can append to a session;
-//! each record's own stored total can (see `evident_accounting`).
+//! Later versions can append to a session, so its creation version cannot establish output
+//! accounting.
 
 use crate::domain::{
     OutputReasoningRelationship, ReportedCost, ReportedUsage, MAX_SAFE_JSON_INTEGER,
@@ -87,10 +86,8 @@ pub(crate) fn evident_accounting(
     }
 }
 
-/// `measured` means a completed step supplied this usage, not simply that the
-/// assistant record was finalized. Error/initialized records often contain zero.
-/// Raw stored JSON stays in the source snapshot; no values are inferred from a
-/// today's pricing, session aggregates, or local tokenizer estimates.
+/// An initialised or failed assistant record may contain placeholder zeros. Only treat counters as
+/// measured when there is completed-step evidence.
 pub(crate) fn normalize(
     tokens: Option<&Value>,
     stored_cost: Option<&Value>,
@@ -146,7 +143,6 @@ pub(crate) fn normalize(
         cache_read,
         cache_write,
         total_tokens,
-        // Source stores total cost, not an audited per-bucket breakdown.
         cost: ReportedCost {
             total: total_cost,
             ..ReportedCost::default()
@@ -206,7 +202,6 @@ mod tests {
         assert!(matches!(evident(&no_reasoning), Unknown));
         let no_cache = json!({"input":80,"output":20,"reasoning":10,"total":110});
         assert!(matches!(evident(&no_cache), Unknown));
-        // Evidence must describe the same counters as the record it qualifies.
         let other = json!({"input":81,"output":20,"reasoning":10,"cache":{"read":20,"write":5},"total":136});
         assert!(matches!(
             evident_accounting(Some(&record(json!(135))), Some(&other)),

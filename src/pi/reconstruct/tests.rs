@@ -288,8 +288,7 @@ fn assistant_wall_clock_instants_are_normalized_independently() {
     assert_eq!(session.model_calls[0].timestamps.recorded_at_ms, None);
 }
 
-/// Pins the normalized form of every Pi fixture, so a change to how Pi sessions are read fails
-/// here. When it changes on purpose, update the digest and say why in the commit message.
+/// The digest covers the normalised representation, not the analysis response.
 #[test]
 fn normalized_fixture_parity() {
     let mut digest = blake3::Hasher::new();
@@ -380,8 +379,7 @@ fn consecutive_compactions_keep_stable_indexes_and_defer_response_filtering() {
         ),
     ]);
     assert_eq!(suffixes(&session, 1), vec!["u1"]);
-    // The first summary is newer than the retained-tail boundary, so it
-    // remains in that tail under the existing source-local semantics.
+    // The earlier summary is newer than the retained-tail boundary.
     assert_eq!(suffixes(&session, 2), vec!["c2", "c1", "u2"]);
     assert_eq!(suffixes(&session, 3), vec!["c2", "c1", "u2", "a2"]);
     assert_eq!(session.compactions.len(), 2);
@@ -1289,7 +1287,6 @@ fn claude_thinking_is_a_reported_item_that_follows_the_models_retention() {
             .iter()
             .any(|id| id.ends_with(":thinking"))
     };
-    // Opus 5.5 keeps earlier thinking; Sonnet 4.5 drops it at the next user message.
     let keeps = session("claude-opus-5.5");
     assert!(thinking_in_second_call(&keeps));
     let thinking = keeps
@@ -1309,7 +1306,6 @@ fn claude_thinking_is_a_reported_item_that_follows_the_models_retention() {
         }
     )));
     assert!(!thinking_in_second_call(&session("claude-sonnet-4.5")));
-    // Not a Claude model: no thinking item.
     assert!(!session("gpt-6-sol")
         .context_items
         .iter()

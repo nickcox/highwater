@@ -138,7 +138,6 @@ fn text_parts(content: &Value) -> String {
     })
 }
 
-/// `/name args` from a command record.
 fn typed_command(text: &str) -> Option<String> {
     let tag = |name: &str| {
         let start = text.find(&format!("<{name}>"))? + name.len() + 2;

@@ -142,7 +142,6 @@ fn cost_charges_each_bucket_and_applies_tiers_above_their_size() {
         output_low: 50,
         output_high: 50,
     };
-    // Exactly at the tier size: base rates.
     let amount = cost(&rates, tokens).expect("cost");
     let expected = (400.0 * 2.0 + 500.0 * 0.2 + 100.0 * 2.5 + 50.0 * 10.0) / 1e6;
     assert!((amount.low - expected).abs() < 1e-15);
@@ -336,7 +335,6 @@ fn pi_codex_calls_get_an_api_equivalent_cost_with_pis_figure_kept() {
 
 #[test]
 fn copilot_billing_changes_on_the_first_of_june() {
-    // Below the lab rate's 272,000-token tier.
     let usage = usage(100_000, 0, 0, Some(0.0));
     let before = assess(
         &table(),
@@ -415,7 +413,6 @@ fn opencode_openai_zero_with_a_listed_price_is_a_subscription() {
     assert_eq!(assessed.kind, CostKind::ApiEquivalent);
     assert_eq!(assessed.rule, CostRule::OpencodeZeroWithListedPrice);
     close(assessed.amount, 4.0);
-    // A missing cost is not that evidence: it is estimated as billed per token.
     let missing = usage(1_000_000, 0, 0, None);
     let assessed = assess(
         &table(),
@@ -431,7 +428,6 @@ fn opencode_openai_zero_with_a_listed_price_is_a_subscription() {
         (assessed.kind, assessed.rule),
         (CostKind::Estimated, CostRule::PerTokenDefault)
     );
-    // Pi is never given this rule.
     let assessed = assess(
         &table(),
         call(
@@ -464,7 +460,6 @@ fn unknown_reasoning_overlap_gives_a_range() {
     );
     close(assessed.amount, 20.0);
     close(assessed.amount_high, 30.0);
-    // Without a reasoning counter, the output cannot be bounded.
     usage.reasoning = None;
     let assessed = assess(
         &table(),

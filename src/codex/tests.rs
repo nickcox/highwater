@@ -508,7 +508,6 @@ fn a_tool_result_fails_when_its_header_says_so() {
             false,
         ),
         ("aborted by user after 3.0s", true),
-        // The command's own output is not read.
         (
             "Process exited with code 0\nOutput:\nProcess exited with code 1\nScript failed",
             false,

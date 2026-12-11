@@ -83,7 +83,6 @@ impl From<rusqlite::Error> for StorageError {
     }
 }
 
-/// Stored session metadata, never a provider request or aggregate usage authority.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SessionMetadata {
     pub first_prompt: Option<String>,
@@ -105,14 +104,11 @@ pub(crate) struct MessageRecord {
     /// Modern row type and sequence are storage authority, not JSON fields.
     pub native_kind: Option<String>,
     pub sequence: Option<i64>,
-    // Times for session activity, not model call timing.
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
-    /// Row IDs/relationships are authoritative; they need not be repeated here.
     pub data: Value,
-    /// A modern record's token counters as its legacy copy's single step-finish
-    /// part recorded them, including `total`, in a database holding both layouts.
-    /// Evidence for output/reasoning accounting only; never a second usage ledger.
+    /// The legacy step's `total` is evidence for output and reasoning overlap, not a second usage
+    /// record.
     pub legacy_step_tokens: Option<Value>,
     /// Parts are in source serializer order (ID), not modification time order.
     pub parts: Vec<PartRecord>,
@@ -122,7 +118,6 @@ pub(crate) struct MessageRecord {
 #[cfg_attr(test, derive(PartialEq))]
 pub(crate) struct PartRecord {
     pub id: String,
-    // Retain creation time for audits. Updated time contributes to session activity.
     #[cfg_attr(not(test), expect(dead_code))]
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
@@ -135,10 +130,9 @@ pub(crate) struct SessionSnapshot {
     pub metadata: SessionMetadata,
     pub generation: Generation,
     pub mixed_layout: bool,
-    /// Legacy creation time/ID order, or modern native sequence order.
     pub messages: Vec<MessageRecord>,
-    /// Digest of allowlisted metadata and raw rows in this same read transaction.
-    /// It detects same-length edits and WAL-only commits, unlike file mtime.
+    /// Hash rows within the same read transaction to detect same-length edits and WAL-only commits
+    /// that file metadata can miss.
     pub revision: blake3::Hash,
     pub source_bytes: usize,
 }
@@ -288,7 +282,6 @@ fn validate_layout(tx: &Transaction<'_>) -> Result<Layout, StorageError> {
             }
         }
     }
-    // Experimental pre-v2 layouts still aren't a supported context authority.
     let unsupported = if modern {
         &["session_context_epoch", "session_input"][..]
     } else {
@@ -304,7 +297,6 @@ fn validate_layout(tx: &Transaction<'_>) -> Result<Layout, StorageError> {
             // An unsupported stored table may be empty; a view must never
             // execute arbitrary expressions merely to inspect population.
             table_columns(tx, table)?;
-            // Constant allowlisted table name, never user-supplied SQL.
             let populated: bool = tx.query_row(
                 &format!("SELECT EXISTS(SELECT 1 FROM \"{table}\" LIMIT 1)"),
                 [],
@@ -348,9 +340,8 @@ fn sessions_query(layout: Layout, selection: SessionSelection) -> String {
     }
 }
 
-/// A session with no assistant message, such as one closed before its first prompt was sent,
-/// has nothing to chart, so discovery leaves it out after validating it like any other. Each
-/// generation keeps its messages in its own table, which may not exist in the other layouts.
+/// A session closed before its first prompt was sent may have nothing to chart, but still needs
+/// validation. Each layout has its own message table.
 fn has_responses(layout: Layout) -> String {
     let legacy = "EXISTS (SELECT 1 FROM message m WHERE m.session_id = s.id \
                   AND json_extract(m.data, '$.role') = 'assistant')";
@@ -597,8 +588,8 @@ impl CatalogTracker {
     }
 }
 
-/// Enumerates metadata and first prompts without hydrating or hashing the full database.
-/// Call from a blocking worker. Each successful return is one committed snapshot.
+/// Use a blocking worker. Each successful result represents one committed snapshot without loading
+/// all session rows.
 pub(crate) fn discover(
     path: &Path,
     signal: Option<Arc<AtomicBool>>,
@@ -623,7 +614,6 @@ pub(crate) fn discover_listing(
     })
 }
 
-/// Reads first prompts for listed sessions in a single read transaction.
 pub(crate) fn discover_first_prompts(
     path: &Path,
     signal: Arc<AtomicBool>,
@@ -650,7 +640,6 @@ pub(crate) fn discover_first_prompts(
         .collect())
 }
 
-/// Reads full typed text from one committed snapshot. Unreadable sessions contribute no text.
 pub(crate) fn discover_typed_prompts(
     path: &Path,
     signal: Arc<AtomicBool>,
@@ -848,7 +837,6 @@ pub(super) fn discover_with_uncached_prompts(
     })
 }
 
-/// Read calls and last activity for the session table without building context.
 pub(crate) fn load_figures(
     path: &Path,
     native_id: &str,

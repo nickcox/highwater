@@ -1,4 +1,4 @@
-//! Read-only Claude Code CLI transcripts. See docs/sources/claude-code.md.
+//! See docs/sources/claude-code.md for the transcript format.
 
 mod branch;
 pub(crate) mod discovery;
@@ -13,7 +13,6 @@ use crate::domain::{Limitation, NormalizedSession, SourceError};
 use serde_json::Value;
 use std::{collections::BTreeSet, fs::File, io::BufReader, path::Path};
 
-/// Whether a transcript is a main session or a subagent's own transcript.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum FileKind {
     Main,
@@ -28,7 +27,7 @@ pub(crate) struct Loaded {
     pub selected_records: usize,
 }
 
-/// Synchronous; intended for a bounded blocking worker. Never writes.
+/// Run this synchronous reader on a bounded blocking worker.
 pub(crate) fn load(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
     load_path(path, kind, true)
 }

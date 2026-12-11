@@ -1,13 +1,11 @@
 use super::*;
 
-/// Borrowed, frozen plan. Registry mutation ends before any metrics are derived.
-/// Sparse per-item profile maps avoid an items-by-profiles matrix and repeated
-/// estimate copies for every presence.
+/// Sparse per-item profile maps avoid an items-by-profiles matrix and a copy of each estimate for
+/// every presence.
 pub(super) struct PreparedAnalysis<'a> {
     pub registry: ProfileRegistry,
     pub works: Vec<CallWork<'a>>,
     pub item_lookup: FxHashMap<&'a str, &'a NormalizedContextItem>,
-    /// Item ID to its position in `session.context_items` and the API item list.
     pub item_positions: FxHashMap<&'a str, usize>,
     pub transitions: Vec<DerivedTransition<'a>>,
     pub destination_estimates: Vec<HashMap<&'a str, EstimateIndex>>,
@@ -17,8 +15,8 @@ pub(super) struct PreparedAnalysis<'a> {
     pub tokenize_ms: f64,
 }
 
-/// Calculates, on several threads, every estimate `prepare` will look up: each call's items,
-/// and the previous call's items, which the call's transition measures at its own profile.
+/// A transition measures the previous call's items with the current call's profile, so precompute
+/// those estimates too.
 pub(super) fn precompute_estimates(
     session: &NormalizedSession,
     registry: &mut ProfileRegistry,

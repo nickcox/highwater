@@ -1,5 +1,3 @@
-//! Opt-in private export. Never invokes analysis reconciliation or candidate workers.
-
 mod cases;
 mod duplicates;
 mod snapshots;

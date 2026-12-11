@@ -61,9 +61,6 @@ fn transitions_borrow_shared_ids_in_context_order() {
     }
 }
 
-/// Pins every Pi fixture's output under each tokenization policy, so a change that alters any
-/// output fails here. When an output changes on purpose, update the digest and say why in the
-/// commit message.
 #[test]
 fn fixture_outputs_match_pinned_digest() {
     let mut digest = blake3::Hasher::new();
@@ -142,7 +139,7 @@ fn fixture_outputs_match_pinned_digest() {
                 for call in value["modelCalls"].as_array_mut().expect("calls") {
                     let call = call.as_object_mut().expect("call");
                     call.remove("timing");
-                    // A cost is priced by the call's time, so it depends on the clock too.
+                    // Call timestamps also select the price.
                     call.remove("costAssessment");
                 }
                 if let Some(turns) = value["turns"].as_array_mut() {

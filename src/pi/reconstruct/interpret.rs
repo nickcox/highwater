@@ -1,7 +1,5 @@
 use super::*;
 
-/// Permissive source interpretation stops here: reconstruction consumes domain
-/// values, not arbitrary JSON. Unknown optional records remain ignored.
 pub(super) enum SelectedEntry {
     Assistant {
         item: NormalizedContextItem,
@@ -13,7 +11,6 @@ pub(super) enum SelectedEntry {
         item: NormalizedContextItem,
         first_kept_position: Option<usize>,
         tokens_before: Option<u64>,
-        /// The usage of the call that wrote the summary, when the entry records it.
         usage: Option<Box<ReportedUsage>>,
         recorded_at_ms: Option<i64>,
     },

@@ -1,4 +1,4 @@
-//! Read-only VS Code Copilot Chat sessions. See docs/sources/vscode-copilot.md.
+//! See docs/sources/vscode-copilot.md for the session format.
 
 mod change_log;
 pub(crate) mod discovery;
@@ -17,11 +17,10 @@ use std::{collections::BTreeSet, fs::File, io::BufReader, path::Path};
 pub(crate) struct Loaded {
     pub session: NormalizedSession,
     pub limitations: BTreeSet<Limitation>,
-    /// Change lines applied.
     pub records: usize,
 }
 
-/// Synchronous; intended for a bounded blocking worker. Never writes.
+/// Run this synchronous loader on a bounded blocking worker.
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, true)
 }

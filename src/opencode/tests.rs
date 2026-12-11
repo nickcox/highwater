@@ -244,7 +244,6 @@ fn figures_match_full_load_for_every_opencode_fixture() {
             assert!(assert_same_figures(&database, &id).is_some(), "{name}");
         }
         if name == "modern.sql" {
-            // A compaction with recorded usage is a call; one without is not.
             writer.execute_batch(r#"INSERT INTO session_message VALUES
                 ('msg_usage_compaction', 'ses_modern', 'compaction', 8, 70, 75,
                 '{"status":"failed","reason":"auto","time":{"created":70},"cost":0.01,"tokens":{"input":900,"output":1,"reasoning":0,"cache":{"read":0,"write":0}}}');"#).unwrap();
@@ -289,7 +288,6 @@ fn both_layouts_discover_without_reading_unrelated_tables() {
         assert_eq!(sessions[0].parent_id.as_deref(), Some("ses_example"));
         assert_eq!(sessions[1].directory, "/synthetic/project");
         assert!(!format!("{sessions:?}").contains("synthetic-secret"));
-        // A session with no response is not listed, but still loads.
         assert!(load_session(&fixture.path, "ses_empty", None)
             .expect("empty session")
             .messages

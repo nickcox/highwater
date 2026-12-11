@@ -52,7 +52,6 @@ pub(crate) fn record(
 }
 
 fn typed_skill(text: &str) -> Option<String> {
-    // Recover the typed skill invocation without including its expanded instructions.
     let mut remaining = text.trim();
     let mut invocations = Vec::new();
     while remaining.starts_with("<skill ") {

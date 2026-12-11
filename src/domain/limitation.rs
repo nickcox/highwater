@@ -1,11 +1,7 @@
-/// What a reader could not establish from the session. Declaration order is
-/// the order used for explanation codes in the analysis response.
+/// The analysis response lists these explanation codes in declaration order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Limitation {
-    /// Historical system instructions are incomplete (Claude Code, VS Code Copilot, OpenCode).
     MissingHistoricalSystemPrompt,
-    /// Historical tool definitions are incomplete (Claude Code, Codex, Copilot,
-    /// VS Code Copilot, OpenCode).
     MissingHistoricalToolDefinitions,
     /// The harness's own calls are not recorded: titles, summaries and compaction
     /// in Claude Code, and titles, progress messages and tool grouping in VS Code
@@ -13,15 +9,11 @@ pub(crate) enum Limitation {
     UnrecordedHarnessCalls,
     /// Plugins and provider request transformations may not be recorded (OpenCode).
     UnrecordedRequestTransforms,
-    /// The reader could not establish whether output usage includes reasoning (OpenCode).
     UnknownOutputAccounting,
-    /// The exact prompt used to generate a compaction summary is not recorded (OpenCode).
     UnknownCompactionPrompt,
     /// A summary has no matching compaction marker, so no history reset is inferred (OpenCode).
     UnpairedCompactionSummary,
-    /// A tool-result pruning boundary cannot be ordered precisely against a call (OpenCode).
     AmbiguousPruningBoundary,
-    /// A compaction has no request usage (Claude Code, Codex, Copilot, OpenCode).
     MissingCompactionUsage,
     /// A compaction does not identify the messages it kept, so only the summary
     /// is kept (Claude Code without `preservedSegment`, Codex, Copilot).
@@ -36,15 +28,9 @@ pub(crate) enum Limitation {
     /// Some calls have no trace records (deleted, never written, or not matching
     /// the session file), so they use the session file alone (VS Code Copilot).
     TraceRecordsIncomplete,
-    /// No model call could be matched to a trace (VS Code Copilot).
     TraceRecordsUnavailable,
-    /// The trace database exists but could not be read (VS Code Copilot).
     TraceRecordsUnreadable,
-    /// Some recorded content cannot be represented in model context (Claude Code,
-    /// Codex, Copilot, VS Code Copilot, OpenCode).
     UnsupportedContent,
-    /// One storage generation was selected using recorded recency and projection
-    /// availability (OpenCode).
     StorageGenerationSelection,
     /// A compaction billing record may aggregate multiple requests (OpenCode).
     AggregatedCompactionUsage,

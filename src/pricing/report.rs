@@ -1,5 +1,3 @@
-//! Converts cost assessments to the API's shapes and totals them for the session.
-
 use super::{Billing, CostAssessment, CostKind, CostRule, PriceTable, StartBasis};
 use crate::api;
 
@@ -79,7 +77,6 @@ fn add(subtotal: &mut api::CostSubtotal, assessment: &CostAssessment) {
     subtotal.high = Some(subtotal.high.unwrap_or(0.0) + high);
 }
 
-/// A non-finite sum is not a total anyone can use; it is reported as unknown.
 fn finite(mut subtotal: api::CostSubtotal) -> api::CostSubtotal {
     if !subtotal.low.is_some_and(f64::is_finite) || !subtotal.high.is_some_and(f64::is_finite) {
         subtotal.low = None;

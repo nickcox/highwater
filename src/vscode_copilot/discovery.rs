@@ -1,5 +1,4 @@
-//! Finds Copilot Chat session files under a VS Code user data folder and reads the few
-//! fields the catalogue shows. docs/sources/vscode-copilot.md describes the layout.
+//! See docs/sources/vscode-copilot.md for the directory layout.
 
 use super::change_log;
 use crate::discovery::{DiscoveryError, FileStamp, ListedFile};
@@ -17,7 +16,6 @@ const MAX_WORKSPACE_BYTES: u64 = 64 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct SessionFile {
-    /// Canonical path inside the user data folder.
     pub path: PathBuf,
     /// The workspace folder holding the session, or `None` for a session opened with no
     /// folder (`emptyWindowChatSessions`).
@@ -30,14 +28,12 @@ pub(crate) struct SessionFile {
 pub(crate) struct Listing {
     pub first_prompt: Option<String>,
     pub session_id: Option<String>,
-    /// `customTitle`, otherwise the first request's message.
     pub title: Option<String>,
     pub working_directory: Option<String>,
     pub created_at_ms: Option<i64>,
     pub requests: usize,
 }
 
-/// The folders under a user data folder that hold session files, for watching.
 pub(crate) fn session_folders(user_dir: &Path) -> [PathBuf; 2] {
     [
         user_dir.join("workspaceStorage"),
@@ -130,8 +126,7 @@ fn session_file(
     }))
 }
 
-/// Reads the catalogue fields by replaying the whole file. A file that cannot be
-/// replayed lists with no requests, so it is not offered; opening it would fail too.
+/// A file that cannot be replayed is left out of the catalogue because opening it would fail too.
 pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
     let reader = BufReader::new(fs::File::open(&file.path)?);
     let session = match change_log::replay(reader) {
@@ -190,8 +185,6 @@ pub(crate) fn workspace_folder(workspace: &Path) -> Option<String> {
     Some(folder_from_uri(uri))
 }
 
-/// `file:///Users/me/project` is `/Users/me/project`, and `file:///c%3A/project` is
-/// `c:/project`. Any other URI is kept as recorded.
 pub(crate) fn folder_from_uri(uri: &str) -> String {
     let Some(path) = uri.strip_prefix("file://") else {
         return uri.to_owned();
@@ -206,8 +199,6 @@ pub(crate) fn folder_from_uri(uri: &str) -> String {
     }
 }
 
-/// Listings keyed by path and file stamp, so an unchanged session is not replayed
-/// again on every catalogue refresh.
 pub(crate) type ListingCache = crate::discovery::ListingCache<Listing>;
 
 impl ListedFile for SessionFile {

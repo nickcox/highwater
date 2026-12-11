@@ -246,7 +246,6 @@ fn listings_name_sessions_and_count_requests() {
         Some("/home/dev/my project")
     );
     assert_eq!(listings[2].created_at_ms, Some(1_790_000_000_000));
-    // Without a custom title, the first message names the session.
     assert_eq!(
         listings[0].title.as_deref(),
         Some("What does git rebase --onto do?")
@@ -357,7 +356,6 @@ fn a_call_sees_earlier_messages_responses_and_tool_results_but_not_its_own() {
     ]
     .concat();
     assert_eq!(ids(2), third);
-    // The last response was never sent to a model.
     assert!(!session
         .context_items
         .iter()
@@ -440,7 +438,6 @@ fn usage_is_the_requests_input_on_its_last_call_and_reasoning_per_round() {
     assert_eq!(usage(1).output, None);
     assert_eq!(usage(1).input, None);
     assert_eq!(usage(1).cache_read, None);
-    // A request with one call has that call's output.
     assert_eq!(usage(2).output, Some(42));
     assert_eq!(
         usage(2).output_reasoning_relationship,
@@ -474,7 +471,6 @@ fn a_request_without_rounds_uses_its_markdown_response() {
     let path = user_dir().join("workspaceStorage/4e5f6a7b/chatSessions/22222222-remote.jsonl");
     let loaded = load(&path).expect("load");
     let session = loaded.session;
-    // The second request was stopped after several calls; they are recorded as one.
     assert_eq!(session.model_calls.len(), 2);
     assert!(loaded.limitations.contains(&Limitation::UnrecordedRounds));
     let combined = &session.model_calls[1].reported_usage;
@@ -494,7 +490,6 @@ fn a_request_without_rounds_uses_its_markdown_response() {
             .session;
     assert_eq!(window.working_directory, None);
     assert_eq!(window.title, None);
-    // The second request failed with an error before any response.
     assert_eq!(window.model_calls.len(), 1);
     assert!(!window
         .context_items
@@ -506,7 +501,6 @@ fn a_request_without_rounds_uses_its_markdown_response() {
 fn request_credits_are_attributed_only_to_single_call_requests() {
     let session = load(&agent_session()).expect("load").session;
     let cost = |call: usize| session.model_calls[call].reported_usage.cost.total;
-    // Request 1's credits cover both its calls, so neither is given them.
     assert_eq!(cost(0), None);
     assert_eq!(cost(1), None);
     assert_eq!(cost(2), Some(0.0025));

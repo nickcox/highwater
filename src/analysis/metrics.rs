@@ -3,8 +3,7 @@ use crate::domain::{NormalizedContextItem, MAX_SAFE_JSON_INTEGER};
 use rustc_hash::FxHashMap;
 use std::sync::Arc;
 
-/// Each item's token estimate at one call, looked up by item ID. Built for every call, so it
-/// uses a fast hash rather than an ordered map.
+/// The map is built for every call, so lookups use a fast hash and do not require ordering.
 pub(crate) type TokenMap<'a> = FxHashMap<&'a str, Option<u64>>;
 
 #[derive(Debug, Clone, Copy)]

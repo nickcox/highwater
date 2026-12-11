@@ -51,8 +51,6 @@ pub(crate) fn display_path_argument(path: &str, working_directory: Option<&str>)
     }
 }
 
-/// Splits an absolute path into its root, the rest, and whether it is a Windows path.
-/// A Windows drive letter is upper-cased, so `c:\` and `C:\` are the same root.
 fn split_root(path: &str) -> Option<(String, &str, bool)> {
     if let Some(rest) = path.strip_prefix("\\\\") {
         Some(("\\\\".into(), rest, true))

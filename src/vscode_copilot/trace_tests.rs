@@ -1,5 +1,4 @@
-//! Sessions read together with a trace database built in a temporary user folder, with
-//! the tables Copilot writes. All records are made up.
+//! The fixture database uses Copilot's table layout and contains only synthetic records.
 
 use super::{load, Loaded};
 use crate::domain::{ContentPart, ContextItemKind, Limitation, TokenizationPayload};
@@ -40,7 +39,6 @@ fn figures_traces_omit_context_but_keep_output_tool_calls() {
     assert!(figures.sent_tool_results.is_empty());
 }
 
-/// A chat or tool span, with the attributes the reader uses.
 struct Span {
     id: &'static str,
     session: &'static str,
@@ -143,7 +141,6 @@ fn write_database(path: &Path, spans: &[Span]) {
     }
 }
 
-/// A user folder holding `session` (change lines) and a trace database of `spans`.
 fn user_folder(session: &[Value], spans: &[Span]) -> (tempfile::TempDir, std::path::PathBuf) {
     let directory = tempfile::tempdir().expect("temporary folder");
     let user = directory.path().join("User");
@@ -175,7 +172,6 @@ fn request(id: &str, timestamp: i64, model: &str, text: &str) -> Value {
         "agent":{"extensionVersion":"0.69.0"},"message":{"text":text},"response":[]})
 }
 
-/// A GPT request with two rounds, the first calling `read_file`.
 fn gpt_session() -> Vec<Value> {
     vec![
         start("gpt"),
@@ -255,7 +251,6 @@ fn trace_records_give_matched_calls_their_usage_timing_and_loadout() {
     assert_eq!(calls[0].timestamps.recorded_at_ms, Some(2_600));
     assert_eq!(calls[0].target.api.as_deref(), Some("openai-responses"));
     assert!(calls[0].tool_loadout_known);
-    // The second call carries the system prompt from the response it continues.
     assert!(calls[1].tool_loadout_known);
     assert_eq!(
         calls[0].context_item_ids[..2],
@@ -277,7 +272,6 @@ fn trace_records_give_matched_calls_their_usage_timing_and_loadout() {
         item(&calls[0].context_item_ids[1]).label,
         "read_file definition"
     );
-    // The last request has no trace records, so it uses the session file alone.
     assert!(!calls[2].tool_loadout_known);
     assert_eq!(calls[2].timestamps.started_at_ms, None);
     for limitation in [
@@ -517,7 +511,6 @@ fn a_conversation_summary_in_a_calls_input_is_a_compaction() {
         .find(|item| item.id.as_ref() == compaction.summary_item_id)
         .expect("summary");
     assert_eq!(summary.kind, ContextItemKind::CompactionSummary);
-    // The first tool call and its result were summarised; the second was kept.
     let third = &session.model_calls[2].context_item_ids;
     assert!(third
         .iter()

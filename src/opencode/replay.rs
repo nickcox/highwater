@@ -1,7 +1,3 @@
-//! Logical conversation replay, not exact provider wire reconstruction.
-//! Limitations are returned alongside the normalized session; callers must expose
-//! them rather than discarding them when this source is integrated into the UI.
-
 use super::{
     storage::{Generation, MessageRecord, SessionMetadata, SessionSnapshot},
     usage,
@@ -311,7 +307,6 @@ pub(crate) fn reconstruct(snapshot: SessionSnapshot) -> Result<ReplayResult, Rep
     } else {
         state.legacy_messages(&snapshot.messages)?;
     }
-    // Qualify only when some call's output/reasoning overlap stayed unverified.
     if state.session.model_calls.iter().any(|call| {
         call.reported_usage
             .reasoning
@@ -753,7 +748,6 @@ fn assistant(
             .limitations
             .insert(Limitation::UnpairedCompactionSummary);
     }
-    // The compaction request's `auto` flag says whether OpenCode started it.
     let trigger = parent_message
         .parts
         .iter()
@@ -972,7 +966,6 @@ fn assistant(
             None,
         );
         if summary {
-            // Structural identity and lineage are independent of payload shape.
             state.session.context_items[index].kind = ContextItemKind::CompactionSummary;
         }
         Some(index)
@@ -1023,7 +1016,6 @@ fn assistant(
             details: CompactionDetails {
                 trigger,
                 rule: Some(CompactionRule::SummaryOnly),
-                // The summary message is the compaction's own call.
                 summary_call: Some(call_index),
                 ..CompactionDetails::default()
             },
@@ -1123,7 +1115,7 @@ fn assistant(
     Ok(())
 }
 
-/// The child session a tool call started, which the task tool records in its state.
+/// The task tool records the child session in its state.
 fn child_session(tool_state: &Value) -> Option<String> {
     tool_state
         .get("metadata")
@@ -1133,8 +1125,8 @@ fn child_session(tool_state: &Value) -> Option<String> {
         .map(crate::source::opencode_reference)
 }
 
-/// An image whose `url` is a base64 `data:` URL holds the image itself, so its size can be
-/// read from it. Any other URL would need a file or network read, which replay never does.
+/// A `data:` URL holds the bytes needed for sizing. Other URLs would require file or network
+/// access, which replay never does.
 fn embedded_image(mime: &str, value: &Value) -> Option<ContentPart> {
     if !mime.starts_with("image/") {
         return None;

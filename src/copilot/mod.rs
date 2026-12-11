@@ -1,5 +1,4 @@
-//! Read-only GitHub Copilot sessions, written by the Copilot app and the Copilot CLI. See
-//! docs/sources/copilot.md.
+//! See docs/sources/copilot.md for the Copilot app and CLI formats.
 
 pub(crate) mod discovery;
 mod reconstruct;
@@ -28,9 +27,8 @@ fn prompt_record(data: &Value) -> PromptRecord {
     }
 }
 
-/// Synchronous; intended for a bounded blocking worker. Never writes.
-///
-/// `path` is a session's `events.jsonl`. The title comes from the `workspace.yaml` beside it.
+/// Run this synchronous reader on a bounded blocking worker. Titles come from `workspace.yaml`
+/// beside `events.jsonl`.
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, true)
 }

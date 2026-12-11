@@ -1,7 +1,5 @@
-//! Assesses each model call's cost: the harness's recorded cost when the call was billed
-//! per token and one was recorded, otherwise an estimate from the embedded price table.
-//! Calls covered by a subscription get an API-equivalent cost at the lab's API rate,
-//! which is never added to billed cost. See docs/data-semantics.md, "Cost assessment".
+//! Subscription API-equivalent estimates do not count as billed costs. See "Cost assessment" in
+//! docs/data-semantics.md.
 
 mod calculate;
 mod report;
@@ -24,8 +22,7 @@ pub(crate) fn embedded_digest() -> blake3::Hash {
     blake3::hash(EMBEDDED.as_bytes())
 }
 
-/// The embedded table, parsed on first use. It is generated and checked by tests, so a
-/// parse failure is a build defect rather than a runtime condition.
+/// The generated table is checked by tests. A parse failure is a build defect.
 pub(crate) fn embedded() -> &'static PriceTable {
     static TABLE: OnceLock<PriceTable> = OnceLock::new();
     TABLE.get_or_init(|| PriceTable::parse(EMBEDDED).expect("embedded price table is valid"))
@@ -33,36 +30,25 @@ pub(crate) fn embedded() -> &'static PriceTable {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CostKind {
-    /// Billed per token; the harness recorded a cost above zero.
     Recorded,
-    /// Billed per token; no cost (or zero) was recorded, so the provider's rate was used.
     Estimated,
-    /// Covered by a subscription; priced at the lab's API rate. Not a charge.
     ApiEquivalent,
-    /// Listed at zero by the provider at the time.
     Free,
     Unknown,
 }
 
-/// Why a call was classified as it was, for the call details to explain.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CostRule {
-    /// The harness recorded a cost above zero on a per-token provider.
     RecordedCost,
-    /// The billing-mode table says how this provider billed at the time.
     BillingModeTable,
     /// An OpenCode `openai` call recorded at $0 while a price was listed: OpenCode's
     /// ChatGPT-plan login removes prices, so this is treated as a subscription.
     OpencodeZeroWithListedPrice,
-    /// No billing-mode entry applies, so the call is treated as billed per token.
     PerTokenDefault,
     /// The attempt failed; its default-zero usage is not a measurement.
     FailedAttempt,
-    /// The call has no usable time to choose a price by.
     MissingTime,
-    /// The price table has no price for the model at the time.
     NoPrice,
-    /// Token counts needed for the calculation were not recorded.
     MissingUsage,
 }
 
@@ -80,9 +66,7 @@ pub(crate) struct RateUsed {
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct CostAssessment {
     pub kind: CostKind,
-    /// The low end when a range applies.
     pub amount: Option<f64>,
-    /// Set only when the amount is a range.
     pub amount_high: Option<f64>,
     pub recorded_by_harness: Option<f64>,
     pub billing: Option<Billing>,
@@ -104,23 +88,19 @@ impl CostAssessment {
     }
 }
 
-/// What the pricing module needs to know about one call.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct CallToPrice<'a> {
     pub harness: Harness,
     pub provider: Option<&'a str>,
     pub model: Option<&'a str>,
-    /// The call's completion time, or its start when that is all there is.
     pub at_ms: Option<i64>,
     pub usage: &'a ReportedUsage,
 }
 
-/// A range is shown only when its ends differ by at least this fraction of the low end.
 const RANGE_THRESHOLD: f64 = 0.01;
 
-/// Token counts for pricing, or `None` when a needed counter was not recorded.
-/// Output must include reasoning exactly once. When the source did not record whether
-/// it does, the counts span both readings.
+/// Count reasoning exactly once. If its overlap with the output bucket is unknown, calculate bounds
+/// using both interpretations.
 pub(crate) fn token_counts(usage: &ReportedUsage) -> Option<TokenCounts> {
     let (output_low, output_high) = match usage.output {
         Some(output) => (output, output),
@@ -233,8 +213,7 @@ pub(crate) fn assess(table: &PriceTable, call: CallToPrice<'_>) -> CostAssessmen
         );
     }
 
-    // A subscription: price at the lab's own API rate. A listing that names its lab
-    // model is followed; an entry without one is the lab's own (as for `openai-codex`).
+    // An entry without a separate lab model names the lab model itself, as with `openai-codex`.
     let (lab_provider, lab_model) = table
         .model(price_provider, model)
         .and_then(|prices| prices.lab_equivalent.clone())
@@ -257,23 +236,18 @@ pub(crate) fn assess(table: &PriceTable, call: CallToPrice<'_>) -> CostAssessmen
     }
 }
 
-/// A call's input prices, at the rates `assess` uses: the provider's listed rate for
-/// per-token billing, or the lab's API rate for a subscription. Rates are US dollars per
-/// token; cache reads and short cache writes without a listed rate use the input rate.
+/// Rates for item allocation are US dollars per token. The whole-call amounts apply long-prompt
+/// tiers.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) struct InputPrice {
     pub input: f64,
     pub cache_read: f64,
     pub cache_write: f64,
     pub cache_write_1h: f64,
-    /// The call's whole input at these rates, from its reported usage, with long-prompt
-    /// tiers applied.
     pub prompt_cost: Option<f64>,
-    /// The call's output at these rates, the low end when the output is a range.
     pub output_cost: Option<f64>,
 }
 
-/// `None` when the call has no model or time, or no price is listed for it.
 pub(crate) fn input_price(table: &PriceTable, call: CallToPrice<'_>) -> Option<InputPrice> {
     let (provider, model, at_ms) = (call.provider?, call.model?, call.at_ms?);
     let mode = table.billing_mode(call.harness, provider, at_ms);

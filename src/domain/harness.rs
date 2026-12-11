@@ -1,7 +1,6 @@
 use serde::{Serialize, Serializer};
 
-/// The coding agent that wrote a session. `as_str` is the name used on the wire, in the
-/// price data and in session references.
+/// `as_str` is used on the wire, in the price data and in session references.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Harness {
     Pi,
@@ -10,7 +9,6 @@ pub(crate) enum Harness {
     Codex,
     Copilot,
     VsCodeCopilot,
-    /// A source with no harness-specific behaviour, for tests.
     #[cfg(test)]
     Test(&'static str),
 }
@@ -70,7 +68,6 @@ impl Harness {
         }
     }
 
-    /// The basis Highwater uses when this reader supplies usable per-call timing.
     pub(crate) fn call_timing_basis(self) -> Option<&'static str> {
         match self {
             Self::Pi => Some("pi-message-timestamps"),
@@ -80,8 +77,6 @@ impl Harness {
         }
     }
 
-    /// Does not record all of a request's content (the system prompt and tool definitions,
-    /// for example), so analysis adds an item for it, sized from the reported input.
     pub(crate) fn estimates_unrecorded_context(self) -> bool {
         match self {
             Self::OpenCode
@@ -104,8 +99,7 @@ impl Harness {
         }
     }
 
-    /// The reference a session is listed under: a hash of the fields `write` adds, keyed by
-    /// the harness. Pi's references are made differently.
+    /// Pi references use a different scheme.
     pub(crate) fn session_reference(self, write: impl FnOnce(&mut blake3::Hasher)) -> String {
         let mut hash = blake3::Hasher::new_derive_key(&format!(
             "Highwater {} session reference v1",

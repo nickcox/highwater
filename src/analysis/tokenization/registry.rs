@@ -168,9 +168,8 @@ impl ProfileRegistry {
         index
     }
 
-    /// Calculates the estimates in `pairs` that the registry does not hold yet, spread over the
-    /// available cores, so later lookups find them. Results are stored in the order of `pairs`,
-    /// so estimate indexes do not depend on which thread finishes first.
+    /// Keep results in input order so estimate indexes do not depend on which thread finishes
+    /// first.
     pub(crate) fn precompute(
         &mut self,
         pairs: &[(&NormalizedContextItem, PayloadFingerprint, ProfileIndex)],
@@ -236,7 +235,6 @@ impl ProfileRegistry {
         }
     }
 
-    /// Controlled estimates for analysis boundary regressions, without huge payloads.
     #[cfg(test)]
     pub(crate) fn estimate_at_mut(&mut self, index: EstimateIndex) -> &mut TokenEstimate {
         self.estimate_values
@@ -261,9 +259,8 @@ impl ProfileRegistry {
     }
 }
 
-/// A reported size is used as it is, for a call to the model that produced it. Another
-/// model does not read the thinking, so it counts nothing there; the item keeps its
-/// place so its lifetime stays continuous.
+/// A different model does not read this thinking, but the item keeps its place so its lifetime
+/// stays continuous.
 fn reported_thinking(
     tokens: u64,
     source_model: Option<&str>,
@@ -380,7 +377,6 @@ fn calculate(
         ),
         TokenizerFamily::Unavailable => (None, Some(DiagnosticCode::UnsupportedTokenizer)),
     };
-    // Image tokens are counted from image sizes, never from text.
     let tokens = tokens.and_then(|tokens| tokens.checked_add(projected.image_tokens));
     let (tokens, range_note) = match tokens {
         Some(tokens) if tokens <= MAX_SAFE_JSON_INTEGER => (Some(tokens), None),
@@ -553,7 +549,6 @@ mod tests {
         }
     }
 
-    /// cortexkit-tokens pins this text at 44 tokens for its `gemini/1` family revision.
     #[test]
     fn gemini_profiles_count_text_with_the_gemma_4_vocabulary() {
         let target = ModelTarget {

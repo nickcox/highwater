@@ -96,7 +96,6 @@ fn reconstruct_selected(
         .and_then(Value::as_str)
         .map(str::to_owned);
 
-    // Lookahead is prepared on the selected branch before sequential application.
     let failed_tool_call_ids: HashSet<String> = selected
         .iter()
         .filter_map(|index| {
@@ -423,8 +422,7 @@ fn tool_result_label(
         return fallback();
     };
 
-    // These names and fields match Pi's built-in read/write/edit, bash, grep, and find schemas.
-    // Extensions and other tools intentionally remain generic instead of guessing argument meaning.
+    // Keep labels generic for extensions and tools whose argument schemas are not known.
     let (display_name, argument) = match tool_action(tool_name, arguments) {
         Some(ToolAction::ReadFile { path } | ToolAction::EditFile { path }) => (
             match tool_name {
@@ -711,10 +709,8 @@ fn parse_usage(value: Option<&Value>) -> Result<ReportedUsage, SourceError> {
 }
 
 fn canonical_json(value: &Value) -> String {
-    // serde_json::Map uses its deterministic sorted-key representation unless
-    // the crate's `preserve_order` feature is enabled. This crate does not
-    // enable that feature, so Serde provides the escaping and ordering here
-    // without a second handwritten JSON serializer.
+    // Without `serde_json`'s `preserve_order` feature, object keys sort deterministically, so no
+    // separate canonical serializer is needed.
     serde_json::to_string(value).expect("serde_json::Value is serializable")
 }
 

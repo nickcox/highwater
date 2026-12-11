@@ -1,5 +1,4 @@
-//! Turns a replayed session into model calls and context items. Section 5 of
-//! docs/sources/vscode-copilot.md describes the rules.
+//! See section 5 of docs/sources/vscode-copilot.md for the reconstruction rules.
 
 use super::traces::{TraceCall, Traces};
 use crate::domain::{
@@ -24,18 +23,14 @@ struct State<'t> {
     working_directory: Option<String>,
     items: Vec<NormalizedContextItem>,
     item_indexes: HashMap<Arc<str>, usize>,
-    /// Conversation items in context for the next call, in order.
     active: Vec<usize>,
     calls: Vec<NormalizedModelCall>,
     turns: Vec<RecordedTurn>,
     limitations: BTreeSet<Limitation>,
     traces: Option<&'t Traces>,
-    /// Trace calls already matched to a request, by span ID.
     claimed: HashSet<&'t str>,
-    /// The latest system prompt item recorded for each model. A Responses API call that
-    /// continues an earlier response does not repeat the instructions it was given.
+    /// A Responses API call that continues another response may not repeat its instructions.
     systems: HashMap<Option<String>, usize>,
-    /// The conversation summary in effect, from the latest compaction.
     summary: Option<String>,
     compactions: Vec<NormalizedCompaction>,
 }
@@ -68,7 +63,6 @@ pub(super) fn reconstruct(
         summary: None,
         compactions: Vec::new(),
     };
-    // Trace calls that name a request's response belong to that request.
     if let Some(traces) = traces {
         let responses: HashSet<&str> = requests
             .iter()
@@ -144,7 +138,6 @@ pub(super) fn user_prompt(request: &Value) -> Option<PromptRecord> {
         .map(PromptRecord::message)
 }
 
-/// A non-empty, trimmed string.
 fn text(value: Option<&Value>) -> Option<String> {
     value
         .and_then(Value::as_str)
@@ -172,7 +165,6 @@ struct Round<'t> {
     api: Option<String>,
     recorded_at_ms: Option<i64>,
     response: String,
-    /// The round's reasoning tokens, as Copilot recorded them with its thinking.
     thinking_tokens: Option<u64>,
     /// `(id, name, arguments)`.
     tool_calls: Vec<(String, String, String)>,
@@ -188,8 +180,6 @@ fn base_tool_call_id(id: &str) -> &str {
     id.split_once("__vscode-").map_or(id, |(base, _)| base)
 }
 
-/// A request's rounds and trace calls match when there are as many of each and each
-/// round made the same tool calls as its trace call.
 fn rounds_match(rounds: &[Round<'_>], calls: &[&TraceCall]) -> bool {
     rounds.len() == calls.len()
         && rounds.iter().zip(calls).all(|(round, call)| {
@@ -207,7 +197,6 @@ fn rounds_match(rounds: &[Round<'_>], calls: &[&TraceCall]) -> bool {
         })
 }
 
-/// A model call known from its trace record, for a request that recorded no rounds.
 fn traced_round(call: &TraceCall) -> Round<'_> {
     Round {
         id: call.span_id.clone(),
@@ -229,8 +218,7 @@ fn request_credits(request: &Value) -> Option<f64> {
         .filter(|credits| credits.is_finite() && *credits >= 0.0)
 }
 
-/// Usage from a trace record. Its input includes the cached part; OpenAI models report
-/// no cache writes.
+/// OpenAI trace records include cached input but no cache writes.
 fn traced_usage(call: &TraceCall) -> ReportedUsage {
     let (input, cache_read, cache_write) =
         input_buckets(call.input, call.cache_read, call.cache_write);
@@ -257,8 +245,8 @@ fn traced_usage(call: &TraceCall) -> ReportedUsage {
 }
 
 impl<'t> State<'t> {
-    /// The trace calls of a request: those naming its response, or for a request with no
-    /// response ID (one that was stopped), the unclaimed calls between it and the next.
+    /// A stopped request can have no response ID, so match unclaimed calls in the interval before
+    /// the next request.
     fn trace_calls(&self, request: &Value, window_end: Option<i64>) -> Vec<&'t TraceCall> {
         let Some(traces) = self.traces else {
             return Vec::new();
@@ -494,8 +482,6 @@ impl<'t> State<'t> {
         Ok(())
     }
 
-    /// The system prompt and tool definition items a traced call recorded, and whether
-    /// both were recorded.
     fn loadout(&mut self, call: &TraceCall) -> (Vec<usize>, bool) {
         let system = match &call.system {
             Some(text) => {
@@ -543,7 +529,6 @@ impl<'t> State<'t> {
         (loadout, system.is_some() && call.tools.is_some())
     }
 
-    /// The same text is the same item for every call that recorded it.
     fn loadout_item(
         &mut self,
         id: String,
@@ -663,8 +648,7 @@ impl<'t> State<'t> {
         if !self.track_context {
             return;
         }
-        // The response's thinking is sent back with later requests: encrypted for OpenAI
-        // models, so it is sized by the reasoning tokens Copilot recorded for it.
+        // OpenAI sends reasoning back in encrypted form, so size it using the recorded token count.
         if let (Some(tokens), Some(model)) = (
             round.thinking_tokens.filter(|tokens| *tokens > 0),
             round.model.clone(),
@@ -700,7 +684,6 @@ impl<'t> State<'t> {
                     source_provider: Some("github-copilot".into()),
                     source_model: round.model,
                     source_api: round.api,
-                    // Thinking is its own item, sized by reported tokens.
                     thinking_reported: true,
                 },
                 presence: Vec::new(),
@@ -808,7 +791,6 @@ impl<'t> State<'t> {
         id
     }
 
-    /// A tool result from the session file's `toolCallResults`.
     fn recorded_result(&mut self, result: &Value) -> MessageContent {
         let parts: Vec<ContentPart> = array(result.get("content"))
             .iter()
@@ -906,9 +888,8 @@ impl<'t> State<'t> {
     }
 }
 
-/// The request's model calls, from `result.metadata.toolCallRounds`. A request that
-/// recorded no rounds (older versions, or one still running) but has a response is one
-/// call, whose response is the request's markdown.
+/// Older sessions and in-progress requests may have a response but no saved rounds. Only the
+/// request's markdown is available then.
 fn rounds<'t>(request: &Value, request_id: &str) -> Result<Vec<Round<'t>>, SourceError> {
     let metadata = request.pointer("/result/metadata");
     let request_model = model_name(
@@ -1056,7 +1037,6 @@ fn markdown(request: &Value) -> String {
         .join("")
 }
 
-/// A short, stable name for a system prompt or tool definition's text.
 fn short_hash(text: &str) -> String {
     blake3::hash(text.as_bytes()).to_hex()[..16].to_owned()
 }
@@ -1117,8 +1097,7 @@ pub(super) fn tool_action(name: &str, input: &Value) -> Option<ToolAction> {
     }
 }
 
-/// Labels for Copilot's built-in file, terminal and search tools. Other tools keep a
-/// generic label rather than guessing what their arguments mean.
+/// Do not guess the argument meaning for tools whose schemas are not known.
 fn tool_result_label(name: &str, input: &Value, working_directory: Option<&str>) -> String {
     let argument = |key: &str| {
         input

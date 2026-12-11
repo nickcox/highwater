@@ -477,8 +477,7 @@ impl<'a> Extraction<'a> {
                 &mut projected,
                 out,
             )?;
-            // The parity target is the route at which the text was recorded or read, not
-            // a guessed target for sessions without calls. Count each item once per route.
+            // Sessions without calls provide no evidence for a provider route.
             let response = call.response.filter(|_| call.rejection.is_none());
             let context_indexes = call
                 .raw
@@ -553,7 +552,6 @@ impl<'a> Extraction<'a> {
                     && direct_plain_output_route(&call.raw.target)
                     && usage.reasoning == Some(0)
                     && plain_output(item);
-                // Count only the visible text, never the response's own usage or reasoning.
                 let mut visible = item.clone();
                 visible.payload =
                     TokenizationPayload::UserMessage(crate::domain::MessageContent::text(text));
@@ -699,7 +697,6 @@ impl<'a> Extraction<'a> {
         } else {
             growth.insert("noPrecedingCall");
         }
-        // Invalid transitions do not define a comparison reference, even if both totals exist.
         if !growth
             .iter()
             .all(|code| matches!(*code, "addedReasoningUnmeasured" | "noAddedContext"))
@@ -792,7 +789,7 @@ impl<'a> Extraction<'a> {
                 delta = None;
             }
         }
-        // Fill the cache before borrowing its strings for the case rows.
+        // Fill the cache before borrowing from it.
         for id in ids.iter().filter(|_| ids.len() <= MAX_PARTS) {
             if let Some(&i) = index.get(id.as_ref()) {
                 projected.entry((profile.id.clone(), i)).or_insert_with(|| {
@@ -1370,7 +1367,6 @@ fn output_comparison_bucket(usage: &ReportedUsage) -> Result<(i64, &'static str)
     }
 }
 
-// Preserve the existing duplicate selection quality rule, independently of scoring policy.
 fn output_reference(call: &NormalizedModelCall) -> Result<i64, Failure> {
     if !complete_target(&call.target) {
         return Err("targetIncomplete");

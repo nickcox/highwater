@@ -1,5 +1,3 @@
-//! Source-neutral records. An item's lifetime is derived from its presence.
-
 #[cfg(test)]
 mod tests;
 
@@ -91,11 +89,9 @@ impl NormalizedSession {
     }
 }
 
-/// An identified user request and its inclusive range of projected calls.
 #[derive(Debug, Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct RecordedTurn {
-    /// Harness event that started a request without a user message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub starter: Option<String>,
     pub first_call: usize,
@@ -106,11 +102,10 @@ pub(crate) struct RecordedTurn {
     pub prompt_is_typed: bool,
     pub prompt_item_id: Option<String>,
     pub duration_ms: Option<u64>,
-    /// Highwater estimated the duration from the prompt's and final reply's timestamps,
-    /// rather than the harness recording it or recording the request's own start and end.
+    /// An estimate uses other record timestamps, not a request duration or endpoints explicitly
+    /// recorded by the harness.
     pub duration_estimated: bool,
     pub status: Option<TurnStatus>,
-    /// The source combined multiple model calls into one projected call.
     pub combined_calls: bool,
 }
 
@@ -163,8 +158,7 @@ pub(crate) struct ModelTarget {
     pub api: Option<String>,
 }
 
-/// Relationship between the source's recorded output bucket and reasoning.
-/// This describes counters, never inferred from displayed reasoning text.
+/// Use the source's counters, not the reasoning text it displays.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) enum OutputReasoningRelationship {
@@ -185,7 +179,6 @@ pub(crate) struct ReportedUsage {
     pub input_total: Option<u64>,
     /// Normalized completion total, including reasoning exactly once when known.
     pub output: Option<u64>,
-    /// Uncombined output counter supplied by the source, independent of total availability.
     pub recorded_output: Option<u64>,
     pub output_reasoning_relationship: OutputReasoningRelationship,
     pub cache_read: Option<u64>,
@@ -231,8 +224,7 @@ impl ReportedUsage {
 
 #[derive(Debug, Clone)]
 pub(crate) struct PlaceholderUsage {
-    // The five core counters were explicitly recorded as zero. Keep optional
-    // breakdown missingness and original cost components for inspection.
+    // The core counters were recorded as zero, but optional fields can still be missing.
     pub cache_write_1h: Option<u64>,
     pub reasoning: Option<u64>,
     pub cost: ReportedCost,
@@ -255,14 +247,10 @@ pub(crate) struct NormalizedToolCall {
     pub action: Option<ToolAction>,
 }
 
-/// What a tool call does, for the tools a reader knows. Other tools have none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ToolAction {
-    /// Runs a shell command; the command as recorded.
     Shell { command: String },
-    /// Reads a file; the path as recorded.
     ReadFile { path: String },
-    /// Writes or edits a file; the path as recorded.
     EditFile { path: String },
 }
 
@@ -282,9 +270,8 @@ pub(crate) struct NormalizedContextItem {
 }
 
 impl NormalizedContextItem {
-    /// A response's thinking, sized by the reasoning tokens reported for it. Anthropic
-    /// sends thinking back with later requests and bills it as input, rebuilding it from
-    /// the block's signature whatever text the transcript shows.
+    /// Anthropic rebuilds thinking from the signature and bills it as input even when the
+    /// transcript has no readable text.
     pub(crate) fn reported_thinking(
         id: String,
         source_record_id: Option<String>,
@@ -307,9 +294,8 @@ impl NormalizedContextItem {
         }
     }
 
-    /// What a compaction's own call read: the conversation as the harness sent it to be
-    /// summarised, and its summarising prompt. Neither is recorded, so the item is sized by
-    /// the call's reported input, or has no size when that is not reported.
+    /// The source does not record the summariser's actual conversation input or prompt, so use its
+    /// reported input to size the item.
     pub(crate) fn compaction_input(
         id: String,
         source_record_id: Option<String>,
@@ -357,8 +343,7 @@ impl NormalizedContextItem {
         }
     }
 
-    /// The first and last calls in the item's presence, if it has any.
-    /// Analysis callers validate all ranges and call membership before deriving metrics.
+    /// Analysis validates membership before deriving metrics from the first and last ranges.
     pub(crate) fn lifetime(&self) -> Option<ItemLifetime> {
         let first_call = self.presence.first()?.start_call;
         let last_call = self.presence.last()?.end_call;
@@ -380,7 +365,6 @@ impl NormalizedContextItem {
     }
 }
 
-/// `1234567` as `1,234,567`.
 pub(crate) fn grouped(value: u64) -> String {
     let digits = value.to_string();
     let mut out = String::new();
@@ -461,7 +445,6 @@ impl PresenceRange {
         }
     }
 
-    /// Return the inclusive number of calls covered by this range when it is valid.
     pub(crate) fn checked_call_count(&self) -> Option<usize> {
         if self.start_call == 0 {
             return None;
@@ -480,11 +463,9 @@ pub(crate) struct NormalizedCompaction {
     pub retained_item_ids: Vec<String>,
     pub summary_item_id: String,
     pub tokens_before: Option<u64>,
-    /// What the harness recorded about the compaction beyond what it removed and kept.
     pub details: CompactionDetails,
 }
 
-/// What started a compaction.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CompactionTrigger {
     Automatic,
@@ -500,7 +481,6 @@ impl CompactionTrigger {
     }
 }
 
-/// How a harness decides what a compaction keeps.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum CompactionRule {
     /// Pi: the entries from `firstKeptEntryId` onwards.
@@ -509,7 +489,6 @@ pub(crate) enum CompactionRule {
     RecentExchange,
     /// Claude Code: the recorded preserved segment.
     PreservedSegment,
-    /// Only the summary is kept.
     SummaryOnly,
     /// Codex: the recorded replacement history.
     ReplacementHistory,
@@ -534,23 +513,19 @@ impl CompactionRule {
     }
 }
 
-/// Optional facts about a compaction. Each source fills in what it records; the message
-/// and token figures are the harness's own counts, not Highwater's estimates.
+/// Message and token figures are counts recorded by the harness, not estimates.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct CompactionDetails {
     pub trigger: Option<CompactionTrigger>,
-    /// A manual compaction's focus text.
     pub instructions: Option<String>,
     pub rule: Option<CompactionRule>,
     /// For a compaction that ran in the background: the first call made after it started.
     pub started_before_model_call: Option<usize>,
-    /// The compaction's own model call.
     pub summary_call: Option<usize>,
     pub duration_ms: Option<u64>,
     pub messages_before: Option<u64>,
     pub messages_removed: Option<u64>,
     pub messages_kept: Option<u64>,
-    /// Messages added while a background compaction ran, which it also kept.
     pub messages_added_while_running: Option<u64>,
     pub tokens_after: Option<u64>,
     pub system_tokens_after: Option<u64>,
@@ -636,7 +611,6 @@ pub(crate) enum AssistantContentBlock {
         arguments: String,
     },
     Image(ImageDescriptor),
-    /// A source block whose shape is not understood by the adapter.
     Unsupported,
 }
 
@@ -647,7 +621,6 @@ pub(crate) enum ContentPart {
     /// A reference that loads a tool's definition into the request (Claude Code's
     /// `tool_reference`); the definition itself is not recorded.
     ToolReference(String),
-    /// A source content part whose shape is not understood by the adapter.
     Unsupported,
 }
 
@@ -657,12 +630,10 @@ pub(crate) struct ImageDescriptor {
     /// Source `data` string length in encoded UTF-8 bytes (usually base64).
     /// The image is not decoded or kept.
     pub encoded_data_length: Option<u64>,
-    /// `(width, height)` in pixels, read from the image's header.
     pub dimensions: Option<(u32, u32)>,
 }
 
 impl ImageDescriptor {
-    /// From a media type and the base64 `data` the source recorded, if any.
     pub(crate) fn from_encoded(media_type: Option<&str>, data: Option<&str>) -> Self {
         Self {
             media_type: media_type.map(str::to_owned),

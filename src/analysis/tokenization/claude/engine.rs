@@ -3,7 +3,6 @@
 use super::model::{Model, ReverseTrie, ROOT};
 use super::normalize::{self, escaped_literal, is_marker};
 
-/// Tokens for `text` as the content of one user message, without the message's fixed overhead.
 pub(super) fn tile_cost(text: &str, model: &Model) -> u64 {
     let norm = normalize::nfc(text, model.fold_quotes);
     let trailing_newlines = norm.chars().rev().take_while(|c| *c == '\n').count();
@@ -17,7 +16,6 @@ pub(super) fn tile_cost(text: &str, model: &Model) -> u64 {
     vocab_tile(&stream, &model.trie, |at| unit_floor(&stream, at, model)) + tail
 }
 
-/// Cost-1 pieces through the trie, plus a guaranteed one-character edge.
 fn vocab_tile(text: &[char], trie: &ReverseTrie, unit_cost: impl Fn(usize) -> u64) -> u64 {
     let mut best = vec![0_u64; text.len() + 1];
     for end in 1..=text.len() {
@@ -44,8 +42,8 @@ fn vocab_tile(text: &[char], trie: &ReverseTrie, unit_cost: impl Fn(usize) -> u6
     best[text.len()]
 }
 
-/// A content-final run of `n` newlines, beyond the frame's own trailing token. The frame
-/// appends two newlines and one token can span into them, so the tokenizer sees `n + 2`.
+/// The message frame appends two newlines that can join the content's trailing newlines in one
+/// token.
 fn frame_tail(newlines: usize, model: &Model) -> u64 {
     if newlines == 0 {
         return 0;
@@ -54,7 +52,6 @@ fn frame_tail(newlines: usize, model: &Model) -> u64 {
     vocab_tile(&run, &model.trie, |_| 1) - 1
 }
 
-/// One character no piece covers: a marker is a token, anything else falls to its bytes.
 fn unit_floor(stream: &[char], at: usize, model: &Model) -> u64 {
     let character = stream[at];
     if is_marker(character) {
@@ -64,8 +61,6 @@ fn unit_floor(stream: &[char], at: usize, model: &Model) -> u64 {
     }
 }
 
-/// 1 if the character is a piece, else a minimum-cost tiling of its UTF-8 bytes over the
-/// byte-prefix tokens, every single byte costing 1.
 fn char_cost(character: char, model: &Model) -> u64 {
     let character = escaped_literal(character);
     if model.unit_pieces.contains(&character) {

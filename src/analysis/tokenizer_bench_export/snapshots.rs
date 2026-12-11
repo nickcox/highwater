@@ -394,8 +394,7 @@ impl<'a> Snapshots<'a> {
             }
         }
         fs::create_dir_all(&target_dir).map_err(|_| "privateWorkUnavailable")?;
-        // Preserve only the extension that determines decompression. Reconstructors do not
-        // need the original local filename or the working-directory display metadata.
+        // Keep the extension only when the reader needs it to detect compression.
         let compressed = file.reader == FileReader::Codex && codex::is_compressed(&file.path);
         let private_path = target_dir.join(format!(
             "{}{}",
@@ -829,8 +828,8 @@ fn inspect_jsonl(path: &Path, reader: FileReader) -> Result<Facts, Failure> {
                             }
                             _ => None,
                         });
-                    // Require an unambiguous record ID. Only reconstructed calls on the
-                    // selected branch may use these raw text blocks as response evidence.
+                    // Text from raw records is evidence only for calls on the reconstructed branch
+                    // with an unambiguous ID.
                     pi_plain_outputs
                         .entry(id.to_owned())
                         .and_modify(|entry| *entry = None)
@@ -934,7 +933,6 @@ pub(super) fn backup_database(source: &Path, target: &Path) -> Result<(), Failur
     if !status.success() || !staged.is_file() {
         return Err("databaseReadOnlySnapshotUnavailable");
     }
-    // A private hard link publishes the completed backup without replacing another file.
     fs::hard_link(staged, target).map_err(|_| "databaseSnapshotUnavailable")
 }
 

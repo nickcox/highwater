@@ -66,8 +66,7 @@ struct CallWork<'a> {
     call: &'a NormalizedModelCall,
     profile_index: ProfileIndex,
     context_membership: FxHashSet<&'a str>,
-    /// Aligned with validated `call.context_item_ids`. Content uncertainty
-    /// remains in the estimate, never in structural reference resolution.
+    /// Indexes follow `call.context_item_ids` in order.
     estimate_indexes: Vec<EstimateIndex>,
 }
 
@@ -156,16 +155,13 @@ fn derive_transition<'a>(
     }
 }
 
-/// Whether a call reached a model. A failed attempt, such as Claude Code's `<synthetic>` error
-/// message, records placeholder usage instead.
+/// Claude Code's `<synthetic>` errors never reached a model and report placeholder usage.
 pub(super) fn reached_a_model(call: &NormalizedModelCall) -> bool {
     call.reported_usage.placeholder.is_none()
 }
 
-/// The model each call's context is estimated for. A failed attempt never reached a model, so
-/// its context is estimated for the nearest earlier call that did (otherwise the next one), the
-/// model the session was using. Estimating it for its own placeholder model gave it a different
-/// tokenizer, which roughly halved the River at every failed call.
+/// Use the surrounding model for a failed attempt so its context is not measured with the
+/// placeholder model's tokenizer.
 pub(super) fn tokenization_targets(calls: &[NormalizedModelCall]) -> Vec<&ModelTarget> {
     let mut targets = Vec::with_capacity(calls.len());
     let mut previous = None;
@@ -191,7 +187,6 @@ pub(super) fn tokenization_targets(calls: &[NormalizedModelCall]) -> Vec<&ModelT
         .collect()
 }
 
-/// An item's whole text, written out as the generic tokenization profile counts it.
 pub(crate) fn item_text(payload: &TokenizationPayload) -> String {
     tokenization::project_payload(
         payload,
@@ -283,9 +278,8 @@ fn derive_calls(
             .zip(&work.estimate_indexes)
             .map(|(id, index)| (id.as_ref(), registry.estimate_at(*index).tokens))
             .collect::<TokenMap>();
-        // Transition and age metrics use every numeric estimate. System prompts
-        // and tool definitions are always partial and present at every call, so
-        // requiring complete estimates left these metrics empty after call 1.
+        // System prompts and tool definitions are partial estimates. Requiring complete estimates
+        // would exclude them from transition and age metrics.
         let metric_tokens = &current_tokens;
         let mut metrics_include_partial_estimates = estimates.iter().any(|estimate| {
             estimate.tokens.is_some() && estimate.coverage != TokenCoverage::Complete
@@ -430,7 +424,6 @@ fn derive_calls(
                 dropped: Some(0),
                 churn: None,
                 reuse: None,
-                // On the first call every item is added, so the share is 1 whenever defined.
                 addition_share: added.filter(|total| *total > 0).map(|_| 1.0),
                 removal_share: None,
             }
@@ -543,7 +536,6 @@ fn derive_calls(
     }
 }
 
-/// Prices a call by the time it completed, or started when that is all there is.
 pub(crate) fn assess_cost(call: &NormalizedModelCall, harness: Harness) -> pricing::CostAssessment {
     let timing = timing::call_timing(call, harness);
     pricing::assess(

@@ -1,8 +1,5 @@
-//! Width and height of an encoded image, read from its header without decoding the image.
-//! Only as much of the base64 text as the header needs is decoded.
+//! Decode only enough base64 to read the dimensions from the header. The full image is not needed.
 
-/// `(width, height)` in pixels of base64-encoded PNG, GIF, WebP or JPEG data, or `None` when
-/// the data is not one of those formats or its header is incomplete.
 pub(crate) fn dimensions(encoded: &str) -> Option<(u32, u32)> {
     let encoded = encoded.as_bytes();
     // A JPEG's size can follow metadata of any length; the other formats state it first.
@@ -19,8 +16,6 @@ pub(crate) fn dimensions(encoded: &str) -> Option<(u32, u32)> {
     }
 }
 
-/// Decodes the first `limit` characters (rounded down to whole groups of four) of standard
-/// base64, stopping at padding or at the first character outside the alphabet.
 fn decode_prefix(encoded: &[u8], limit: usize) -> Vec<u8> {
     let value = |byte: u8| match byte {
         b'A'..=b'Z' => Some(byte - b'A'),
@@ -88,7 +83,6 @@ fn header_dimensions(bytes: &[u8]) -> Option<(u32, u32)> {
             }
             let marker = *bytes.get(at + 1)?;
             match marker {
-                // Fill bytes, and markers that have no length.
                 0xFF => at += 1,
                 0x01 | 0xD0..=0xD7 => at += 2,
                 // Start of frame, other than DHT (C4), JPG (C8) and DAC (CC).
@@ -159,7 +153,6 @@ mod tests {
         vp8x.extend_from_slice(&[0x7F, 0x07, 0x00, 0x37, 0x04, 0x00]); // 1920 × 1080
         assert_eq!(dimensions(&encode(&vp8x)), Some((1920, 1080)));
 
-        // A JPEG with a large metadata segment before its frame header.
         let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE1];
         jpeg.extend_from_slice(&40_002_u16.to_be_bytes());
         jpeg.extend(std::iter::repeat_n(0, 40_000));
