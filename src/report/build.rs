@@ -77,7 +77,7 @@ pub(super) fn session_report(
                 .filter(|model| model != "<synthetic>"),
         ),
         calls,
-        cost_by_input: super::figures::input(analysis, normalized, &prices),
+        cost_by_input: super::figures::input(analysis, normalized, &prices, &tokens),
         cost_by_context_size: super::figures::bands(analysis),
         cache_rewrites: super::figures::rewrites(analysis, &compaction_ids, lifetime_ms),
         largest_items: super::figures::items(analysis, &costs),

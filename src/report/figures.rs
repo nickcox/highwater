@@ -2,7 +2,7 @@
 use super::{
     build::ItemCost,
     shared::pause_ms,
-    types::{ContextBand, RewriteTotal, SessionReport},
+    types::{ContextBand, RewriteTotal, SessionReport, TokenTotals},
 };
 use crate::{api::Analysis, domain::NormalizedSession, pricing::InputPrice};
 use serde_json::{json, Value};
@@ -90,8 +90,8 @@ pub(super) fn input(
     analysis: &Analysis,
     normalized: &NormalizedSession,
     prices: &[Option<InputPrice>],
+    totals: &TokenTotals,
 ) -> Value {
-    let mut tokens = [None; 4];
     let mut dollars = [None; 4];
     let mut uncached = Vec::new();
     for ((call, source), price) in analysis
@@ -101,14 +101,8 @@ pub(super) fn input(
         .zip(prices)
     {
         let u = &source.reported_usage;
-        let counts = [u.input, u.cache_read, u.cache_write, u.output];
         if let Some(n) = u.input {
             uncached.push(n);
-        }
-        for (total, count) in tokens.iter_mut().zip(counts) {
-            if let Some(n) = count {
-                *total = Some(total.unwrap_or(0u64) + n);
-            }
         }
         let recorded = [
             u.cost.input,
@@ -167,11 +161,16 @@ pub(super) fn input(
         Some(lower + (upper - lower) / 2)
     };
     let mut result = json!({"medianUncached": median, "largestUncached": uncached.last()});
-    for (i, name) in ["uncached", "cacheRead", "cacheWrite", "output"]
-        .iter()
-        .enumerate()
+    for ((name, tokens), usd) in [
+        ("uncached", totals.fresh_input),
+        ("cacheRead", totals.cache_read),
+        ("cacheWrite", totals.cache_write),
+        ("output", totals.output),
+    ]
+    .into_iter()
+    .zip(dollars)
     {
-        result[name] = json!({"tokens": tokens[i], "usd": rounded(dollars[i])});
+        result[name] = json!({"tokens": tokens, "usd": rounded(usd)});
     }
     result
 }

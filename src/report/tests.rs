@@ -1498,6 +1498,10 @@ fn report_overflow_stays_unavailable_after_later_values() {
     assert!(report.average_context_tokens.is_none());
     assert_eq!(report.tokens.cache_read, Some(0));
     assert_eq!(report.tokens.cache_write, Some(0));
+    assert!(json["costByInput"]["uncached"]["tokens"].is_null());
+    assert!(json["costByInput"]["output"]["tokens"].is_null());
+    assert_eq!(json["costByInput"]["cacheRead"]["tokens"], 0);
+    assert_eq!(json["costByInput"]["cacheWrite"]["tokens"], 0);
 }
 
 #[test]
