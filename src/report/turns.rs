@@ -83,9 +83,8 @@ pub(super) fn rows(
             let pause = turn
                 .first_call
                 .checked_sub(2)
-                .and_then(|i| analysis.model_calls[i].timing.recorded_at_ms)
-                .zip(first.timing.started_at_ms.or(first.timing.recorded_at_ms))
-                .map(|(end, start)| (start - end) / 1000)
+                .and_then(|i| shared::pause_ms(&analysis.model_calls[i], first))
+                .map(|ms| ms / 1000)
                 .filter(|seconds| *seconds > 300);
             let tools: Vec<_> = runs
                 .iter()

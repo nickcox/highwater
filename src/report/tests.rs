@@ -2001,11 +2001,18 @@ fn cache_rewrite_expiry_and_compaction_exclusion() {
     call.usage.cache_write = Some(10_000);
     call.usage.cache_write_1h = Some(1);
     call.timing.started_at_ms = Some(3_600_000);
-    assert_eq!(super::figures::rewrites(&analysis).after_expiry, 0);
+    let rewrites = |analysis: &super::Analysis| {
+        super::figures::rewrites(
+            analysis,
+            &super::shared::compaction_call_ids(analysis),
+            super::shared::cache_lifetime_ms(analysis),
+        )
+    };
+    assert_eq!(rewrites(&analysis).after_expiry, 0);
     analysis.model_calls[1].timing.started_at_ms = Some(3_600_001);
-    assert_eq!(super::figures::rewrites(&analysis).after_expiry, 1);
+    assert_eq!(rewrites(&analysis).after_expiry, 1);
     analysis.model_calls[1].stop_reason = Some("compaction-call".into());
-    assert_eq!(super::figures::rewrites(&analysis).calls, 0);
+    assert_eq!(rewrites(&analysis).calls, 0);
 }
 
 #[test]

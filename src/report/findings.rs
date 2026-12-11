@@ -3,6 +3,7 @@
 
 use super::{
     build::{has_output_limit, ItemCost, LIMITABLE_FAMILIES},
+    shared::pause_ms,
     text::plural,
     types::{CarriedContext, Finding, FindingCost, ItemRef, SessionReport, Thresholds, ToolRun},
 };
@@ -20,11 +21,6 @@ const ITEM_LIMIT: usize = 3;
 const COMMAND_LIMIT: usize = 120;
 /// Calls listed for a `cacheMiss` finding.
 const CALL_LIMIT: usize = 5;
-/// How long a provider keeps a cached prompt after its last use, in milliseconds: one hour
-/// for sessions that wrote one-hour cache entries, otherwise five minutes. Five minutes is
-/// approximate for providers without a fixed lifetime, such as OpenAI.
-const CACHE_LIFETIME_MS: i64 = 5 * 60 * 1000;
-const ONE_HOUR_CACHE_LIFETIME_MS: i64 = 60 * 60 * 1000;
 
 /// What a session's findings are made from.
 pub(super) struct SessionFacts<'a> {
@@ -33,6 +29,8 @@ pub(super) struct SessionFacts<'a> {
     pub prices: &'a [Option<InputPrice>],
     pub costs: &'a [ItemCost],
     pub runs: &'a [ToolRun],
+    pub compaction_calls: &'a HashSet<usize>,
+    pub cache_lifetime_ms: i64,
     pub carried: &'a CarriedContext,
     pub turns: usize,
     pub average_context_tokens: Option<u64>,
@@ -60,14 +58,18 @@ pub(super) fn session_findings(
         facts.runs,
         thresholds,
     ));
-    findings.extend(cache_misses(facts.analysis, facts.prices, thresholds));
+    findings.extend(cache_misses(
+        facts.analysis,
+        facts.prices,
+        thresholds,
+        facts.compaction_calls,
+        facts.cache_lifetime_ms,
+    ));
     findings
 }
 
-/// Whether two adjacent calls can be compared for cache reads, by the rules the call
-/// economics use for a change in cache read ratio: the same provider, model and API, complete
-/// usage under the same pricing policy, no compaction between them and neither retried.
-fn comparable(previous: &ModelCall, call: &ModelCall, summary_calls: &HashSet<usize>) -> bool {
+// Unlike the call economics comparison, this finding excludes retries and compaction calls.
+fn comparable(previous: &ModelCall, call: &ModelCall, compaction_calls: &HashSet<usize>) -> bool {
     let complete = |call: &ModelCall| {
         call.economics.usage_completeness == EconomicsCompleteness::Complete
             && call.economics.prompt_tokens.is_some()
@@ -83,38 +85,8 @@ fn comparable(previous: &ModelCall, call: &ModelCall, summary_calls: &HashSet<us
         && call.compaction_before.is_none()
         && !previous.retried
         && !call.retried
-        && !is_compaction_call(previous, summary_calls)
-        && !is_compaction_call(call, summary_calls)
-}
-
-/// A compaction's own call reads the conversation to summarise it, not the cached prompt. It
-/// is named by its compaction (`summary_calls`), or marked by its stop reason.
-fn is_compaction_call(call: &ModelCall, summary_calls: &HashSet<usize>) -> bool {
-    summary_calls.contains(&call.index)
-        || matches!(
-            call.stop_reason.as_deref(),
-            Some("compaction-call" | "compaction-aggregate")
-        )
-}
-
-/// The calls the session's compactions name as their own.
-fn summary_calls(analysis: &Analysis) -> HashSet<usize> {
-    analysis
-        .compactions
-        .iter()
-        .filter_map(|compaction| compaction.details.summary_call)
-        .collect()
-}
-
-/// The time from the end of the previous call to the start of this one, in milliseconds.
-/// When the start is not recorded, the time between the two calls' ends, which also
-/// includes this call's own generation time.
-fn pause_ms(previous: &ModelCall, call: &ModelCall) -> Option<i64> {
-    let end = previous.timing.recorded_at_ms?;
-    call.timing
-        .started_at_ms
-        .or(call.timing.recorded_at_ms)
-        .map(|start| start - end)
+        && !compaction_calls.contains(&previous.index)
+        && !compaction_calls.contains(&call.index)
 }
 
 /// Calls that read much less from the cache than the previous call's prompt, outside a
@@ -123,16 +95,9 @@ fn cache_misses(
     analysis: &Analysis,
     prices: &[Option<InputPrice>],
     thresholds: &Thresholds,
+    compaction_calls: &HashSet<usize>,
+    lifetime_ms: i64,
 ) -> Option<Finding> {
-    let lifetime_ms = if analysis
-        .model_calls
-        .iter()
-        .any(|call| call.usage.cache_write_1h.unwrap_or(0) > 0)
-    {
-        ONE_HOUR_CACHE_LIFETIME_MS
-    } else {
-        CACHE_LIFETIME_MS
-    };
     struct Miss {
         call: usize,
         shortfall: u64,
@@ -142,12 +107,11 @@ fn cache_misses(
     }
     let mut misses = Vec::new();
     let mut cost = FindingCost::default();
-    let summary_calls = summary_calls(analysis);
     for (position, pair) in analysis.model_calls.windows(2).enumerate() {
         let [previous, call] = pair else {
             continue;
         };
-        if !comparable(previous, call, &summary_calls) {
+        if !comparable(previous, call, compaction_calls) {
             continue;
         }
         let (Some(previous_prompt), Some(prompt), Some(read)) = (
@@ -1112,12 +1076,23 @@ pub(super) fn cache_misses_for_test(
     prices: &[Option<InputPrice>],
     thresholds: &Thresholds,
 ) -> Option<Finding> {
-    cache_misses(analysis, prices, thresholds)
+    use super::shared::{cache_lifetime_ms, compaction_call_ids};
+    cache_misses(
+        analysis,
+        prices,
+        thresholds,
+        &compaction_call_ids(analysis),
+        cache_lifetime_ms(analysis),
+    )
 }
 
 #[cfg(test)]
 pub(super) fn comparable_for_test(previous: &ModelCall, call: &ModelCall) -> bool {
-    comparable(previous, call, &HashSet::new())
+    let ids = [previous, call]
+        .into_iter()
+        .filter_map(super::shared::marked_compaction_call)
+        .collect();
+    comparable(previous, call, &ids)
 }
 
 #[cfg(test)]

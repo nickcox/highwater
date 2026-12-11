@@ -3,13 +3,60 @@
 
 use super::types::{FindingCost, ToolRun};
 use crate::{
-    api::{Analysis, ContextItem},
+    api::{Analysis, ContextItem, ModelCall},
     domain::{AssistantContentBlock, NormalizedSession, TokenizationPayload, ToolAction},
     pricing::{self, CallToPrice, InputPrice},
     server::SessionFile,
 };
 use serde_json::Value;
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
+
+pub(super) fn compaction_call_ids(analysis: &Analysis) -> HashSet<usize> {
+    analysis
+        .compactions
+        .iter()
+        .filter_map(|c| c.details.summary_call)
+        .chain(
+            analysis
+                .model_calls
+                .iter()
+                .filter_map(marked_compaction_call),
+        )
+        .collect()
+}
+
+pub(super) fn marked_compaction_call(call: &ModelCall) -> Option<usize> {
+    matches!(
+        call.stop_reason.as_deref(),
+        Some("compaction-call" | "compaction-aggregate")
+    )
+    .then_some(call.index)
+}
+
+// Without a start timestamp, the interval also includes this call's generation time.
+pub(super) fn pause_ms(previous: &ModelCall, call: &ModelCall) -> Option<i64> {
+    let end = previous.timing.recorded_at_ms?;
+    call.timing
+        .started_at_ms
+        .or(call.timing.recorded_at_ms)
+        .map(|start| start - end)
+}
+
+// Five minutes is approximate for providers without a fixed lifetime, such as OpenAI.
+pub(super) fn cache_lifetime_ms(analysis: &Analysis) -> i64 {
+    if analysis
+        .model_calls
+        .iter()
+        .any(|call| call.usage.cache_write_1h.unwrap_or(0) > 0)
+    {
+        3_600_000
+    } else {
+        300_000
+    }
+}
 
 /// An item's size and what it cost over every call it was sent with.
 #[derive(Debug, Clone, Copy, Default)]

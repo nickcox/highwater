@@ -37,6 +37,8 @@ pub(super) fn session_report(
         .and_then(|total| total.checked_div(tokens.coverage.prompt.recorded_calls as u64));
     let turns = user_turns(analysis).last().copied().unwrap_or(0);
     let carried = carried_context(&costs);
+    let compaction_ids = compaction_call_ids(analysis);
+    let lifetime_ms = cache_lifetime_ms(analysis);
     let prices = call_prices(analysis, normalized);
     let fixed = fixed_overhead(analysis, &costs, &prices);
     let findings = findings::session_findings(
@@ -45,6 +47,8 @@ pub(super) fn session_report(
             prices: &prices,
             costs: &costs,
             runs: &runs,
+            compaction_calls: &compaction_ids,
+            cache_lifetime_ms: lifetime_ms,
             carried: &carried,
             turns,
             average_context_tokens,
@@ -75,7 +79,7 @@ pub(super) fn session_report(
         calls,
         cost_by_input: super::figures::input(analysis, normalized, &prices),
         cost_by_context_size: super::figures::bands(analysis),
-        cache_rewrites: super::figures::rewrites(analysis),
+        cache_rewrites: super::figures::rewrites(analysis, &compaction_ids, lifetime_ms),
         largest_items: super::figures::items(analysis, &costs),
         average_context_tokens,
         tokens,
@@ -95,7 +99,7 @@ pub(super) fn session_report(
         peak_context_tokens: summary.peak_calculated_visible_tokens,
         failed_attempt_calls: summary.cost_summary.totals.failed_attempt_calls,
         compactions: analysis.compactions.len(),
-        compaction_calls: compaction_calls(analysis),
+        compaction_calls: compaction_calls(analysis, &compaction_ids),
         user_turns: turns,
         turns: report_turns(analysis).len(),
         carried_context: carried,
@@ -432,24 +436,11 @@ fn tool_totals(analysis: &Analysis, costs: &[ItemCost], runs: &[ToolRun]) -> Vec
         .collect()
 }
 
-/// The calls that wrote compaction summaries: those a compaction names as its own, and those
-/// marked by their stop reason.
-fn compaction_calls(analysis: &Analysis) -> CompactionCalls {
-    let named: HashSet<usize> = analysis
-        .compactions
-        .iter()
-        .filter_map(|compaction| compaction.details.summary_call)
-        .collect();
+fn compaction_calls(analysis: &Analysis, ids: &HashSet<usize>) -> CompactionCalls {
     let calls: Vec<&ModelCall> = analysis
         .model_calls
         .iter()
-        .filter(|call| {
-            named.contains(&call.index)
-                || matches!(
-                    call.stop_reason.as_deref(),
-                    Some("compaction-call" | "compaction-aggregate")
-                )
-        })
+        .filter(|call| ids.contains(&call.index))
         .collect();
     let amounts: Vec<f64> = calls
         .iter()

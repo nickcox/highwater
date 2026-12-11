@@ -1,10 +1,12 @@
 //! Compact session accounting, using the same dated prices as item costs.
 use super::{
     build::ItemCost,
+    shared::pause_ms,
     types::{ContextBand, RewriteTotal, SessionReport},
 };
 use crate::{api::Analysis, domain::NormalizedSession, pricing::InputPrice};
 use serde_json::{json, Value};
+use std::collections::HashSet;
 
 fn add(total: &mut Option<f64>, value: Option<f64>) {
     if let Some(value) = value {
@@ -45,27 +47,15 @@ pub(super) fn sum_bands(sessions: &[SessionReport]) -> Vec<ContextBand> {
     }
     result
 }
-pub(super) fn rewrites(analysis: &Analysis) -> RewriteTotal {
-    let lifetime = if analysis
-        .model_calls
-        .iter()
-        .any(|c| c.usage.cache_write_1h.unwrap_or(0) > 0)
-    {
-        3_600_000
-    } else {
-        300_000
-    };
+pub(super) fn rewrites(
+    analysis: &Analysis,
+    compaction_calls: &HashSet<usize>,
+    lifetime: i64,
+) -> RewriteTotal {
     let mut result = RewriteTotal::default();
     for pair in analysis.model_calls.windows(2) {
         let (previous, call) = (&pair[0], &pair[1]);
-        if matches!(
-            call.stop_reason.as_deref(),
-            Some("compaction-call" | "compaction-aggregate")
-        ) || analysis
-            .compactions
-            .iter()
-            .any(|c| c.details.summary_call == Some(call.index))
-        {
+        if compaction_calls.contains(&call.index) {
             continue;
         }
         let (Some(prompt), Some(written)) = (call.reported_prompt_tokens, call.usage.cache_write)
@@ -75,11 +65,7 @@ pub(super) fn rewrites(analysis: &Analysis) -> RewriteTotal {
         if prompt < 20_000 || written < prompt.div_ceil(2) {
             continue;
         }
-        let pause = previous
-            .timing
-            .recorded_at_ms
-            .zip(call.timing.started_at_ms.or(call.timing.recorded_at_ms))
-            .map(|(end, start)| start - end);
+        let pause = pause_ms(previous, call);
         result.calls += 1;
         result.after_expiry += usize::from(pause.is_some_and(|p| p > lifetime));
         add(&mut result.usd, call.cost_assessment.amount);
@@ -223,9 +209,8 @@ pub(super) fn turns(
         let pause = turn
             .first_call
             .checked_sub(2)
-            .and_then(|i| analysis.model_calls[i].timing.recorded_at_ms)
-            .zip(first.timing.started_at_ms.or(first.timing.recorded_at_ms))
-            .map(|(end, start)| (start - end) / 1000);
+            .and_then(|i| pause_ms(&analysis.model_calls[i], first))
+            .map(|ms| ms / 1000);
         expensive.push((cost, json!({"turn": index + 1, "firstCall": turn.first_call, "lastCall": turn.last_call,
             "usd": rounded(cost), "breakSeconds": pause, "firstPromptTokens": first.reported_prompt_tokens,
             "lastPromptTokens": calls.last().unwrap().reported_prompt_tokens, "starter": turn.starter,
