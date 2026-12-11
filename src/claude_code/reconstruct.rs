@@ -3,8 +3,8 @@
 
 use super::records::Record;
 use crate::{
+    domain::label::{bounded_label, display_path_argument, first_nonempty_line},
     domain::*,
-    pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
 use std::{
@@ -745,7 +745,7 @@ impl State<'_> {
             let ending: HashSet<usize> = self.turn_thinking.drain(..).collect();
             self.active.retain(|item| !ending.contains(item));
         }
-        let mut metadata = crate::pi::reconstruct::bb_harness_metadata(&payload);
+        let mut metadata = crate::domain::prompt::bb_harness_metadata(&payload);
         if kind == ContextItemKind::UserMessage {
             if let Some(starter) = harness_starter(first_line.as_deref().unwrap_or("")) {
                 metadata.insert("sentBy".into(), "harness".into());
@@ -1185,7 +1185,7 @@ fn content_text(content: &MessageContent) -> String {
 
 fn content_first_line(content: &MessageContent) -> Option<String> {
     content.parts.iter().find_map(|part| match part {
-        ContentPart::Text(text) => crate::pi::reconstruct::user_message_line(text),
+        ContentPart::Text(text) => crate::domain::label::user_message_line(text),
         _ => None,
     })
 }

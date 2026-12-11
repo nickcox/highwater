@@ -1,6 +1,7 @@
 //! Prompt provenance is kept separately from the model's context items.
 
-use super::NormalizedSession;
+use super::{ContentPart, NormalizedSession, TokenizationPayload};
+use std::collections::BTreeMap;
 
 const TURN_PROMPT_LIMIT: usize = 640;
 const LINE_BREAKS: [char; 4] = ['\r', '\n', '\u{2028}', '\u{2029}'];
@@ -77,6 +78,23 @@ impl PromptRecord {
             false
         }
     }
+}
+
+pub(crate) fn bb_harness_metadata(payload: &TokenizationPayload) -> BTreeMap<String, String> {
+    let TokenizationPayload::UserMessage(content) = payload else {
+        return BTreeMap::new();
+    };
+    let first = content.parts.iter().find_map(|part| match part {
+        ContentPart::Text(text) => text.lines().map(str::trim).find(|line| !line.is_empty()),
+        _ => None,
+    });
+    let Some(starter) = first.and_then(bb_message_starter) else {
+        return BTreeMap::new();
+    };
+    BTreeMap::from([
+        ("sentBy".into(), "harness".into()),
+        ("turnStarter".into(), starter.into()),
+    ])
 }
 
 pub(crate) fn is_short_bracketed_tag(line: &str) -> bool {

@@ -16,7 +16,7 @@ pub(super) fn turns(messages: &[MessageRecord], session: &NormalizedSession) -> 
     let mut finish = |(prompt, range): (&MessageRecord, TurnRange), allow_unfinished| {
         let preview = prompt.data["text"]
             .as_str()
-            .and_then(crate::pi::reconstruct::user_message_line);
+            .and_then(crate::domain::label::user_message_line);
         if let Some(mut turn) = range.finish(
             prompt,
             preview,

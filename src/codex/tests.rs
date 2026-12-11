@@ -663,7 +663,7 @@ fn bb_message_labels_and_starters() {
                 item.label,
                 format!(
                     "User · {}",
-                    crate::pi::reconstruct::user_message_line(text).unwrap()
+                    crate::domain::label::user_message_line(text).unwrap()
                 )
             );
             assert_eq!(
@@ -678,6 +678,6 @@ fn bb_message_labels_and_starters() {
         assert!(session
             .turns
             .iter()
-            .any(|turn| turn.prompt == crate::pi::reconstruct::user_message_line(text)));
+            .any(|turn| turn.prompt == crate::domain::label::user_message_line(text)));
     }
 }

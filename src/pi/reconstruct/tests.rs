@@ -1149,81 +1149,6 @@ fn other_context_kinds_keep_explicit_kind_specific_labels() {
 }
 
 #[test]
-fn label_normalization_is_safe_unicode_aware_and_bounded() {
-    assert_eq!(
-        bounded_label("  Résumé\t parser\u{0007}\u{202e} status\n "),
-        "Résumé parser status"
-    );
-    let long = bounded_label(&format!("Read · {}", "📦".repeat(200)));
-    assert_eq!(long.chars().count(), MAX_LABEL_CHARS);
-    assert!(long.ends_with('…'));
-    assert!(bounded_label(&"😀".repeat(MAX_LABEL_CHARS)).chars().count() <= MAX_LABEL_CHARS);
-}
-
-#[test]
-fn file_labels_are_lexically_relative_only_inside_the_session_directory() {
-    let cwd = Some("/tmp/project");
-    assert_eq!(
-        display_path_argument("src/../src/main.rs", cwd),
-        "src/main.rs"
-    );
-    assert_eq!(
-        display_path_argument("/tmp/project/src/main.rs", cwd),
-        "src/main.rs"
-    );
-    assert_eq!(display_path_argument("/tmp/project", cwd), ".");
-    assert_eq!(
-        display_path_argument("../../etc/passwd", cwd),
-        "../../etc/passwd"
-    );
-    assert_eq!(display_path_argument("/etc/passwd", cwd), "/etc/passwd");
-    assert_eq!(
-        display_path_argument("/tmp/project2/secret.txt", cwd),
-        "/tmp/project2/secret.txt"
-    );
-    assert_eq!(display_path_argument("src/main.rs", None), "src/main.rs");
-    assert_eq!(
-        display_path_argument(r"C:\outside\secret.txt", cwd),
-        "C:/outside/secret.txt"
-    );
-}
-
-#[test]
-fn file_labels_follow_the_recording_systems_path_style_on_every_platform() {
-    let windows = Some(r"C:\Users\dev\project");
-    assert_eq!(
-        display_path_argument(r"C:\Users\dev\project\src\main.rs", windows),
-        "src/main.rs"
-    );
-    assert_eq!(
-        display_path_argument(r"c:/Users/dev/project/src/main.rs", windows),
-        "src/main.rs"
-    );
-    assert_eq!(
-        display_path_argument(r"src\..\src\main.rs", windows),
-        "src/main.rs"
-    );
-    assert_eq!(
-        display_path_argument(r"D:\Users\dev\project\x.rs", windows),
-        "D:/Users/dev/project/x.rs"
-    );
-    assert_eq!(
-        display_path_argument("/Users/dev/project/x.rs", windows),
-        "/Users/dev/project/x.rs"
-    );
-    let unc = Some(r"\\server\share\project");
-    assert_eq!(
-        display_path_argument(r"\\server\share\project\notes.md", unc),
-        "notes.md"
-    );
-    // A backslash is an ordinary character in a Unix file name.
-    assert_eq!(
-        display_path_argument(r"odd\name.txt", Some("/home/dev/project")),
-        r"odd\name.txt"
-    );
-}
-
-#[test]
 fn malformed_parent_is_reported_by_adapter() {
     let file = File::open("fixtures/pi/malformed-parent.jsonl").expect("fixture");
     let error = parse(&mut BufReader::new(file)).expect_err("must fail");
@@ -1475,7 +1400,7 @@ fn bb_message_labels_and_starters() {
                 item.label,
                 format!(
                     "User · {}",
-                    crate::pi::reconstruct::user_message_line(text).unwrap()
+                    crate::domain::label::user_message_line(text).unwrap()
                 )
             );
             assert_eq!(
@@ -1490,6 +1415,6 @@ fn bb_message_labels_and_starters() {
         assert!(session
             .turns
             .iter()
-            .any(|turn| turn.prompt == crate::pi::reconstruct::user_message_line(text)));
+            .any(|turn| turn.prompt == crate::domain::label::user_message_line(text)));
     }
 }

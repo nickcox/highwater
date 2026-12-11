@@ -1,7 +1,7 @@
 mod branch;
 pub(crate) mod parser;
 pub(crate) mod prompt;
-pub(crate) mod reconstruct;
+mod reconstruct;
 
 #[cfg(test)]
 pub(crate) use reconstruct::parse;

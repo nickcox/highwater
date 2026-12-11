@@ -2,6 +2,7 @@
 //! Pi 1.0.4 transcript helpers ignore `replace`; we retain their append/patch behavior
 //! but mark such records uncertain until a complete checkpoint establishes a baseline.
 use super::*;
+use std::collections::BTreeMap;
 
 pub(super) struct SystemUpdate {
     content: String,

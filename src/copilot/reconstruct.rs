@@ -3,11 +3,11 @@
 
 use crate::{
     claude_code::reconstruct::assistant_label,
+    domain::label::{bounded_label, display_path_argument, first_nonempty_line},
     domain::{
         prompt::{bb_message_starter, PromptExclusion, PromptRecord},
         *,
     },
-    pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
 use std::{
@@ -338,7 +338,7 @@ impl State {
             }
             "system.notification" if self.track_context => {
                 if let Some(content) = text(data, "content") {
-                    let label = crate::pi::reconstruct::user_message_line(&content).map_or_else(
+                    let label = crate::domain::label::user_message_line(&content).map_or_else(
                         || "Notification".into(),
                         |line| format!("Notification · {line}"),
                     );
@@ -518,7 +518,7 @@ impl State {
                 }
             }
         }
-        let label = crate::pi::reconstruct::user_message_line(&typed)
+        let label = crate::domain::label::user_message_line(&typed)
             .map_or_else(|| "User message".into(), |line| format!("User · {line}"));
         let bytes = data.to_string().len() as u64;
         let starter = injected
@@ -555,7 +555,7 @@ impl State {
                     item_id: user.id.to_string(),
                     prompt_is_typed: typed_prompt.is_some(),
                     prompt: typed_prompt
-                        .or_else(|| crate::pi::reconstruct::user_message_line(&typed)),
+                        .or_else(|| crate::domain::label::user_message_line(&typed)),
                     starter,
                     line,
                     start_at_call: queued,

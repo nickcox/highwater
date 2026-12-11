@@ -3,8 +3,8 @@
 
 use crate::{
     claude_code::reconstruct::assistant_label,
+    domain::label::{bounded_label, display_path_argument, first_nonempty_line},
     domain::{prompt::PromptRecord, *},
-    pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
 use std::{
@@ -194,7 +194,7 @@ impl State {
                             turn.prompt = payload
                                 .get("message")
                                 .and_then(Value::as_str)
-                                .and_then(crate::pi::reconstruct::user_message_line);
+                                .and_then(crate::domain::label::user_message_line);
                         }
                     }
                 }
@@ -744,7 +744,7 @@ impl State {
                 let role = payload.get("role").and_then(Value::as_str).unwrap_or("");
                 let content = message_content(payload.get("content"));
                 let first_line = content.parts.iter().find_map(|part| match part {
-                    ContentPart::Text(text) => crate::pi::reconstruct::user_message_line(text),
+                    ContentPart::Text(text) => crate::domain::label::user_message_line(text),
                     _ => None,
                 });
                 let harness = Some(role)
@@ -1120,7 +1120,7 @@ fn item(
     payload: TokenizationPayload,
     bytes: u64,
 ) -> NormalizedContextItem {
-    let metadata = crate::pi::reconstruct::bb_harness_metadata(&payload);
+    let metadata = crate::domain::prompt::bb_harness_metadata(&payload);
     NormalizedContextItem {
         id: id.into(),
         kind,

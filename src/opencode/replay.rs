@@ -549,7 +549,7 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
                         && part.data["ignored"] != true
                 })
                 .filter_map(|part| part.data["text"].as_str())
-                .find_map(crate::pi::reconstruct::user_message_line);
+                .find_map(crate::domain::label::user_message_line);
             range.finish(
                 prompt,
                 preview,

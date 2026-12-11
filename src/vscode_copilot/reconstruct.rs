@@ -3,8 +3,8 @@
 
 use super::traces::{TraceCall, Traces};
 use crate::{
+    domain::label::{bounded_label, display_path_argument, first_nonempty_line},
     domain::{prompt::PromptRecord, *},
-    pi::reconstruct::{bounded_label, display_path_argument, first_nonempty_line},
 };
 use serde_json::Value;
 use std::{
@@ -355,7 +355,7 @@ impl<'t> State<'t> {
                     MessageContent::text(message)
                 }
             };
-            let label = crate::pi::reconstruct::user_message_line(message).map_or_else(
+            let label = crate::domain::label::user_message_line(message).map_or_else(
                 || "User message".to_owned(),
                 |line| format!("User · {line}"),
             );
@@ -493,7 +493,7 @@ impl<'t> State<'t> {
             first_call: first_call + 1,
             last_call: self.calls.len(),
             prompt_is_typed: typed_prompt.is_some(),
-            prompt: typed_prompt.or_else(|| crate::pi::reconstruct::user_message_line(message)),
+            prompt: typed_prompt.or_else(|| crate::domain::label::user_message_line(message)),
             duration_ms,
             duration_estimated: status == Some(TurnStatus::Unfinished),
             status,
