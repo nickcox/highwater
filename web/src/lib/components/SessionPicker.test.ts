@@ -128,13 +128,21 @@ describe('prompt search', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it('hides progress on 404 and stops requesting prompt matches for this picker', async () => {
+  it('remembers a 404 across index revisions and retries on a new server generation', async () => {
     vi.useFakeTimers();
     const fetchMock = vi
-      .fn(async () => new Response(null, { status: 404 }))
-      .mockResolvedValueOnce(Response.json(result));
+      .fn(async () => Response.json(result))
+      .mockResolvedValueOnce(Response.json(result))
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
     vi.stubGlobal('fetch', fetchMock);
-    setup();
+    const props = {
+      sessions,
+      selectedId: 'pi-one',
+      onSelect: vi.fn(),
+      serverGeneration: 'first',
+      promptRevision: '1',
+    };
+    const { rerender } = render(SessionPicker, { props });
     await fireEvent.click(button());
     await type('Fix');
     await debounce();
@@ -144,13 +152,22 @@ describe('prompt search', () => {
     expect(screen.queryByText(/Prompts indexed/)).not.toBeInTheDocument();
     expect(grid()).toHaveTextContent('First task');
     expect(grid()).not.toHaveTextContent('Second task');
+    await rerender({ ...props, promptRevision: '2' });
+    expect(screen.getByText(/Prompt search is off/)).toBeVisible();
+    expect(search()).toHaveAttribute('placeholder', 'Search title, project, branch, model or ID');
     await fireEvent.click(button());
+    expect(button()).toHaveAccessibleName(/1 filter/);
     await fireEvent.click(button());
     await type('Second');
     await debounce();
     expect(grid()).toHaveTextContent('Second task');
     expect(grid().querySelector('mark')).toBeNull();
     expect(fetchMock).toHaveBeenCalledTimes(2);
+    await rerender({ ...props, serverGeneration: 'second', promptRevision: '2' });
+    await debounce();
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(screen.queryByText(/Prompt search is off/)).not.toBeInTheDocument();
+    expect(grid().querySelector('mark')).not.toBeNull();
   });
 
   it('aborts a stale request and ignores its response even if it completes later', async () => {
@@ -394,10 +411,10 @@ it('shows figures progress, unavailable values and the reason for a partial tota
     target: { value: 'unknown' },
   });
   expect(screen.queryByRole('row', { name: /^pending/ })).not.toBeInTheDocument();
-  await fireEvent.click(screen.getByRole('button', { name: /^Cost/ }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Duration' }));
   await rerender({ ...props, figures: { enabled: false, checked: 0, total: 4 } });
   expect(screen.getByText('Session figures are off (--no-session-figures).')).toBeVisible();
-  for (const name of ['Cost', 'Model', 'Calls', 'Peak input']) {
+  for (const name of ['Cost', 'Model', 'Calls', 'Peak input', 'Duration']) {
     expect(screen.queryByRole('columnheader', { name })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name })).not.toBeInTheDocument();
   }
@@ -406,6 +423,19 @@ it('shows figures progress, unavailable values and the reason for a partial tota
     'descending',
   );
   expect(screen.getByRole('row', { name: /^pending/ })).not.toHaveTextContent('Pending');
+});
+
+it('shows the fork generation in the session button and parent label', async () => {
+  setup([
+    session('pi-one', { displayName: 'Review (fork) (fork) (fork)' }),
+    session('child', { parentReference: 'pi-one' }),
+  ]);
+  expect(button()).toHaveTextContent('Review (fork ×3)');
+  await fireEvent.click(button());
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Child sessions' }));
+  await fireEvent.click(screen.getByRole('button', { name: 'Title' }));
+  expect(screen.getByText('child of Review (fork ×3)')).toBeVisible();
+  await fireEvent.click(screen.getByRole('checkbox', { name: 'Child sessions' }));
 });
 
 it('orders the filter controls with a hidden search label first', async () => {

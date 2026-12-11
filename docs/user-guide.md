@@ -24,7 +24,7 @@ The row explains **Partial** figures: some calls could not be priced or some ses
 
 While a session file is still being written, the table shows figures from the latest complete read when available. Highwater updates them once the file has not changed for 2 seconds.
 
-With `highwater serve --no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1`, the picker hides **Cost**, **Model**, **Calls** and **Peak input** and their filters. You can still open and analyse sessions. Highwater also disables prompt search and leaves the cache unopened.
+With `highwater serve --no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1`, the picker hides **Cost**, **Model**, **Calls**, **Peak input** and **Duration**, as well as the cost and model filters. You can still open and analyse sessions. Highwater also disables prompt search and leaves the cache unopened.
 
 Highwater keeps a SQLite cache named `sessions-<hash>.db` for each set of session sources. It stores session references, file fingerprints and the figures in those columns, including when a figure is unavailable. With prompt search enabled, it also stores copies of your typed prompts and a full-text index. Highwater computes OpenCode figures on each start. The cache folder is `$XDG_CACHE_HOME/highwater` or `~/.cache/highwater` on Linux, `~/Library/Caches/highwater` on macOS and `%LOCALAPPDATA%\highwater` on Windows. Each source configuration leaves its cache file and the accompanying `.lock` and `.lock.readers` files in that folder. It is safe to delete those files when all servers using them are stopped. Highwater rebuilds them as needed.
 
@@ -34,14 +34,15 @@ The server's [prompt search API](data-semantics.md#prompt-search-api) searches t
 
 Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable the API and stop indexing prompts. A server with prompt search disabled drops the prompt tables when it becomes the cache writer. To remove the cache files themselves, stop the servers using them and delete the files.
 
-**Duration** is the time between the recorded session start and the latest recorded activity. It stays unknown if either time is missing. It does not use the file's last change time.
+**Duration** is the time between the recorded session start and the latest recorded activity. It shows **Pending** while Highwater reads figures if there is no recorded activity time yet. It shows **Unknown** if either time is still missing after the read. It does not use the file's last change time.
 
-The table shows fewer columns when the picker has less room. **Filters (n)** opens the filter controls on narrower pickers, where `n` counts the active filters other than search. The **Child sessions** checkbox is a display preference and is not counted.
+The table shows fewer columns when the picker has less room. The count on the session button includes an active search. The **Filters (n)** button counts only the active filters. Neither count includes the **Child sessions** display preference.
 
 | Picker width | What changes |
 | --- | --- |
 | 1,150 pixels or less | **Harness**, **Duration** and **Peak input** are hidden. |
 | 820 pixels or less | **Calls** is hidden, and the project moves under the title. |
+| 650 pixels or less | Use **Filters (n)** to open the filter controls. |
 | 510 pixels or less | The title uses the full row width, with the last-changed time and cost underneath. Use **Sort by** and the direction button to sort. |
 
 The **Project** column shows each session's Git branch under the project name, which tells apart sessions in different worktrees of the same repository. When the Project column is hidden, the branch follows the project name under the title. Search matches every branch a session recorded, while the **Project** filter still groups sessions by project name. If a session used several branches, the last one is shown and its tooltip lists them all. Claude Code, Codex and Copilot record the branch; Pi, OpenCode and VS Code Copilot do not, so their sessions show none. Highwater does not look up the branch a folder has checked out now.

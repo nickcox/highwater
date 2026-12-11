@@ -62,9 +62,9 @@ The HTTP API is internal to Highwater and its bb plugin and may change between r
 - `total` counts catalogue sessions eligible for indexing, excluding OpenCode child sessions.
 - `indexed` counts eligible sessions with a current index entry, including sessions with no typed text and sessions whose prompt read failed. A failed read can add an empty entry. If a whole OpenCode database read fails, only sessions without an existing entry get an empty one.
 - `results` contains at most 200 entries in ascending BM25 score order. Each `id` is a catalogue reference. `snippet` contains plain text with U+E000 and U+E001 around matches and `…` where text was cut.
-
 - `truncated` is true only if more than 200 eligible sessions match. Narrowing the query can reveal matches beyond the cap.
-- The session list includes `promptRevision`, a decimal string scoped to the server generation. It changes when the index advances or the set of sessions to search may have changed. The picker uses it to rerun an open search.
+
+The picker uses [`promptRevision` in the session catalogue](#session-catalogue) to rerun an open search.
 
 A missing or whitespace-only query, or a query over 64 words or 1,000 characters, returns HTTP 400. The index removes the two highlight marker characters from stored prompt text. When prompt search is disabled or the server cannot create an in-memory fallback, the endpoint returns HTTP 404. It uses the same local host and origin checks as the other API routes.
 
@@ -186,6 +186,10 @@ A cache policy says how a provider's usage counters add up to the prompt, so the
 
 Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and may not hold for other versions.
 
+## Session catalogue
+
+The session list includes `promptRevision`, a decimal string scoped to the server generation. It changes when the [prompt index](#prompt-search-api) advances or the set of sessions to search may have changed.
+
 The session catalogue includes optional `firstPrompt`, normalised to one line and limited to 300 characters plus an ellipsis when truncated. For every source, `total` is `{kind: "estimate", summary}`, where `summary` has the `costSummary` subtotals and coverage counts without `priceData`. An omitted `total` means the session has not been checked. `null` means no summary could be obtained. A summary can also have no priced calls, which the viewer shows as unknown. When child sessions are hidden, the viewer adds the parent's own cost and those of all descendants, preserving ranges and noting incomplete coverage.
 
 The catalogue prefers an eligible prompt when choosing `firstPrompt`. For a Claude Code or Codex subagent it shows the parent’s task when its text is visible. A fork in Claude Code, Codex or Pi shows the first inherited prompt, shortened to at most 100 characters including any ellipsis, followed by ` → ` and the fork’s own first prompt. It shows the shortened inherited prompt alone when discovery finds no prompt of the fork’s own. When discovery finds no typed prompt, visible parent task or inherited prompt, it uses the first line of the first bb message.
@@ -196,9 +200,9 @@ Catalogue entries have optional `gitBranch`, the last recorded Git branch other 
 
 Catalogue entries also have optional `calls`: `{count, peakInput, models}`, worked out in the same background pass as costs. As for `total`, a missing field means the session has not been read yet and `null` means no figures are available, for example because the session cannot be loaded.
 
-Each catalogue row can include `lastActivityAt`, a UTC timestamp from recorded conversation activity. Claude Code provides it during discovery. For other sources it becomes available as the figures worker reads conversations with timestamped messages, requests or call and turn events. The field is omitted when the reader has no activity timestamp. **Duration** is the elapsed time from `startedAt` to `lastActivityAt`, and is unknown when either is missing or activity predates the start. `modifiedAt` still supplies **Last changed**, with the same source-specific meaning as before; it is not a fallback for duration.
+Each catalogue row can include `lastActivityAt`, a UTC timestamp from recorded conversation activity. Claude Code provides it during discovery. For other sources it becomes available as the figures worker reads conversations with timestamped messages, requests or call and turn events. The field is omitted when the reader has no activity timestamp. **Duration** is the elapsed time from `startedAt` to `lastActivityAt`, and is unknown when either time is missing after the read or activity predates the start. When no activity timestamp is available yet and `calls` is absent, the picker shows **Pending**. `modifiedAt` still supplies **Last changed**, with the same source-specific meaning as before; it is not a fallback for duration.
 
-The session list's `figures` object has `enabled`, `checked` and `total`. `total` is the number of catalogue rows, including child sessions. When enabled, `checked` counts sessions checked for the current source revision, even if no figures were found, and sessions with no readable source stamp. When disabled, `checked` is zero. The picker uses this to show progress and to hide figure columns and filters when figures are off.
+The session list's `figures` object has `enabled`, `checked` and `total`. `total` is the number of catalogue rows, including child sessions. When enabled, `checked` counts sessions checked for the current source revision, even if no figures were found, sessions still showing figures from a previous read, and sessions with no readable source stamp. When disabled, `checked` is zero. The picker uses this to show progress and to hide figure columns and filters when figures are off.
 
 While a session file is still being written, the catalogue can show figures from its latest complete read. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed.
 

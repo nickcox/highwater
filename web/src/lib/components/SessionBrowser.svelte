@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import {
     fetchPromptSearch,
     type FiguresProgress,
@@ -20,7 +21,6 @@
     tooltip,
     formatDuration,
     isFigureSort,
-    withoutFigureControls,
     type SessionBrowserState,
   } from '../session-browser';
   import { formatSessionTime, harnessName, pickerTitle } from '../session-label';
@@ -29,7 +29,10 @@
     sessions,
     browserState = $bindable(),
     promptRevision,
+    serverGeneration,
     figures,
+    figuresEnabled,
+    viewState,
     promptSearchOff,
     onPromptSearchOff,
     selectedId,
@@ -40,9 +43,12 @@
     sessions: SessionListItem[];
     browserState: SessionBrowserState;
     promptRevision: string;
+    serverGeneration: string;
     figures?: FiguresProgress;
+    figuresEnabled: boolean;
+    viewState: SessionBrowserState;
     promptSearchOff: boolean;
-    onPromptSearchOff: () => void;
+    onPromptSearchOff: (generation: string) => void;
     selectedId: string | null;
     onSelect: (s: SessionListItem) => void;
     onClose: () => void;
@@ -52,61 +58,54 @@
   let table: HTMLTableElement;
   let focusedId = $state<string>();
   let filterPanelOpen = $state(false);
-  let promptMatch = $state.raw<{
-    text: string;
-    snippets: ReadonlyMap<string, string>;
-    result: PromptSearchResult;
-  }>();
-  let promptFailed = $state(false);
-  let lastQuery: string | undefined;
+  type SearchOutcome = { text: string; generation: string } & (
+    | { kind: 'matches'; snippets: ReadonlyMap<string, string>; result: PromptSearchResult }
+    | { kind: 'failed' }
+  );
+  let promptSearch = $state.raw<SearchOutcome>();
   let queryActive = $derived(!!browserState.search.trim());
-  let figuresEnabled = $derived(figures?.enabled !== false);
-  let viewState = $derived(figuresEnabled ? browserState : withoutFigureControls(browserState));
   let activeSort = $derived(viewState.sort);
   let filterCount = $derived(activeFilters(viewState));
-  let promptResult = $derived(
-    promptMatch?.text === browserState.search ? promptMatch?.result : undefined,
+  let currentSearch = $derived(
+    !promptSearchOff &&
+      promptSearch?.text === browserState.search &&
+      promptSearch.generation === serverGeneration
+      ? promptSearch
+      : undefined,
   );
-  let entries = $derived(
-    browserEntries(
-      sessions,
-      viewState,
-      undefined,
-      promptMatch?.text === browserState.search ? promptMatch?.snippets : undefined,
-    ),
-  );
+  let currentMatch = $derived(currentSearch?.kind === 'matches' ? currentSearch : undefined);
+  let promptResult = $derived(currentMatch?.result);
+  let entries = $derived(browserEntries(sessions, viewState, undefined, currentMatch?.snippets));
   $effect(() => {
     const text = browserState.search;
+    const generation = serverGeneration;
     // Prompt writes can change results without changing any session metadata.
     void promptRevision;
-    if (text !== lastQuery) {
-      promptMatch = undefined;
-      promptFailed = false;
-      lastQuery = text;
-    }
     if (promptSearchOff || !text.trim()) return;
 
     const controller = new AbortController();
     const { signal } = controller;
+    const stale = () =>
+      signal.aborted || text !== browserState.search || generation !== serverGeneration;
     const timer = setTimeout(async () => {
       try {
         const response = await fetchPromptSearch(text, signal);
-        if (signal.aborted || text !== browserState.search) return;
+        if (stale()) return;
         if (response === null) {
-          promptMatch = undefined;
-          onPromptSearchOff();
+          promptSearch = undefined;
+          onPromptSearchOff(generation);
           return;
         }
-        promptFailed = false;
-        promptMatch = {
+        promptSearch = {
+          kind: 'matches',
           text,
+          generation,
           snippets: new Map(response.results.map(({ id, snippet }) => [id, snippet])),
           result: response,
         };
       } catch {
-        if (signal.aborted || text !== browserState.search) return;
-        promptMatch = undefined;
-        promptFailed = true;
+        if (stale()) return;
+        promptSearch = { kind: 'failed', text, generation };
       }
     }, 150);
     return () => {
@@ -126,8 +125,7 @@
   const figuresNoteId = (sessionId: string) => `${id}-figures-${sessionId}`;
   const figurePlaceholder = (calls: SessionListItem['calls']) =>
     calls === undefined ? 'Pending' : 'Unavailable';
-  const costLabel = (value: string) =>
-    value === 'Unknown' || value === 'Pending' ? `Cost ${value.toLowerCase()}` : value;
+  let sessionsById = $derived(new Map(sessions.map((session) => [session.id, session])));
   $effect(() => {
     const target = activeId;
     // Track row movement too, so a reorder keeps the highlighted row in view.
@@ -215,6 +213,19 @@
     sortColumn?.label ?? extraSorts[activeSort.key as keyof typeof extraSorts],
   );
 </script>
+
+{#snippet figure(
+  value: string | Snippet | undefined,
+  calls: SessionListItem['calls'],
+  partial: boolean,
+)}
+  {#if value === undefined}
+    <small>{figurePlaceholder(calls)}</small>
+  {:else}
+    {#if typeof value === 'function'}{@render value()}{:else}{value}{/if}
+    {#if partial}<small>Partial</small>{/if}
+  {/if}
+{/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
 <div
@@ -330,9 +341,9 @@
       {queryActive ? (filterCount ? 'Clear search and filters' : 'Clear search') : 'Clear filters'}
     </button>
   </div>
-  {#if queryActive && (promptFailed || promptSearchOff)}
+  {#if queryActive && (currentSearch?.kind === 'failed' || promptSearchOff)}
     <p role="status">
-      {promptFailed ? 'Prompt search failed.' : 'Prompt search is off.'} Only titles and other catalogue
+      {promptSearchOff ? 'Prompt search is off.' : 'Prompt search failed.'} Only titles and other catalogue
       fields were searched.
     </p>
   {:else if promptResult && promptResult.indexed < promptResult.total}
@@ -415,10 +426,16 @@
         </tr>
       </thead>
       <tbody>
-        {#each entries as { session, depth, costValue, costTitle, costPartial, note, calls, callsNote, callsMissing, promptSnippet } (session.id)}
+        {#each entries as { session, depth, costState, costValue, costTitle, costPartial, note, calls, callsNote, callsMissing, promptSnippet } (session.id)}
+          {@const costLabel =
+            costState === 'value'
+              ? costValue
+              : costState === 'pending'
+                ? 'Cost pending'
+                : 'Cost unknown'}
           {@const figuresNote =
             figuresEnabled &&
-            [calls || costValue !== 'Pending' ? note : '', costPartial, callsMissing]
+            [calls || costState !== 'pending' ? note : '', costPartial, callsMissing]
               .filter(Boolean)
               .join(' · ')}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
@@ -433,7 +450,7 @@
               projectOf(session),
               calls?.models[0]?.model,
               formatSessionTime(session.modifiedAt),
-              figuresEnabled && costLabel(costValue),
+              figuresEnabled && costLabel,
             ]
               .filter(Boolean)
               .join(', ')}
@@ -453,9 +470,10 @@
                     ? ' · '
                     : ''}
                 </span>{pickerFirstPrompt(session)}
-              </small>{#if browserState.includeChildren && activeSort.key !== 'changed' && session.parentReference}<small>
-                  child of {sessions.find((s) => s.id === session.parentReference)?.displayName ??
-                    session.parentReference}
+              </small>{#if browserState.includeChildren && activeSort.key !== 'changed' && session.parentReference}
+                {@const parent = sessionsById.get(session.parentReference)}
+                <small>
+                  child of {parent ? pickerTitle(parent) : session.parentReference}
                 </small>{/if}{#if promptSnippet}<small
                   class="prompt-snippet"
                   id={snippetId(session.id)}
@@ -465,7 +483,7 @@
                       </mark>{:else}{part}{/if}{/each}
                 </small>{/if}
               <small class="compact-metadata">
-                {[formatSessionTime(session.modifiedAt), figuresEnabled && costLabel(costValue)]
+                {[formatSessionTime(session.modifiedAt), figuresEnabled && costLabel]
                   .filter(Boolean)
                   .join(' · ')}
               </small>
@@ -483,26 +501,29 @@
                 class="hide-{hiddenBelow('model')}"
                 title={callsTooltip(calls, callsNote)}
               >
-                {#if calls?.models.length}<span class="models">
-                    <span class="model">
-                      {calls.models[0].model}
-                    </span>{#if calls.models.length > 1}<span class="more">
-                        +{calls.models.length - 1}
-                      </span>{/if}
-                  </span>{#if callsMissing}<small>Partial</small>{/if}{:else}<small>
-                    {figurePlaceholder(calls)}
-                  </small>{/if}
+                {#snippet model()}
+                  {#if calls?.models.length}<span class="models">
+                      <span class="model">
+                        {calls.models[0].model}
+                      </span>{#if calls.models.length > 1}
+                        <span class="more">+{calls.models.length - 1}</span>
+                      {/if}
+                    </span>{/if}
+                {/snippet}
+                {@render figure(calls?.models.length ? model : undefined, calls, !!callsMissing)}
               </td>{/if}<td class="compact-hidden">
               {formatSessionTime(session.modifiedAt) ?? ''}
-            </td><td class="hide-{hiddenBelow('duration')}">
-              {formatDuration(session)}
-            </td>{#if figuresEnabled}<td
+            </td>{#if figuresEnabled}<td class="hide-{hiddenBelow('duration')}">
+                {formatDuration(session)}
+              </td><td
                 class="number hide-{hiddenBelow('calls')}"
                 title={callsNote || (calls === null ? 'No call figures available' : undefined)}
               >
-                {#if calls}{formatInteger(calls.count)}{#if callsMissing}<small>
-                      Partial
-                    </small>{/if}{:else}<small>{figurePlaceholder(calls)}</small>{/if}
+                {@render figure(
+                  calls ? formatInteger(calls.count) : undefined,
+                  calls,
+                  !!callsMissing,
+                )}
               </td><td
                 class="number hide-{hiddenBelow('peak')}"
                 title={calls
@@ -516,14 +537,14 @@
                       .join('; ')
                   : undefined}
               >
-                {#if calls?.peakInput != null}{formatMetric(
-                    calls.peakInput,
-                  )}{#if callsMissing}<small>Partial</small>{/if}{:else}<small>
-                    {figurePlaceholder(calls)}
-                  </small>{/if}
+                {@render figure(
+                  calls?.peakInput != null ? formatMetric(calls.peakInput) : undefined,
+                  calls,
+                  !!callsMissing,
+                )}
               </td>
               <td class="number compact-hidden" title={costTitle}>
-                {#if costValue === 'Pending' || costValue === 'Unknown'}<small>
+                {#if costState !== 'value'}<small>
                     {costValue}
                   </small>{:else}{costValue}{/if}
               </td>{/if}

@@ -18,12 +18,14 @@
   let {
     sessions,
     promptRevision = '',
+    serverGeneration = '',
     figures,
     selectedId,
     onSelect,
   }: {
     sessions: SessionListItem[];
     promptRevision?: string;
+    serverGeneration?: string;
     figures?: FiguresProgress;
     selectedId: string | null;
     onSelect: (id: string) => void;
@@ -38,10 +40,10 @@
   }
   let browserState = $state(restore(readPreferences()));
   let browsing = $state(false);
+  let figuresEnabled = $derived(figures?.enabled !== false);
+  let viewState = $derived(figuresEnabled ? browserState : withoutFigureControls(browserState));
   let promptSearchUnavailable = $state<string>();
-  let promptSearchOff = $derived(
-    figures?.enabled === false || promptSearchUnavailable === promptRevision,
-  );
+  let promptSearchOff = $derived(!figuresEnabled || promptSearchUnavailable === serverGeneration);
   let sessionButton: HTMLButtonElement;
   const saved = () =>
     JSON.stringify({
@@ -64,9 +66,7 @@
   let selected = $derived(unique.find((s) => s.id === selectedId));
   let labels = $derived(sessionLabels(unique, browserState.harness === 'all'));
   let label = $derived(selected ? labels.get(selected.id)! : 'Choose a session');
-  let count = $derived(
-    activeFilters(figures?.enabled === false ? withoutFigureControls(browserState) : browserState),
-  );
+  let count = $derived(activeFilters(viewState) + Number(!!browserState.search.trim()));
   $effect(() => {
     if (
       unique.length &&
@@ -129,9 +129,12 @@
       sessions={unique}
       bind:browserState
       {promptRevision}
+      {serverGeneration}
       {figures}
+      {figuresEnabled}
+      {viewState}
       {promptSearchOff}
-      onPromptSearchOff={() => (promptSearchUnavailable = promptRevision)}
+      onPromptSearchOff={(generation) => (promptSearchUnavailable = generation)}
       {selectedId}
       onSelect={choose}
       onClose={closeBrowser}

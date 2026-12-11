@@ -43,24 +43,29 @@ const total = (usd: number, high = usd, unknownCalls = 0) => ({
   },
 });
 describe('session browser', () => {
-  it('uses recorded activity for duration and sorts unknown durations last', () => {
-    const copied = session('copied', { modifiedAt: '2026-12-11T00:00:00Z' });
-    const recent = { ...copied, lastActivityAt: '2026-01-01T00:02:00Z' };
+  it('uses recorded activity for duration and sorts pending and unknown durations after known values', () => {
+    const copied = session('copied', { modifiedAt: '2026-12-11T00:00:00Z', calls: null });
+    const pending = session('pending', { modifiedAt: '2026-12-12T00:00:00Z' });
+    const recent = session('recent', { lastActivityAt: '2026-01-01T00:02:00Z' });
     expect(formatDuration(copied)).toBe('Unknown');
+    expect(formatDuration(pending)).toBe('Pending');
     expect(formatDuration(recent)).toBe('2 min');
     expect(formatDuration({ ...recent, startedAt: '2026-02-01T00:00:00Z' })).toBe('Unknown');
     expect(formatDuration({ ...recent, lastActivityAt: recent.startedAt! })).toBe('0 min');
-    const state = { ...defaults(), sort: { key: 'duration', direction: 'desc' } } as const;
-    expect(
-      browserEntries([session('unknown'), recent], state).map((row) => row.session.id),
-    ).toEqual(['copied', 'unknown']);
+    for (const direction of ['asc', 'desc'] as const) {
+      const state = { ...defaults(), sort: { key: 'duration', direction } } as const;
+      expect(browserEntries([copied, pending, recent], state).map((row) => row.session.id)).toEqual(
+        ['recent', 'pending', 'copied'],
+      );
+    }
   });
-  it('shows one fork marker and removes Markdown heading marks from the first prompt', () => {
+  it('counts repeated fork markers and removes Markdown heading marks from the first prompt', () => {
     const row = session('one', {
       displayName: 'Review (fork) (fork) (fork)',
       firstPrompt: '## Review',
     });
-    expect(pickerTitle(row)).toBe('Review (fork)');
+    expect(pickerTitle(row)).toBe('Review (fork ×3)');
+    expect(pickerTitle({ ...row, displayName: 'Review (fork)' })).toBe('Review (fork)');
     expect(pickerFirstPrompt(row)).toBe('Review');
     expect(pickerFirstPrompt({ ...row, firstPrompt: '#123' })).toBe('#123');
   });
@@ -143,8 +148,8 @@ describe('session browser', () => {
     expect(
       browserEntries([a, b], { ...defaults(), cost: 'unknown' }).map((e) => e.session.id),
     ).toEqual(['a']);
-    expect(rowCost(a, [a], false).costValue).toBe('Unknown');
-    expect(rowCost(b, [b], false).costValue).toBe('Pending');
+    expect(rowCost(a, [a], false)).toMatchObject({ costValue: 'Unknown', costState: 'unknown' });
+    expect(rowCost(b, [b], false)).toMatchObject({ costValue: 'Pending', costState: 'pending' });
   });
   it('sorts missing values last in both directions', () => {
     const a = session('a', { total: total(2) }),

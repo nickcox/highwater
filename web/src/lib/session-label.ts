@@ -40,7 +40,10 @@ export function harnessName(session: SessionListItem): string {
 }
 
 export function pickerTitle(s: SessionListItem): string {
-  return s.displayName.replace(/(?:\s+\(fork\)){2,}$/i, ' (fork)');
+  return s.displayName.replace(/(?:\s+\(fork\)){2,}$/i, (suffix) => {
+    const count = suffix.split('(').length - 1;
+    return ` (fork ×${count})`;
+  });
 }
 
 /** Labels for the session button. Each shows the session's last-changed time,

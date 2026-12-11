@@ -131,7 +131,7 @@ export const SESSION_COST_EXPLANATION =
   'Adds the costs of calls shown in the session. Uses recorded per-call charges or estimates at API rates, including what subscription calls would have cost.';
 
 export function sessionCostValue(cost: SessionCostLine | null, partial: boolean): string {
-  return cost?.amount != null ? `${cost.value}${partial ? ' (partial)' : ''}` : 'Unknown';
+  return cost?.amount != null ? `${cost.value}${partial ? ' (Partial)' : ''}` : 'Unknown';
 }
 
 export interface SessionCostLine {

@@ -19,6 +19,7 @@ import type { IndexedAnalysis } from '../types';
 export interface SessionControllerSnapshot {
   sessions: SessionListItem[];
   promptRevision: string;
+  serverGeneration: string;
   figures?: FiguresProgress;
   selectedSessionId: string | null;
   indexed: IndexedAnalysis | null;
@@ -73,6 +74,7 @@ const DEFAULT_DEPENDENCIES: SessionControllerDependencies = {
 const INITIAL_SNAPSHOT: SessionControllerSnapshot = {
   sessions: [],
   promptRevision: '',
+  serverGeneration: '',
   selectedSessionId: null,
   indexed: null,
   loading: true,
@@ -261,7 +263,8 @@ export function createSessionController(
         update({
           sessions: result.sessions,
           figures: result.figures,
-          promptRevision: `${result.generation}:${result.promptRevision ?? ''}`,
+          promptRevision: result.promptRevision ?? '',
+          serverGeneration: result.generation,
         });
         listInitialized = true;
       }

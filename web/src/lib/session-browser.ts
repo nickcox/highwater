@@ -140,7 +140,9 @@ export function activeFilters(s: SessionBrowserState): number {
   );
 }
 export function isFigureSort(key: SessionBrowserState['sort']['key']): boolean {
-  return key === 'model' || key === 'calls' || key === 'peak' || key === 'cost';
+  return (
+    key === 'model' || key === 'calls' || key === 'peak' || key === 'cost' || key === 'duration'
+  );
 }
 
 export function withoutFigureControls(s: SessionBrowserState): SessionBrowserState {
@@ -266,13 +268,13 @@ export function rowCost(s: Session, sessions: Session[], includeChildren: boolea
   };
   const cost = sessionCost(summary);
   const coverage = sessionCostCoverage(summary);
-  const partial = cost?.amount != null && (summary.unknownCalls > 0 || missing > 0);
-  const pending = cost?.amount == null && parts.some((part) => part === undefined);
+  const amount = cost?.amount ?? null;
+  const partial = amount !== null && (summary.unknownCalls > 0 || missing > 0);
+  const costState = amount !== null ? 'value' : parts.includes(undefined) ? 'pending' : 'unknown';
   return {
-    amount: cost?.amount ?? null,
-    costValue: pending
-      ? 'Pending'
-      : `${sessionCostValue(cost, false)}${partial ? ' (Partial)' : ''}`,
+    amount,
+    costState,
+    costValue: costState === 'pending' ? 'Pending' : sessionCostValue(cost, partial),
     costTitle: withNote([coverage, cost?.split].filter(Boolean).join('\n')),
     costPartial: partial ? [coverage, incomplete].filter(Boolean).join(' · ') : '',
     note,
@@ -288,7 +290,7 @@ export function duration(s: Session): number | null {
 }
 export function formatDuration(s: Session): string {
   const ms = duration(s);
-  if (ms === null) return 'Unknown';
+  if (ms === null) return !s.lastActivityAt && s.calls === undefined ? 'Pending' : 'Unknown';
   const minutes = ms / 60000;
   return minutes < 60
     ? `${Math.round(minutes)} min`
@@ -376,7 +378,7 @@ export function browserEntries(
       (state.changed === 'any' || Date.parse(s.modifiedAt ?? '') >= since) &&
       (state.cost === 'any' ||
         (state.cost === 'unknown'
-          ? cost.costValue === 'Unknown'
+          ? cost.costState === 'unknown'
           : cost.amount !== null && cost.amount > Number(state.cost.slice(4))))
     );
   }).filter(shown);

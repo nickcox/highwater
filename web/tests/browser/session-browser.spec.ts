@@ -80,6 +80,8 @@ for (const width of [320, 500, 1280]) {
       );
     }
     await search.fill('not-a-session');
+    await expect(browse).toHaveAccessibleName(/1 filter/);
+    if (width < 510) await expect(page.getByRole('button', { name: 'Filters (0)' })).toBeVisible();
     await expect(page.getByText('No sessions found.')).toBeVisible();
     await page.getByRole('button', { name: 'Clear search' }).click();
     await expect(browse).not.toHaveAccessibleName(/filter/);
