@@ -147,9 +147,7 @@ impl UserTurns {
                 };
                 let duration_ms = end
                     .zip(request.started_at)
-                    .and_then(|(end, start)| end.checked_sub(start))
-                    .and_then(|duration| u64::try_from(duration).ok())
-                    .and_then(turn_duration_ms);
+                    .and_then(|(end, start)| elapsed_turn_ms(start, end));
                 Some(RecordedTurn {
                     starter: request.starter.map(str::to_owned),
                     first_call,

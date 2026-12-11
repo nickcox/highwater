@@ -131,9 +131,7 @@ impl ReconstructionState {
             last.timestamps.recorded_at_ms
         })
         .zip(turn.recorded_at_ms)
-        .and_then(|(end, start)| end.checked_sub(start))
-        .and_then(|duration| u64::try_from(duration).ok())
-        .and_then(turn_duration_ms);
+        .and_then(|(end, start)| elapsed_turn_ms(start, end));
         self.turns.push(RecordedTurn {
             prompt_is_typed: false,
             starter: None,

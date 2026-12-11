@@ -412,9 +412,7 @@ impl TurnRange {
                 .map(|item| item.id.to_string()),
             duration_ms: end_at
                 .zip(message_time(prompt, "created"))
-                .and_then(|(end, start)| end.checked_sub(start))
-                .and_then(|elapsed| u64::try_from(elapsed).ok())
-                .and_then(turn_duration_ms),
+                .and_then(|(end, start)| elapsed_turn_ms(start, end)),
             duration_estimated: true,
             status: Some(status),
             combined_calls: false,

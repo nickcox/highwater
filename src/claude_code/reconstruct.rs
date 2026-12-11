@@ -287,9 +287,7 @@ impl PendingTurn {
             duration_ms: self
                 .latest_at_ms
                 .zip(self.prompt_at_ms)
-                .and_then(|(end, start)| end.checked_sub(start))
-                .and_then(|duration| u64::try_from(duration).ok())
-                .and_then(turn_duration_ms),
+                .and_then(|(end, start)| elapsed_turn_ms(start, end)),
             starter: None,
             duration_estimated: true,
             status: Some(TurnStatus::Unfinished),
@@ -342,9 +340,7 @@ impl PendingTurn {
         let status = final_reply_status(last)?;
         let duration_ms = timestamp_ms(last)
             .zip(self.prompt_at_ms)
-            .and_then(|(end, start)| end.checked_sub(start))
-            .and_then(|duration| u64::try_from(duration).ok())
-            .and_then(turn_duration_ms);
+            .and_then(|(end, start)| elapsed_turn_ms(start, end));
         Some(RecordedTurn {
             prompt_is_typed: false,
             first_call: self.first_call + 1,

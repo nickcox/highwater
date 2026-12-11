@@ -127,6 +127,10 @@ pub(crate) fn turn_duration_ms(value: u64) -> Option<u64> {
     (value <= MAX_SAFE_JSON_INTEGER).then_some(value)
 }
 
+pub(crate) fn elapsed_turn_ms(start: i64, end: i64) -> Option<u64> {
+    turn_duration_ms(u64::try_from(end.checked_sub(start)?).ok()?)
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct NormalizedModelCall {
     /// Verified recorded loadout baseline, including an explicitly empty one.

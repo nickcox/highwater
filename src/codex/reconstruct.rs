@@ -231,9 +231,7 @@ impl State {
             None => {
                 let elapsed = ended_at_ms
                     .zip(turn.started_at_ms)
-                    .and_then(|(end, start)| end.checked_sub(start))
-                    .and_then(|duration| u64::try_from(duration).ok())
-                    .and_then(turn_duration_ms);
+                    .and_then(|(end, start)| elapsed_turn_ms(start, end));
                 (elapsed, elapsed.is_some())
             }
         };
@@ -1030,9 +1028,7 @@ impl State {
             let duration = turn
                 .latest_at_ms
                 .zip(turn.started_at_ms)
-                .and_then(|(end, start)| end.checked_sub(start))
-                .and_then(|duration| u64::try_from(duration).ok())
-                .and_then(turn_duration_ms);
+                .and_then(|(end, start)| elapsed_turn_ms(start, end));
             self.push_turn(turn, duration, true, TurnStatus::Unfinished);
         }
         let Self {

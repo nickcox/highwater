@@ -482,9 +482,7 @@ impl<'t> State<'t> {
         } else if status == Some(TurnStatus::Unfinished) {
             latest_round_ms
                 .zip(request.get("timestamp").and_then(Value::as_i64))
-                .and_then(|(end, start)| end.checked_sub(start))
-                .and_then(|duration| u64::try_from(duration).ok())
-                .and_then(turn_duration_ms)
+                .and_then(|(end, start)| elapsed_turn_ms(start, end))
         } else {
             None
         };
