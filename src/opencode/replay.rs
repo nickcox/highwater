@@ -152,9 +152,7 @@ impl State {
             TokenizationPayload::BranchSummary(_) => ContextItemKind::BranchSummary,
             TokenizationPayload::ReportedThinking { .. } => ContextItemKind::Thinking,
             TokenizationPayload::UnrecordedContext { .. } => ContextItemKind::UnrecordedContext,
-            TokenizationPayload::CommandExecution { .. } | TokenizationPayload::Unavailable => {
-                ContextItemKind::Other
-            }
+            TokenizationPayload::Unavailable => ContextItemKind::Other,
         };
         let mut metadata = BTreeMap::from([("sourceMessageId".into(), message.id.clone())]);
         if let Some(seq) = message.sequence {

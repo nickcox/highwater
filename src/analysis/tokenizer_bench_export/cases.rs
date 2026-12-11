@@ -1501,7 +1501,7 @@ fn payload_exclusions(payload: &TokenizationPayload) -> impl Iterator<Item = Fai
     };
     let reason = match payload {
         ReportedThinking { .. } | UnrecordedContext { .. } => Some("usageDerivedPayloadExcluded"),
-        Unavailable | CommandExecution { .. } => Some("unmeasuredPayload"),
+        Unavailable => Some("unmeasuredPayload"),
         SystemPrompt {
             complete: false, ..
         }

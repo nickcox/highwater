@@ -141,7 +141,6 @@ pub(super) fn validate_payload_numbers(
         | TokenizationPayload::ToolDefinition { .. }
         | TokenizationPayload::CompactionSummary(_)
         | TokenizationPayload::BranchSummary(_)
-        | TokenizationPayload::CommandExecution { .. }
         | TokenizationPayload::Unavailable => {}
     }
     Ok(())

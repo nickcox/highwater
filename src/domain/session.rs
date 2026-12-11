@@ -603,14 +603,6 @@ pub(crate) enum TokenizationPayload {
         tokens: u64,
         approximate: bool,
     },
-    // Source-neutral capability exercised by analysis tests; Pi command-shaped
-    // records are ignored and do not construct this payload.
-    #[cfg_attr(not(test), allow(dead_code))]
-    CommandExecution {
-        command: String,
-        output: String,
-        excluded_from_context: bool,
-    },
     Unavailable,
 }
 

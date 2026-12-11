@@ -624,7 +624,7 @@ fn command_shaped_and_unknown_records_remain_ignored() {
     assert!(session
         .context_items
         .iter()
-        .all(|item| !matches!(item.payload, TokenizationPayload::CommandExecution { .. })));
+        .all(|item| !matches!(item.source_record_id.as_deref(), Some("cmd" | "future"))));
 }
 
 #[test]

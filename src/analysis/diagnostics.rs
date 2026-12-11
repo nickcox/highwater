@@ -5,7 +5,6 @@ use std::cmp::Ordering;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum DiagnosticCode {
-    ExcludedFromContext,
     ModelSwitchTransformation,
     UnavailablePayload,
     UnsupportedImage,
@@ -32,7 +31,6 @@ pub(crate) enum DiagnosticCode {
 impl DiagnosticCode {
     pub(super) fn as_str(self) -> &'static str {
         match self {
-            Self::ExcludedFromContext => "excludedFromContext",
             Self::ModelSwitchTransformation => "modelSwitchTransformation",
             Self::UnavailablePayload => "unavailablePayload",
             Self::UnsupportedImage => "unsupportedImage",
@@ -112,7 +110,6 @@ mod tests {
     fn diagnostic_spellings_and_lexical_order_are_stable() {
         use DiagnosticCode::*;
         let mut codes = vec![
-            ExcludedFromContext,
             ModelSwitchTransformation,
             UnavailablePayload,
             UnsupportedImage,
@@ -132,7 +129,6 @@ mod tests {
             diagnostic_strings(&codes),
             [
                 "estimatedProviderSerialization",
-                "excludedFromContext",
                 "heuristicTokenizer",
                 "knownFramingOverheadAvailable",
                 "missingSystemPrompt",

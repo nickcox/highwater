@@ -226,15 +226,6 @@ pub(crate) fn preview_payload(payload: &TokenizationPayload) -> PayloadPreview {
             ),
             PreviewKind::Summary,
         ),
-        TokenizationPayload::CommandExecution {
-            command, output, ..
-        } => {
-            let mut builder = PreviewBuilder::new();
-            builder.feed_inline("$ ");
-            builder.feed_inline(command);
-            builder.feed_text(output);
-            builder.finish(PreviewKind::Text)
-        }
         TokenizationPayload::Unavailable => PayloadPreview {
             text: "Content unavailable".into(),
             kind: PreviewKind::Unavailable,
@@ -566,18 +557,6 @@ pub(crate) fn project_payload(
         // Counted from the reported size by the registry, never from text.
         TokenizationPayload::ReportedThinking { .. }
         | TokenizationPayload::UnrecordedContext { .. } => (String::new(), false, false),
-        TokenizationPayload::CommandExecution {
-            command,
-            output,
-            excluded_from_context,
-        } => {
-            if *excluded_from_context {
-                notes.push(DiagnosticCode::ExcludedFromContext);
-                (String::new(), false, false)
-            } else {
-                (format!("{command}\n{output}"), false, false)
-            }
-        }
         TokenizationPayload::Unavailable => {
             notes.push(DiagnosticCode::UnavailablePayload);
             (String::new(), false, true)
@@ -772,16 +751,6 @@ fn hash_payload(hasher: &mut Hasher, payload: &TokenizationPayload) {
             hash_tag(hasher, b"unrecorded-context");
             hash_u64(hasher, *tokens);
             hash_u64(hasher, u64::from(*approximate));
-        }
-        TokenizationPayload::CommandExecution {
-            command,
-            output,
-            excluded_from_context,
-        } => {
-            hash_tag(hasher, b"command");
-            hash_string(hasher, b"command", command);
-            hash_string(hasher, b"output", output);
-            hash_bool(hasher, b"excluded-from-context", *excluded_from_context);
         }
         TokenizationPayload::Unavailable => hash_tag(hasher, b"unavailable"),
     }

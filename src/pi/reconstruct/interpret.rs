@@ -102,8 +102,6 @@ pub(super) fn interpret(
                 .filter(|ms| ms.unsigned_abs() <= MAX_SAFE_JSON_INTEGER),
         });
     }
-    // Pi command-shaped records have never entered the supported message path.
-    // Ignoring them does not remove source-neutral CommandExecution capability.
     if !matches!(
         entry.kind.as_str(),
         "message" | "custom_message" | "branch_summary"

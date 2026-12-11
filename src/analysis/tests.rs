@@ -296,32 +296,6 @@ fn session_token_turn_overflow_preserves_valid_items_but_not_a_partial_subtotal(
 }
 
 #[test]
-fn source_neutral_command_payload_remains_supported_without_pi_command_support() {
-    let mut session = fake_session();
-    session.context_items[0].kind = ContextItemKind::Other;
-    session.context_items[0].payload = TokenizationPayload::CommandExecution {
-        command: "echo hello".into(),
-        output: "hello".into(),
-        excluded_from_context: false,
-    };
-    let analysis = analyze(
-        session,
-        AnalysisConfig {
-            tokenization: TokenizationPolicy::Heuristic,
-            perf_diagnostics: false,
-        },
-    )
-    .expect("command-capable source analysis");
-    assert!(analysis.context_items[0].token_turns.is_some());
-    assert!(analysis.context_items[0]
-        .preview
-        .as_ref()
-        .expect("command preview")
-        .text
-        .contains("echo hello"));
-}
-
-#[test]
 fn analysis_accepts_source_neutral_opaque_ids() {
     let analysis = analyze(
         fake_session(),
