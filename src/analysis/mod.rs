@@ -27,7 +27,6 @@ mod validate;
 use crate::{api::*, domain::*, pricing};
 use diagnostics::{diagnostic_strings, ChartFallbackReason, ChartUnit, DiagnosticCode};
 use metrics::{calculate_age, calculate_transition, TokenMap, TransitionMetrics};
-pub(crate) use reconciliation::reported_prompt_tokens;
 use reconciliation::{reconciliation_status, UsageCompleteness};
 use rustc_hash::{FxHashMap, FxHashSet};
 use std::{
@@ -302,8 +301,9 @@ fn derive_calls(
                     .filter(|value| *value <= MAX_SAFE_JSON_INTEGER)
             })
         });
-        let (reported_prompt, usage_completeness) =
-            reported_prompt_tokens(&work.call.reported_usage);
+        let prompt = work.call.reported_usage.prompt();
+        let reported_prompt = prompt.total();
+        let usage_completeness = UsageCompleteness::from(prompt);
         if usage_completeness == UsageCompleteness::Missing {
             missing_provider_usage += 1;
         }

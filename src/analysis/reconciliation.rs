@@ -1,5 +1,5 @@
 use super::CoverageSummary;
-use crate::domain::{ReportedUsage, MAX_SAFE_JSON_INTEGER};
+use crate::domain::ReportedPrompt;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum UsageCompleteness {
@@ -18,32 +18,14 @@ impl UsageCompleteness {
     }
 }
 
-pub(crate) fn reported_prompt_tokens(usage: &ReportedUsage) -> (Option<u64>, UsageCompleteness) {
-    let fields = [usage.input, usage.cache_read, usage.cache_write];
-    let known = fields.iter().filter(|value| value.is_some()).count();
-    if known == 0 {
-        if let Some(total) = usage
-            .input_total
-            .filter(|total| *total <= MAX_SAFE_JSON_INTEGER)
-        {
-            return (Some(total), UsageCompleteness::Complete);
+impl From<ReportedPrompt> for UsageCompleteness {
+    fn from(prompt: ReportedPrompt) -> Self {
+        match prompt {
+            ReportedPrompt::Complete(_) => Self::Complete,
+            ReportedPrompt::Partial => Self::Partial,
+            ReportedPrompt::Missing => Self::Missing,
         }
     }
-    let completeness = match known {
-        3 => UsageCompleteness::Complete,
-        0 => UsageCompleteness::Missing,
-        _ => UsageCompleteness::Partial,
-    };
-    let total = fields.into_iter().try_fold(0_u64, |sum, value| {
-        sum.checked_add(value?)
-            .filter(|value| *value <= MAX_SAFE_JSON_INTEGER)
-    });
-    let completeness = if known == 3 && total.is_none() {
-        UsageCompleteness::Partial
-    } else {
-        completeness
-    };
-    (total, completeness)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -172,63 +154,6 @@ mod tests {
             ]
             .map(UsageCompleteness::as_str),
             ["complete", "partial", "missing"]
-        );
-    }
-
-    #[test]
-    fn a_reported_total_is_used_only_when_no_part_is_known() {
-        let total = ReportedUsage {
-            input_total: Some(1800),
-            ..ReportedUsage::default()
-        };
-        assert_eq!(
-            reported_prompt_tokens(&total),
-            (Some(1800), UsageCompleteness::Complete)
-        );
-        let parts = ReportedUsage {
-            input: Some(1),
-            input_total: Some(1800),
-            ..ReportedUsage::default()
-        };
-        assert_eq!(
-            reported_prompt_tokens(&parts),
-            (None, UsageCompleteness::Partial)
-        );
-    }
-
-    #[test]
-    fn prompt_usage_distinguishes_complete_partial_missing_and_overflow() {
-        let complete = ReportedUsage {
-            input: Some(1),
-            cache_read: Some(2),
-            cache_write: Some(3),
-            ..ReportedUsage::default()
-        };
-        assert_eq!(
-            reported_prompt_tokens(&complete),
-            (Some(6), UsageCompleteness::Complete)
-        );
-        let partial = ReportedUsage {
-            input: Some(1),
-            ..ReportedUsage::default()
-        };
-        assert_eq!(
-            reported_prompt_tokens(&partial),
-            (None, UsageCompleteness::Partial)
-        );
-        assert_eq!(
-            reported_prompt_tokens(&ReportedUsage::default()),
-            (None, UsageCompleteness::Missing)
-        );
-        let overflow = ReportedUsage {
-            input: Some(u64::MAX),
-            cache_read: Some(1),
-            cache_write: Some(0),
-            ..ReportedUsage::default()
-        };
-        assert_eq!(
-            reported_prompt_tokens(&overflow),
-            (None, UsageCompleteness::Partial)
         );
     }
 }

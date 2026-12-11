@@ -192,6 +192,39 @@ pub(crate) struct ReportedUsage {
     pub cost: ReportedCost,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ReportedPrompt {
+    Complete(u64),
+    Partial,
+    Missing,
+}
+
+impl ReportedPrompt {
+    pub(crate) fn total(self) -> Option<u64> {
+        match self {
+            Self::Complete(total) => Some(total),
+            Self::Partial | Self::Missing => None,
+        }
+    }
+}
+
+impl ReportedUsage {
+    pub(crate) fn prompt(&self) -> ReportedPrompt {
+        let buckets = [self.input, self.cache_read, self.cache_write];
+        if buckets.iter().all(Option::is_none) {
+            return self
+                .input_total
+                .filter(|total| *total <= MAX_SAFE_JSON_INTEGER)
+                .map_or(ReportedPrompt::Missing, ReportedPrompt::Complete);
+        }
+        let total = buckets.into_iter().try_fold(0_u64, |sum, bucket| {
+            sum.checked_add(bucket?)
+                .filter(|value| *value <= MAX_SAFE_JSON_INTEGER)
+        });
+        total.map_or(ReportedPrompt::Partial, ReportedPrompt::Complete)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct PlaceholderUsage {
     // The five core counters were explicitly recorded as zero. Keep optional

@@ -24,7 +24,7 @@ impl SessionCalls {
         let mut peak_input = None;
         let mut models = std::collections::HashMap::<&str, u64>::new();
         for call in calls {
-            let input = crate::analysis::reported_prompt_tokens(&call.reported_usage).0;
+            let input = call.reported_usage.prompt().total();
             let model = call.target.model.as_deref();
             peak_input = peak_input.max(input);
             // Claude Code records an API error as a call with the model `<synthetic>`.

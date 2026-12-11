@@ -13,7 +13,6 @@ pub(super) struct UsageSnapshot {
 #[derive(Debug, Clone, Copy)]
 pub(super) struct CumulativeUsage {
     prompt_sum: u64,
-    prompt_overflow: bool,
     prompt_complete: bool,
     prompt_known: bool,
     output_sum: u64,
@@ -26,7 +25,6 @@ impl Default for CumulativeUsage {
     fn default() -> Self {
         Self {
             prompt_sum: 0,
-            prompt_overflow: false,
             prompt_complete: true,
             prompt_known: false,
             output_sum: 0,
@@ -39,30 +37,24 @@ impl Default for CumulativeUsage {
 
 impl CumulativeUsage {
     fn update(&mut self, call: &NormalizedModelCall) {
-        let (prompt, completeness) = reported_prompt_tokens(&call.reported_usage);
-        match completeness {
-            UsageCompleteness::Complete => {
+        match call.reported_usage.prompt() {
+            ReportedPrompt::Complete(value) => {
                 self.prompt_known = true;
-                if let Some(value) = prompt {
-                    if let Some(total) = self
-                        .prompt_sum
-                        .checked_add(value)
-                        .filter(|value| *value <= MAX_SAFE_JSON_INTEGER)
-                    {
-                        self.prompt_sum = total;
-                    } else {
-                        self.prompt_overflow = true;
-                        self.prompt_complete = false;
-                    }
+                if let Some(total) = self
+                    .prompt_sum
+                    .checked_add(value)
+                    .filter(|value| *value <= MAX_SAFE_JSON_INTEGER)
+                {
+                    self.prompt_sum = total;
                 } else {
-                    self.prompt_overflow = true;
+                    self.prompt_complete = false;
                 }
             }
-            UsageCompleteness::Partial => {
+            ReportedPrompt::Partial => {
                 self.prompt_complete = false;
                 self.prompt_known = true;
             }
-            UsageCompleteness::Missing => self.prompt_complete = false,
+            ReportedPrompt::Missing => self.prompt_complete = false,
         }
         if let Some(value) = call.reported_usage.output {
             if let Some(total) = self
@@ -93,7 +85,7 @@ impl CumulativeUsage {
     }
 
     fn finish(self) -> UsageSnapshot {
-        let prompt_complete = self.prompt_complete && !self.prompt_overflow && self.prompt_known;
+        let prompt_complete = self.prompt_complete && self.prompt_known;
         let completeness = if prompt_complete {
             UsageCompleteness::Complete
         } else if self.prompt_known {
@@ -195,7 +187,7 @@ pub(crate) fn reported_token_subtotals(calls: &[NormalizedModelCall]) -> Reporte
     for usage in calls.iter().map(|call| &call.reported_usage) {
         let failed_attempt = usage.placeholder.is_some();
         // A prompt total is returned only when it is complete.
-        let (prompt, _) = reported_prompt_tokens(usage);
+        let prompt = usage.prompt().total();
         subtotals.prompt.record(prompt, failed_attempt);
         subtotals.fresh_input.record(usage.input, failed_attempt);
         subtotals

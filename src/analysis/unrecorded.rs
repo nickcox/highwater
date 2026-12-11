@@ -14,7 +14,6 @@
 //! the measuring call. Pi records its system context, so it is left out
 //! (see docs/data-semantics.md, "Pi system context").
 
-use super::reconciliation::{reported_prompt_tokens, UsageCompleteness};
 use super::tokenization::{ProfileRegistry, TokenCoverage, TokenizationPolicy};
 use crate::domain::{
     ContextItemKind, Harness, NormalizedContextItem, NormalizedModelCall, NormalizedSession,
@@ -114,11 +113,7 @@ fn measure(
     if call.tool_loadout_known {
         return Some(None);
     }
-    let (Some(reported), UsageCompleteness::Complete) =
-        reported_prompt_tokens(&call.reported_usage)
-    else {
-        return None;
-    };
+    let reported = call.reported_usage.prompt().total()?;
     let items: HashMap<&str, &NormalizedContextItem> = session
         .context_items
         .iter()
@@ -293,7 +288,7 @@ mod tests {
         }
         // The first item is the first call's reported input less its recorded items.
         let first = &session.model_calls[0];
-        let (reported, _) = reported_prompt_tokens(&first.reported_usage);
+        let reported = first.reported_usage.prompt().total();
         let mut registry = ProfileRegistry::default();
         let profile = registry.profile_index(&first.target, TokenizationPolicy::Auto);
         let recorded: u64 = first.context_item_ids[1..]

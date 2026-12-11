@@ -4,12 +4,9 @@ use super::{
     Failure, Groups, Id, Identity, Inventory, EVIDENCE_POLICY, SCHEMA,
 };
 use crate::{
-    analysis::{
-        reported_prompt_tokens,
-        tokenization::{
-            payload_fingerprint, project_payload, ProfileRegistry, TokenizationMethod,
-            TokenizationPolicy, TokenizationProfile, TokenizerFamily,
-        },
+    analysis::tokenization::{
+        payload_fingerprint, project_payload, ProfileRegistry, TokenizationMethod,
+        TokenizationPolicy, TokenizationProfile, TokenizerFamily,
     },
     domain::{
         AssistantContentBlock, ContentPart, ContextItemKind, Harness, ModelTarget,
@@ -1253,7 +1250,7 @@ fn prompt_tokens(usage: &ReportedUsage) -> Option<i64> {
     if usage.placeholder.is_some() {
         return None;
     }
-    let (total, _) = reported_prompt_tokens(usage);
+    let total = usage.prompt().total();
     total
         .filter(|&total| total > 0 && usage.input_total.is_none_or(|recorded| recorded == total))
         .and_then(|total| i64::try_from(total).ok())

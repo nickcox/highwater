@@ -140,3 +140,42 @@ fn checked_presence_rejects_zero_inverted_and_overflowed_ranges() {
         None
     );
 }
+
+#[test]
+fn a_reported_total_is_used_only_when_no_part_is_known() {
+    let total = ReportedUsage {
+        input_total: Some(1800),
+        ..ReportedUsage::default()
+    };
+    assert_eq!(total.prompt(), ReportedPrompt::Complete(1800));
+    let parts = ReportedUsage {
+        input: Some(1),
+        input_total: Some(1800),
+        ..ReportedUsage::default()
+    };
+    assert_eq!(parts.prompt(), ReportedPrompt::Partial);
+}
+
+#[test]
+fn prompt_usage_distinguishes_complete_partial_missing_and_overflow() {
+    let complete = ReportedUsage {
+        input: Some(1),
+        cache_read: Some(2),
+        cache_write: Some(3),
+        ..ReportedUsage::default()
+    };
+    assert_eq!(complete.prompt(), ReportedPrompt::Complete(6));
+    let partial = ReportedUsage {
+        input: Some(1),
+        ..ReportedUsage::default()
+    };
+    assert_eq!(partial.prompt(), ReportedPrompt::Partial);
+    assert_eq!(ReportedUsage::default().prompt(), ReportedPrompt::Missing);
+    let overflow = ReportedUsage {
+        input: Some(u64::MAX),
+        cache_read: Some(1),
+        cache_write: Some(0),
+        ..ReportedUsage::default()
+    };
+    assert_eq!(overflow.prompt(), ReportedPrompt::Partial);
+}
