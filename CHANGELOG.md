@@ -8,6 +8,8 @@
 
 - Live update and unfinished turn messages are clearer. Long paths in item lists keep their file names visible, and the inspector prompts wrap without a stray separator.
 
+- Text reports show cost ranges and amounts below one cent, and say how many calls have no price.
+
 - Start-up errors name the option and affected path or port. If Highwater finds no sessions, the terminal and viewer list the locations checked.
 
 - Use `--pi-root` to replace Pi's default session folders without turning off other sources. Use `--no-default-sources` to read only the locations you give. `--session-root` still works as before until 1.0. `--vscode-user-dir` now accepts the `User` folder or its parent.

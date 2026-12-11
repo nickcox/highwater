@@ -47,7 +47,7 @@ highwater session turns SESSION --offset 30
 
 ## Costs
 
-Costs are in US dollars at the rates the viewer uses: the provider's rate for per-token billing, and the lab's API rate for calls covered by a subscription. See [Cost assessment](data-semantics.md#cost-assessment).
+Costs are in US dollars at the rates the viewer uses: the provider's rate for per-token billing, and the lab's API rate for calls covered by a subscription. The text report shows a range when the estimates differ at the displayed precision, `<$0.01` for positive amounts below one cent, and a partial estimate with the number of calls without a price. See [Cost assessment](data-semantics.md#cost-assessment).
 
 **Token-turns** are an item's tokens multiplied by the number of calls it was sent with. They add up to about the session's reported input.
 

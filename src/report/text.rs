@@ -1,6 +1,8 @@
 //! The report as text, for reading in a terminal.
 
-use super::types::{FamilyTotal, Finding, FindingCost, Report, SessionReport};
+use super::types::{
+    FamilyTotal, Finding, FindingCost, Report, SessionCost, SessionReport, UsdRange,
+};
 use crate::domain::grouped;
 use std::io::{self, Write};
 
@@ -33,7 +35,7 @@ pub(super) fn write(out: &mut impl Write, report: &Report) -> io::Result<()> {
     writeln!(out, "{heading}")?;
     writeln!(
         out,
-        "Costs are estimates. For calls covered by a subscription they are what the API would have charged."
+        "Amounts are in USD. For calls covered by a subscription, the estimate uses API rates, not the subscription price."
     )?;
     if !report.command_families.is_empty() {
         writeln!(out, "\nShell commands by family, over all sessions")?;
@@ -83,11 +85,8 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
     if !session.models.is_empty() {
         facts.push(session.models.join(", "));
     }
-    if let Some(cost) = session.cost.billed {
-        facts.push(format!("{} billed", usd(cost.low)));
-    }
-    if let Some(cost) = session.cost.api_equivalent {
-        facts.push(format!("{} API-equivalent", usd(cost.low)));
+    if let Some(cost) = session_cost(&session.cost) {
+        facts.push(cost);
     }
     if let Some(average) = session.average_context_tokens {
         // Failed attempts are left out of the count: they recorded nothing to miss.
@@ -115,9 +114,10 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
     if session.compactions > 0 {
         let calls = session.compaction_calls;
         facts.push(match calls.usd {
-            Some(usd) if calls.calls > 0 => format!(
-                "{} (their calls ${usd:.2})",
-                plural(session.compactions, "compaction")
+            Some(amount) if calls.calls > 0 => format!(
+                "{} (their calls {})",
+                plural(session.compactions, "compaction"),
+                usd(amount)
             ),
             _ => plural(session.compactions, "compaction"),
         });
@@ -287,8 +287,64 @@ fn cost(cost: &FindingCost) -> String {
         .map_or_else(|| format!("{}tt", grouped(cost.token_turns)), usd)
 }
 
+fn session_cost(cost: &SessionCost) -> Option<String> {
+    let total = match (cost.billed, cost.api_equivalent) {
+        (Some(billed), Some(api)) => Some(UsdRange {
+            low: billed.low + api.low,
+            high: billed.high + api.high,
+        }),
+        (billed, api) => billed.or(api),
+    };
+    let label = if cost.billed.is_none() && cost.api_equivalent.is_some() {
+        "Cost at API rates"
+    } else {
+        "Cost"
+    };
+    let mut text = match total {
+        Some(total) => format!("{label}: ≈ {}", usd_range(total)),
+        None if cost.unknown_calls > 0 => "Cost: unknown".into(),
+        None => return None,
+    };
+    if cost.unknown_calls > 0 {
+        if total.is_some() {
+            text.push_str(" (partial)");
+        }
+        text.push_str(&format!(
+            "; {} without a price",
+            plural(cost.unknown_calls, "call")
+        ));
+    }
+    if let (Some(billed), Some(api)) = (cost.billed, cost.api_equivalent) {
+        text.push_str(&format!(
+            "; {} billed per token, {} at API rates for other calls",
+            usd_range(billed),
+            usd_range(api)
+        ));
+    }
+    Some(text)
+}
+
+fn usd_range(value: UsdRange) -> String {
+    let low = usd(value.low);
+    let high = usd(value.high);
+    if low == high {
+        low
+    } else {
+        format!("{low}–{high}")
+    }
+}
+
 fn usd(value: f64) -> String {
-    format!("${value:.2}")
+    if value > 0.0 && value < 0.01 {
+        return "<$0.01".into();
+    }
+    let rounded = format!("{value:.2}");
+    if let Some((whole, fraction)) = rounded.split_once('.') {
+        if let Ok(whole) = whole.parse::<u64>() {
+            return format!("${}.{fraction}", grouped(whole));
+        }
+    }
+    format!("${rounded}")
 }
 
 pub(super) fn plural(count: usize, noun: &str) -> String {

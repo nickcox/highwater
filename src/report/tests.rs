@@ -1559,6 +1559,31 @@ fn report_text(report: &super::types::Report) -> String {
 }
 
 #[test]
+fn report_text_shows_small_partial_costs_and_ranges() {
+    use super::types::{SessionCost, UsdRange};
+    let mut report = report_of(report_with_usage(&[Default::default()]));
+    let api_cost = |low, high, unknown_calls| SessionCost {
+        billed: None,
+        api_equivalent: Some(UsdRange { low, high }),
+        unknown_calls,
+    };
+    report.sessions[0].cost = api_cost(0.0009, 0.0009, 1);
+    assert!(report_text(&report)
+        .contains("Cost at API rates: ≈ <$0.01 (partial); 1 call without a price"));
+    report.sessions[0].cost = api_cost(1.42, 2.71, 2);
+    assert!(report_text(&report).contains("$1.42–$2.71 (partial); 2 calls without a price"));
+    report.sessions[0].cost = api_cost(0.0, 0.0, 0);
+    assert!(report_text(&report).contains("Cost at API rates: ≈ $0.00"));
+    assert!(!report_text(&report).contains("(partial)"));
+    report.sessions[0].cost = SessionCost {
+        billed: None,
+        api_equivalent: None,
+        unknown_calls: 1,
+    };
+    assert!(report_text(&report).contains("Cost: unknown; 1 call without a price"));
+}
+
+#[test]
 fn report_complete_usage_and_text_average_have_explicit_coverage() {
     use crate::domain::ReportedUsage;
     let report = report_with_usage(&[ReportedUsage {
