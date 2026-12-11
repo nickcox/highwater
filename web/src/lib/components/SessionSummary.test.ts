@@ -52,7 +52,7 @@ describe('SessionSummary', () => {
       props: { indexed: indexTestAnalysis(testAnalysis()) },
     });
     const cost = container.querySelectorAll('.primary-metrics > div')[3];
-    expect(cost.querySelector('b')).toHaveTextContent(/^≈ \D*0\.06 \(partial\)$/);
+    expect(cost.querySelector('b')).toHaveTextContent(/^≈ \D*0\.06 \(Partial\)$/);
     expect(cost.querySelector('.metric-note')).toHaveTextContent(/^3 calls/);
     expect(cost).toHaveTextContent('1 call without a price');
     expect(cost).not.toHaveTextContent('API-equivalent');
