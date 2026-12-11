@@ -7,8 +7,6 @@ import {
   restore,
   matches,
   browserEntries,
-  rowCost,
-  rowCalls,
   models,
   activeFilters,
   clearFilters,
@@ -42,6 +40,12 @@ const total = (usd: number, high = usd, unknownCalls = 0) => ({
     failedAttemptCalls: 0,
   },
 });
+function row(id: string, sessions: SessionListItem[], includeChildren = false) {
+  return browserEntries(sessions, { ...defaults(), includeChildren }).find(
+    (entry) => entry.session.id === id,
+  )!;
+}
+
 describe('session browser', () => {
   it('uses recorded activity for duration and sorts pending and unknown durations after known values', () => {
     const copied = session('copied', { modifiedAt: '2026-12-11T00:00:00Z', calls: null });
@@ -132,14 +136,14 @@ describe('session browser', () => {
         total: total(0.5, 0.5, 1),
       });
       const d = session('d', { harness, parentReference: 'c' });
-      expect(rowCost(a, [a, b, c], false)).toMatchObject({
+      expect(row('a', [a, b, c])).toMatchObject({
         amount: 4.5,
         costValue: '$4.50–$5.50 (Partial)',
         note: 'Includes 2 child sessions',
       });
-      expect(rowCost(a, [a, b, c, d], false).costTitle).toContain('1 session without cost figures');
-      expect(rowCost(a, [a, b, c], true).costValue).toBe('$3.00–$4.00');
-      expect(rowCost(session('z', { total: total(0) }), [], true).costValue).toBe('$0.00');
+      expect(row('a', [a, b, c, d]).costTitle).toContain('1 session without cost figures');
+      expect(row('a', [a, b, c], true).costValue).toBe('$3.00–$4.00');
+      expect(row('z', [session('z', { total: total(0) })], true).costValue).toBe('$0.00');
     },
   );
   it('distinguishes unknown from pending', () => {
@@ -148,8 +152,8 @@ describe('session browser', () => {
     expect(
       browserEntries([a, b], { ...defaults(), cost: 'unknown' }).map((e) => e.session.id),
     ).toEqual(['a']);
-    expect(rowCost(a, [a], false)).toMatchObject({ costValue: 'Unknown', costState: 'unknown' });
-    expect(rowCost(b, [b], false)).toMatchObject({ costValue: 'Pending', costState: 'pending' });
+    expect(row('a', [a, b])).toMatchObject({ costValue: 'Unknown', costState: 'unknown' });
+    expect(row('b', [a, b])).toMatchObject({ costValue: 'Pending', costState: 'pending' });
   });
   it('sorts missing values last in both directions', () => {
     const a = session('a', { total: total(2) }),
@@ -235,12 +239,33 @@ describe('session browser', () => {
   });
 });
 
+it('counts each cyclic descendant once and does not include rows with absent parents', () => {
+  const a = session('a', { parentReference: 'b', calls: calls(2, 100), total: total(1) });
+  const b = session('b', { parentReference: 'a', calls: calls(3, 200), total: total(2) });
+  const orphan = session('orphan', {
+    parentReference: 'missing',
+    calls: calls(7, 300),
+    total: total(4),
+  });
+  const rows = browserEntries([a, b, orphan], { ...defaults(), includeChildren: false });
+  expect(rows.find((row) => row.session.id === 'a')).toMatchObject({
+    calls: calls(5, 200),
+    amount: 3,
+    note: 'Includes 1 child session',
+  });
+  expect(rows.find((row) => row.session.id === 'orphan')).toMatchObject({
+    calls: calls(7, 300),
+    amount: 4,
+    note: '',
+  });
+});
+
 it('omits an empty child session note and uses singular for one descendant', () => {
   const parent = session('a', { total: total(3) });
-  expect(rowCost(parent, [parent], false).note).toBe('');
+  expect(row('a', [parent]).note).toBe('');
   const child = session('b', { parentReference: 'a' });
-  expect(rowCost(parent, [parent, child], false).note).toBe('Includes 1 child session');
-  expect(rowCost(parent, [parent, child, session('c', { parentReference: 'b' })], false).note).toBe(
+  expect(row('a', [parent, child]).note).toBe('Includes 1 child session');
+  expect(row('a', [parent, child, session('c', { parentReference: 'b' })]).note).toBe(
     'Includes 2 child sessions',
   );
 });
@@ -269,21 +294,18 @@ it("adds descendants' calls to a parent row only with child sessions hidden", ()
   });
   const grandchild = session('g', { parentReference: 'c', calls: undefined });
   const all = [parent, child, grandchild];
-  expect(rowCalls(parent, all, true)).toEqual({ calls: parent.calls, callsNote: '' });
-  expect(rowCalls(parent, all, false)).toEqual({
+  expect(row('p', all, true)).toMatchObject({ calls: parent.calls, callsNote: '' });
+  expect(row('p', all, true)).not.toHaveProperty('callsMissing');
+  expect(row('p', all)).toMatchObject({
     calls: calls(14, 9000, ['opus', 9], ['haiku', 5]),
     callsNote: 'Includes 2 child sessions; 1 without call figures',
     callsMissing: '1 session without call figures',
   });
   const pending = session('q', { calls: undefined });
   const unavailable = session('u', { parentReference: 'q', calls: null });
-  expect(rowCalls(pending, [pending, unavailable], false).calls).toBeUndefined();
+  expect(row('q', [pending, unavailable]).calls).toBeUndefined();
   expect(
-    rowCalls(
-      session('n', { calls: null }),
-      [session('n', { calls: null }), { ...unavailable, parentReference: 'n' }],
-      false,
-    ).calls,
+    row('n', [session('n', { calls: null }), { ...unavailable, parentReference: 'n' }]).calls,
   ).toBeNull();
 });
 

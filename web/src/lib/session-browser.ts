@@ -188,29 +188,38 @@ export function models(sessions: Session[]) {
     .map(([model, count]) => ({ model, count }))
     .sort((a, b) => b.count - a.count || a.model.localeCompare(b.model));
 }
-function descendantsOf(s: Session, sessions: Session[]): Session[] {
-  const descendants: Session[] = [];
+function sessionsByParent(sessions: Session[]): Map<string, Session[]> {
+  const children = new Map<string, Session[]>();
+  for (const session of sessions) {
+    const parent = session.parentReference;
+    if (parent == null) continue;
+    const siblings = children.get(parent);
+    if (siblings) siblings.push(session);
+    else children.set(parent, [session]);
+  }
+  return children;
+}
+
+function contributingSessions(s: Session, children: ReadonlyMap<string, Session[]>): Session[] {
+  const parts = [s];
   const seen = new Set([s.id]);
   function visit(id: string) {
-    for (const child of sessions.filter((c) => c.parentReference === id)) {
+    for (const child of children.get(id) ?? []) {
       if (seen.has(child.id)) continue;
       seen.add(child.id);
-      descendants.push(child);
+      parts.push(child);
       visit(child.id);
     }
   }
   visit(s.id);
-  return descendants;
+  return parts;
 }
-/** With child sessions hidden, a row's calls include its descendants' calls. */
-export function rowCalls(
-  s: Session,
-  sessions: Session[],
-  includeChildren: boolean,
+
+function rowCalls(
+  parts: Session[],
+  note: string,
 ): { calls: Session['calls']; callsNote: string; callsMissing?: string } {
-  const descendants = includeChildren ? [] : descendantsOf(s, sessions);
-  if (!descendants.length) return { calls: s.calls, callsNote: '' };
-  const parts = [s, ...descendants];
+  if (parts.length === 1) return { calls: parts[0].calls, callsNote: '' };
   const known = parts.flatMap((p) => (p.calls ? [p.calls] : []));
   if (!known.length)
     return { calls: parts.every((p) => p.calls === null) ? null : undefined, callsNote: '' };
@@ -227,7 +236,7 @@ export function rowCalls(
         .map(([model, calls]) => ({ model, calls }))
         .sort((a, b) => b.calls - a.calls || a.model.localeCompare(b.model)),
     },
-    callsNote: `Includes ${formatInteger(descendants.length)} child ${descendants.length === 1 ? 'session' : 'sessions'}${missing ? `; ${formatInteger(missing)} without call figures` : ''}`,
+    callsNote: `${note}${missing ? `; ${formatInteger(missing)} without call figures` : ''}`,
     ...(missing
       ? {
           callsMissing: `${formatInteger(missing)} ${missing === 1 ? 'session' : 'sessions'} without call figures`,
@@ -247,12 +256,8 @@ export function callsTooltip(calls: Session['calls'], note: string): string {
     .join('\n');
 }
 
-export function rowCost(s: Session, sessions: Session[], includeChildren: boolean) {
-  const descendants = includeChildren ? [] : descendantsOf(s, sessions);
-  const parts = [s, ...descendants].map((part) => part.total);
-  const note = descendants.length
-    ? `Includes ${formatInteger(descendants.length)} child ${descendants.length === 1 ? 'session' : 'sessions'}`
-    : '';
+function rowCost(sessions: Session[], note: string) {
+  const parts = sessions.map((part) => part.total);
   const missing = parts.filter((part) => part == null).length;
   const incomplete = missing
     ? `${formatInteger(missing)} ${missing === 1 ? 'session' : 'sessions'} without cost figures`
@@ -304,9 +309,18 @@ export function browserEntries(
   now = new Date(),
   promptMatches?: ReadonlyMap<string, string>,
 ) {
-  const costs = new Map(sessions.map((s) => [s.id, rowCost(s, sessions, state.includeChildren)]));
-  const calls = new Map(sessions.map((s) => [s.id, rowCalls(s, sessions, state.includeChildren)]));
-  const modelsOf = (s: Session) => calls.get(s.id)?.calls?.models.map((m) => m.model) ?? [];
+  const children = state.includeChildren ? null : sessionsByParent(sessions);
+  const figures = new Map(
+    sessions.map((s) => {
+      const parts = children ? contributingSessions(s, children) : [s];
+      const count = parts.length - 1;
+      const note = count
+        ? `Includes ${formatInteger(count)} child ${count === 1 ? 'session' : 'sessions'}`
+        : '';
+      return [s.id, { ...rowCost(parts, note), ...rowCalls(parts, note) }];
+    }),
+  );
+  const modelsOf = (s: Session) => figures.get(s.id)?.calls?.models.map((m) => m.model) ?? [];
   const value = (s: Session): string | number | null => {
     switch (state.sort.key) {
       case 'title':
@@ -318,11 +332,11 @@ export function browserEntries(
       case 'model':
         return modelsOf(s)[0] ?? null;
       case 'calls':
-        return calls.get(s.id)?.calls?.count ?? null;
+        return figures.get(s.id)?.calls?.count ?? null;
       case 'peak':
-        return calls.get(s.id)?.calls?.peakInput ?? null;
+        return figures.get(s.id)?.calls?.peakInput ?? null;
       case 'cost':
-        return costs.get(s.id)?.amount ?? null;
+        return figures.get(s.id)?.amount ?? null;
       case 'size':
         return s.byteSize;
       case 'duration':
@@ -345,7 +359,7 @@ export function browserEntries(
           ? av.localeCompare(String(bv)) ||
             // Sessions on the same model are ordered by their number of calls.
             (state.sort.key === 'model'
-              ? (calls.get(a.id)?.calls?.count ?? 0) - (calls.get(b.id)?.calls?.count ?? 0)
+              ? (figures.get(a.id)?.calls?.count ?? 0) - (figures.get(b.id)?.calls?.count ?? 0)
               : 0)
           : av - Number(bv);
     return (
@@ -370,7 +384,7 @@ export function browserEntries(
   let entries = withAncestors(sessionTree(ordered), (s, entry) => {
     if (!promptMatches?.has(s.id) && (!shown(entry) || !matches(s, state.search, modelsOf(s))))
       return false;
-    const cost = costs.get(s.id)!;
+    const cost = figures.get(s.id)!;
     return (
       (state.harness === 'all' || harnessOf(s) === state.harness) &&
       (!project || projectOf(s) === project) &&
@@ -390,8 +404,7 @@ export function browserEntries(
   }
   return entries.map((e) => ({
     ...e,
-    ...costs.get(e.session.id)!,
-    ...calls.get(e.session.id)!,
+    ...figures.get(e.session.id)!,
     promptSnippet: withoutHeadingMarker(promptMatches?.get(e.session.id) ?? '') || undefined,
   }));
 }
