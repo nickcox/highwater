@@ -1,52 +1,63 @@
 import type { IndexedAnalysis, ModelCall } from '../types';
 import { formatInteger, formatPercent } from '../context-river/format';
 
-/** One pass per change group; never attribute provider costs or use structural weights. */
-export function itemContributions(
+export function callChanges(indexed: IndexedAnalysis, call: ModelCall | null) {
+  const calls = indexed.analysis.modelCalls;
+  const position = call ? calls.findIndex((value) => value.index === call.index) : -1;
+  return {
+    added: changeTokens(indexed, call?.addedItemIds ?? [], call),
+    dropped: changeTokens(indexed, call?.droppedItemIds ?? [], calls[position - 1] ?? null),
+  };
+}
+
+export function changeTokens(
   indexed: IndexedAnalysis,
   ids: readonly string[],
   baseline: ModelCall | null,
-  kind: 'added' | 'dropped',
 ) {
-  const estimates = ids.map((id) =>
-    baseline?.tokenizationProfileId
+  const items = new Map<string, { tokens: number | null; partial: boolean }>();
+  let total = 0;
+  let completeTotal = 0;
+  let complete = true;
+  for (const id of ids) {
+    const estimate = baseline?.tokenizationProfileId
       ? indexed.itemById
           .get(id)
           ?.tokenEstimates.find((value) => value.profileId === baseline.tokenizationProfileId)
-      : undefined,
-  );
-  let total = 0;
-  let complete = true;
-  let rangeExceeded = false;
-  for (const estimate of estimates) {
-    if (
-      estimate?.coverage !== 'complete' ||
-      estimate.tokens === null ||
-      !Number.isSafeInteger(estimate.tokens) ||
-      estimate.tokens < 0
-    ) {
-      complete = false;
-      continue;
-    }
-    total += estimate.tokens;
-    if (!Number.isSafeInteger(total)) {
-      complete = false;
-      rangeExceeded = true;
-    }
+      : undefined;
+    const tokens = estimate?.coverage === 'unavailable' ? null : (estimate?.tokens ?? null);
+    const partial = tokens === null || estimate?.coverage !== 'complete';
+    if (partial) complete = false;
+    else completeTotal += tokens;
+    total += tokens ?? 0;
+    items.set(id, { tokens, partial });
   }
+  return {
+    baseline,
+    items,
+    total: Number.isSafeInteger(total) ? total : null,
+    complete,
+    // Partial estimates count towards the overview subtotal, not the inspector denominator.
+    completeTotalOverflowed: !Number.isSafeInteger(completeTotal),
+  };
+}
+
+export function itemContributions(
+  { baseline, items, total, complete, completeTotalOverflowed }: ReturnType<typeof changeTokens>,
+  kind: 'added' | 'dropped',
+) {
   return new Map(
-    ids.map((id, index) => {
-      const estimate = estimates[index];
-      const tokens = estimate?.coverage !== 'unavailable' ? (estimate?.tokens ?? null) : null;
-      const share = complete && total > 0 && tokens !== null ? tokens / total : null;
+    Array.from(items, ([id, { tokens, partial }]) => {
+      const share =
+        complete && total !== null && total > 0 && tokens !== null ? tokens / total : null;
       const count =
         tokens === null
           ? 'Token estimate unknown'
-          : `${estimate?.coverage === 'partial' ? 'Partial estimate' : 'Estimated'} ${formatInteger(tokens)} tokens`;
+          : `${partial ? 'Partial estimate' : 'Estimated'} ${formatInteger(tokens)} tokens`;
       const reason =
         tokens === null
           ? 'item estimate unavailable'
-          : rangeExceeded
+          : completeTotalOverflowed
             ? `${kind} token total exceeds supported numeric range`
             : !complete
               ? `${kind} token total incomplete or unavailable`
@@ -58,41 +69,6 @@ export function itemContributions(
       return [id, { share, detail }] as const;
     }),
   );
-}
-
-/**
- * Estimated tokens for added or dropped items, using the baseline call's tokenization profile:
- * the call itself for added items and the previous call for dropped ones. `complete` is false
- * when any item has no complete estimate, so a total is then a lower bound.
- */
-export function changeTokens(
-  indexed: IndexedAnalysis,
-  ids: readonly string[],
-  baseline: ModelCall | null,
-) {
-  const items = new Map<string, { tokens: number | null; partial: boolean }>();
-  let total = 0;
-  let complete = true;
-  for (const id of ids) {
-    const estimate = baseline?.tokenizationProfileId
-      ? indexed.itemById
-          .get(id)
-          ?.tokenEstimates.find((value) => value.profileId === baseline.tokenizationProfileId)
-      : undefined;
-    const tokens =
-      estimate &&
-      estimate.coverage !== 'unavailable' &&
-      estimate.tokens !== null &&
-      Number.isSafeInteger(estimate.tokens) &&
-      estimate.tokens >= 0
-        ? estimate.tokens
-        : null;
-    const partial = tokens === null || estimate?.coverage !== 'complete';
-    if (partial) complete = false;
-    if (tokens !== null) total += tokens;
-    items.set(id, { tokens, partial });
-  }
-  return { items, total, complete };
 }
 
 /** Order item IDs by estimated tokens, largest first; unknown sizes last, otherwise stable. */

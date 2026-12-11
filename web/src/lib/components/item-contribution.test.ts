@@ -1,7 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { indexTestAnalysis } from '../testing/wire-analysis';
 import { testAnalysis } from '../context-river/test-data';
-import { changeTokens, itemContributions, largestFirst } from './item-contribution';
+import type { IndexedAnalysis, ModelCall } from '../types';
+import {
+  callChanges,
+  changeTokens,
+  itemContributions as contributions,
+  largestFirst,
+} from './item-contribution';
+
+function itemContributions(
+  indexed: IndexedAnalysis,
+  ids: string[],
+  baseline: ModelCall | null,
+  kind: 'added' | 'dropped',
+) {
+  return contributions(changeTokens(indexed, ids, baseline), kind);
+}
 
 function fixture() {
   const indexed = indexTestAnalysis(testAnalysis());
@@ -82,6 +97,33 @@ describe('change-group contribution shares', () => {
 });
 
 describe('change-group token totals', () => {
+  it('uses the preceding call in analysis order even when call indices are not consecutive', () => {
+    const { indexed, call: previous } = fixture();
+    const call = indexed.analysis.modelCalls[1];
+    call.index = 10;
+    call.addedItemIds = ['a'];
+    call.droppedItemIds = ['a'];
+    call.tokenizationProfileId = 'different';
+    const { added, dropped } = callChanges(indexed, call);
+    expect(dropped.baseline).toBe(previous);
+    expect(dropped.total).toBe(25);
+    expect(added.baseline).toBe(call);
+    expect(added.items.get('a')?.tokens).toBeNull();
+  });
+
+  it('withholds a subtotal when a numeric partial estimate makes it overflow', () => {
+    const { indexed, call } = fixture();
+    const estimate = indexed.itemById.get('a')!.tokenEstimates[0];
+    estimate.tokens = Number.MAX_SAFE_INTEGER;
+    estimate.coverage = 'partial';
+    const change = changeTokens(indexed, ['a', 'retained'], call);
+    expect(change.total).toBeNull();
+    expect(change.items.get('a')).toEqual({ tokens: Number.MAX_SAFE_INTEGER, partial: true });
+    expect(contributions(change, 'added').get('retained')?.detail).toContain(
+      'total incomplete or unavailable',
+    );
+  });
+
   it('totals complete estimates and orders items largest first', () => {
     const { indexed, call } = fixture();
     const change = changeTokens(indexed, ['a', 'retained'], call);

@@ -76,6 +76,20 @@ describe('CallOverview', () => {
 });
 
 describe('CallOverview context changes', () => {
+  it('withholds an overflowing context change subtotal but still lists the items', () => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    const call = indexed.analysis.modelCalls[0];
+    indexed.itemById.get('a')!.tokenEstimates[0].tokens = Number.MAX_SAFE_INTEGER;
+    indexed.itemById.get('retained')!.tokenEstimates[0].tokens = 75;
+    call.addedItemIds = ['a', 'retained'];
+    call.droppedItemIds = [];
+    render(CallOverview, { props: { indexed, call } });
+    expect(
+      screen.getByRole('heading', { name: 'Context changes · 2 added · 0 dropped' }),
+    ).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /^Added / })).toHaveLength(2);
+  });
+
   it('shows estimated tokens, a total and the largest added items first', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const call = indexed.analysis.modelCalls[0];

@@ -47,19 +47,16 @@
   });
   let unfinished = $derived(turn.status === 'unfinished');
   let count = $derived(turn.lastCall - turn.firstCall + 1);
-  let tools = $derived.by(() => {
-    let total = 0;
+  let { tools, failedTools } = $derived.by(() => {
+    let tools = 0;
+    let failedTools = 0;
     for (let i = turn.firstCall; i <= turn.lastCall; i++) {
-      total += indexed.callByIndex.get(i)?.toolCallsAfter.length ?? 0;
+      for (const tool of indexed.callByIndex.get(i)?.toolCallsAfter ?? []) {
+        tools++;
+        if (tool.failed) failedTools++;
+      }
     }
-    return total;
-  });
-  let failedTools = $derived.by(() => {
-    let total = 0;
-    for (let i = turn.firstCall; i <= turn.lastCall; i++) {
-      total += indexed.callByIndex.get(i)?.toolCallsAfter.filter((tool) => tool.failed).length ?? 0;
-    }
-    return total;
+    return { tools, failedTools };
   });
   let summary = $derived(turn.summary);
   let cost = $derived(summary ? sessionCost(summary.costSummary) : null);

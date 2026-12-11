@@ -9,7 +9,8 @@
   import { formatAssessedCost } from '../cost-assessment';
   import { projectCallComposition, rankCompositionItems } from '../composition';
   import { formatInteger, formatMetric, formatPercent } from '../context-river/format';
-  import { changeTokens, largestFirst } from './item-contribution';
+  import { callChanges, largestFirst } from './item-contribution';
+  import { summariseTools } from './tool-summary';
 
   const LIMIT = 5;
 
@@ -32,19 +33,13 @@
     onShowComposition?: () => void;
   } = $props();
 
-  let previousCall = $derived.by(() => {
-    if (!call) return null;
-    const position = indexed.analysis.modelCalls.findIndex((value) => value.index === call.index);
-    return position > 0 ? indexed.analysis.modelCalls[position - 1] : null;
-  });
+  let { added, dropped } = $derived(callChanges(indexed, call));
+  let previousCall = $derived(dropped.baseline);
   let inputChange = $derived(
     call?.reportedPromptTokens != null && previousCall?.reportedPromptTokens != null
       ? call.reportedPromptTokens - previousCall.reportedPromptTokens
       : null,
   );
-  // Added items use this call's estimates; dropped items use the previous call's.
-  let added = $derived(changeTokens(indexed, call?.addedItemIds ?? [], call));
-  let dropped = $derived(changeTokens(indexed, call?.droppedItemIds ?? [], previousCall));
   let addedIds = $derived(largestFirst(call?.addedItemIds ?? [], added.items));
   let droppedIds = $derived(largestFirst(call?.droppedItemIds ?? [], dropped.items));
   let largest = $derived(
@@ -55,14 +50,7 @@
         )
       : [],
   );
-  let tools = $derived.by(() => {
-    const counts = new Map<string, { count: number; failed: boolean }>();
-    for (const tool of call?.toolCallsAfter ?? []) {
-      const current = counts.get(tool.name) ?? { count: 0, failed: false };
-      counts.set(tool.name, { count: current.count + 1, failed: current.failed || tool.failed });
-    }
-    return [...counts].map(([name, value]) => ({ name, ...value }));
-  });
+  let tools = $derived(summariseTools(call?.toolCallsAfter ?? []));
 
   function label(id: string): string {
     return displayItemLabel(indexed.itemById.get(id), id);
@@ -70,10 +58,11 @@
   function changeCount(
     count: number,
     verb: string,
-    change: { total: number; complete: boolean },
+    { total, complete }: { total: number | null; complete: boolean },
   ): string {
-    if (count === 0) return `0 ${verb}`;
-    return `${formatInteger(count)} ${verb} (≈ ${formatMetric(change.total)}${change.complete ? '' : ', partial'})`;
+    const label = `${formatInteger(count)} ${verb}`;
+    if (count === 0 || total === null) return label;
+    return `${label} (≈ ${formatMetric(total)}${complete ? '' : ', partial'})`;
   }
   function signed(value: number): string {
     return `${value > 0 ? '+' : value < 0 ? '−' : '±'}${formatMetric(Math.abs(value))}`;

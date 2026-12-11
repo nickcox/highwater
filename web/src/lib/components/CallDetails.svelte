@@ -38,7 +38,8 @@
   import ItemContribution from './ItemContribution.svelte';
   import { callInputComparison } from '../context-river/reported-input';
   import { cacheShareChangeLabel } from '../context-river/economics-track';
-  import { itemContributions } from './item-contribution';
+  import { callChanges, itemContributions } from './item-contribution';
+  import { summariseTools } from './tool-summary';
   import { responseDuration, effectiveOutputRate, timingExplanation } from './call-timing';
   import InfoPopover from './InfoPopover.svelte';
   import TurnDetails from './TurnDetails.svelte';
@@ -82,19 +83,7 @@
   let compaction = $derived(
     call?.compactionBefore ? (indexed.compactionById.get(call.compactionBefore) ?? null) : null,
   );
-  let toolSummaries = $derived(
-    (() => {
-      const summary = new Map<string, { count: number; failed: boolean }>();
-      for (const tool of call?.toolCallsAfter ?? []) {
-        const current = summary.get(tool.name) ?? { count: 0, failed: false };
-        summary.set(tool.name, {
-          count: current.count + 1,
-          failed: current.failed || tool.failed,
-        });
-      }
-      return [...summary.entries()].map(([name, value]) => ({ name, ...value }));
-    })(),
-  );
+  let toolSummaries = $derived(summariseTools(call?.toolCallsAfter ?? []));
   let recordedMetrics = $derived(call ? recordedResponseMetrics(call.usage) : []);
   let explanationCodes = $derived(call?.tokenAnalysis.explanationCodes ?? []);
   // Explanations that apply to every call describe the session, and the estimate-quality note
@@ -148,20 +137,10 @@
       : null,
   );
 
-  let previousCall = $derived(
-    call
-      ? (indexed.analysis.modelCalls[
-          indexed.analysis.modelCalls.findIndex((value) => value.index === call?.index) - 1
-        ] ?? null)
-      : null,
-  );
-
-  let addedContributions = $derived(
-    itemContributions(indexed, call?.addedItemIds ?? [], call, 'added'),
-  );
-  let droppedContributions = $derived(
-    itemContributions(indexed, call?.droppedItemIds ?? [], previousCall, 'dropped'),
-  );
+  let { added, dropped } = $derived(callChanges(indexed, call));
+  let previousCall = $derived(dropped.baseline);
+  let addedContributions = $derived(itemContributions(added, 'added'));
+  let droppedContributions = $derived(itemContributions(dropped, 'dropped'));
 
   function itemLabel(id: string): string {
     return displayItemLabel(indexed.itemById.get(id), id);

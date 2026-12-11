@@ -95,6 +95,24 @@ function renderCall(addedItemIds: string[], droppedItemIds: string[]) {
 }
 
 describe('CallDetails transition metrics', () => {
+  it('withholds shares when the context change subtotal overflows', () => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    const call = indexed.analysis.modelCalls[0];
+    indexed.itemById.get('a')!.tokenEstimates[0].tokens = Number.MAX_SAFE_INTEGER;
+    indexed.itemById.get('retained')!.tokenEstimates[0].tokens = 75;
+    call.addedItemIds = ['a', 'retained'];
+    call.droppedItemIds = [];
+    render(CallDetails, { props: { indexed, call, pinned: true } });
+    const items = screen.getAllByRole('button', { name: /^Select added item/, hidden: true });
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      expect(item).toHaveAttribute(
+        'title',
+        expect.stringContaining('added token total exceeds supported numeric range'),
+      );
+    }
+  });
+
   it('marks token-based metrics that include partial estimates', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const call = indexed.analysis.modelCalls[1];
