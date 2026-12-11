@@ -2,75 +2,29 @@
 
 ## Unreleased
 
-- Copilot app and CLI exclude injected messages from prompt search and first-prompt labels. OpenCode keeps the last session figures while refreshing them and preserves indexed prompts if a database read fails.
+- Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
-- `highwater report` counts recorded OpenCode turns as user-started when compaction leaves no prompt item, or when an earlier call already read the linked prompt.
-
-- Building Highwater from source now requires Rust 1.97 or later.
-
-- In OpenCode sessions, items with equal totals can appear in a different order in cumulative Composition.
-
-- API: analysis responses now report whether the reader supplies recorded cost components and, where supported, what its per-call timing measures.
-
-- The viewer refreshes when the filesystem watcher reports missed changes for a parent folder, even if the report does not name a session file.
-
-- Untitled sessions show the project folder name even when their working directory was recorded on Windows and viewed on macOS or Linux.
-
-- The Highwater plugin now requires bb 0.51 or later to show the context summary in the right place for each thread layout.
-
-- OpenCode sessions stored in the newer layout now show estimated turn details, turn navigation and River turn marks. `highwater report` uses these turns to group calls without splitting them at injected messages.
-
-- Fixed a hang that stopped the session table updating its figures and prevented VS Code Copilot sessions from opening when Highwater read many of them at once.
-
-- Updated the JSON parser to fix a stack overflow that could crash Highwater while reading a session.
-
-- Updated SQLite to fix a security issue that could affect Highwater when reading a session database and its write-ahead log if both can be modified by another user.
-
-- Opening long sessions uses less memory in the viewer.
-
-- The Turn section shows the prompt you typed, up to 640 characters, without text the harness added, for Copilot app, CLI and VS Code Copilot sessions.
-
-- API: added optional `turns[].promptIsTyped` to mark prompts that use typed text instead of the stored-message preview.
-
-- Highwater now shows failed and interrupted Pi turns, uses the final Claude Code reply to label turns with recorded durations, estimates missing Codex turn durations from matching events, and leaves bb messages out of VS Code Copilot user-turn counts.
-
-- The viewer now shows turn details, turn navigation and River turn marks for OpenCode sessions stored in the older layout.
-
-- `highwater report` now groups calls by recorded turns for OpenCode sessions stored in the older layout, keeping automatic compaction and its synthetic continuation with the request when they belong to the same turn.
-
-- Copilot app and CLI sessions with recorded usage now show estimated turns in the Call inspector, turn navigation and the River. `highwater report` excludes bb messages, steering messages and recognised injected input from Copilot user-turn counts.
-
-- The session table and header now use the same per-call cost estimate for Claude Code, Codex, Pi, OpenCode, Copilot and VS Code Copilot. The header marks the figure **partial** when it leaves out calls without a price. Pi's table cost no longer includes abandoned branches. When child sessions are hidden, parent rows now add their descendants' estimates. Claude Code parent rows no longer use Claude Code's own running total. Session details no longer shows the harness's own session total for Claude Code, Copilot or VS Code Copilot.
-
-- API: analysis no longer returns `session.harnessSessionCost`. Catalogue `total` now contains `{kind: "estimate", summary}` for all sources, replacing `usd`, `partial`, `sinceMs` and `includesChildren`.
+- Updated SQLite to fix a security issue when reading a session database that another user can modify, and updated the JSON parser to fix a crash while reading a session.
 
 - Costs for current Claude and OpenAI models that went missing in late October are shown again.
 
-- The session table shows figures from the latest complete read and keeps them while the session file grows. Highwater updates the figures once the file stops changing.
+- The session picker can search the prompts you typed in every session. Messages a harness adds, such as bb messages, are left out. Use `--no-prompt-search` to turn search off.
 
-- The session table loads figures for long sessions from Claude Code, Codex, Pi, Copilot and VS Code Copilot faster and uses much less memory.
+- The session table and header now use the same cost estimate for every harness. The header marks it **partial** when some calls have no price.
 
-- Added a local full-text index of typed session prompts and the `/api/sessions/search` endpoint. The session cache now stores copies of indexed prompts. Use `--no-prompt-search` to disable indexing and the endpoint, or `--no-session-cache` to build the index in memory.
+- OpenCode and Copilot app and CLI sessions now show turns. Turn statuses and durations are more accurate for Pi, Claude Code and Codex, and the Turn section shows the prompt you typed without text the harness added.
 
-- Session listings prefer typed prompts and show only the first line of the first bb message when there is no typed prompt, visible parent task or inherited prompt. Claude Code slash commands appear when Claude Code records a skill expansion, and their arguments are shown when recorded.
+- `highwater report` counts user turns more accurately for OpenCode and Copilot, and marks bb workflow turns as `bbWorkflow`.
 
-- Fork listings in Claude Code, Codex and Pi show the first inherited prompt alongside the fork’s own first prompt when both are available. Codex spawned-subagent rows show the parent’s task when its text is visible and use the fork’s prompts when the task is encrypted.
+- The session table fills in its figures much faster and with much less memory, and keeps them in a local cache so unchanged sessions do not need to be read again after a restart. Use `--session-cache <path>` to choose the cache file, `--no-session-cache` to turn it off, or `--no-session-figures` to skip computing the table's figures. Highwater also starts faster with large OpenCode databases.
 
-- Reports identify bb workflow turns in Claude Code, Codex and Pi as `bbWorkflow` and leave their user prompt blank.
+- Session listings show typed prompts in preference to harness messages, show Claude Code slash commands, and show the inherited prompt for forks. Untitled sessions recorded on Windows show their project folder name on macOS and Linux.
 
-- Highwater saves file-session costs and call figures in a local cache. On restart, unchanged sessions get their figures after the first catalogue scan without rereading their logs. Use `--session-cache <path>` to choose the cache file or `--no-session-cache` to compute the figures on every start.
+- The bb plugin now requires bb 0.51 or later, and the bb marketplace offers its new releases again. If you installed it from GitHub with `--tag-prefix bb-plugin-`, install it again with `bb plugin install highwater`. Its Context row no longer shows a percentage, and the Latest call panel's button is now labelled **Details**.
 
-- Highwater starts faster and uses less memory with large OpenCode databases, including sessions with long first prompts. It also skips rereading the OpenCode session catalogue while the database is unchanged.
+- Building Highwater from source now requires Rust 1.97 or later.
 
-- The server lists OpenCode sessions sooner and fills in their first prompts in the background. An edited or reverted first prompt keeps its earlier text until Highwater restarts.
-
-- Session figures appear sooner when an OpenCode database contains both legacy and modern records.
-
-- `highwater serve --no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` skips the background work for the session table's Cost, Model, Calls and Peak input columns. Session discovery and analysis remain available. The bb plugin sets the variable when it starts its private server.
-
-- bb plugin releases are now tagged `bb/vX.Y.Z`, the tags the bb marketplace reads, so the marketplace listing offers new releases again. If you installed the plugin from GitHub with `--tag-prefix bb-plugin-`, install it again with `bb plugin install highwater`: releases after 0.8.0 are not tagged `bb-plugin-vX.Y.Z`.
-
-- The bb Context row's tooltip no longer shows the recent input growth per call or the estimate of how many calls remain until the context window is full. Both assumed the recent rate would continue, which one large tool result could change, and model calls do not match how many prompts you have left.
+- API: analysis no longer returns `session.harnessSessionCost`, and catalogue `total` now contains `{kind: "estimate", summary}` for all sources, replacing `usd`, `partial`, `sinceMs` and `includesChildren`. New optional fields: `turns[].promptIsTyped`, `session.recordsCostComponents` and `session.callTimingBasis`. `/api/sessions/search` searches typed prompts. Analyses omit `reconstruction` when the reader reports no limitations.
 
 ## 0.8.0 – 2026-12-06
 
