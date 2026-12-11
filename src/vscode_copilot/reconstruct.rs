@@ -2,9 +2,11 @@
 //! docs/sources/vscode-copilot.md describes the rules.
 
 use super::traces::{TraceCall, Traces};
-use crate::{
-    domain::label::{bounded_label, display_path_argument, first_nonempty_line},
-    domain::{prompt::PromptRecord, *},
+use crate::domain::{
+    copilot::{credits_usd, input_buckets, nano_credits_usd},
+    label::{bounded_label, display_path_argument, first_nonempty_line},
+    prompt::PromptRecord,
+    *,
 };
 use serde_json::Value;
 use std::{
@@ -220,11 +222,6 @@ fn traced_round(call: &TraceCall) -> Round<'_> {
     }
 }
 
-/// The US dollar value of a Copilot credit. A credit's dollar value is not recorded; at
-/// $0.01, the credits Copilot recorded for Claude calls equal their price at the
-/// `github-copilot` rates in the price table exactly.
-const CREDIT_USD: f64 = 0.01;
-
 fn request_credits(request: &Value) -> Option<f64> {
     request
         .get("copilotCredits")
@@ -235,15 +232,12 @@ fn request_credits(request: &Value) -> Option<f64> {
 /// Usage from a trace record. Its input includes the cached part; OpenAI models report
 /// no cache writes.
 fn traced_usage(call: &TraceCall) -> ReportedUsage {
-    let cache_read = call.cache_read.unwrap_or(0);
-    let cache_write = call.cache_write.unwrap_or(0);
-    let input = call
-        .input
-        .and_then(|input| input.checked_sub(cache_read)?.checked_sub(cache_write));
+    let (input, cache_read, cache_write) =
+        input_buckets(call.input, call.cache_read, call.cache_write);
     ReportedUsage {
         input,
-        cache_read: input.map(|_| cache_read),
-        cache_write: input.map(|_| cache_write),
+        cache_read,
+        cache_write,
         output: call.output,
         recorded_output: call.output,
         output_reasoning_relationship: if call.output.is_some() {
@@ -255,7 +249,7 @@ fn traced_usage(call: &TraceCall) -> ReportedUsage {
         cost: ReportedCost {
             total: call
                 .usage_nano_credits
-                .map(|nano| nano as f64 / 1e9 * CREDIT_USD),
+                .map(|nano| nano_credits_usd(nano as f64)),
             ..ReportedCost::default()
         },
         ..ReportedUsage::default()
@@ -418,9 +412,7 @@ impl<'t> State<'t> {
             // so it is a call's own output only when there is one call.
             let output = if single { output_tokens } else { None };
             let cost = ReportedCost {
-                total: credits
-                    .filter(|_| single)
-                    .map(|credits| credits * CREDIT_USD),
+                total: credits.filter(|_| single).map(credits_usd),
                 ..ReportedCost::default()
             };
             let usage = ReportedUsage {

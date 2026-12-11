@@ -3,8 +3,9 @@
 
 use crate::{
     claude_code::reconstruct::assistant_label,
-    domain::label::{bounded_label, display_path_argument, first_nonempty_line},
     domain::{
+        copilot::{input_buckets, nano_credits_usd},
+        label::{bounded_label, display_path_argument, first_nonempty_line},
         prompt::{bb_message_starter, PromptExclusion, PromptRecord},
         *,
     },
@@ -1156,26 +1157,18 @@ fn api(usage: &Value) -> Option<String> {
     }
 }
 
-/// The US dollar value of a Copilot credit, as for VS Code Copilot (see
-/// `vscode_copilot::reconstruct::CREDIT_USD`). The charge is recorded in billionths of a
-/// credit.
-const CREDIT_USD: f64 = 0.01;
-
-fn nano_aiu_usd(value: Option<&Value>) -> Option<f64> {
-    let nano = value?.as_f64()?;
-    (nano.is_finite() && nano >= 0.0).then(|| nano / 1e9 * CREDIT_USD)
+fn nano_aiu_usd(nano: f64) -> Option<f64> {
+    (nano.is_finite() && nano >= 0.0).then(|| nano_credits_usd(nano))
 }
 
 /// `inputTokens` is the whole input, including cache reads and writes. For the Responses
 /// API, `outputTokens` includes reasoning; for the others it is not known.
 fn reported_usage(usage: &Value, api: Option<&str>) -> ReportedUsage {
-    let cache_read = count(usage, "cacheReadTokens");
-    let cache_write = count(usage, "cacheWriteTokens");
-    let input = count(usage, "inputTokens").and_then(|input| {
-        input
-            .checked_sub(cache_read.unwrap_or(0))?
-            .checked_sub(cache_write.unwrap_or(0))
-    });
+    let (input, cache_read, cache_write) = input_buckets(
+        count(usage, "inputTokens"),
+        count(usage, "cacheReadTokens"),
+        count(usage, "cacheWriteTokens"),
+    );
     let output = count(usage, "outputTokens");
     ReportedUsage {
         placeholder: None,
@@ -1189,8 +1182,8 @@ fn reported_usage(usage: &Value, api: Option<&str>) -> ReportedUsage {
             }
             _ => OutputReasoningRelationship::Unknown,
         },
-        cache_read: input.map(|_| cache_read.unwrap_or(0)),
-        cache_write: input.map(|_| cache_write.unwrap_or(0)),
+        cache_read,
+        cache_write,
         cache_write_1h: None,
         reasoning: count(usage, "reasoningTokens"),
         total_tokens: None,
@@ -1221,14 +1214,17 @@ fn reported_cost(usage: &Value) -> ReportedCost {
             }
             total += tokens * rate / batch;
         }
-        nano_aiu_usd(Some(&Value::from(total)))
+        nano_aiu_usd(total)
     };
     ReportedCost {
         input: component("input"),
         cache_read: component("cache_read"),
         cache_write: component("cache_write"),
         output: component("output"),
-        total: nano_aiu_usd(usage.pointer("/copilotUsage/totalNanoAiu")),
+        total: usage
+            .pointer("/copilotUsage/totalNanoAiu")
+            .and_then(Value::as_f64)
+            .and_then(nano_aiu_usd),
     }
 }
 
