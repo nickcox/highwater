@@ -72,20 +72,14 @@ pub(super) fn rows(
     normalized: &NormalizedSession,
     analysis: &Analysis,
 ) -> Vec<TurnRow> {
-    let costs = shared::item_costs(analysis, normalized);
+    let turns = shared::report_turns(analysis);
+    let user_turns = shared::user_turns(&turns, analysis.model_calls.len());
+    let prices = shared::call_prices(analysis, normalized);
+    let costs = shared::item_costs(analysis, &prices, &user_turns);
     let runs = shared::tool_runs(session, normalized, analysis, &costs);
-    shared::report_turns(analysis)
-        .iter()
-        .enumerate()
-        .map(|(index, turn)| {
-            let calls = &analysis.model_calls[turn.first_call - 1..turn.last_call];
-            let first = &calls[0];
-            let pause = turn
-                .first_call
-                .checked_sub(2)
-                .and_then(|i| shared::pause_ms(&analysis.model_calls[i], first))
-                .map(|ms| ms / 1000)
-                .filter(|seconds| *seconds > 300);
+    shared::turn_summaries(analysis, &turns)
+        .into_iter()
+        .map(|turn| {
             let tools: Vec<_> = runs
                 .iter()
                 .filter(|run| (turn.first_call..=turn.last_call).contains(&run.first_call))
@@ -99,25 +93,19 @@ pub(super) fn rows(
             let mut most_run: Vec<_> = counts.into_iter().collect();
             most_run.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
             most_run.truncate(2);
-            let mut usd = None;
-            for call in calls {
-                if let Some(amount) = call.cost_assessment.amount {
-                    *usd.get_or_insert(0.0) += amount;
-                }
-            }
             TurnRow {
-                turn: index + 1,
+                turn: turn.turn,
                 first_call: turn.first_call,
                 last_call: turn.last_call,
-                break_seconds: pause,
-                first_prompt_tokens: first.reported_prompt_tokens,
-                last_prompt_tokens: calls.last().unwrap().reported_prompt_tokens,
-                usd: figures::rounded(usd),
+                break_seconds: turn.break_seconds.filter(|seconds| *seconds > 300),
+                first_prompt_tokens: turn.first_prompt_tokens,
+                last_prompt_tokens: turn.last_prompt_tokens,
+                usd: figures::rounded(turn.usd),
                 tool_calls: tools.len(),
                 failed_tool_calls: tools.iter().filter(|run| run.failed).count(),
                 most_run,
-                starter: turn.starter.into(),
-                prompt: turn.prompt.map(|p| p.chars().take(80).collect()),
+                starter: turn.starter,
+                prompt: turn.prompt,
             }
         })
         .collect()

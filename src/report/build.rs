@@ -27,19 +27,21 @@ pub(super) fn session_report(
     thresholds: &Thresholds,
     limit: usize,
 ) -> SessionReport {
-    let costs = item_costs(analysis, normalized);
+    let prices = call_prices(analysis, normalized);
+    let report_turns = report_turns(analysis);
+    let calls = analysis.model_calls.len();
+    let user_turns = user_turns(&report_turns, calls);
+    let costs = item_costs(analysis, &prices, &user_turns);
     let runs = tool_runs(session, normalized, analysis, &costs);
     let summary = &analysis.session;
     let tokens = token_totals(normalized);
-    let calls = analysis.model_calls.len();
     let average_context_tokens = tokens
         .prompt
         .and_then(|total| total.checked_div(tokens.coverage.prompt.recorded_calls as u64));
-    let turns = user_turns(analysis).last().copied().unwrap_or(0);
+    let turns = user_turns.last().copied().unwrap_or(0);
     let carried = carried_context(&costs);
     let compaction_ids = compaction_call_ids(analysis);
     let lifetime_ms = cache_lifetime_ms(analysis);
-    let prices = call_prices(analysis, normalized);
     let fixed = fixed_overhead(analysis, &costs, &prices);
     let findings = findings::session_findings(
         &findings::SessionFacts {
@@ -57,7 +59,8 @@ pub(super) fn session_report(
         thresholds,
         limit,
     );
-    let (turns_by_starter, expensive_turns) = super::figures::turns(analysis);
+    let (turns_by_starter, expensive_turns) =
+        super::figures::turns(turn_summaries(analysis, &report_turns));
     SessionReport {
         turns_by_starter,
         expensive_turns,
@@ -101,7 +104,7 @@ pub(super) fn session_report(
         compactions: analysis.compactions.len(),
         compaction_calls: compaction_calls(analysis, &compaction_ids),
         user_turns: turns,
-        turns: report_turns(analysis).len(),
+        turns: report_turns.len(),
         carried_context: carried,
         context_by_kind: context_by_kind(analysis, &costs),
         tools: tool_totals(analysis, &costs, &runs),

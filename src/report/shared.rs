@@ -1,7 +1,7 @@
 //! One session's report: totals from the analysis, each item's cost over its lifetime, and
 //! the tool runs that findings are made from.
 
-use super::types::{FindingCost, ToolRun};
+use super::types::{FindingCost, ToolRun, TurnSummary};
 use crate::{
     api::{Analysis, ContextItem, ModelCall},
     domain::{AssistantContentBlock, NormalizedSession, TokenizationPayload, ToolAction},
@@ -207,10 +207,38 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
         .collect()
 }
 
+pub(super) fn turn_summaries(analysis: &Analysis, turns: &[ReportTurn<'_>]) -> Vec<TurnSummary> {
+    turns
+        .iter()
+        .enumerate()
+        .map(|(index, turn)| {
+            let calls = &analysis.model_calls[turn.first_call - 1..turn.last_call];
+            let mut usd = None;
+            for amount in calls.iter().filter_map(|call| call.cost_assessment.amount) {
+                *usd.get_or_insert(0.0) += amount;
+            }
+            TurnSummary {
+                turn: index + 1,
+                first_call: turn.first_call,
+                last_call: turn.last_call,
+                break_seconds: turn
+                    .first_call
+                    .checked_sub(2)
+                    .and_then(|i| pause_ms(&analysis.model_calls[i], &calls[0]))
+                    .map(|ms| ms / 1000),
+                first_prompt_tokens: calls[0].reported_prompt_tokens,
+                last_prompt_tokens: calls.last().unwrap().reported_prompt_tokens,
+                starter: turn.starter.into(),
+                prompt: turn.prompt.map(|p| p.chars().take(80).collect()),
+                usd,
+            }
+        })
+        .collect()
+}
+
 /// Cumulative user-turn count at each call, also used for carried context age.
-pub(super) fn user_turns(analysis: &Analysis) -> Vec<usize> {
-    let turns = report_turns(analysis);
-    let mut result = vec![0; analysis.model_calls.len()];
+pub(super) fn user_turns(turns: &[ReportTurn<'_>], calls: usize) -> Vec<usize> {
+    let mut result = vec![0; calls];
     let mut count = 0;
     for turn in turns {
         count += usize::from(turn.starter == "user");
@@ -260,11 +288,15 @@ pub(super) fn call_prices(
 /// stretch is priced as a cache write (or uncached input) and the others as cache reads;
 /// those amounts are then scaled so the call's items add up to the call's reported input
 /// cost, which takes in cache misses and rewrites the simple model leaves out.
-pub(super) fn item_costs(analysis: &Analysis, normalized: &NormalizedSession) -> Vec<ItemCost> {
+pub(super) fn item_costs(
+    analysis: &Analysis,
+    prices: &[Option<InputPrice>],
+    turns: &[usize],
+) -> Vec<ItemCost> {
     let calls: Vec<(Option<&str>, Option<InputPrice>)> = analysis
         .model_calls
         .iter()
-        .zip(call_prices(analysis, normalized))
+        .zip(prices.iter().copied())
         .map(|(call, price)| (call.tokenization_profile_id.as_deref(), price))
         .collect();
     // Each item's tokens and simple-model cost at every call it is present for.
@@ -302,7 +334,6 @@ pub(super) fn item_costs(analysis: &Analysis, normalized: &NormalizedSession) ->
             },
         )
         .collect();
-    let turns = user_turns(analysis);
     let turn_at = |call: usize| call.checked_sub(1).and_then(|i| turns.get(i)).copied();
     analysis
         .context_items

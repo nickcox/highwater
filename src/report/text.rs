@@ -192,17 +192,20 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .expensive_turns
         .iter()
         .map(|turn| {
-            let first = json_count(&turn["firstCall"]);
-            let calls = if turn["firstCall"] == turn["lastCall"] {
+            let first = grouped(turn.first_call as u64);
+            let calls = if turn.first_call == turn.last_call {
                 format!("call {first}")
             } else {
-                format!("calls {first}–{}", json_count(&turn["lastCall"]))
+                format!("calls {first}–{}", grouped(turn.last_call as u64))
             };
             format!(
                 "t{} ({calls}, {}, {})",
-                json_count(&turn["turn"]),
-                json_usd(&turn["usd"]),
-                starter_label(turn["starter"].as_str().unwrap_or(""))
+                grouped(turn.turn as u64),
+                turn.usd
+                    .filter(|v| v.is_finite())
+                    .map(usd)
+                    .unwrap_or_else(|| "unknown cost".into()),
+                starter_label(&turn.starter)
             )
         })
         .collect();

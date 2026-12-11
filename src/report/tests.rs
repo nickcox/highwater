@@ -1,8 +1,8 @@
 use super::{
     analyse, analyse_groups,
     build::{
-        command_family, command_key, fixed_overhead, has_output_limit, item_costs, session_report,
-        user_turns, ItemCost, Paths,
+        call_prices, command_family, command_key, fixed_overhead, has_output_limit, item_costs,
+        report_turns, session_report, turn_summaries, ItemCost, Paths,
     },
     findings::keep_top,
     repository::repository_of,
@@ -13,12 +13,17 @@ use super::{
 };
 use crate::{
     analysis::{AnalysisConfig, TokenizationPolicy},
+    api::Analysis,
     domain::ToolAction,
     pricing::{self, CallToPrice},
     server::{discover_sessions, SessionFile, SourceArgs, TokenizationArg},
 };
 use serde_json::json;
 use std::{collections::BTreeMap, fs, path::PathBuf};
+
+fn user_turns(analysis: &Analysis) -> Vec<usize> {
+    super::shared::user_turns(&report_turns(analysis), analysis.model_calls.len())
+}
 
 const CONFIG: AnalysisConfig = AnalysisConfig {
     tokenization: TokenizationPolicy::Heuristic,
@@ -794,7 +799,7 @@ fn carried_context_is_conversation_from_three_or_more_user_turns_earlier() {
         let turns = user_turns(&analysis);
         assert_eq!(turns.len(), analysis.model_calls.len());
         assert!(turns.windows(2).all(|pair| pair[0] <= pair[1]));
-        let costs = item_costs(&analysis, &normalized);
+        let costs = item_costs(&analysis, &call_prices(&analysis, &normalized), &turns);
         for (item, cost) in analysis.context_items.iter().zip(&costs) {
             assert!(cost.carried.token_turns <= cost.cost.token_turns);
             if cost.carried.token_turns > 0 {
@@ -1714,8 +1719,18 @@ fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
             },
         );
     }
-    session.expensive_turns = ["harness", "agentMessage"].into_iter().enumerate().map(|(i, starter)|
-        json!({"turn":i+1,"firstCall":i+1,"lastCall":i+1,"usd":0.04,"starter":starter})).collect();
+    session.expensive_turns = ["harness", "agentMessage"]
+        .into_iter()
+        .enumerate()
+        .map(|(i, starter)| super::types::TurnSummary {
+            turn: i + 1,
+            first_call: i + 1,
+            last_call: i + 1,
+            usd: Some(0.04),
+            starter: starter.into(),
+            ..Default::default()
+        })
+        .collect();
     let report = report_of(session);
     let text = report_text(&report);
     assert!(text.contains("agent: 1 turn, 1 call, $0.04"));
@@ -2054,11 +2069,15 @@ fn turn_figures_rank_sum_and_preserve_unknowns() {
             .into(),
         );
     }
-    let (totals, expensive) = super::figures::turns(&analysis);
+    let figures = |analysis: &Analysis| {
+        super::figures::turns(turn_summaries(analysis, &report_turns(analysis)))
+    };
+    let (totals, expensive) = figures(&analysis);
+    let expensive = serde_json::to_value(expensive).unwrap();
     assert_eq!(totals["compaction"].turns, 4);
     assert_eq!(totals["compaction"].calls, 4);
     assert!((totals["compaction"].usd.unwrap() - 7.123456).abs() < 1e-9);
-    assert_eq!(expensive.len(), 3);
+    assert_eq!(expensive.as_array().unwrap().len(), 3);
     assert_eq!(expensive[0]["turn"], 3);
     assert_eq!(expensive[1]["turn"], 4);
     assert_eq!(expensive[0]["breakSeconds"], 2);
@@ -2067,7 +2086,7 @@ fn turn_figures_rank_sum_and_preserve_unknowns() {
     assert!(expensive[2]["breakSeconds"].is_null());
     assert_eq!(expensive[2]["usd"], 1.1235);
     analysis.model_calls.clear();
-    assert!(super::figures::turns(&analysis).0.is_empty());
+    assert!(figures(&analysis).0.is_empty());
 }
 
 #[test]

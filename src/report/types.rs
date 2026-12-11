@@ -134,7 +134,7 @@ pub(crate) struct SessionReport {
     pub cache_rewrites: RewriteTotal,
     pub largest_items: Vec<serde_json::Value>,
     pub turns_by_starter: BTreeMap<String, StarterTotal>,
-    pub expensive_turns: Vec<Value>,
+    pub expensive_turns: Vec<TurnSummary>,
     pub reconstruction: Reconstruction,
     pub peak_context_tokens: Option<u64>,
     #[serde(skip)]
@@ -163,6 +163,21 @@ pub(crate) struct SessionReport {
     /// out.
     #[serde(skip)]
     pub fixed: FixedOverhead,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TurnSummary {
+    // Keep the alphabetical JSON key order used by the report's other figure objects.
+    pub break_seconds: Option<i64>,
+    pub first_call: usize,
+    pub first_prompt_tokens: Option<u64>,
+    pub last_call: usize,
+    pub last_prompt_tokens: Option<u64>,
+    pub prompt: Option<String>,
+    pub starter: String,
+    pub turn: usize,
+    pub usd: Option<f64>,
 }
 
 impl SessionReport {

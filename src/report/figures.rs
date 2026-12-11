@@ -2,11 +2,11 @@
 use super::{
     build::ItemCost,
     shared::pause_ms,
-    types::{ContextBand, RewriteTotal, SessionReport, TokenTotals},
+    types::{ContextBand, RewriteTotal, SessionReport, StarterTotal, TokenTotals, TurnSummary},
 };
 use crate::{api::Analysis, domain::NormalizedSession, pricing::InputPrice};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 fn add(total: &mut Option<f64>, value: Option<f64>) {
     if let Some(value) = value {
@@ -185,45 +185,26 @@ pub(super) fn items(analysis: &Analysis, costs: &[ItemCost]) -> Vec<Value> {
     items.into_iter().take(10).map(|(item,cost)| json!({"id": item.id, "kind": item.kind, "label": item.label.chars().take(80).collect::<String>(), "tokens": cost.tokens, "calls": cost.present_calls, "firstCall": cost.first_call, "usd": rounded(cost.cost.usd)})).collect()
 }
 
-/// Turn costs use whole-call costs; missing costs do not contribute to the sum.
 pub(super) fn turns(
-    analysis: &Analysis,
-) -> (
-    std::collections::BTreeMap<String, super::types::StarterTotal>,
-    Vec<Value>,
-) {
-    let mut totals = std::collections::BTreeMap::<String, super::types::StarterTotal>::new();
-    let mut expensive = Vec::new();
-    for (index, turn) in super::build::report_turns(analysis).iter().enumerate() {
-        let calls = &analysis.model_calls[turn.first_call - 1..turn.last_call];
-        let mut cost = None;
-        for call in calls {
-            add(&mut cost, call.cost_assessment.amount);
-        }
-        let total = totals.entry(turn.starter.into()).or_default();
+    mut turns: Vec<TurnSummary>,
+) -> (BTreeMap<String, StarterTotal>, Vec<TurnSummary>) {
+    let mut totals = BTreeMap::<String, StarterTotal>::new();
+    for turn in &turns {
+        let total = totals.entry(turn.starter.clone()).or_default();
         total.turns += 1;
-        total.calls += calls.len();
-        add(&mut total.usd, cost);
-        let first = &calls[0];
-        let pause = turn
-            .first_call
-            .checked_sub(2)
-            .and_then(|i| pause_ms(&analysis.model_calls[i], first))
-            .map(|ms| ms / 1000);
-        expensive.push((cost, json!({"turn": index + 1, "firstCall": turn.first_call, "lastCall": turn.last_call,
-            "usd": rounded(cost), "breakSeconds": pause, "firstPromptTokens": first.reported_prompt_tokens,
-            "lastPromptTokens": calls.last().unwrap().reported_prompt_tokens, "starter": turn.starter,
-            "prompt": turn.prompt.map(|p| p.chars().take(80).collect::<String>())})));
+        total.calls += turn.last_call - turn.first_call + 1;
+        add(&mut total.usd, turn.usd);
     }
-    expensive.sort_by(|a, b| b.0.partial_cmp(&a.0).unwrap_or(std::cmp::Ordering::Equal));
-    (
-        totals,
-        expensive
-            .into_iter()
-            .take(3)
-            .map(|(_, value)| value)
-            .collect(),
-    )
+    turns.sort_by(|a, b| {
+        b.usd
+            .partial_cmp(&a.usd)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
+    turns.truncate(3);
+    for turn in &mut turns {
+        turn.usd = rounded(turn.usd);
+    }
+    (totals, turns)
 }
 
 pub(super) fn sum_turns(
