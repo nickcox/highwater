@@ -57,7 +57,7 @@ describe.each(binaries)('real process: %s', (binary) => {
     };
     expect(list.sessions.length).toBeGreaterThan(0);
     expect(list.sessions.every((session) => session.harness === 'claude-code')).toBe(true);
-    const locations = await (await fetch(initial.baseUrl + '/api/source-locations')).json();
+    const { locations } = await (await fetch(initial.baseUrl + '/api/source-locations')).json();
     expect(locations.filter(({ paths }: { paths: string[] }) => paths.length > 0)).toEqual([
       { label: 'Pi', option: '--pi-root', paths: [join(home, 'data', 'empty-pi-sessions')] },
       { label: 'Claude Code', option: '--claude-root', paths: [join(home, '.claude', 'projects')] },
@@ -107,34 +107,46 @@ describe('process states', () => {
     expect(await value.status(join(home, 'also-missing'))).toEqual({ state: 'missing' });
     expect(() => process.kill(pid!, 0)).toThrow();
   });
-  it.skipIf(process.platform === 'win32')(
-    'disables session figures through the environment, supports older binaries and rejects malformed versions',
-    async () => {
+  it.skipIf(process.platform === 'win32').each(['0.8.0', '0.9.0'])(
+    'starts %s once with the correct source options and disables session figures',
+    async (version) => {
       const { home, value } = await setup({
         env: {
           PATH: process.env.PATH,
           HIGHWATER_NO_SESSION_FIGURES: '0',
         },
       });
+      await claudeFixtures(home);
+      const codex = join(home, '.codex');
+      await mkdir(codex);
+      const starts = join(home, 'starts');
       const path = await executable(
         home,
-        `if (process.argv.includes('--version')) console.log('highwater 0.7.0');
-else if (process.argv.includes('--pi-root')) {
-  console.error("error: unexpected argument '--pi-root' found");
-  process.exitCode = 2;
-}
-else if (process.argv.includes('--session-root') && !process.argv.includes('--no-default-sources') &&
-         process.env.HIGHWATER_NO_SESSION_FIGURES === '1' &&
-         process.env.HIGHWATER_NO_SESSION_CACHE === undefined &&
-         process.env.HIGHWATER_NO_PROMPT_SEARCH === undefined &&
-         !process.argv.includes('--no-session-cache') &&
-         !process.argv.includes('--no-session-figures')) {
+        `if (process.argv.includes('--version')) console.log('highwater ${version}');
+else {
+  require('node:fs').appendFileSync(${JSON.stringify(starts)}, JSON.stringify(process.argv.slice(2)) + '\\n');
+  if (process.env.HIGHWATER_NO_SESSION_FIGURES !== '1' ||
+      process.env.HIGHWATER_NO_SESSION_CACHE !== undefined ||
+      process.env.HIGHWATER_NO_PROMPT_SEARCH !== undefined) process.exit(2);
   require('node:http').createServer().listen(0, '127.0.0.1', function () {
     console.log('Listening on http://127.0.0.1:' + this.address().port);
   });
-} else process.exit(2);`,
+}`,
       );
-      expect(await value.status(path)).toEqual({ state: 'ready', version: '0.7.0' });
+      expect(await value.status(path)).toEqual({ state: 'ready', version });
+      const pi = join(home, 'data', 'empty-pi-sessions');
+      const piArgs =
+        version === '0.8.0' ? ['--session-root', pi] : ['--pi-root', pi, '--no-default-sources'];
+      expect(JSON.parse(await readFile(starts, 'utf8'))).toEqual([
+        'serve',
+        '--port',
+        '0',
+        ...piArgs,
+        '--claude-root',
+        join(home, '.claude', 'projects'),
+        '--codex-home',
+        codex,
+      ]);
       expect(value.pid).toBeDefined();
       const malformed = join(home, 'malformed-highwater');
       await writeFile(malformed, `#!${process.execPath}\nconsole.log("not a version");\n`);

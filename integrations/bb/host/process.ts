@@ -37,6 +37,11 @@ async function directory(path: string): Promise<boolean> {
   }
 }
 
+interface SourceRoots {
+  pi: string;
+  others: string[];
+}
+
 export class HighwaterProcess {
   private readonly env: NodeJS.ProcessEnv;
   private readonly home: string;
@@ -102,7 +107,7 @@ export class HighwaterProcess {
       (await directory(this.legacyPiRoot))
     );
   }
-  private async roots(): Promise<string[]> {
+  private async roots(): Promise<SourceRoots> {
     const pi =
       this.env.BB_PI_BRIDGE_SESSION_DIR?.trim() ||
       (!this.options.legacyPi && (await directory(this.providerPiRoot))
@@ -114,13 +119,13 @@ export class HighwaterProcess {
       await mkdir(empty, { recursive: true });
       piRoot = empty;
     }
-    const args = ['--pi-root', piRoot, '--no-default-sources'];
-    if (this.options.legacyPi) return args;
+    const others: string[] = [];
+    if (this.options.legacyPi) return { pi: piRoot, others };
     const claude = join(this.env.CLAUDE_CONFIG_DIR || join(this.home, '.claude'), 'projects');
     const codex = this.env.CODEX_HOME || join(this.home, '.codex');
-    if (await directory(claude)) args.push('--claude-root', claude);
-    if (await directory(codex)) args.push('--codex-home', codex);
-    return args;
+    if (await directory(claude)) others.push('--claude-root', claude);
+    if (await directory(codex)) others.push('--codex-home', codex);
+    return { pi: piRoot, others };
   }
   private async ensure(override: string | null): Promise<HighwaterServer> {
     if (this.closed)
@@ -131,8 +136,8 @@ export class HighwaterProcess {
       this.failures = 0;
       await this.stopCurrent();
     }
-    const args = await this.roots();
-    const key = JSON.stringify([choice, args]);
+    const roots = await this.roots();
+    const key = JSON.stringify([choice, roots]);
     if (
       this.running?.key === key &&
       this.running.child.exitCode === null &&
@@ -150,7 +155,7 @@ export class HighwaterProcess {
     try {
       const expected = (this.options.provisioning?.release ?? pinnedRelease).version;
       if (!override) {
-        const installed = await this.startFromPath(args, expected, key);
+        const installed = await this.startFromPath(roots, expected, key);
         if (installed) {
           this.failures = 0;
           return installed;
@@ -162,7 +167,7 @@ export class HighwaterProcess {
       if (!override && found !== expected)
         throw new Error(`Cached Highwater reports ${found}, not pinned version ${expected}.`);
       if (this.closed) throw new Error('The Highwater host has been disposed.');
-      const server = await this.start(binary, args, found, key);
+      const server = await this.start(binary, roots, found, key);
       this.failures = 0;
       return server;
     } catch (error) {
@@ -174,7 +179,7 @@ export class HighwaterProcess {
     }
   }
   private async startFromPath(
-    args: string[],
+    roots: SourceRoots,
     minimumVersion: string,
     key: string,
   ): Promise<HighwaterServer | null> {
@@ -197,7 +202,7 @@ export class HighwaterProcess {
         const found = await this.probe(binary);
         this.lifetime.signal.throwIfAborted();
         return semver.gte(found, minimumVersion)
-          ? await this.start(binary, args, found, key)
+          ? await this.start(binary, roots, found, key)
           : null;
       } catch {
         this.lifetime.signal.throwIfAborted();
@@ -254,32 +259,15 @@ export class HighwaterProcess {
       if (signal.aborted) abort();
     });
   }
-  private async start(
+  private start(
     binary: string,
-    args: string[],
+    roots: SourceRoots,
     version: string,
     key: string,
   ): Promise<HighwaterServer> {
-    try {
-      return await this.spawnServer(binary, args, version, key);
-    } catch (error) {
-      // Explicit overrides can still run versions before --pi-root was added in 0.9.0.
-      if (
-        this.lifetime.signal.aborted ||
-        !semver.lt(version, '0.9.0') ||
-        !(error instanceof Error && error.message.includes("unexpected argument '--pi-root' found"))
-      ) {
-        throw error;
-      }
-      return this.spawnServer(binary, ['--session-root', args[1], ...args.slice(3)], version, key);
-    }
-  }
-  private spawnServer(
-    binary: string,
-    args: string[],
-    version: string,
-    key: string,
-  ): Promise<HighwaterServer> {
+    const args = semver.lt(version, '0.9.0')
+      ? ['--session-root', roots.pi, ...roots.others]
+      : ['--pi-root', roots.pi, '--no-default-sources', ...roots.others];
     return new Promise((resolve, reject) => {
       const child = spawn(binary, ['serve', '--port', '0', ...args], {
         env: {
