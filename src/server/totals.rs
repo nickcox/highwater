@@ -366,14 +366,14 @@ impl Worker {
             self.all_checked = false;
             self.sessions = Some(snapshot.sessions.clone());
             self.checked
-                .retain(|locator, _| snapshot.total_keys.contains_key(locator));
+                .retain(|locator, _| snapshot.total_key(locator).is_some());
             self.identities
-                .retain(|key, _| snapshot.total_keys.get(key.locator()) == Some(key));
+                .retain(|key, _| snapshot.total_key(key.locator()) == Some(key));
             if self.cache.as_ref().is_some_and(Cache::is_disk) {
                 for session in snapshot.sessions.iter() {
-                    if let Some(key) = TotalKey::of(session) {
+                    if let Some(key) = snapshot.total_key(session.source_locator()) {
                         if let std::collections::hash_map::Entry::Vacant(entry) =
-                            self.identities.entry(key)
+                            self.identities.entry(key.clone())
                         {
                             let identity = entry.key().cache_identity();
                             entry.insert(identity);
@@ -446,13 +446,13 @@ impl Worker {
         let mut hits = Vec::new();
         let mut backfill = Vec::new();
         for session in snapshot.sessions.iter() {
-            let Some(key) = TotalKey::of(session) else {
+            let Some(key) = snapshot.total_key(session.source_locator()) else {
                 continue;
             };
-            let Some(identity) = self.identities.get(&key).copied().flatten() else {
+            let Some(identity) = self.identities.get(key).copied().flatten() else {
                 continue;
             };
-            let checked = self.checked.get(&key.locator).filter(|old| old.key == key);
+            let checked = self.checked.get(&key.locator).filter(|old| &old.key == key);
             let hit = rows
                 .remove(&session.id)
                 .filter(|(cached, _)| *cached == identity);
@@ -465,10 +465,10 @@ impl Worker {
                             identity: Some(identity),
                         },
                     );
-                    hits.push((key, figures, true));
+                    hits.push((key.clone(), figures, true));
                 }
                 (None, Some(old)) if took_over && old.identity == Some(identity) => {
-                    if let Some(figures) = snapshot.totals.get(&key) {
+                    if let Some(figures) = snapshot.exact_figures(key) {
                         backfill.push(Row {
                             reference: session.id.clone(),
                             figures: Some((identity, figures.clone())),
@@ -614,10 +614,10 @@ impl Worker {
         let mut jobs = Vec::new();
         let mut quiet_wait: Option<Duration> = None;
         for session in snapshot.sessions.iter() {
-            let Some(key) = TotalKey::of(session) else {
+            let Some(key) = snapshot.total_key(session.source_locator()) else {
                 continue;
             };
-            let identity = self.identities.get(&key).copied().flatten();
+            let identity = self.identities.get(key).copied().flatten();
             let prompt_identity = if self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
                 key.prompt_identity()
                     .filter(|identity| self.indexed_files.get(&session.id) != Some(identity))
@@ -626,11 +626,10 @@ impl Worker {
             };
             let mut cached = None;
             if let Some(old) = self.checked.get(&key.locator) {
-                if old.key == key {
+                if &old.key == key {
                     // Only an exact result can be reused to fill in a missing prompt entry.
                     let Some(figures) = snapshot
-                        .totals
-                        .get(&key)
+                        .exact_figures(key)
                         .filter(|_| prompt_identity.is_some())
                     else {
                         continue;
@@ -648,7 +647,7 @@ impl Worker {
                 session.modified_at,
                 Job {
                     reference: session.id.clone(),
-                    key,
+                    key: key.clone(),
                     identity,
                     prompt_identity,
                     cached,
@@ -1014,7 +1013,7 @@ mod tests {
             .unwrap()
             .is_some());
         let snapshot = catalog.snapshot().unwrap();
-        assert!(snapshot.totals.is_empty());
+        assert_eq!(snapshot.figure_counts().0, 0);
         let previous = snapshot.figures(&growing_key).unwrap().clone();
         assert_eq!(previous.calls.as_ref().unwrap().count, 7);
         assert!(worker
@@ -1042,9 +1041,9 @@ mod tests {
             .unwrap()
             .is_some());
         let snapshot = catalog.snapshot().unwrap();
-        let current = &snapshot.totals[&quiet_key];
+        let current = snapshot.exact_figures(&quiet_key).unwrap();
         assert_eq!(current.calls.as_ref().unwrap().count, 8);
-        assert!(snapshot.previous_totals.is_empty());
+        assert_eq!(snapshot.figure_counts().1, 0);
         let cached = worker.cache.as_ref().unwrap().read_all().unwrap();
         assert_eq!(
             cached[&job.reference],

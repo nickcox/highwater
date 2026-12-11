@@ -134,7 +134,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
         session.source_revision = Some(revision);
         catalog.install(vec![session.clone()], true).unwrap();
         let snapshot = catalog.snapshot().unwrap();
-        assert!(snapshot.totals.is_empty());
+        assert_eq!(snapshot.figure_counts().0, 0);
         assert_eq!(
             snapshot.figures(&TotalKey::of(&session).unwrap()),
             Some(&figures(1))
@@ -145,7 +145,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
         .install_worker_batch(vec![(current.clone(), figures(2), true)], false)
         .unwrap();
     let snapshot = catalog.snapshot().unwrap();
-    assert!(snapshot.previous_totals.is_empty());
+    assert_eq!(snapshot.figure_counts().1, 0);
     assert_eq!(snapshot.figures(&current), Some(&figures(2)));
 
     session.source_revision = Some(4);
@@ -510,12 +510,7 @@ async fn scan_worker_coalesces_active_hints_and_overflow_into_one_follow_up() {
 async fn scan_worker_retries_catalogue_install_failures_and_wakes_waiters() {
     let scanner: Arc<ScanOperation> = Arc::new(|_, _| Ok(Vec::new()));
     let harness = scan_harness(scanner);
-    let poisoned = Arc::clone(&harness.catalog);
-    let panic_result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let _guard = poisoned.snapshot.write().expect("catalogue lock");
-        panic!("poison catalogue for install failure test");
-    }));
-    assert!(panic_result.is_err());
+    harness.catalog.poison_for_test();
 
     let (waiter, response) = oneshot::channel();
     harness

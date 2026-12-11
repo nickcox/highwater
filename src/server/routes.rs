@@ -1,7 +1,7 @@
 use super::{
     analysis::CachedResponse,
     assets,
-    catalog::CatalogSnapshot,
+    catalog::{CatalogSnapshot, DisplayFigures},
     error::AppError,
     events::{self, LiveAvailability},
     prompt_index,
@@ -162,22 +162,24 @@ fn list_response(
         .sessions
         .iter()
         .map(|session| {
-            let (total, calls, worker_activity) = if !snapshot.figures_enabled {
-                (None, None, None)
-            } else if let Some(key) = snapshot.total_keys.get(session.source_locator()) {
-                let figures = snapshot.figures(key);
-                checked += usize::from(figures.is_some());
-                (
-                    figures.map(|row| &row.cost),
-                    figures.map(|row| &row.calls),
-                    figures
-                        .and_then(|row| row.last_activity_ms)
-                        .and_then(chrono::DateTime::from_timestamp_millis),
-                )
-            } else {
-                checked += 1;
-                (Some(&None), Some(&None), None)
-            };
+            let (total, calls, worker_activity) =
+                match snapshot.display_figures(session.source_locator()) {
+                    DisplayFigures::Disabled | DisplayFigures::Pending => (None, None, None),
+                    DisplayFigures::CheckedWithoutFigures => {
+                        checked += 1;
+                        (Some(&None), Some(&None), None)
+                    }
+                    DisplayFigures::Available(figures) => {
+                        checked += 1;
+                        (
+                            Some(&figures.cost),
+                            Some(&figures.calls),
+                            figures
+                                .last_activity_ms
+                                .and_then(chrono::DateTime::from_timestamp_millis),
+                        )
+                    }
+                };
             ListedSession {
                 session,
                 last_activity_at: session.last_activity_at.or(worker_activity),

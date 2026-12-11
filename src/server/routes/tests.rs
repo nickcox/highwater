@@ -1,5 +1,5 @@
 use super::*;
-use std::sync::Arc;
+use crate::server::SessionCatalog;
 
 fn conditional(value: &str) -> HeaderMap {
     let mut headers = HeaderMap::new();
@@ -65,7 +65,7 @@ async fn growing_session_with_previous_figures_still_counts_as_checked() {
     session.byte_size = Some(2);
     catalog.install(vec![session], true).unwrap();
     let snapshot = catalog.snapshot().unwrap();
-    assert!(snapshot.totals.is_empty());
+    assert_eq!(snapshot.figure_counts().0, 0);
     let response = list_response(&snapshot, LiveAvailability::Active, &HeaderMap::new()).unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body(response).await).unwrap();
     assert_eq!(json["figures"]["checked"], 1);
@@ -129,17 +129,10 @@ async fn exact_comma_separated_etags_keep_header_and_body_parity() {
 
 #[tokio::test]
 async fn catalogue_etags_track_generation_and_revision_while_availability_headers_stay_current() {
-    let mut snapshot = CatalogSnapshot {
-        prompt_revision: 0,
-        figures_enabled: true,
-        generation: "first-generation".into(),
-        revision: 4,
-        sessions: Arc::from(Vec::<SessionFile>::new()),
-        complete: true,
-        total_keys: Arc::default(),
-        totals: Arc::default(),
-        previous_totals: Arc::default(),
-    };
+    let mut snapshot = SessionCatalog::new("first-generation".into(), Vec::new(), true)
+        .snapshot()
+        .unwrap();
+    snapshot.revision = 4;
     let original_etag = list_etag(&snapshot);
     let headers = conditional(&format!("\"other\", {original_etag}"));
     let response =

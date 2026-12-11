@@ -29,18 +29,55 @@ pub(super) struct CatalogSnapshot {
     pub(super) figures_enabled: bool,
     pub(super) sessions: Arc<[SessionFile]>,
     pub(super) complete: bool,
-    pub(super) total_keys: Arc<HashMap<SessionLocator, TotalKey>>,
+    total_keys: Arc<HashMap<SessionLocator, TotalKey>>,
     /// An entry means the worker checked this stamp; its missing figures were not found.
-    pub(super) totals: Arc<HashMap<TotalKey, SessionTotals>>,
+    totals: Arc<HashMap<TotalKey, SessionTotals>>,
     /// Figures kept while a growing file or a newer database revision is read.
-    pub(super) previous_totals: Arc<HashMap<SessionLocator, SessionTotals>>,
+    previous_totals: Arc<HashMap<SessionLocator, SessionTotals>>,
+}
+
+pub(super) enum DisplayFigures<'a> {
+    Disabled,
+    Pending,
+    CheckedWithoutFigures,
+    Available(&'a SessionTotals),
 }
 
 impl CatalogSnapshot {
+    pub(super) fn total_key(&self, locator: &SessionLocator) -> Option<&TotalKey> {
+        self.total_keys.get(locator)
+    }
+
+    pub(super) fn exact_figures(&self, key: &TotalKey) -> Option<&SessionTotals> {
+        self.totals.get(key)
+    }
+
+    pub(super) fn display_figures(&self, locator: &SessionLocator) -> DisplayFigures<'_> {
+        if !self.figures_enabled {
+            return DisplayFigures::Disabled;
+        }
+        let Some(key) = self.total_key(locator) else {
+            return DisplayFigures::CheckedWithoutFigures;
+        };
+        match self.figures(key) {
+            None => DisplayFigures::Pending,
+            Some(SessionTotals {
+                cost: None,
+                calls: None,
+                last_activity_ms: None,
+            }) => DisplayFigures::CheckedWithoutFigures,
+            Some(figures) => DisplayFigures::Available(figures),
+        }
+    }
+
     pub(super) fn figures(&self, key: &TotalKey) -> Option<&SessionTotals> {
-        self.totals
-            .get(key)
+        self.exact_figures(key)
             .or_else(|| self.previous_totals.get(key.locator()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn figure_counts(&self) -> (usize, usize) {
+        (self.totals.len(), self.previous_totals.len())
     }
 }
 
@@ -54,7 +91,7 @@ fn total_keys(sessions: &[SessionFile]) -> HashMap<SessionLocator, TotalKey> {
 
 #[derive(Debug)]
 pub(super) struct SessionCatalog {
-    pub(super) snapshot: RwLock<CatalogSnapshot>,
+    snapshot: RwLock<CatalogSnapshot>,
     pub(super) sessions_changed: tokio::sync::Notify,
     pub(super) first_list_served: tokio::sync::Notify,
     pub(super) prompt_sources_changed: tokio::sync::Notify,
@@ -95,6 +132,15 @@ impl SessionCatalog {
             .read()
             .map(|snapshot| snapshot.clone())
             .map_err(|_| AppError::Message("session catalogue is unavailable".into()))
+    }
+
+    #[cfg(test)]
+    pub(super) fn poison_for_test(&self) {
+        let panic_result = std::panic::catch_unwind(|| {
+            let _guard = self.snapshot.write().expect("catalogue lock");
+            panic!("poison catalogue for install failure test");
+        });
+        assert!(panic_result.is_err());
     }
 
     pub(super) fn install(
