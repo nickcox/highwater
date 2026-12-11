@@ -412,7 +412,9 @@ mod tests {
     #[test]
     fn harness_discovery_does_not_read_other_sources() {
         let sources = SourceArgs {
-            session_root: vec![PathBuf::from("/nonexistent/pi")],
+            pi_root: vec![PathBuf::from("/nonexistent/pi")],
+            no_default_sources: true,
+            session_root: Vec::new(),
             opencode_db: vec![PathBuf::from("Cargo.toml")],
             claude_root: vec![PathBuf::from("fixtures/claude-code/projects")],
             vscode_user_dir: vec![],
@@ -428,6 +430,6 @@ mod tests {
         let error = crate::server::discover_harness_sources(sources, Some("unknown"))
             .unwrap_err()
             .to_string();
-        assert!(error.contains("expected pi, opencode, claude-code"));
+        assert!(error.contains("Choose from pi, opencode, claude-code"));
     }
 }

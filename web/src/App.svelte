@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount, onDestroy, tick, untrack } from 'svelte';
   import ThemeSelector from './lib/components/ThemeSelector.svelte';
+  import EmptyCatalogue from './lib/components/EmptyCatalogue.svelte';
   import SessionView from './lib/components/SessionView.svelte';
   import SessionPicker from './lib/components/SessionPicker.svelte';
   import { fetchItemContent } from './lib/api/client';
@@ -358,8 +359,7 @@
       </section>
     {:else}
       <section class="state">
-        <h2>No sessions discovered</h2>
-        <p>Point Highwater at a session directory with <code>--session-root</code>.</p>
+        <EmptyCatalogue />
       </section>
     {/if}
   {:else if $sessionController.selectedRemoved}

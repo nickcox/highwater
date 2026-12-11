@@ -4,18 +4,17 @@ use std::{collections::HashMap, fs, path::Path};
 
 fn configured(pi_roots: Vec<PathBuf>, pi_defaults: &[PathBuf], home: &Path) -> SourceSet {
     SourceSet::configured(
-        pi_roots,
+        super::SourceArgs {
+            pi_root: pi_roots,
+            ..Default::default()
+        },
         pi_defaults,
-        Vec::new(),
-        Vec::new(),
         home,
         &home.join("data"),
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("sources")

@@ -27,7 +27,7 @@ impl Server {
     fn start(root: &Path, home: &Path, flags: &[&str], settings: &[(&str, &str)]) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_highwater"));
         command
-            .args(["serve", "--port", "0", "--session-root"])
+            .args(["serve", "--port", "0", "--no-default-sources", "--pi-root"])
             .arg(root)
             .args(flags)
             .env("HOME", home)
@@ -448,7 +448,7 @@ fn reader_uses_stored_figures_and_takes_over_after_writer_exits() {
         .replacen("copilot-economics", "extra", 1);
     fs::write(extra.join("extra.jsonl"), other).unwrap();
     let reader = fixture.start(
-        &["--session-root", extra.to_str().unwrap()],
+        &["--pi-root", extra.to_str().unwrap()],
         &[(SESSION_CACHE, fixture.cache.to_str().unwrap())],
     );
     wait_for(|| {
@@ -484,7 +484,7 @@ fn session_cache_options_conflict_in_flags_and_environment() {
     ] {
         let output = Command::new(env!("CARGO_BIN_EXE_highwater"))
             .args(flags)
-            .args(["--port", &port, "--session-root"])
+            .args(["--port", &port, "--pi-root"])
             .arg(&fixture.root)
             .env("HOME", &fixture.home)
             .env_remove(SESSION_CACHE)

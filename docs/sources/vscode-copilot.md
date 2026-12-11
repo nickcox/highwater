@@ -6,7 +6,7 @@ Copilot Chat's formats are not documented. The rules here come from sessions wri
 
 ## Where sessions are
 
-Without explicit source flags, Highwater reads VS Code's and VS Code Insiders' user data folders for the platform when they exist: `~/Library/Application Support/Code/User` on macOS, `%APPDATA%\Code\User` on Windows and `$XDG_CONFIG_HOME/Code/User` elsewhere (`Code - Insiders` for Insiders). `--vscode-user-dir` (repeatable) replaces those defaults; an explicit `--session-root` on its own turns them off. Session files and the trace database are read locally and never written.
+Without explicit source flags, Highwater reads VS Code's and VS Code Insiders' user data folders for the platform when they exist: `~/Library/Application Support/Code/User` on macOS, `%APPDATA%\Code\User` on Windows and `$XDG_CONFIG_HOME/Code/User` elsewhere (`Code - Insiders` for Insiders). `--vscode-user-dir` (repeatable) replaces those defaults. Pass the `User` folder itself or its parent. Session files and the trace database are read locally and never written.
 
 | Store | Path under the user data folder | Used for |
 | --- | --- | --- |

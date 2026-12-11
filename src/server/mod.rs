@@ -38,10 +38,8 @@ use analysis::{
 };
 use analysis::{execute_analysis, AnalysisService};
 #[cfg(test)]
-use axum::{
-    http::{header, StatusCode},
-    response::IntoResponse,
-};
+use axum::http::{header, StatusCode};
+use axum::response::IntoResponse;
 use catalog::{ScanError, SessionCatalog};
 use chrono::{DateTime, Utc};
 use clap::{Args, ValueEnum};
@@ -84,22 +82,27 @@ impl From<TokenizationArg> for TokenizationPolicy {
     }
 }
 
-/// Where to find sessions, for `serve`, `report` and `show`.
-#[derive(Args, Debug, Clone)]
+/// Where to find sessions for the viewer and CLI.
+#[derive(Args, Debug, Clone, Default)]
 pub(crate) struct SourceArgs {
-    /// Pi sessions folder (repeatable). Replaces the default Pi and bb folders, and on its
-    /// own it turns off the other sources' defaults.
+    /// Pi sessions folder (repeatable). Replaces the default Pi and bb folders.
     #[arg(long)]
+    pub pi_root: Vec<PathBuf>,
+    // Remove at 1.0. Unlike --pi-root, this option also disables other source defaults.
+    #[arg(long, hide = true, conflicts_with = "pi_root")]
     pub session_root: Vec<PathBuf>,
-    /// OpenCode SQLite database (repeatable). Explicit Pi roots remain Pi-only unless set.
+    /// Only read session locations explicitly given on the command line.
+    #[arg(long)]
+    pub no_default_sources: bool,
+    /// OpenCode SQLite database (repeatable). Replaces the default OpenCode databases.
     #[arg(long)]
     pub opencode_db: Vec<PathBuf>,
     /// Claude Code projects directory (repeatable). Replaces the default
     /// `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`.
     #[arg(long)]
     pub claude_root: Vec<PathBuf>,
-    /// VS Code user data folder (repeatable), for Copilot Chat sessions. Replaces the
-    /// default `Code` and `Code - Insiders` folders for this platform.
+    /// VS Code Copilot Chat data folder (repeatable). Use `Code/User`, `Code - Insiders/User`,
+    /// or their parent folder. Replaces the default VS Code folders.
     #[arg(long)]
     pub vscode_user_dir: Vec<PathBuf>,
     /// Codex home folder (repeatable), holding `sessions` and `archived_sessions`. Replaces
@@ -116,20 +119,22 @@ pub(crate) struct SourceArgs {
 pub(crate) struct ServeArgs {
     #[command(flatten)]
     pub sources: SourceArgs,
+    /// Local port for the viewer. Use 0 to choose a free port.
     #[arg(long, default_value_t = 43123)]
     pub port: u16,
+    /// How to estimate token counts: auto, strict, heuristic or off.
     #[arg(long, value_enum, default_value_t = TokenizationArg::Auto)]
     pub tokenization: TokenizationArg,
-    #[arg(long)]
+    #[arg(long, hide = true)]
     pub perf_diagnostics: bool,
-    /// Skip computing Cost, Model, Calls and Peak input for the session table.
+    /// Skip computing Cost, Model, Calls and Peak input, and turn off prompt search.
     #[arg(
         long,
         env = "HIGHWATER_NO_SESSION_FIGURES",
         value_parser = clap::builder::FalseyValueParser::new()
     )]
     pub no_session_figures: bool,
-    /// Use this SQLite file for the session figures cache.
+    /// Use this SQLite file to cache session figures and store typed prompts for search.
     #[arg(long, env = "HIGHWATER_SESSION_CACHE")]
     pub session_cache: Option<PathBuf>,
     /// Compute session figures without using a cache file.
@@ -299,7 +304,10 @@ pub(crate) async fn run(args: ServeArgs) -> Result<(), Box<dyn std::error::Error
 }
 
 /// The configured session sources, with each source's default location filled in.
-fn configured_sources(args: SourceArgs) -> Result<sources::SourceSet, AppError> {
+fn configured_sources(
+    args: SourceArgs,
+    harness: Option<Harness>,
+) -> Result<sources::SourceSet, AppError> {
     let home = std::env::home_dir().unwrap_or_default();
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
@@ -318,24 +326,20 @@ fn configured_sources(args: SourceArgs) -> Result<sources::SourceSet, AppError> 
     let pi_defaults =
         sources::default_pi_roots(&home, |name| std::env::var_os(name).map(PathBuf::from));
     sources::SourceSet::configured(
-        args.session_root,
+        args,
         &pi_defaults,
-        args.opencode_db,
-        args.claude_root,
         &home,
         &data_home,
         claude_config_dir.as_deref(),
-        args.vscode_user_dir,
         &vscode_defaults,
-        args.codex_home,
         codex_home_env.as_deref(),
-        args.copilot_home,
         copilot_home_env.as_deref(),
+        harness,
     )
 }
 
 /// Every session in the configured sources, read once without watching for changes.
-/// Synchronous; for the `report` and `show` commands.
+/// Synchronous; used by the report and session commands.
 pub(crate) fn discover_sessions(
     args: SourceArgs,
 ) -> Result<Vec<SessionFile>, Box<dyn std::error::Error>> {
@@ -362,55 +366,21 @@ pub(crate) fn discover_session_sources(
 
 /// Read only the requested harness, or all configured sources.
 pub(crate) fn discover_harness_sources(
-    mut args: SourceArgs,
+    args: SourceArgs,
     harness: Option<&str>,
 ) -> Result<Vec<SessionFile>, Box<dyn std::error::Error>> {
-    if let Some(name) = harness {
-        if !Harness::ALL.iter().any(|harness| harness.as_str() == name) {
-            return Err(format!("unknown harness {name}; expected pi, opencode, claude-code, codex, copilot or vscode-copilot").into());
-        }
-    }
-    if let Some(harness) = harness {
-        if harness != "pi" {
-            args.session_root.clear();
-        }
-        if harness != "opencode" {
-            args.opencode_db.clear();
-        }
-        if harness != "claude-code" {
-            args.claude_root.clear();
-        }
-        if harness != "vscode-copilot" {
-            args.vscode_user_dir.clear();
-        }
-        if harness != "codex" {
-            args.codex_home.clear();
-        }
-        if harness != "copilot" {
-            args.copilot_home.clear();
-        }
-    }
-    let mut sources = configured_sources(args)?;
-    if let Some(harness) = harness {
-        if harness != "pi" {
-            sources.pi_roots.clear();
-        }
-        if harness != "opencode" {
-            sources.databases.clear();
-        }
-        if harness != "claude-code" {
-            sources.claude_roots.clear();
-        }
-        if harness != "vscode-copilot" {
-            sources.vscode_user_dirs.clear();
-        }
-        if harness != "codex" {
-            sources.codex_homes.clear();
-        }
-        if harness != "copilot" {
-            sources.copilot_homes.clear();
-        }
-    }
+    let harness = harness
+        .map(|name| {
+            Harness::ALL
+                .into_iter()
+                .find(|harness| harness.as_str() == name)
+                .ok_or_else(|| {
+                    let values = Harness::ALL.map(Harness::as_str).join(", ");
+                    format!("--harness {name}: unknown harness. Choose from {values}.")
+                })
+        })
+        .transpose()?;
+    let sources = configured_sources(args, harness)?;
     let scanner = sources::MixedScanner::new(&sources, Arc::default()).with_opencode_prompts();
     Ok(scanner.scan(Arc::new(AtomicBool::new(false)))?)
 }
@@ -437,8 +407,13 @@ async fn run_with_watcher(
     args: ServeArgs,
     start_watcher: WatcherStarter,
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let source_args = args.sources.clone();
-    let sources = tokio::task::spawn_blocking(move || configured_sources(source_args)).await??;
+    let address = SocketAddr::from(([127, 0, 0, 1], args.port));
+    let listener = tokio::net::TcpListener::bind(address)
+        .await
+        .map_err(|error| port_error(args.port, &error))?;
+    let source_args = args.sources;
+    let sources =
+        tokio::task::spawn_blocking(move || configured_sources(source_args, None)).await??;
     let root = sources.pi_roots.first().cloned().unwrap_or_default();
     let generation = new_generation()?;
     let diagnostics = Arc::new(Diagnostics::default());
@@ -514,6 +489,9 @@ async fn run_with_watcher(
         .catalogue_sessions
         .store(sessions.len() as u64, Ordering::Relaxed);
     println!("{}", discovery_summary(&sessions));
+    if sessions.is_empty() {
+        println!("{}", sources::empty_state_text(&sources.searched));
+    }
 
     let catalog = Arc::new(SessionCatalog::new(
         generation.clone(),
@@ -603,8 +581,6 @@ async fn run_with_watcher(
         }))
     };
     let perf_diagnostics = args.perf_diagnostics;
-    let address = SocketAddr::from(([127, 0, 0, 1], args.port));
-    let listener = tokio::net::TcpListener::bind(address).await?;
     let prompts_worker = (!sources.databases.is_empty()).then(|| {
         tokio::spawn(opencode_prompts::run(
             scanner,
@@ -627,7 +603,18 @@ async fn run_with_watcher(
     };
     // Use the bound port so `--port 0` still accepts its own Host header.
     let address = listener.local_addr()?;
-    let app = local_origin::protect(router(state), address.port());
+    let searched: Arc<[sources::SearchLocation]> = sources.searched.into();
+    let app = router(state).route(
+        "/api/source-locations",
+        axum::routing::get(move || async move {
+            (
+                [(axum::http::header::CACHE_CONTROL, "private, no-store")],
+                axum::Json(&*searched),
+            )
+                .into_response()
+        }),
+    );
+    let app = local_origin::protect(app, address.port());
     // External clients discover an ephemeral port by reading this stable stdout line.
     println!("{}", listening_message(address));
     axum::serve(listener, app)
@@ -656,6 +643,15 @@ async fn run_with_watcher(
         print_diagnostics(&diagnostics);
     }
     Ok(())
+}
+
+fn port_error(port: u16, error: &std::io::Error) -> String {
+    use std::io::ErrorKind;
+    match error.kind() {
+        ErrorKind::AddrInUse => format!("Port {port} is already in use. Is Highwater already running? Use --port to choose another."),
+        ErrorKind::PermissionDenied => format!("Permission denied on port {port}. Use --port to choose an unprivileged port, such as 43123."),
+        _ => format!("Could not listen on port {port}: {error}. Use --port to choose another."),
+    }
 }
 
 fn listening_message(address: SocketAddr) -> String {

@@ -864,6 +864,7 @@ mod tests {
 
         let directory = tempfile::tempdir().unwrap();
         let sources = SourceSet {
+            searched: Vec::new(),
             pi_roots: vec![],
             databases: vec![],
             claude_roots: vec![],
@@ -960,6 +961,7 @@ mod tests {
         };
         let catalog = SessionCatalog::new("test".into(), sessions, true);
         let sources = super::super::sources::SourceSet {
+            searched: Vec::new(),
             pi_roots: vec![root.clone()],
             databases: vec![],
             claude_roots: vec![],

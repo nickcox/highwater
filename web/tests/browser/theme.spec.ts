@@ -289,8 +289,21 @@ test('Theme remains available in empty and error states', async ({ page }) => {
       body: JSON.stringify({ sessions: [] }),
     }),
   );
+  await page.route('**/api/source-locations', (route) =>
+    route.fulfill({
+      json: [
+        { label: 'Pi', option: '--pi-root', paths: ['/sessions/pi'] },
+        { label: 'Claude Code', option: '--claude-root', paths: [] },
+      ],
+    }),
+  );
   await page.getByRole('button', { name: 'Retry', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'No sessions discovered' })).toBeVisible();
+  await expect(page.getByText('Pi (--pi-root)')).toBeVisible();
+  await expect(page.getByText('/sessions/pi')).toBeVisible();
+  await expect(page.getByText('Claude Code (--claude-root)')).toBeVisible();
+  await expect(page.getByText('Not searched.')).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Run Highwater' })).toHaveAttribute('href', /#run$/);
   await selectTheme(page, 'dark');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 });

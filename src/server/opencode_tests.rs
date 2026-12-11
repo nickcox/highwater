@@ -94,6 +94,7 @@ impl DatabaseFixture {
     }
     fn sources(&self) -> SourceSet {
         SourceSet {
+            searched: Vec::new(),
             pi_roots: Vec::new(),
             databases: vec![self.path.clone()],
             claude_roots: Vec::new(),
@@ -824,18 +825,14 @@ fn database_only_defaults_and_explicit_pi_only_configuration_are_supported() {
     std::fs::create_dir_all(data.join("opencode")).expect("data home");
     std::fs::copy(&fixture.path, data.join("opencode/opencode.db")).expect("default DB");
     let defaults = SourceSet::configured(
-        Vec::new(),
+        super::SourceArgs::default(),
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("OpenCode-only defaults");
@@ -843,51 +840,48 @@ fn database_only_defaults_and_explicit_pi_only_configuration_are_supported() {
     assert_eq!(defaults.databases.len(), 1);
     let pi = std::fs::canonicalize("fixtures/pi").expect("Pi fixtures");
     let explicit = SourceSet::configured(
-        vec![pi],
+        super::SourceArgs {
+            session_root: vec![pi],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("Pi-only");
     assert!(explicit.databases.is_empty());
     assert!(SourceSet::configured(
-        vec![home.join("missing")],
+        super::SourceArgs {
+            pi_root: vec![home.join("missing")],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .is_err());
     assert!(SourceSet::configured(
-        Vec::new(),
+        super::SourceArgs {
+            opencode_db: vec![data.join("missing.db")],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        vec![data.join("missing.db")],
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .is_err());
@@ -1008,6 +1002,7 @@ fn failed_database_retains_its_catalogue_while_healthy_sources_advance() {
     let fixture = DatabaseFixture::new();
     let healthy = DatabaseFixture::new();
     let sources = SourceSet {
+        searched: Vec::new(),
         pi_roots: Vec::new(),
         databases: vec![fixture.path.clone(), healthy.path.clone()],
         claude_roots: Vec::new(),
@@ -1111,6 +1106,7 @@ async fn duplicate_database_native_ids_are_ambiguous_and_cache_entries_are_isola
     assert_ne!(a.etag, b.etag);
     assert_ne!(a.body, b.body);
     let sources = SourceSet {
+        searched: Vec::new(),
         pi_roots: Vec::new(),
         databases: vec![first.path.clone(), second.path.clone()],
         claude_roots: Vec::new(),

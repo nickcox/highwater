@@ -98,7 +98,7 @@ def run(binary, full, figures_only=False, mixed=False):
         peak = [0]
         with (temporary / 'server.log').open('w') as log:
             figures_started = time.monotonic()
-            server = subprocess.Popen([str(binary), 'serve', '--session-root', str(temporary / 'pi'), '--opencode-db', str(database),
+            server = subprocess.Popen([str(binary), 'serve', '--no-default-sources', '--pi-root', str(temporary / 'pi'), '--opencode-db', str(database),
                                        '--port', str(port), '--tokenization', 'heuristic'], stdout=log, stderr=log,
                                       env={**os.environ, 'HIGHWATER_NO_SESSION_CACHE': '1'})
             base = f'http://127.0.0.1:{port}'

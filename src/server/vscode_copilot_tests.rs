@@ -14,6 +14,7 @@ fn user_dir() -> PathBuf {
 
 fn vscode_only(user_dirs: Vec<PathBuf>) -> SourceSet {
     SourceSet {
+        searched: Vec::new(),
         pi_roots: Vec::new(),
         databases: Vec::new(),
         claude_roots: Vec::new(),
@@ -82,18 +83,14 @@ fn vscode_defaults_are_used_when_they_exist_unless_pi_is_explicit() {
     let defaults = [existing.clone(), missing];
 
     let sources = SourceSet::configured(
-        Vec::new(),
+        super::SourceArgs::default(),
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &defaults,
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("VS Code defaults");
@@ -102,36 +99,35 @@ fn vscode_defaults_are_used_when_they_exist_unless_pi_is_explicit() {
     let pi = home.join("pi");
     fs::create_dir_all(&pi).expect("Pi root");
     let pi_only = SourceSet::configured(
-        vec![pi.clone()],
+        super::SourceArgs {
+            session_root: vec![pi.clone()],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &defaults,
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("Pi only");
     assert!(pi_only.vscode_user_dirs.is_empty());
 
     let explicit = SourceSet::configured(
-        vec![pi],
+        super::SourceArgs {
+            session_root: vec![pi],
+            vscode_user_dir: vec![user_dir()],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        vec![user_dir()],
         &defaults,
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("explicit VS Code folder");

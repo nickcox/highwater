@@ -523,7 +523,9 @@ fn lexical_path(path: &Path) -> PathBuf {
 
 fn empty_source_args() -> server::SourceArgs {
     server::SourceArgs {
-        session_root: vec![],
+        pi_root: vec![],
+        no_default_sources: false,
+        session_root: Vec::new(),
         opencode_db: vec![],
         claude_root: vec![],
         vscode_user_dir: vec![],

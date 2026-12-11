@@ -57,6 +57,11 @@ describe.each(binaries)('real process: %s', (binary) => {
     };
     expect(list.sessions.length).toBeGreaterThan(0);
     expect(list.sessions.every((session) => session.harness === 'claude-code')).toBe(true);
+    const locations = await (await fetch(initial.baseUrl + '/api/source-locations')).json();
+    expect(locations.filter(({ paths }: { paths: string[] }) => paths.length > 0)).toEqual([
+      { label: 'Pi', option: '--pi-root', paths: [join(home, 'data', 'empty-pi-sessions')] },
+      { label: 'Claude Code', option: '--claude-root', paths: [join(home, '.claude', 'projects')] },
+    ]);
     await writePi(home);
     const next = await value.get(binary);
     expect(next.pid).not.toBe(initial.pid);
@@ -114,7 +119,12 @@ describe('process states', () => {
       const path = await executable(
         home,
         `if (process.argv.includes('--version')) console.log('highwater 0.7.0');
-else if (process.env.HIGHWATER_NO_SESSION_FIGURES === '1' &&
+else if (process.argv.includes('--pi-root')) {
+  console.error("error: unexpected argument '--pi-root' found");
+  process.exitCode = 2;
+}
+else if (process.argv.includes('--session-root') && !process.argv.includes('--no-default-sources') &&
+         process.env.HIGHWATER_NO_SESSION_FIGURES === '1' &&
          process.env.HIGHWATER_NO_SESSION_CACHE === undefined &&
          process.env.HIGHWATER_NO_PROMPT_SEARCH === undefined &&
          !process.argv.includes('--no-session-cache') &&

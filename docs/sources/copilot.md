@@ -6,7 +6,7 @@ The session format is not documented, but the Copilot app includes TypeScript de
 
 ## Where sessions are
 
-The app and the CLI keep their data under `$COPILOT_HOME` (default `~/.copilot`), which Highwater reads when it has a `session-state` folder. `--copilot-home` (repeatable) replaces that default, and an explicit `--session-root` turns it off, as it does for the other sources.
+The app and the CLI keep their data under `$COPILOT_HOME` (default `~/.copilot`), which Highwater reads when it has a `session-state` folder. `--copilot-home` (repeatable) replaces that default.
 
 - **Sessions:** `session-state/<session ID>/events.jsonl`, one folder per session. The app writes `client_name: github/autopilot` in the session's `workspace.yaml`, and the CLI `github/cli`; both are read the same way.
 - **Titles and folders:** `workspace.yaml` beside the event log, a flat list of `key: value` lines. Highwater reads `id`, `cwd`, `name` (the title), `client_name` and `created_at`, and only from a regular file, not a symbolic link. Highwater analyses the session again when `workspace.yaml` changes, for example when the session is renamed.

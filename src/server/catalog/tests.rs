@@ -67,7 +67,7 @@ impl TempRoot {
 #[test]
 fn recursive_discovery_preserves_canonical_identity_filtering_metadata_and_cancellation() {
     let temp = TempRoot::new();
-    let root = canonical_root(&temp.0).expect("canonical root");
+    let root = canonical_source(&temp.0, "--pi-root", false).expect("canonical root");
     let nested = root.join("nested");
     fs::create_dir(&nested).expect("nested directory");
     let header = "{\"cwd\":\"/tmp/project\",\"timestamp\":\"2026-01-02T03:04:00Z\"}\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\"}}\n";
@@ -110,8 +110,8 @@ fn recursive_discovery_preserves_canonical_identity_filtering_metadata_and_cance
         discover(&root, Some(&cancelled)),
         Err(ScanError::Cancelled)
     ));
-    assert!(canonical_root(&root.join("missing")).is_err());
-    assert!(canonical_root(&root.join("other_b.jsonl")).is_err());
+    assert!(canonical_source(&root.join("missing"), "--pi-root", false).is_err());
+    assert!(canonical_source(&root.join("other_b.jsonl"), "--pi-root", false).is_err());
 }
 
 #[test]
@@ -155,7 +155,7 @@ fn incomplete_header_references_do_not_include_file_paths() {
 #[test]
 fn pi_listing_reads_typed_prompt_and_caches_by_stamp() {
     let temp = TempRoot::new();
-    let root = canonical_root(&temp.0).unwrap();
+    let root = canonical_source(&temp.0, "--pi-root", false).unwrap();
     let path = root.join("session.jsonl");
     fs::write(&path, concat!(
         "{\"type\":\"session\",\"id\":\"prompt-test\"}\n",
@@ -293,7 +293,7 @@ fn pi_header_after_title_uses_native_identity_and_ignores_title() {
 #[test]
 fn pi_catalogue_waits_for_assistant_and_caches_unlisted_sessions() {
     let temp = TempRoot::new();
-    let root = canonical_root(&temp.0).unwrap();
+    let root = canonical_source(&temp.0, "--pi-root", false).unwrap();
     let path = root.join("session.jsonl");
     let prefix = "{\"type\":\"session\",\"id\":\"waiting\"}\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n";
     fs::write(&path, prefix).unwrap();

@@ -15,6 +15,7 @@ fn fixture_root() -> PathBuf {
 
 fn claude_only(roots: Vec<PathBuf>) -> SourceSet {
     SourceSet {
+        searched: Vec::new(),
         pi_roots: Vec::new(),
         databases: Vec::new(),
         claude_roots: roots,
@@ -349,18 +350,14 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
     let canonical = |path: PathBuf| fs::canonicalize(path).expect("canonical");
 
     let defaults = SourceSet::configured(
-        Vec::new(),
+        super::SourceArgs::default(),
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("default Claude Code root");
@@ -370,18 +367,14 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
     );
 
     let from_config = SourceSet::configured(
-        Vec::new(),
+        super::SourceArgs::default(),
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         Some(&configured),
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("CLAUDE_CONFIG_DIR root");
@@ -392,77 +385,73 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
 
     let pi = fs::canonicalize("fixtures/pi").expect("Pi fixtures");
     let pi_only = SourceSet::configured(
-        vec![pi.clone()],
+        super::SourceArgs {
+            session_root: vec![pi.clone()],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("Pi only");
     assert!(pi_only.claude_roots.is_empty());
 
     let explicit = SourceSet::configured(
-        vec![pi],
+        super::SourceArgs {
+            session_root: vec![pi],
+            claude_root: vec![fixture_root()],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        vec![fixture_root()],
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .expect("Pi and explicit Claude Code");
     assert_eq!(explicit.claude_roots, vec![fixture_root()]);
 
     assert!(SourceSet::configured(
-        Vec::new(),
+        super::SourceArgs {
+            claude_root: vec![directory.path().join("missing")],
+            ..Default::default()
+        },
         &super::sources::default_pi_roots(&home, |_| None),
-        Vec::new(),
-        vec![directory.path().join("missing")],
         &home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
     .is_err());
 
     let empty_home = directory.path().join("empty-home");
-    let error = SourceSet::configured(
-        Vec::new(),
+    let empty = SourceSet::configured(
+        super::SourceArgs::default(),
         &super::sources::default_pi_roots(&empty_home, |_| None),
-        Vec::new(),
-        Vec::new(),
         &empty_home,
         &data,
         None,
-        Vec::new(),
         &[],
-        Vec::new(),
         None,
-        Vec::new(),
+        None,
         None,
     )
-    .err()
-    .expect("nothing to read");
-    assert!(error.to_string().contains("--claude-root"));
+    .expect("a missing default location is not an error");
+    assert!(empty.claude_roots.is_empty());
+    let text = super::sources::empty_state_text(&empty.searched);
+    assert!(text.contains("--claude-root"));
+    assert!(text.contains(&empty_home.join(".claude/projects").display().to_string()));
 }
 
 #[tokio::test]

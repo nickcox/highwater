@@ -114,7 +114,7 @@ export class HighwaterProcess {
       await mkdir(empty, { recursive: true });
       piRoot = empty;
     }
-    const args = ['--session-root', piRoot];
+    const args = ['--pi-root', piRoot, '--no-default-sources'];
     if (this.options.legacyPi) return args;
     const claude = join(this.env.CLAUDE_CONFIG_DIR || join(this.home, '.claude'), 'projects');
     const codex = this.env.CODEX_HOME || join(this.home, '.codex');
@@ -254,7 +254,27 @@ export class HighwaterProcess {
       if (signal.aborted) abort();
     });
   }
-  private start(
+  private async start(
+    binary: string,
+    args: string[],
+    version: string,
+    key: string,
+  ): Promise<HighwaterServer> {
+    try {
+      return await this.spawnServer(binary, args, version, key);
+    } catch (error) {
+      // Explicit overrides can still run versions before --pi-root was added in 0.9.0.
+      if (
+        this.lifetime.signal.aborted ||
+        !semver.lt(version, '0.9.0') ||
+        !(error instanceof Error && error.message.includes("unexpected argument '--pi-root' found"))
+      ) {
+        throw error;
+      }
+      return this.spawnServer(binary, ['--session-root', args[1], ...args.slice(3)], version, key);
+    }
+  }
+  private spawnServer(
     binary: string,
     args: string[],
     version: string,

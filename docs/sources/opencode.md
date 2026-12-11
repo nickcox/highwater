@@ -4,7 +4,7 @@ How Highwater reads [OpenCode](https://github.com/anomalyco/opencode) sessions. 
 
 ## Where sessions are
 
-OpenCode keeps sessions in SQLite databases, `opencode.db` and `opencode-stable.db`, under `$XDG_DATA_HOME/opencode` (default `~/.local/share/opencode`), each with `-wal` and `-shm` files. Without source options, Highwater reads those that exist. `--opencode-db` (repeatable) replaces the default list, and `--session-root` on its own turns it off. If a database given with `--opencode-db` is missing, Highwater does not start.
+OpenCode keeps sessions in SQLite databases, `opencode.db` and `opencode-stable.db`, under `$XDG_DATA_HOME/opencode` (default `~/.local/share/opencode`), each with `-wal` and `-shm` files. Without source options, Highwater reads those that exist. `--opencode-db` (repeatable) replaces the default list. If a database given with `--opencode-db` is missing, Highwater does not start.
 
 Databases are opened read-only, never migrated or opened with a writable fallback. No credentials or account tables are queried, and referenced files and URLs are never fetched. An OpenCode session with no assistant message has nothing to chart and is not listed, though it is still validated. References are `opencode-…`, a hash of the native session ID, and contain no database path. The same native ID in two databases is ambiguous, and a request for it is rejected rather than choosing one copy.
 

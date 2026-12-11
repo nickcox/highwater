@@ -9,6 +9,7 @@ fn home() -> PathBuf {
 
 fn codex_only(homes: Vec<PathBuf>) -> SourceSet {
     SourceSet {
+        searched: Vec::new(),
         pi_roots: Vec::new(),
         databases: Vec::new(),
         claude_roots: Vec::new(),
@@ -167,26 +168,26 @@ fn codex_home_comes_from_the_flag_then_codex_home_then_the_home_folder() {
     let data = home_folder.join("data");
     let configured = |homes: Vec<PathBuf>, env: Option<&Path>, pi: Option<PathBuf>| {
         SourceSet::configured(
-            pi.into_iter().collect(),
+            super::SourceArgs {
+                session_root: pi.into_iter().collect(),
+                codex_home: homes,
+                ..Default::default()
+            },
             &super::sources::default_pi_roots(&home_folder, |_| None),
-            Vec::new(),
-            Vec::new(),
             &home_folder,
             &data,
             None,
-            Vec::new(),
             &[],
-            homes,
             env,
-            Vec::new(),
+            None,
             None,
         )
     };
 
-    assert!(
-        configured(Vec::new(), None, None).is_err(),
-        "no ~/.codex and nothing else configured"
-    );
+    assert!(configured(Vec::new(), None, None)
+        .expect("no locations exist")
+        .codex_homes
+        .is_empty());
     let default = home_folder.join(".codex");
     fs::create_dir_all(&default).expect("default home");
     assert_eq!(

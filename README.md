@@ -51,14 +51,16 @@ Without options, Highwater finds sessions in each tool's default location, when 
 
 | Source | Default location | Option |
 | --- | --- | --- |
-| Pi | `~/.pi/agent/sessions` (or Pi's configured session folder), and bb's Pi sessions | `--session-root <dir>` (repeatable) |
+| Pi | `~/.pi/agent/sessions` (or Pi's configured session folder), and bb's Pi sessions | `--pi-root <dir>` (repeatable) |
 | OpenCode | `opencode.db` and `opencode-stable.db` in `$XDG_DATA_HOME/opencode` (default `~/.local/share/opencode`) | `--opencode-db <file>` (repeatable) |
 | Claude Code | `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`) | `--claude-root <dir>` (repeatable) |
 | Codex | `$CODEX_HOME` (default `~/.codex`) | `--codex-home <dir>` (repeatable) |
 | Copilot app and CLI | `$COPILOT_HOME` (default `~/.copilot`) | `--copilot-home <dir>` (repeatable) |
-| VS Code Copilot Chat | VS Code's and VS Code Insiders' user data folders | `--vscode-user-dir <dir>` (repeatable) |
+| VS Code Copilot Chat | The `User` folders for VS Code and VS Code Insiders | `--vscode-user-dir <dir>` (repeatable; accepts `User` or its parent) |
 
-An option replaces that source's default, as in `highwater serve --claude-root <dir>`. `--session-root` on its own reads only Pi sessions. Add the other source options to include them too. Other options include `--port` (default 43123) and `--tokenization auto|strict|heuristic|off`. Use `--session-cache <path>` or `HIGHWATER_SESSION_CACHE` to choose the cache file for session figures and typed prompts. Use `--no-session-cache` or `HIGHWATER_NO_SESSION_CACHE=1` to keep the index in memory and compute figures on each start. Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable prompt indexing and search. Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to disable both prompt search and computing Cost, Model, Calls and Peak input. `highwater serve --help` lists all options.
+Each option replaces only that source's default. To read only the locations you specify, add `--no-default-sources`. If no sessions are found, the terminal and viewer list the locations checked and the options for changing them. Use `--port` to choose a different port (the default is 43123), or `--port 0` to choose a free one. Run `highwater serve --help` for more options.
+
+By default Highwater saves session figures and copies of your typed prompts in a local SQLite cache so you can search them. Use `--session-cache <path>` or `HIGHWATER_SESSION_CACHE` to choose the file. Use `--no-session-cache` or `HIGHWATER_NO_SESSION_CACHE=1` to keep the index in memory and compute figures on each start. Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable prompt indexing and search. Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to also skip computing Cost, Model, Calls and Peak input.
 
 Highwater rejects requests addressed to any name other than `127.0.0.1` or `localhost`, so other web pages cannot read session data through it.
 

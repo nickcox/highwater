@@ -6,7 +6,7 @@ Codex's session format is not documented. The rules here come from 326 local ses
 
 ## Where sessions are
 
-Codex keeps its data under `$CODEX_HOME` (default `~/.codex`), which Highwater reads when it exists. `--codex-home` (repeatable) replaces that default, and an explicit `--session-root` turns it off, as it does for the other sources.
+Codex keeps its data under `$CODEX_HOME` (default `~/.codex`), which Highwater reads when it exists. `--codex-home` (repeatable) replaces that default.
 
 - **Sessions:** `sessions/<year>/<month>/<day>/rollout-<start time>-<thread ID>.jsonl`. Finished sessions are usually compressed with zstd as `.jsonl.zst` (306 of 312 in the survey). Highwater decompresses them with the pure-Rust `ruzstd` decoder, frame by frame.
 - **Archived sessions:** `archived_sessions/`, with the same file names in one folder.

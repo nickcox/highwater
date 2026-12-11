@@ -15,6 +15,7 @@ fn home() -> PathBuf {
 
 fn copilot_only(homes: Vec<PathBuf>) -> SourceSet {
     SourceSet {
+        searched: Vec::new(),
         pi_roots: Vec::new(),
         databases: Vec::new(),
         claude_roots: Vec::new(),
@@ -76,25 +77,28 @@ fn copilot_home_comes_from_the_flag_then_copilot_home_then_the_home_folder() {
     let data = home_folder.join("data");
     let configured = |homes: Vec<PathBuf>, env: Option<&Path>, pi: Option<PathBuf>| {
         SourceSet::configured(
-            pi.into_iter().collect(),
+            super::SourceArgs {
+                session_root: pi.into_iter().collect(),
+                copilot_home: homes,
+                ..Default::default()
+            },
             &super::sources::default_pi_roots(&home_folder, |_| None),
-            Vec::new(),
-            Vec::new(),
             &home_folder,
             &data,
             None,
-            Vec::new(),
             &[],
-            Vec::new(),
             None,
-            homes,
             env,
+            None,
         )
     };
 
     // A Copilot folder without `session-state` (one that only holds settings) is not used.
     fs::create_dir_all(home_folder.join(".copilot")).expect("settings only");
-    assert!(configured(Vec::new(), None, None).is_err());
+    assert!(configured(Vec::new(), None, None)
+        .expect("no locations exist")
+        .copilot_homes
+        .is_empty());
     let default = home_folder.join(".copilot");
     fs::create_dir_all(default.join("session-state")).expect("default home");
     assert_eq!(

@@ -29,7 +29,9 @@ const CONFIG: AnalysisConfig = AnalysisConfig {
 pub(super) fn fixture_sessions() -> Vec<SessionFile> {
     let empty = tempfile::tempdir().expect("temporary folder");
     discover_sessions(SourceArgs {
-        session_root: vec![empty.path().to_path_buf()],
+        pi_root: vec![empty.path().to_path_buf()],
+        no_default_sources: true,
+        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: vec![PathBuf::from("fixtures/claude-code/projects")],
         vscode_user_dir: Vec::new(),
@@ -53,6 +55,8 @@ fn args(dir: Option<&str>) -> ReportArgs {
         tokenization: TokenizationArg::Heuristic,
         limit: 10,
         sources: SourceArgs {
+            pi_root: Vec::new(),
+            no_default_sources: false,
             session_root: Vec::new(),
             opencode_db: Vec::new(),
             claude_root: Vec::new(),
@@ -139,7 +143,9 @@ fn reads_are_compared_by_path_and_other_tools_by_their_arguments() {
 fn report_uses_the_readers_tool_actions() {
     let empty = tempfile::tempdir().expect("temporary folder");
     let sessions = discover_sessions(SourceArgs {
-        session_root: vec![empty.path().to_path_buf()],
+        pi_root: vec![empty.path().to_path_buf()],
+        no_default_sources: true,
+        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: Vec::new(),
         vscode_user_dir: Vec::new(),
@@ -712,7 +718,9 @@ fn modern_opencode_report_keeps_injected_context_in_the_request() {
 fn copilot_counts_linked_queued_prompts_at_their_own_turn() {
     let empty = tempfile::tempdir().unwrap();
     let session = discover_sessions(SourceArgs {
-        session_root: vec![empty.path().to_path_buf()],
+        pi_root: vec![empty.path().to_path_buf()],
+        no_default_sources: true,
+        session_root: Vec::new(),
         copilot_home: vec![PathBuf::from("fixtures/copilot/home")],
         ..args(None).sources
     })
@@ -1280,7 +1288,9 @@ fn a_fork_reports_only_its_own_turns_and_tool_runs() {
             .expect("modification time");
     }
     let sessions = discover_sessions(SourceArgs {
-        session_root: vec![root.path().to_path_buf()],
+        pi_root: vec![root.path().to_path_buf()],
+        no_default_sources: true,
+        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: Vec::new(),
         vscode_user_dir: Vec::new(),
@@ -1618,7 +1628,9 @@ fn report_text_does_not_count_failed_attempts_as_unrecorded() {
 fn a_session_report_counts_the_compactions_own_calls_and_their_cost() {
     let empty = tempfile::tempdir().expect("temporary folder");
     let sessions = discover_sessions(SourceArgs {
-        session_root: vec![empty.path().to_path_buf()],
+        pi_root: vec![empty.path().to_path_buf()],
+        no_default_sources: true,
+        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: Vec::new(),
         vscode_user_dir: Vec::new(),

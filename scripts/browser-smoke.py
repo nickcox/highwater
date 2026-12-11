@@ -37,7 +37,7 @@ def fixtures(source, folder, env):
     pi.mkdir(parents=True)
     run(['python3', 'scripts/generate-benchmark-session.py', '--case', 'small',
          '--output', pi / 'synthetic.jsonl'])
-    args = ['--session-root', pi]
+    args = ['--no-default-sources', '--pi-root', pi]
     if source == 'opencode':
         path = folder / 'store/opencode.db'
         database(path, [ROOT / 'fixtures/opencode' / name for name in

@@ -1,9 +1,9 @@
 //! Mixed local source discovery with per-source last-good catalogue retention.
 
 use super::{
-    catalog::{canonical_root, untitled_session_name, ScanError},
+    catalog::{canonical_source, untitled_session_name, ScanError},
     watcher::WatchSignals,
-    AppError, SessionFile,
+    AppError, SessionFile, SourceArgs,
 };
 use crate::{
     claude_code::{
@@ -35,7 +35,8 @@ use std::{
 #[cfg(test)]
 #[test]
 fn session_references_keep_their_existing_values() {
-    let root = canonical_root(Path::new("fixtures/pi")).expect("fixture root");
+    let root =
+        canonical_source(Path::new("fixtures/pi"), "--pi-root", false).expect("fixture root");
     let pi = super::catalog::discover(&root, None)
         .expect("Pi sessions")
         .into_iter()
@@ -77,7 +78,7 @@ fn session_references_keep_their_existing_values() {
 }
 
 pub(super) struct SourceSet {
-    /// Pi session folders: the user's own and bb's, or those given with `--session-root`.
+    /// Pi session folders: the user's own and bb's, or those given with `--pi-root`.
     pub pi_roots: Vec<PathBuf>,
     pub databases: Vec<PathBuf>,
     pub claude_roots: Vec<PathBuf>,
@@ -87,153 +88,149 @@ pub(super) struct SourceSet {
     pub codex_homes: Vec<PathBuf>,
     /// Copilot home folders, each holding `session-state`.
     pub copilot_homes: Vec<PathBuf>,
+    pub searched: Vec<SearchLocation>,
+}
+
+#[derive(Clone, serde::Serialize)]
+pub(super) struct SearchLocation {
+    label: &'static str,
+    option: &'static str,
+    paths: Vec<String>,
+}
+
+pub(super) fn empty_state_text(searched: &[SearchLocation]) -> String {
+    let mut lines = vec!["No local sessions found. Locations checked:".to_owned()];
+    for source in searched {
+        lines.push(format!("  {} ({}):", source.label, source.option));
+        if source.paths.is_empty() {
+            lines.push("    Not searched.".into());
+        }
+        lines.extend(source.paths.iter().map(|path| format!("    {path}")));
+    }
+    lines.push(format!(
+        "See {}/#run for help finding your sessions.",
+        env!("CARGO_PKG_REPOSITORY")
+    ));
+    lines.join("\n")
 }
 
 impl SourceSet {
-    /// An explicit `--session-root` is Pi only: it turns off the OpenCode, Claude Code,
-    /// VS Code, Codex and Copilot defaults unless their own flags are also given. `pi_defaults`
-    /// and `vscode_defaults` are the default folders for those sources; those that exist are
-    /// used.
     #[allow(clippy::too_many_arguments)]
     pub fn configured(
-        pi_roots: Vec<PathBuf>,
+        args: SourceArgs,
         pi_defaults: &[PathBuf],
-        databases: Vec<PathBuf>,
-        claude_roots: Vec<PathBuf>,
         home: &Path,
         data_home: &Path,
         claude_config_dir: Option<&Path>,
-        vscode_user_dirs: Vec<PathBuf>,
         vscode_defaults: &[PathBuf],
-        codex_homes: Vec<PathBuf>,
         codex_home_env: Option<&Path>,
-        copilot_homes: Vec<PathBuf>,
         copilot_home_env: Option<&Path>,
+        only: Option<Harness>,
     ) -> Result<Self, AppError> {
-        let explicit_pi = !pi_roots.is_empty();
-        let default_databases = databases.is_empty() && !explicit_pi;
-        let default_claude = claude_roots.is_empty() && !explicit_pi;
-        let pi_candidates = if explicit_pi {
-            pi_roots
-        } else {
-            pi_defaults
-                .iter()
-                .filter(|path| path.is_dir())
-                .cloned()
-                .collect()
-        };
-        let mut pi_roots = Vec::new();
-        for root in pi_candidates {
-            let root = canonical_root(&root)?;
-            if !pi_roots.contains(&root) {
-                pi_roots.push(root);
-            }
-        }
-        let candidates = if default_databases {
+        // The legacy option was ignored when the command selected a non-Pi harness.
+        let legacy = !args.session_root.is_empty() && only.is_none_or(|h| h == Harness::Pi);
+        let defaults_enabled = !legacy && !args.no_default_sources;
+        let mut searched = Vec::new();
+        let mut select =
+            |harness: Harness, option, explicit: Vec<PathBuf>, defaults: Vec<PathBuf>| {
+                let is_explicit = !explicit.is_empty();
+                let paths = if only.is_some_and(|h| h != harness) {
+                    Vec::new()
+                } else if !is_explicit {
+                    if defaults_enabled {
+                        defaults
+                    } else {
+                        Vec::new()
+                    }
+                } else {
+                    explicit
+                };
+                let file = harness == Harness::OpenCode;
+                let mut resolved = Vec::new();
+                let mut checked = Vec::new();
+                for path in paths {
+                    let path = if harness == Harness::VsCodeCopilot
+                        && path.join("User").is_dir()
+                        && !vscode_discovery::session_folders(&path)
+                            .iter()
+                            .any(|path| path.is_dir())
+                    {
+                        path.join("User")
+                    } else {
+                        path
+                    };
+                    checked.push(path.display().to_string());
+                    let available = match harness {
+                        Harness::OpenCode | Harness::ClaudeCode => path.exists(),
+                        Harness::Copilot => path.join("session-state").is_dir(),
+                        _ => path.is_dir(),
+                    };
+                    if is_explicit || available {
+                        let location = canonical_source(&path, option, file)?;
+                        if !resolved.contains(&location) {
+                            resolved.push(location);
+                        }
+                    }
+                }
+                searched.push(SearchLocation {
+                    label: harness.display_name(),
+                    option: if harness == Harness::Pi {
+                        "--pi-root"
+                    } else {
+                        option
+                    },
+                    paths: checked,
+                });
+                Ok::<_, AppError>(resolved)
+            };
+        let pi_roots = select(
+            Harness::Pi,
+            if legacy {
+                "--session-root"
+            } else {
+                "--pi-root"
+            },
+            if legacy {
+                args.session_root
+            } else {
+                args.pi_root
+            },
+            pi_defaults.to_vec(),
+        )?;
+        let databases = select(
+            Harness::OpenCode,
+            "--opencode-db",
+            args.opencode_db,
             ["opencode.db", "opencode-stable.db"]
-                .into_iter()
                 .map(|name| data_home.join("opencode").join(name))
-                .filter(|path| path.exists())
-                .collect()
-        } else {
-            databases
-        };
-        let mut identities = HashSet::new();
-        let mut databases = Vec::new();
-        for path in candidates {
-            let path = fs::canonicalize(path).map_err(|_| {
-                AppError::Message("configured opencode database cannot be read".into())
-            })?;
-            if !fs::metadata(&path)?.is_file() {
-                return Err(AppError::Message(
-                    "configured opencode database is not a file".into(),
-                ));
-            }
-            if identities.insert(path.clone()) {
-                databases.push(path);
-            }
-        }
-        let claude_candidates = if default_claude {
-            let default = claude_config_dir
+                .into(),
+        )?;
+        let claude_roots = select(
+            Harness::ClaudeCode,
+            "--claude-root",
+            args.claude_root,
+            vec![claude_config_dir
                 .map_or_else(|| home.join(".claude"), Path::to_path_buf)
-                .join("projects");
-            if default.exists() {
-                vec![default]
-            } else {
-                Vec::new()
-            }
-        } else {
-            claude_roots
-        };
-        let mut claude_roots = Vec::new();
-        for root in claude_candidates {
-            let root = canonical_root(&root)?;
-            if !claude_roots.contains(&root) {
-                claude_roots.push(root);
-            }
-        }
-        let vscode_candidates = if vscode_user_dirs.is_empty() && !explicit_pi {
-            vscode_defaults
-                .iter()
-                .filter(|path| path.is_dir())
-                .cloned()
-                .collect()
-        } else {
-            vscode_user_dirs
-        };
-        let mut vscode_user_dirs = Vec::new();
-        for folder in vscode_candidates {
-            let folder = canonical_root(&folder)?;
-            if !vscode_user_dirs.contains(&folder) {
-                vscode_user_dirs.push(folder);
-            }
-        }
-        let codex_candidates = if codex_homes.is_empty() && !explicit_pi {
-            let default = codex_home_env.map_or_else(|| home.join(".codex"), Path::to_path_buf);
-            if default.is_dir() {
-                vec![default]
-            } else {
-                Vec::new()
-            }
-        } else {
-            codex_homes
-        };
-        let mut codex_homes = Vec::new();
-        for folder in codex_candidates {
-            let folder = canonical_root(&folder)?;
-            if !codex_homes.contains(&folder) {
-                codex_homes.push(folder);
-            }
-        }
-        let copilot_candidates = if copilot_homes.is_empty() && !explicit_pi {
-            let default = copilot_home_env.map_or_else(|| home.join(".copilot"), Path::to_path_buf);
-            if default.join("session-state").is_dir() {
-                vec![default]
-            } else {
-                Vec::new()
-            }
-        } else {
-            copilot_homes
-        };
-        let mut copilot_homes = Vec::new();
-        for folder in copilot_candidates {
-            let folder = canonical_root(&folder)?;
-            if !copilot_homes.contains(&folder) {
-                copilot_homes.push(folder);
-            }
-        }
-        if pi_roots.is_empty()
-            && databases.is_empty()
-            && claude_roots.is_empty()
-            && vscode_user_dirs.is_empty()
-            && codex_homes.is_empty()
-            && copilot_homes.is_empty()
-        {
-            return Err(AppError::Message(
-                "no local sessions found; configure --session-root, --opencode-db, --claude-root, --vscode-user-dir, --codex-home or --copilot-home"
-                    .into(),
-            ));
-        }
+                .join("projects")],
+        )?;
+        let vscode_user_dirs = select(
+            Harness::VsCodeCopilot,
+            "--vscode-user-dir",
+            args.vscode_user_dir,
+            vscode_defaults.to_vec(),
+        )?;
+        let codex_homes = select(
+            Harness::Codex,
+            "--codex-home",
+            args.codex_home,
+            vec![codex_home_env.map_or_else(|| home.join(".codex"), Path::to_path_buf)],
+        )?;
+        let copilot_homes = select(
+            Harness::Copilot,
+            "--copilot-home",
+            args.copilot_home,
+            vec![copilot_home_env.map_or_else(|| home.join(".copilot"), Path::to_path_buf)],
+        )?;
         Ok(Self {
             pi_roots,
             databases,
@@ -241,6 +238,7 @@ impl SourceSet {
             vscode_user_dirs,
             codex_homes,
             copilot_homes,
+            searched,
         })
     }
 }

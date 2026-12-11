@@ -20,7 +20,8 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
 #[command(
     version,
     about,
-    override_usage = "highwater [COMMAND]",
+    override_usage = "highwater [SERVE OPTIONS] | highwater <COMMAND>",
+    after_help = "Run 'highwater serve --help' to see options for starting the viewer.",
     args_conflicts_with_subcommands = true
 )]
 struct Cli {
@@ -40,14 +41,21 @@ enum Command {
     Report(report::ReportArgs),
     /// Inspect a session's turns or context items.
     Session(report::SessionArgs),
-    /// Print the text of one context item from a session (legacy alias).
-    #[command(hide = true)]
-    Show(report::ShowArgs),
     /// Print or install the agent skill that uses `report` and `session`.
     Skill(report::SkillArgs),
 }
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+fn main() -> std::process::ExitCode {
+    match run() {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run() -> Result<(), Box<dyn std::error::Error>> {
     let command = Cli::command().mut_args(|arg| arg.hide(true));
     let cli = Cli::from_arg_matches(&command.get_matches()).unwrap_or_else(|error| error.exit());
     let serve = match cli.command {
@@ -55,7 +63,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Some(Command::Serve(args)) => args,
         Some(Command::Report(args)) => return report::run(args),
         Some(Command::Session(args)) => return report::session(args),
-        Some(Command::Show(args)) => return report::show(args),
         Some(Command::Skill(args)) => return report::skill(args),
     };
     // Clap treats a false environment value as present when checking argument conflicts.
@@ -97,7 +104,7 @@ mod tests {
     #[test]
     fn options_are_accepted_only_by_the_commands_that_use_them() {
         assert!(parse(&["report", "--claude-root", "x", "--last", "3"]).is_ok());
-        assert!(parse(&["show", "session", "item", "--codex-home", "x"]).is_ok());
+        assert!(parse(&["show", "session", "item", "--codex-home", "x"]).is_err());
         assert!(parse(&["session", "show", "session", "item", "--lines", "1..2"]).is_ok());
         for sort in ["order", "cost", "calls"] {
             assert!(parse(&[
@@ -111,7 +118,7 @@ mod tests {
                 "--offset",
                 "1",
                 "--json",
-                "--session-root",
+                "--pi-root",
                 "x"
             ])
             .is_ok());

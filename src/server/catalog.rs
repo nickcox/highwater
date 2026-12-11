@@ -257,16 +257,31 @@ impl SessionCatalog {
     }
 }
 
-pub(super) fn canonical_root(root: &Path) -> Result<PathBuf, AppError> {
-    let canonical = fs::canonicalize(root).map_err(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            AppError::Message("session root does not exist".into())
-        } else {
-            AppError::Io(error)
-        }
-    })?;
-    if !fs::metadata(&canonical)?.is_dir() {
-        return Err(AppError::Message("session root is not a directory".into()));
+pub(super) fn canonical_source(path: &Path, option: &str, file: bool) -> Result<PathBuf, AppError> {
+    use std::io::ErrorKind;
+    let noun = if file { "file" } else { "folder" };
+    let prefix = || format!("{option} {}", path.display());
+    let explain = |error: std::io::Error| {
+        let message = match error.kind() {
+            ErrorKind::NotFound => format!("{noun} does not exist. Check the path and try again."),
+            ErrorKind::PermissionDenied => {
+                format!("permission denied. Check that Highwater can read this {noun}.")
+            }
+            _ => format!("could not read {noun}: {error}. Check the path and try again."),
+        };
+        AppError::Message(format!("{}: {message}", prefix()))
+    };
+    let canonical = fs::canonicalize(path).map_err(explain)?;
+    let metadata = fs::metadata(&canonical).map_err(explain)?;
+    if !(if file {
+        metadata.is_file()
+    } else {
+        metadata.is_dir()
+    }) {
+        return Err(AppError::Message(format!(
+            "{}: not a {noun}. Give the path to a {noun} instead.",
+            prefix()
+        )));
     }
     Ok(canonical)
 }
