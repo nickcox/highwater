@@ -54,7 +54,6 @@ fn response(size: usize) -> Arc<CachedResponse> {
     Arc::new(CachedResponse {
         body: bytes::Bytes::from(vec![b'x'; size]),
         etag: "\"test\"".into(),
-        approximate_bytes: size,
     })
 }
 #[derive(Default)]

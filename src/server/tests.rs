@@ -432,7 +432,6 @@ async fn response_body(response: axum::response::Response) -> Vec<u8> {
 fn cached_response(analysis: &Analysis) -> Arc<CachedResponse> {
     let body = serde_json::to_vec(analysis).expect("analysis JSON");
     Arc::new(CachedResponse {
-        approximate_bytes: body.len(),
         body: bytes::Bytes::from(body),
         etag: "\"test\"".into(),
     })
@@ -440,7 +439,6 @@ fn cached_response(analysis: &Analysis) -> Arc<CachedResponse> {
 
 fn sized_response(size: usize) -> Arc<CachedResponse> {
     Arc::new(CachedResponse {
-        approximate_bytes: size,
         body: bytes::Bytes::from(vec![b'x'; size]),
         etag: "\"test\"".into(),
     })

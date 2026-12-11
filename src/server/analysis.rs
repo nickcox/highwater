@@ -77,7 +77,6 @@ struct DatabaseFlightKey {
 pub(super) struct CachedResponse {
     pub body: bytes::Bytes,
     pub etag: String,
-    pub approximate_bytes: usize,
 }
 #[derive(Debug)]
 pub(super) struct CachedEntry {
@@ -137,16 +136,14 @@ impl AnalysisState {
         Some(Arc::clone(&cached.response))
     }
     pub fn insert(&mut self, key: AnalysisCacheKey, response: Arc<CachedResponse>) {
-        if response.approximate_bytes > self.byte_capacity {
+        if response.body.len() > self.byte_capacity {
             return;
         }
         if let Some(previous) = self.entries.remove(&key) {
-            self.bytes = self
-                .bytes
-                .saturating_sub(previous.response.approximate_bytes);
+            self.bytes = self.bytes.saturating_sub(previous.response.body.len());
         }
         self.clock = self.clock.saturating_add(1);
-        self.bytes = self.bytes.saturating_add(response.approximate_bytes);
+        self.bytes = self.bytes.saturating_add(response.body.len());
         self.entries.insert(
             key,
             CachedEntry {
@@ -164,7 +161,7 @@ impl AnalysisState {
                 break;
             };
             if let Some(entry) = self.entries.remove(&oldest) {
-                self.bytes = self.bytes.saturating_sub(entry.response.approximate_bytes);
+                self.bytes = self.bytes.saturating_sub(entry.response.body.len());
                 self.evictions = self.evictions.saturating_add(1);
             }
         }
@@ -334,7 +331,6 @@ impl AnalysisService {
             source::analyze_reconstructed(replay, config).map_err(FlightError::Analysis)?;
         let body = serialize_analysis(&mut analysis, locator.compact_previews)?;
         let response = Arc::new(CachedResponse {
-            approximate_bytes: body.len(),
             body: bytes::Bytes::from(body),
             etag: etag_for_key(&key),
         });
@@ -410,20 +406,7 @@ impl AnalysisService {
         if start {
             self.start(file_key, locator, config, Arc::clone(&flight));
         }
-        let mut receiver = flight.result.subscribe();
-        let current = receiver.borrow().clone();
-        if let Some(result) = current {
-            return result;
-        }
-        receiver
-            .changed()
-            .await
-            .map_err(|_| Arc::new(FlightError::Unavailable))?;
-        let result = receiver
-            .borrow()
-            .clone()
-            .ok_or_else(|| Arc::new(FlightError::Unavailable))?;
-        result
+        wait_for_flight(flight).await
     }
 
     fn start(
@@ -595,7 +578,6 @@ pub(super) fn execute_analysis(
             analysis.model_calls.len(), analysis.context_items.len(), analysis.context_items.iter().map(|item| item.presence_call_count).sum::<usize>());
     }
     Ok(Arc::new(CachedResponse {
-        approximate_bytes: body.len(),
         body: bytes::Bytes::from(body),
         etag: etag_for_key(&AnalysisCacheKey::File(response_key)),
     }))
