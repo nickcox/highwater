@@ -26,36 +26,33 @@ const sha = (bytes: Buffer) => createHash('sha256').update(bytes).digest('hex');
 
 /** Only the pinned release's digests are trusted, including for cached files. */
 export class BinaryProvisioner {
-  private readonly pending = new Map<string, Promise<string>>();
+  private pending: Promise<string> | null = null;
+  private readonly platform: string;
+  private readonly release: BinaryRelease;
   constructor(
     private readonly dataDir: string,
     private readonly options: ProvisionOptions = {},
-  ) {}
+  ) {
+    this.platform = `${options.platform ?? process.platform}-${options.arch ?? process.arch}`;
+    this.release = options.release ?? pinnedRelease;
+  }
 
   // This signal belongs to the worker lifetime, not an individual RPC caller.
   async get(signal: AbortSignal): Promise<string> {
     signal.throwIfAborted();
-    const platform = `${this.options.platform ?? process.platform}-${this.options.arch ?? process.arch}`;
-    const release = this.options.release ?? pinnedRelease;
+    const { platform, release } = this;
     if (!(platform in release.platforms))
       throw new Error(
         `No pinned Highwater binary is available for ${platform}. Set Highwater binary to an explicit executable.`,
       );
-    const key = JSON.stringify([this.dataDir, platform, release]);
-    let work = this.pending.get(key);
-    if (!work) {
-      work = this.ensure(platform, release, signal);
-      this.pending.set(key, work);
-      void work
-        .finally(() => {
-          if (this.pending.get(key) === work) this.pending.delete(key);
-        })
-        .catch(() => {});
-    }
+    this.pending ??= this.ensure(signal).finally(() => {
+      this.pending = null;
+    });
     // Join cleanup on lifetime cancellation before the worker exits.
-    return work;
+    return this.pending;
   }
-  private paths(platform: string, release: BinaryRelease) {
+  private paths() {
+    const { platform, release } = this;
     const asset = release.platforms[platform as keyof typeof release.platforms];
     if (
       !/^\d+\.\d+\.\d+$/.test(release.version) ||
@@ -115,12 +112,8 @@ export class BinaryProvisioner {
       throw error;
     }
   }
-  private async cached(
-    platform: string,
-    release: BinaryRelease,
-    signal: AbortSignal,
-  ): Promise<string | null> {
-    const paths = this.paths(platform, release);
+  private async cached(signal: AbortSignal): Promise<string | null> {
+    const paths = this.paths();
     try {
       for (const directory of [join(this.dataDir, 'binaries'), paths.parent, paths.destination]) {
         const info = await lstat(directory);
@@ -147,19 +140,15 @@ export class BinaryProvisioner {
     await chmod(paths.binary, 0o700);
     return paths.binary;
   }
-  private async ensure(
-    platform: string,
-    release: BinaryRelease,
-    signal: AbortSignal,
-  ): Promise<string> {
-    const current = await this.cached(platform, release, signal);
+  private async ensure(signal: AbortSignal): Promise<string> {
+    const current = await this.cached(signal);
     if (current) return current;
     const bounded = AbortSignal.any([
       signal,
       AbortSignal.timeout(this.options.timeoutMs ?? 20_000),
     ]);
     try {
-      return await this.install(platform, release, bounded);
+      return await this.install(bounded);
     } catch (error) {
       signal.throwIfAborted();
       const detail = bounded.aborted
@@ -226,13 +215,10 @@ export class BinaryProvisioner {
     }
     throw new Error('Highwater download exceeded the redirect limit.');
   }
-  private async install(
-    platform: string,
-    release: BinaryRelease,
-    signal: AbortSignal,
-  ): Promise<string> {
-    const paths = this.paths(platform, release);
-    const url = `https://github.com/nickcox/highwater/releases/download/v${release.version}/${paths.directory}.${paths.asset.format}`;
+  private async install(signal: AbortSignal): Promise<string> {
+    const paths = this.paths();
+    const { version } = this.release;
+    const url = `https://github.com/nickcox/highwater/releases/download/v${version}/${paths.directory}.${paths.asset.format}`;
     const archive = await this.download(url, paths.asset.archiveBytes, signal);
     if (sha(archive) !== paths.asset.archiveSha256)
       throw new Error('Highwater archive checksum did not match the pinned release.');
@@ -271,12 +257,12 @@ export class BinaryProvisioner {
         }
       }
       await waitFor(
-        this.options.validate?.(join(stage, paths.executable), release.version, signal) ??
+        this.options.validate?.(join(stage, paths.executable), version, signal) ??
           Promise.resolve(),
         signal,
       );
       signal.throwIfAborted();
-      const concurrent = await this.cached(platform, release, signal);
+      const concurrent = await this.cached(signal);
       if (concurrent) return concurrent;
       try {
         quarantine = paths.destination + '.invalid-' + randomUUID();
@@ -288,7 +274,7 @@ export class BinaryProvisioner {
       try {
         await rename(stage, paths.destination);
       } catch (error) {
-        if (!(await this.cached(platform, release, signal))) throw error;
+        if (!(await this.cached(signal))) throw error;
       }
       return paths.binary;
     } finally {

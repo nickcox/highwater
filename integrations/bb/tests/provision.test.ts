@@ -270,6 +270,19 @@ describe('binary provisioning', () => {
       ),
     ).toEqual([]);
   });
+  it('shares pending provisioning and retries after a failed download', async () => {
+    const f = await fixture();
+    const fetcher = downloader(f.archive).mockRejectedValueOnce(new Error('offline'));
+    const p = provisioner(await directory(), f.release, fetcher);
+    const owner = signal();
+    const first = p.get(owner);
+    const second = p.get(owner);
+    const results = await Promise.allSettled([first, second]);
+    expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(await readFile(await p.get(owner))).toEqual(f.bytes);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
   it('rechecks cached bytes and repairs corruption; symlinks are never executed', async () => {
     const home = await directory();
     const f = await fixture();
