@@ -500,10 +500,11 @@ async fn run_with_watcher(
         println!("{}", sources::empty_state_text(&sources.searched));
     }
 
-    let catalog = Arc::new(SessionCatalog::new(
+    let catalog = Arc::new(SessionCatalog::with_figures(
         generation.clone(),
         sessions,
         !signals.sources_degraded.load(Ordering::Acquire),
+        !args.no_session_figures,
     ));
     let (live_state, _live_receiver) = watch::channel(LiveState {
         generation: generation.clone(),

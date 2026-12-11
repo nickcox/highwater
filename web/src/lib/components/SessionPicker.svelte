@@ -4,18 +4,27 @@
 
 <script lang="ts">
   import { tick } from 'svelte';
-  import type { SessionListItem } from '../api/client';
+  import type { FiguresProgress, SessionListItem } from '../api/client';
   import { sessionLabels } from '../session-label';
   import SessionBrowser from './SessionBrowser.svelte';
-  import { restore, storageKey, activeFilters, projects, printableKey } from '../session-browser';
+  import {
+    restore,
+    storageKey,
+    activeFilters,
+    projects,
+    printableKey,
+    withoutFigureControls,
+  } from '../session-browser';
   let {
     sessions,
     promptRevision = '',
+    figures,
     selectedId,
     onSelect,
   }: {
     sessions: SessionListItem[];
     promptRevision?: string;
+    figures?: FiguresProgress;
     selectedId: string | null;
     onSelect: (id: string) => void;
   } = $props();
@@ -53,7 +62,9 @@
   let selected = $derived(unique.find((s) => s.id === selectedId));
   let labels = $derived(sessionLabels(unique, browserState.harness === 'all'));
   let label = $derived(selected ? labels.get(selected.id)! : 'Choose a session');
-  let count = $derived(activeFilters(browserState));
+  let count = $derived(
+    activeFilters(figures?.enabled === false ? withoutFigureControls(browserState) : browserState),
+  );
   $effect(() => {
     if (
       unique.length &&
@@ -116,6 +127,7 @@
       sessions={unique}
       bind:browserState
       {promptRevision}
+      {figures}
       {promptSearchOff}
       onPromptSearchOff={() => (promptSearchUnavailable = promptRevision)}
       {selectedId}

@@ -3,6 +3,7 @@ import {
   ApiError,
   fetchAnalysis,
   fetchSessions,
+  type FiguresProgress,
   type LiveAvailability,
   type SessionListItem,
 } from '../api/client';
@@ -18,6 +19,7 @@ import type { IndexedAnalysis } from '../types';
 export interface SessionControllerSnapshot {
   sessions: SessionListItem[];
   promptRevision: string;
+  figures?: FiguresProgress;
   selectedSessionId: string | null;
   indexed: IndexedAnalysis | null;
   loading: boolean;
@@ -258,6 +260,7 @@ export function createSessionController(
           );
         update({
           sessions: result.sessions,
+          figures: result.figures,
           promptRevision: `${result.generation}:${result.promptRevision ?? ''}`,
         });
         listInitialized = true;

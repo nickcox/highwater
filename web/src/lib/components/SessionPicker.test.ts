@@ -355,6 +355,59 @@ it('keeps keyboard selection on the same session when call figures reorder the r
   expect(onSelect).toHaveBeenCalledWith('codex-two');
 });
 
+it('shows figures progress, unavailable values and the reason for a partial total', async () => {
+  const rows = [
+    session('parent', {
+      calls: { count: 2, peakInput: 100, models: [] },
+      total: {
+        kind: 'estimate',
+        summary: {
+          billed: { low: 1, high: 1, calls: 1 },
+          apiEquivalent: { low: null, high: null, calls: 0 },
+          unknownCalls: 1,
+          failedAttemptCalls: 0,
+        },
+      },
+    }),
+    session('child', { parentReference: 'parent', calls: null, total: null }),
+    session('unavailable', { calls: null, total: null }),
+    session('pending'),
+  ];
+  const props = {
+    sessions: rows,
+    selectedId: null,
+    onSelect: vi.fn(),
+    figures: { enabled: true, checked: 3, total: 4 },
+  };
+  const { rerender } = render(SessionPicker, { props });
+  await fireEvent.click(button());
+  expect(screen.getByText('Figures checked for 3 of 4 sessions.')).toBeVisible();
+  expect(screen.getByRole('row', { name: /^pending/ })).toHaveTextContent('Pending');
+  expect(screen.getByRole('row', { name: /^unavailable/ })).toHaveTextContent('Unavailable');
+  const parent = screen.getByRole('row', { name: /^parent/ });
+  expect(parent).toHaveAccessibleName(/\(Partial\)/);
+  expect(parent).toHaveAccessibleDescription(
+    /Includes 1 child session.*1 call without a price.*1 session without cost figures/,
+  );
+  expect(screen.getByText(/Includes 1 child session.*1 call without a price/)).toBeVisible();
+  await fireEvent.change(screen.getByRole('combobox', { name: 'Cost' }), {
+    target: { value: 'unknown' },
+  });
+  expect(screen.queryByRole('row', { name: /^pending/ })).not.toBeInTheDocument();
+  await fireEvent.click(screen.getByRole('button', { name: /^Cost/ }));
+  await rerender({ ...props, figures: { enabled: false, checked: 0, total: 4 } });
+  expect(screen.getByText('Session figures are off (--no-session-figures).')).toBeVisible();
+  for (const name of ['Cost', 'Model', 'Calls', 'Peak input']) {
+    expect(screen.queryByRole('columnheader', { name })).not.toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name })).not.toBeInTheDocument();
+  }
+  expect(screen.getByRole('columnheader', { name: /Last changed/ })).toHaveAttribute(
+    'aria-sort',
+    'descending',
+  );
+  expect(screen.getByRole('row', { name: /^pending/ })).not.toHaveTextContent('Pending');
+});
+
 it('orders the filter controls with a hidden search label first', async () => {
   setup();
   await fireEvent.click(button());

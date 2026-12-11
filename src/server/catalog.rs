@@ -26,6 +26,7 @@ pub(super) struct CatalogSnapshot {
     pub(super) generation: String,
     pub(super) revision: u64,
     pub(super) prompt_revision: u64,
+    pub(super) figures_enabled: bool,
     pub(super) sessions: Arc<[SessionFile]>,
     pub(super) complete: bool,
     pub(super) total_keys: Arc<HashMap<SessionLocator, TotalKey>>,
@@ -60,12 +61,23 @@ pub(super) struct SessionCatalog {
 }
 
 impl SessionCatalog {
+    #[cfg(test)]
     pub(super) fn new(generation: String, sessions: Vec<SessionFile>, complete: bool) -> Self {
+        Self::with_figures(generation, sessions, complete, true)
+    }
+
+    pub(super) fn with_figures(
+        generation: String,
+        sessions: Vec<SessionFile>,
+        complete: bool,
+        figures_enabled: bool,
+    ) -> Self {
         Self {
             snapshot: RwLock::new(CatalogSnapshot {
                 generation,
                 revision: 0,
                 prompt_revision: 0,
+                figures_enabled,
                 complete,
                 total_keys: Arc::new(total_keys(&sessions)),
                 totals: Arc::default(),

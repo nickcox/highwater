@@ -16,7 +16,7 @@ export interface SessionListItem {
   forkedFromReference?: string;
   /** A Claude Code subagent's type, such as `statusline-setup`. */
   subagentType?: string;
-  /** Absent before a lookup or for unsupported sources; null if no total is available. */
+  /** Absent before a lookup, or when figures are off; null if no total is available. */
   total?: { kind: 'estimate'; summary: CostTotals } | null;
   /** The calls the session summary counts. Absent before a lookup; null if not available. */
   calls?: {
@@ -30,10 +30,17 @@ export interface SessionListItem {
 
 export type LiveAvailability = 'active' | 'degraded';
 
+export interface FiguresProgress {
+  enabled: boolean;
+  checked: number;
+  total: number;
+}
+
 export interface SessionListResult {
   status: 'ok' | 'notModified';
   sessions: SessionListItem[] | null;
   promptRevision?: string;
+  figures?: FiguresProgress;
   etag: string | null;
   generation: string;
   revision: bigint;
@@ -157,8 +164,11 @@ export async function fetchSessions(
   if (response.status === 304) {
     return { ...metadata, status: 'notModified', sessions: null };
   }
-  const body = await responseJson<Pick<SessionListResult, 'sessions' | 'promptRevision'>>(response);
-  return { ...metadata, status: 'ok', ...body };
+  const { sessions, promptRevision, figures } =
+    await responseJson<Pick<SessionListResult, 'sessions' | 'promptRevision' | 'figures'>>(
+      response,
+    );
+  return { ...metadata, status: 'ok', sessions, promptRevision, figures };
 }
 
 export interface PromptSearchResult {

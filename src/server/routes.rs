@@ -98,7 +98,15 @@ mod tests;
 #[serde(rename_all = "camelCase")]
 struct SessionList<'a> {
     prompt_revision: String,
+    figures: FiguresProgress,
     sessions: Vec<ListedSession<'a>>,
+}
+
+#[derive(Serialize)]
+struct FiguresProgress {
+    enabled: bool,
+    checked: usize,
+    total: usize,
 }
 
 #[derive(Serialize)]
@@ -147,21 +155,36 @@ fn list_response(
             .body(axum::body::Body::empty())
             .map_err(AppError::ResponseBuild);
     }
+    let mut checked = 0;
+    let sessions = snapshot
+        .sessions
+        .iter()
+        .map(|session| {
+            let (total, calls) = if !snapshot.figures_enabled {
+                (None, None)
+            } else if let Some(key) = snapshot.total_keys.get(session.source_locator()) {
+                checked += usize::from(snapshot.totals.contains_key(key));
+                let figures = snapshot.figures(key);
+                (figures.map(|row| &row.cost), figures.map(|row| &row.calls))
+            } else {
+                checked += 1;
+                (Some(&None), Some(&None))
+            };
+            ListedSession {
+                session,
+                total,
+                calls,
+            }
+        })
+        .collect();
     let body = serde_json::to_vec(&SessionList {
         prompt_revision: snapshot.prompt_revision.to_string(),
-        sessions: snapshot
-            .sessions
-            .iter()
-            .map(|session| {
-                let totals =
-                    super::totals::TotalKey::of(session).and_then(|key| snapshot.figures(&key));
-                ListedSession {
-                    session,
-                    total: totals.map(|totals| &totals.cost),
-                    calls: totals.map(|totals| &totals.calls),
-                }
-            })
-            .collect(),
+        figures: FiguresProgress {
+            enabled: snapshot.figures_enabled,
+            checked,
+            total: snapshot.sessions.len(),
+        },
+        sessions,
     })
     .map_err(AppError::Serialization)?;
     builder = builder

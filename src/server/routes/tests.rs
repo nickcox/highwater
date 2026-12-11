@@ -97,6 +97,7 @@ async fn exact_comma_separated_etags_keep_header_and_body_parity() {
 async fn catalogue_etags_track_generation_and_revision_while_availability_headers_stay_current() {
     let mut snapshot = CatalogSnapshot {
         prompt_revision: 0,
+        figures_enabled: true,
         generation: "first-generation".into(),
         revision: 4,
         sessions: Arc::from(Vec::<SessionFile>::new()),
@@ -112,7 +113,8 @@ async fn catalogue_etags_track_generation_and_revision_while_availability_header
     assert_eq!(response.headers()["X-Highwater-Catalog-Revision"], "4");
     assert_eq!(
         body(response).await,
-        br#"{"promptRevision":"0","sessions":[]}"#.as_slice()
+        br#"{"promptRevision":"0","figures":{"enabled":true,"checked":0,"total":0},"sessions":[]}"#
+            .as_slice()
     );
     let response = list_response(&snapshot, LiveAvailability::Degraded, &headers)
         .expect("conditional degraded list");

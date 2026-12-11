@@ -1,5 +1,10 @@
 <script lang="ts">
-  import { fetchPromptSearch, type PromptSearchResult, type SessionListItem } from '../api/client';
+  import {
+    fetchPromptSearch,
+    type FiguresProgress,
+    type PromptSearchResult,
+    type SessionListItem,
+  } from '../api/client';
   import {
     activeFilters,
     printableKey,
@@ -15,6 +20,8 @@
     branchTooltip,
     tooltip,
     formatDuration,
+    isFigureSort,
+    withoutFigureControls,
     type SessionBrowserState,
   } from '../session-browser';
   import { formatSessionTime, harnessName } from '../session-label';
@@ -23,6 +30,7 @@
     sessions,
     browserState = $bindable(),
     promptRevision,
+    figures,
     promptSearchOff,
     onPromptSearchOff,
     selectedId,
@@ -33,6 +41,7 @@
     sessions: SessionListItem[];
     browserState: SessionBrowserState;
     promptRevision: string;
+    figures?: FiguresProgress;
     promptSearchOff: boolean;
     onPromptSearchOff: () => void;
     selectedId: string | null;
@@ -52,14 +61,17 @@
   let promptFailed = $state(false);
   let lastQuery: string | undefined;
   let queryActive = $derived(!!browserState.search.trim());
-  let filterCount = $derived(activeFilters(browserState));
+  let figuresEnabled = $derived(figures?.enabled !== false);
+  let viewState = $derived(figuresEnabled ? browserState : withoutFigureControls(browserState));
+  let activeSort = $derived(viewState.sort);
+  let filterCount = $derived(activeFilters(viewState));
   let promptResult = $derived(
     promptMatch?.text === browserState.search ? promptMatch?.result : undefined,
   );
   let entries = $derived(
     browserEntries(
       sessions,
-      browserState,
+      viewState,
       undefined,
       promptMatch?.text === browserState.search ? promptMatch?.snippets : undefined,
     ),
@@ -112,6 +124,11 @@
   let activeId = $derived(entries[index]?.session.id);
   const rowId = (sessionId: string) => `${id}-row-${sessionId}`;
   const snippetId = (sessionId: string) => `${id}-snippet-${sessionId}`;
+  const figuresNoteId = (sessionId: string) => `${id}-figures-${sessionId}`;
+  const figurePlaceholder = (calls: SessionListItem['calls']) =>
+    calls === undefined ? 'Pending' : 'Unavailable';
+  const costLabel = (value: string) =>
+    value === 'Unknown' || value === 'Pending' ? `Cost ${value.toLowerCase()}` : value;
   $effect(() => {
     const target = activeId;
     // Track row movement too, so a reorder keeps the highlighted row in view.
@@ -127,8 +144,8 @@
     browserState.sort = {
       key,
       direction:
-        browserState.sort.key === key
-          ? browserState.sort.direction === 'asc'
+        activeSort.key === key
+          ? activeSort.direction === 'asc'
             ? 'desc'
             : 'asc'
           : ['title', 'project', 'harness', 'model'].includes(key)
@@ -187,12 +204,16 @@
     columns.find((c) => c.key === key)!.hide;
   const numeric = ['calls', 'peak', 'cost'];
   let visibleColumns = $derived(
-    columns.filter((c) => c.key !== 'harness' || browserState.harness === 'all'),
+    columns.filter(
+      (c) =>
+        (c.key !== 'harness' || browserState.harness === 'all') &&
+        (figuresEnabled || !isFigureSort(c.key)),
+    ),
   );
-  let sortColumn = $derived(visibleColumns.find((c) => c.key === browserState.sort.key));
+  let sortColumn = $derived(visibleColumns.find((c) => c.key === activeSort.key));
   const extraSorts = { started: 'Started', size: 'File size', harness: 'Harness' } as const;
   let sortLabel = $derived(
-    sortColumn?.label ?? extraSorts[browserState.sort.key as keyof typeof extraSorts],
+    sortColumn?.label ?? extraSorts[activeSort.key as keyof typeof extraSorts],
   );
 </script>
 
@@ -264,15 +285,15 @@
             </option>{/each}
         </select>
       </label>
-      <label>
-        Model<select aria-label="Model" bind:value={browserState.model}>
-          <option value={null}>All models</option>{#each models(sessions) as m}<option
-              value={m.model}
-            >
-              {m.model} ({m.count})
-            </option>{/each}
-        </select>
-      </label>
+      {#if figuresEnabled}<label>
+          Model<select aria-label="Model" bind:value={browserState.model}>
+            <option value={null}>All models</option>{#each models(sessions) as m}<option
+                value={m.model}
+              >
+                {m.model} ({m.count})
+              </option>{/each}
+          </select>
+        </label>{/if}
       <label>
         Changed<select aria-label="Changed" bind:value={browserState.changed}>
           <option value="any">Any time</option><option value="today">
@@ -282,15 +303,15 @@
             </option>{/each}
         </select>
       </label>
-      <label>
-        Cost<select aria-label="Cost" bind:value={browserState.cost}>
-          <option value="any">Any cost</option>{#each [1, 5, 20] as amount}<option
-              value={`over${amount}`}
-            >
-              Over ${amount}
-            </option>{/each}<option value="unknown">Cost unknown</option>
-        </select>
-      </label>
+      {#if figuresEnabled}<label>
+          Cost<select aria-label="Cost" bind:value={browserState.cost}>
+            <option value="any">Any cost</option>{#each [1, 5, 20] as amount}<option
+                value={`over${amount}`}
+              >
+                Over ${amount}
+              </option>{/each}<option value="unknown">Cost unknown</option>
+          </select>
+        </label>{/if}
       <label class="include-children">
         <input type="checkbox" bind:checked={browserState.includeChildren} />Child sessions
       </label>
@@ -316,10 +337,17 @@
       Prompts indexed: {formatInteger(promptResult.indexed)} of {formatInteger(promptResult.total)}
     </p>
   {/if}
+  {#if !figuresEnabled}
+    <p>Session figures are off (--no-session-figures).</p>
+  {:else if figures && figures.checked < figures.total}
+    <p role="status">
+      Figures checked for {formatInteger(figures.checked)} of {formatInteger(figures.total)} sessions.
+    </p>
+  {/if}
   {#if sortColumn?.hide || !sortColumn}
     <p class={['sort-summary', sortColumn?.hide && `sort-${sortColumn.hide}`]}>
       Sorted by {sortLabel}
-      {browserState.sort.direction === 'asc' ? '↑' : '↓'}
+      {activeSort.direction === 'asc' ? '↑' : '↓'}
     </p>
   {/if}
   <div class="compact-sort">
@@ -327,20 +355,20 @@
       Sort by
       <select
         aria-label="Sort by"
-        value={browserState.sort.key}
+        value={activeSort.key}
         onchange={(event) => sort(event.currentTarget.value as SessionBrowserState['sort']['key'])}
       >
         {#each visibleColumns as column (column.key)}
           <option value={column.key}>{column.label}</option>
         {/each}
-        {#if !sortColumn}<option value={browserState.sort.key}>{sortLabel}</option>{/if}
+        {#if !sortColumn}<option value={activeSort.key}>{sortLabel}</option>{/if}
       </select>
     </label>
     <button
-      aria-label={`Sort direction: ${browserState.sort.direction === 'asc' ? 'ascending' : 'descending'}`}
-      onclick={() => sort(browserState.sort.key)}
+      aria-label={`Sort direction: ${activeSort.direction === 'asc' ? 'ascending' : 'descending'}`}
+      onclick={() => sort(activeSort.key)}
     >
-      {browserState.sort.direction === 'asc' ? '↑' : '↓'}
+      {activeSort.direction === 'asc' ? '↑' : '↓'}
     </button>
   </div>
   <div class="scroll">
@@ -361,15 +389,15 @@
           {#each visibleColumns as c (c.key)}<th
               class={[`column-${c.key}`, c.hide && `hide-${c.hide}`]}
               class:number={numeric.includes(c.key)}
-              aria-sort={browserState.sort.key === c.key
-                ? browserState.sort.direction === 'asc'
+              aria-sort={activeSort.key === c.key
+                ? activeSort.direction === 'asc'
                   ? 'ascending'
                   : 'descending'
                 : 'none'}
             >
               <button onclick={() => sort(c.key)}>
-                {c.label}{browserState.sort.key === c.key
-                  ? browserState.sort.direction === 'asc'
+                {c.label}{activeSort.key === c.key
+                  ? activeSort.direction === 'asc'
                     ? ' ↑'
                     : ' ↓'
                   : ''}
@@ -378,7 +406,12 @@
         </tr>
       </thead>
       <tbody>
-        {#each entries as { session, depth, costValue, costTitle, note, calls, callsNote, promptSnippet } (session.id)}
+        {#each entries as { session, depth, costValue, costTitle, costPartial, note, calls, callsNote, callsMissing, promptSnippet } (session.id)}
+          {@const figuresNote =
+            figuresEnabled &&
+            [calls || costValue !== 'Pending' ? note : '', costPartial, callsMissing]
+              .filter(Boolean)
+              .join(' · ')}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
           <tr
             id={rowId(session.id)}
@@ -391,11 +424,16 @@
               projectOf(session),
               calls?.models[0]?.model,
               formatSessionTime(session.modifiedAt),
-              costValue === 'Unknown' ? 'Cost unknown' : costValue,
+              figuresEnabled && costLabel(costValue),
             ]
               .filter(Boolean)
               .join(', ')}
-            aria-describedby={promptSnippet ? snippetId(session.id) : undefined}
+            aria-describedby={[
+              promptSnippet && snippetId(session.id),
+              figuresNote && figuresNoteId(session.id),
+            ]
+              .filter(Boolean)
+              .join(' ') || undefined}
             onclick={() => onSelect(session)}
           >
             <td style:padding-left={`${8 + depth * 16}px`}>
@@ -406,7 +444,7 @@
                     ? ' · '
                     : ''}
                 </span>{pickerFirstPrompt(session)}
-              </small>{#if browserState.includeChildren && browserState.sort.key !== 'changed' && session.parentReference}<small>
+              </small>{#if browserState.includeChildren && activeSort.key !== 'changed' && session.parentReference}<small>
                   child of {sessions.find((s) => s.id === session.parentReference)?.displayName ??
                     session.parentReference}
                 </small>{/if}{#if promptSnippet}<small
@@ -418,8 +456,13 @@
                       </mark>{:else}{part}{/if}{/each}
                 </small>{/if}
               <small class="compact-metadata">
-                {[formatSessionTime(session.modifiedAt), costValue].filter(Boolean).join(' · ')}
+                {[formatSessionTime(session.modifiedAt), figuresEnabled && costLabel(costValue)]
+                  .filter(Boolean)
+                  .join(' · ')}
               </small>
+              {#if figuresNote}<small class="figure-note" id={figuresNoteId(session.id)}>
+                  {figuresNote}
+                </small>{/if}
             </td>
             <td class="hide-{hiddenBelow('project')}" title={branchTooltip(session)}>
               {projectOf(session) ?? ''}{#if session.gitBranch}<small>
@@ -427,44 +470,54 @@
                 </small>{/if}
             </td>{#if browserState.harness === 'all'}<td class="hide-{hiddenBelow('harness')}">
                 {harnessName(session)}
-              </td>{/if}<td
-              class="hide-{hiddenBelow('model')}"
-              title={callsTooltip(calls, callsNote)}
-            >
-              {#if calls?.models.length}<span class="models">
-                  <span class="model">
-                    {calls.models[0].model}
-                  </span>{#if calls.models.length > 1}<span class="more">
-                      +{calls.models.length - 1}
-                    </span>{/if}
-                </span>{/if}
-            </td><td class="compact-hidden">{formatSessionTime(session.modifiedAt) ?? ''}</td><td
-              class="hide-{hiddenBelow('duration')}"
-            >
+              </td>{/if}{#if figuresEnabled}<td
+                class="hide-{hiddenBelow('model')}"
+                title={callsTooltip(calls, callsNote)}
+              >
+                {#if calls?.models.length}<span class="models">
+                    <span class="model">
+                      {calls.models[0].model}
+                    </span>{#if calls.models.length > 1}<span class="more">
+                        +{calls.models.length - 1}
+                      </span>{/if}
+                  </span>{#if callsMissing}<small>Partial</small>{/if}{:else}<small>
+                    {figurePlaceholder(calls)}
+                  </small>{/if}
+              </td>{/if}<td class="compact-hidden">
+              {formatSessionTime(session.modifiedAt) ?? ''}
+            </td><td class="hide-{hiddenBelow('duration')}">
               {formatDuration(session)}
-            </td><td
-              class="number hide-{hiddenBelow('calls')}"
-              title={callsNote || (calls === null ? 'No call figures available' : undefined)}
-            >
-              {calls ? formatInteger(calls.count) : ''}
-            </td><td
-              class="number hide-{hiddenBelow('peak')}"
-              title={calls
-                ? [
-                    calls.peakInput === null
-                      ? 'No call recorded its whole input'
-                      : `Largest recorded input of one call: ${formatInteger(calls.peakInput)} tokens`,
-                    callsNote,
-                  ]
-                    .filter(Boolean)
-                    .join('; ')
-                : undefined}
-            >
-              {calls?.peakInput != null ? formatMetric(calls.peakInput) : ''}
-            </td>
-            <td class="number compact-hidden" title={costTitle}>
-              {costValue}{#if note}<small>{note}</small>{/if}
-            </td>
+            </td>{#if figuresEnabled}<td
+                class="number hide-{hiddenBelow('calls')}"
+                title={callsNote || (calls === null ? 'No call figures available' : undefined)}
+              >
+                {#if calls}{formatInteger(calls.count)}{#if callsMissing}<small>
+                      Partial
+                    </small>{/if}{:else}<small>{figurePlaceholder(calls)}</small>{/if}
+              </td><td
+                class="number hide-{hiddenBelow('peak')}"
+                title={calls
+                  ? [
+                      calls.peakInput === null
+                        ? 'No call recorded its whole input'
+                        : `Largest recorded input of one call: ${formatInteger(calls.peakInput)} tokens`,
+                      callsNote,
+                    ]
+                      .filter(Boolean)
+                      .join('; ')
+                  : undefined}
+              >
+                {#if calls?.peakInput != null}{formatMetric(
+                    calls.peakInput,
+                  )}{#if callsMissing}<small>Partial</small>{/if}{:else}<small>
+                    {figurePlaceholder(calls)}
+                  </small>{/if}
+              </td>
+              <td class="number compact-hidden" title={costTitle}>
+                {#if costValue === 'Pending' || costValue === 'Unknown'}<small>
+                    {costValue}
+                  </small>{:else}{costValue}{/if}
+              </td>{/if}
           </tr>
         {/each}
       </tbody>
@@ -642,6 +695,9 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+  .figure-note {
+    white-space: normal;
   }
   .prompt-snippet mark {
     background: var(--action);

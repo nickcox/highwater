@@ -196,6 +196,8 @@ Catalogue entries have optional `gitBranch`, the last recorded Git branch other 
 
 Catalogue entries also have optional `calls`: `{count, peakInput, models}`, worked out in the same background pass as costs. As for `total`, a missing field means the session has not been read yet and `null` means no figures are available, for example because the session cannot be loaded.
 
+The session list's `figures` object has `enabled`, `checked` and `total`. `total` is the number of catalogue rows, including child sessions. When enabled, `checked` counts sessions checked for the current source revision, even if no figures were found, and sessions with no readable source stamp. When disabled, `checked` is zero. The picker uses this to show progress and to hide figure columns and filters when figures are off.
+
 While a session file is still being written, the catalogue can show figures from its latest complete read. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed.
 
 The figures cache reuses earlier results for file sessions, including results with unavailable figures. A row must match the canonical session path, reader, size and nanosecond modification time. The file fingerprint also covers the VS Code Copilot trace database and its write-ahead log, or Copilot app and CLI’s `workspace.yaml`, where applicable. Its cache version must also match the figures output version, the analysis output version, the running Highwater package version and the hash of its bundled price data. A changed identity or figures version makes Highwater compute the figures again. OpenCode figures are computed on each start.

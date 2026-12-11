@@ -139,6 +139,19 @@ export function activeFilters(s: SessionBrowserState): number {
     Number(s.harness !== 'all')
   );
 }
+export function isFigureSort(key: SessionBrowserState['sort']['key']): boolean {
+  return key === 'model' || key === 'calls' || key === 'peak' || key === 'cost';
+}
+
+export function withoutFigureControls(s: SessionBrowserState): SessionBrowserState {
+  return {
+    ...s,
+    model: null,
+    cost: 'any',
+    sort: isFigureSort(s.sort.key) ? defaults().sort : s.sort,
+  };
+}
+
 export function clearFilters(s: SessionBrowserState): SessionBrowserState {
   return {
     ...s,
@@ -192,7 +205,7 @@ export function rowCalls(
   s: Session,
   sessions: Session[],
   includeChildren: boolean,
-): { calls: Session['calls']; callsNote: string } {
+): { calls: Session['calls']; callsNote: string; callsMissing?: string } {
   const descendants = includeChildren ? [] : descendantsOf(s, sessions);
   if (!descendants.length) return { calls: s.calls, callsNote: '' };
   const parts = [s, ...descendants];
@@ -212,7 +225,12 @@ export function rowCalls(
         .map(([model, calls]) => ({ model, calls }))
         .sort((a, b) => b.calls - a.calls || a.model.localeCompare(b.model)),
     },
-    callsNote: `Includes ${descendants.length} child ${descendants.length === 1 ? 'session' : 'sessions'}${missing ? `; ${missing} without call figures` : ''}`,
+    callsNote: `Includes ${formatInteger(descendants.length)} child ${descendants.length === 1 ? 'session' : 'sessions'}${missing ? `; ${formatInteger(missing)} without call figures` : ''}`,
+    ...(missing
+      ? {
+          callsMissing: `${formatInteger(missing)} ${missing === 1 ? 'session' : 'sessions'} without call figures`,
+        }
+      : {}),
   };
 }
 export function callsTooltip(calls: Session['calls'], note: string): string {
@@ -230,14 +248,12 @@ export function callsTooltip(calls: Session['calls'], note: string): string {
 export function rowCost(s: Session, sessions: Session[], includeChildren: boolean) {
   const descendants = includeChildren ? [] : descendantsOf(s, sessions);
   const parts = [s, ...descendants].map((part) => part.total);
-  if (parts.every((part) => part === undefined))
-    return { amount: null, costValue: '', costTitle: SESSION_COST_EXPLANATION, note: '' };
   const note = descendants.length
-    ? `Includes ${descendants.length} child ${descendants.length === 1 ? 'session' : 'sessions'}`
+    ? `Includes ${formatInteger(descendants.length)} child ${descendants.length === 1 ? 'session' : 'sessions'}`
     : '';
   const missing = parts.filter((part) => part == null).length;
   const incomplete = missing
-    ? `${missing} ${missing === 1 ? 'session' : 'sessions'} without cost figures`
+    ? `${formatInteger(missing)} ${missing === 1 ? 'session' : 'sessions'} without cost figures`
     : '';
   const withNote = (details?: string | null) =>
     [SESSION_COST_EXPLANATION, note, incomplete, details].filter(Boolean).join('\n');
@@ -249,10 +265,16 @@ export function rowCost(s: Session, sessions: Session[], includeChildren: boolea
     failedAttemptCalls: summaries.reduce((total, part) => total + part.failedAttemptCalls, 0),
   };
   const cost = sessionCost(summary);
+  const coverage = sessionCostCoverage(summary);
+  const partial = cost?.amount != null && (summary.unknownCalls > 0 || missing > 0);
+  const pending = cost?.amount == null && parts.some((part) => part === undefined);
   return {
     amount: cost?.amount ?? null,
-    costValue: sessionCostValue(cost, summary.unknownCalls > 0 || missing > 0),
-    costTitle: withNote([sessionCostCoverage(summary), cost?.split].filter(Boolean).join('\n')),
+    costValue: pending
+      ? 'Pending'
+      : `${sessionCostValue(cost, false)}${partial ? ' (Partial)' : ''}`,
+    costTitle: withNote([coverage, cost?.split].filter(Boolean).join('\n')),
+    costPartial: partial ? [coverage, incomplete].filter(Boolean).join(' · ') : '',
     note,
   };
 }
@@ -354,7 +376,7 @@ export function browserEntries(
       (state.changed === 'any' || Date.parse(s.modifiedAt ?? '') >= since) &&
       (state.cost === 'any' ||
         (state.cost === 'unknown'
-          ? cost.costValue !== '' && cost.amount === null
+          ? cost.costValue === 'Unknown'
           : cost.amount !== null && cost.amount > Number(state.cost.slice(4))))
     );
   }).filter(shown);

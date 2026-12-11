@@ -323,6 +323,7 @@
         <SessionPicker
           sessions={$sessionController.sessions}
           promptRevision={$sessionController.promptRevision}
+          figures={$sessionController.figures}
           selectedId={$sessionController.selectedSessionId}
           onSelect={selectSession}
         />

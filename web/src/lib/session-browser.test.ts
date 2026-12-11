@@ -105,7 +105,7 @@ describe('session browser', () => {
       const d = session('d', { harness, parentReference: 'c' });
       expect(rowCost(a, [a, b, c], false)).toMatchObject({
         amount: 4.5,
-        costValue: '≈ $4.50–$5.50 (partial)',
+        costValue: '≈ $4.50–$5.50 (Partial)',
         note: 'Includes 2 child sessions',
       });
       expect(rowCost(a, [a, b, c, d], false).costTitle).toContain('1 session without cost figures');
@@ -120,7 +120,7 @@ describe('session browser', () => {
       browserEntries([a, b], { ...defaults(), cost: 'unknown' }).map((e) => e.session.id),
     ).toEqual(['a']);
     expect(rowCost(a, [a], false).costValue).toBe('Unknown');
-    expect(rowCost(b, [b], false).costValue).toBe('');
+    expect(rowCost(b, [b], false).costValue).toBe('Pending');
   });
   it('sorts missing values last in both directions', () => {
     const a = session('a', { total: total(2) }),
@@ -244,6 +244,7 @@ it("adds descendants' calls to a parent row only with child sessions hidden", ()
   expect(rowCalls(parent, all, false)).toEqual({
     calls: calls(14, 9000, ['opus', 9], ['haiku', 5]),
     callsNote: 'Includes 2 child sessions; 1 without call figures',
+    callsMissing: '1 session without call figures',
   });
   const pending = session('q', { calls: undefined });
   const unavailable = session('u', { parentReference: 'q', calls: null });

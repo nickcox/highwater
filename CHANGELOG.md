@@ -22,7 +22,9 @@
 
 - Session search updates as prompts are indexed, says when results are capped or prompt search fails, and gives you one clear action.
 
-- The session picker keeps results visible on narrow screens. You can sort with the keyboard, and the focused session stays selected when figures reorder the rows.
+- The session picker keeps results visible on narrow screens. You can sort with the keyboard, and keyboard focus stays on the same session when figures reorder the rows.
+
+- The session picker shows progress as figures are read, explains partial figures and child session totals in the row, and hides figure controls when figures are off.
 
 - Fixed a hang that could stop the session table filling in its figures, and stop VS Code Copilot sessions opening, when Highwater read many VS Code Copilot sessions at once.
 
