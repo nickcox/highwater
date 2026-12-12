@@ -57,7 +57,24 @@ fn main() -> std::process::ExitCode {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let command = Cli::command().mut_args(|arg| arg.hide(true));
-    let cli = Cli::from_arg_matches(&command.get_matches()).unwrap_or_else(|error| error.exit());
+    let matches = command.try_get_matches().unwrap_or_else(|error| {
+        use clap::error::{ContextKind, ContextValue, ErrorKind};
+
+        if error.kind() == ErrorKind::UnknownArgument
+            && matches!(error.get(ContextKind::InvalidArg), Some(ContextValue::String(arg)) if arg == "--session-root")
+        {
+            clap::Error::raw(
+                ErrorKind::UnknownArgument,
+                "unexpected argument '--session-root' found\n\n\
+                 Replace --session-root A with --pi-root A --no-default-sources.\n\
+                 If a single non-Pi reference or a non-Pi --harness limits discovery, omit --session-root A instead.\n\
+                 See Options in the README for details.\n",
+            )
+            .exit();
+        }
+        error.exit()
+    });
+    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     let serve = match cli.command {
         None => cli.serve,
         Some(Command::Serve(args)) => args,

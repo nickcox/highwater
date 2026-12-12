@@ -595,19 +595,48 @@ fn pi_root_keeps_other_defaults_unless_disabled() {
 #[test]
 fn session_root_is_an_unknown_option() {
     let home = tempfile::tempdir().unwrap();
-    for command in [&["session", "list"][..], &["serve"]] {
+    for command in [
+        &["--session-root", "A"][..],
+        &["serve", "--session-root=A"],
+        &["report", "--session-root", "A"],
+        &["session", "list", "--session-root=A"],
+        &["session", "turns", "--session-root", "A"],
+        &["session", "show", "--session-root=A"],
+    ] {
         let output = cli(home.path())
             .args(command)
-            .args(["--session-root", "fixtures/pi", "--help"])
+            .arg("--help")
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(2), "{command:?}");
         let error = String::from_utf8_lossy(&output.stderr);
-        assert!(
-            error.contains("unexpected argument '--session-root'"),
-            "{error}"
-        );
+        assert!(output.stdout.is_empty());
+        for expected in [
+            "unexpected argument '--session-root'",
+            "--pi-root A --no-default-sources",
+            "single non-Pi",
+            "non-Pi --harness",
+            "README",
+        ] {
+            assert!(error.contains(expected), "{command:?}: {error}");
+        }
+        assert!(!error.contains("--session-cache"), "{error}");
     }
+}
+
+#[test]
+fn unrelated_unknown_options_keep_clap_diagnostics() {
+    let home = tempfile::tempdir().unwrap();
+    let output = cli(home.path())
+        .args(["serve", "--session-cach", "--help"])
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+    let error = String::from_utf8_lossy(&output.stderr);
+    assert!(error.contains("unexpected argument '--session-cach'"));
+    assert!(error.contains("'--session-cache'"));
+    assert!(!error.contains("--session-root"));
 }
 
 #[test]
