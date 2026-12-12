@@ -215,6 +215,7 @@ for (const width of [390, 500, 1280]) {
       expect(search.width).toBeCloseTo(box.width, 0);
       for (const menu of menus) expect(menu!.y).toBeGreaterThanOrEqual(search.y + search.height);
     } else {
+      expect(search.width).toBeGreaterThanOrEqual(320);
       for (const menu of menus)
         expect(menu!.y + menu!.height).toBeCloseTo(search.y + search.height, 0);
       expect(checkbox.y + checkbox.height / 2).toBeCloseTo(search.y + search.height / 2, 0);

@@ -733,6 +733,13 @@
   .narrow-project {
     display: none;
   }
+  @container session-browser (width > 1150px) {
+    .search-field {
+      /* Let wider system fonts use more of the row before the filters wrap. */
+      flex-basis: 320px;
+      min-width: 320px;
+    }
+  }
   @container session-browser (max-width: 1150px) {
     .sort-wide {
       display: block;

@@ -30,6 +30,8 @@
 
 - The session picker keeps results visible on narrow screens. You can sort with the keyboard, and keyboard focus stays on the same session when figures reorder the rows.
 
+- The session picker's Clear filters button stays on the same row at 1280px with wider Linux fonts.
+
 - The session picker shows progress as figures are read, explains partial figures and child session totals in the row, and hides figure controls when figures are off.
 
 - Session duration uses recorded activity, not the time the log file was last changed or copied.
