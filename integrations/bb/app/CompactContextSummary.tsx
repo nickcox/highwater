@@ -3,7 +3,9 @@ import * as Tooltip from '@radix-ui/react-tooltip';
 import { Button } from '../components/ui/button';
 import { ContextCompositionBar, type ContextCompositionSegments } from './ContextCompositionBar';
 
-export const compositionHeading = 'Latest call · share of estimated input tokens';
+export function compositionHeading(incomplete?: boolean): string {
+  return `Latest call · estimated input tokens${incomplete ? ' (partial)' : ''}`;
+}
 
 const percentFormat = new Intl.NumberFormat('en-AU', {
   style: 'percent',
@@ -57,7 +59,7 @@ export function CompactContextSummary({
             <p className="text-sm font-semibold">{usageHeading}</p>
             {segments && (
               <>
-                <p className="mt-2 font-medium">{compositionHeading}</p>
+                <p className="mt-2 font-medium">{compositionHeading(compositionIncomplete)}</p>
                 <dl className="mt-1 space-y-0.5">
                   {segments.map(({ kind, tokens, share, label, colour }) => (
                     <div key={kind} className="flex items-baseline justify-between gap-3">
@@ -78,11 +80,6 @@ export function CompactContextSummary({
                     </div>
                   ))}
                 </dl>
-                {compositionIncomplete && (
-                  <p className="mt-2 text-muted-foreground">
-                    Some items have partial or missing token estimates.
-                  </p>
-                )}
               </>
             )}
           </Tooltip.Content>

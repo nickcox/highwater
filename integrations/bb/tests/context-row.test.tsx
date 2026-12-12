@@ -114,9 +114,7 @@ it('leaves out compactions when there are none', async () => {
   const slot = await mount('card');
   await slot.findByText('62.4k / 200k');
   const row = slot.getByRole('button', { name: /Context/ });
-  expect(row.getAttribute('title')).toBe(
-    'Current window usage from bb: 62k of 200k tokens (31%)\n84 calls',
-  );
+  expect(row.getAttribute('title')).toBe('Current window · 62k of 200k tokens (31%)\n84 calls');
 });
 describe('Context row and segment', () => {
   it.each(['card', 'banner'] as const)('disables the %s summary and its requests', async (kind) => {
@@ -145,7 +143,7 @@ describe('Context row and segment', () => {
         const row = slot.getByRole('button', { name: /Context/ });
         expect(row.textContent).toBe('Context62.4k / 200k');
         expect(row.getAttribute('title')).toBe(
-          'Current window usage from bb: 62k of 200k tokens (31%)\nBar: Latest call · share of estimated input tokens\n84 calls · 1 compaction',
+          'Current window · 62k of 200k tokens (31%)\nBar: Latest call · estimated input tokens (partial)\n84 calls · 1 compaction',
         );
       } else {
         const button = slot.getByRole('button', { name: /Open Context tab/ });
@@ -153,17 +151,17 @@ describe('Context row and segment', () => {
         expect(button.firstElementChild?.getAttribute('data-icon')).toBe('highwater/gauge');
         act(() => button.focus());
         const tooltip = await slot.findByRole('tooltip');
-        expect(tooltip.querySelector('p')?.textContent).toBe(
-          'Current window usage from bb: 62k of 200k tokens (31%)',
-        );
-        expect(tooltip.textContent).toContain('Latest call · share of estimated input tokens');
+        expect(Array.from(tooltip.querySelectorAll('p'), (p) => p.textContent)).toEqual([
+          'Current window · 62k of 200k tokens (31%)',
+          'Latest call · estimated input tokens (partial)',
+        ]);
         expect(tooltip.textContent).toContain('Agent-added context');
         expect(Array.from(tooltip.querySelectorAll('dd'), (value) => value.textContent)).toEqual([
           '25% (2,500)',
           '<0.1% (1)',
           '75% (7,499)',
         ]);
-        expect(tooltip.textContent).toContain(
+        expect(tooltip.textContent).not.toContain(
           'Some items have partial or missing token estimates.',
         );
       }
@@ -183,6 +181,31 @@ describe('Context row and segment', () => {
       );
     },
   );
+  it('shows complete estimates without a partial marker when usage is unavailable', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockImplementation(async () =>
+          Response.json(ok(null, { ...composition, incomplete: false })),
+        ),
+    );
+    const card = await mount('card');
+    await card.findByText('Usage unavailable');
+    expect(card.getByRole('button').getAttribute('title')).toBe(
+      'No current usage from bb\nBar: Latest call · estimated input tokens\n84 calls · 1 compaction',
+    );
+    const banner = await mount('banner');
+    const button = await banner.findByRole('button', {
+      name: 'Open Context tab, usage unavailable',
+    });
+    act(() => button.focus());
+    const tooltip = await banner.findByRole('tooltip');
+    expect(Array.from(tooltip.querySelectorAll('p'), (p) => p.textContent)).toEqual([
+      'No current usage from bb',
+      'Latest call · estimated input tokens',
+    ]);
+  });
   it.each(['card', 'banner'] as const)(
     'keeps usage visible in the %s layout when composition is unavailable',
     async (kind) => {

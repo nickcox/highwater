@@ -54,7 +54,7 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
   const percent = data ? usagePercent(data) : null;
   const usageHeading =
     data?.usage && percent !== null
-      ? `Current window usage from bb: ${roundedTokens(data.usage.usedTokens)} of ${roundedTokens(data.usage.contextWindowTokens)} tokens (${percent})`
+      ? `Current window · ${roundedTokens(data.usage.usedTokens)} of ${roundedTokens(data.usage.contextWindowTokens)} tokens (${percent})`
       : 'No current usage from bb';
   const open = () => {
     panel.openTab({ tab: { id: 'context', context: { kind: 'thread' }, availability: 'action' } });
@@ -74,7 +74,7 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
     : data
       ? [
           usageHeading,
-          ...(segments ? [`Bar: ${compositionHeading}`] : []),
+          ...(segments ? [`Bar: ${compositionHeading(composition?.incomplete)}`] : []),
           summaryDetail(data),
         ].join('\n')
       : 'Loading Highwater context summary.';

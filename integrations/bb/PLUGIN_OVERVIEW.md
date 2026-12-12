@@ -1,21 +1,7 @@
-Open a Pi, Claude Code or Codex thread's right panel and choose **Context** from New tab. Inspect the session summary, Context River, Composition, individual calls and items, and context lifespans without leaving the conversation.
+See which messages, instructions and tool results take up the most space in your agent’s context window and how long they stay there.
 
-## Live context view
+In a Pi, Claude Code or Codex thread, select the context bar to open **Context**. Pick a call to inspect its input, or choose **Follow latest** to watch as the agent works.
 
-The view refreshes when the thread advances. A Latest call panel above the chart summarises the newest call. Follow latest pins each new call; pinning another call or selecting the toggle again stops it. Updates to the same session preserve selections. When you edit a message or clear the thread's context, the plugin looks up the session for that thread again. The view follows bb's light or dark theme, and hidden tabs pause requests.
+Highwater analyses sessions on the agent’s machine. Session previews pass through your bb server. No session content is shared with other services.
 
-## Compact summary
-
-The summary above the composer shows bb's current context-window percentage beside a coloured bar. The bar shows how the latest recorded model call's estimated input tokens break down by item type. Hover over the bar or focus it with the keyboard to see each type's share and token count.
-
-The wider thread card shows the same bar beside bb's token usage, with call and compaction counts in its tooltip. Select either summary to open the Context tab. Turn off **Show context summary** in Highwater's plugin settings to hide both summaries.
-
-## Requirements
-
-Requires bb 0.51 or later.
-
-The plugin can use a Highwater executable on the agent machine’s PATH if it reports the pinned version or newer. Otherwise, it downloads a pinned binary from GitHub, verifies its archive and executable checksums, and caches it privately for offline use.
-
-## Session content
-
-The plugin runs a private Highwater process on the agent's machine. Analyses include previews of session content and travel through the bb server to your client. They are not sent to another service. No agent instructions, tools or skills are added.
+Requires bb 0.51 or later. The plugin downloads Highwater from GitHub if it can’t find a compatible installation.
