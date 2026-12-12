@@ -34,8 +34,8 @@ struct TurnsArgs {
     #[arg(long, value_enum, default_value_t = Sort::Order)]
     sort: Sort,
     /// Maximum number of turns to print.
-    #[arg(long, default_value_t = 30)]
-    limit: usize,
+    #[arg(long, default_value = "30")]
+    limit: std::num::NonZeroUsize,
     /// Skip this many turns after sorting.
     #[arg(long, default_value_t = 0)]
     offset: usize,
@@ -191,7 +191,11 @@ fn turns(args: TurnsArgs) -> Result<(), Error> {
         }
     }
     let total = rows.len();
-    let selected: Vec<_> = rows.iter().skip(args.offset).take(args.limit).collect();
+    let selected: Vec<_> = rows
+        .iter()
+        .skip(args.offset)
+        .take(args.limit.get())
+        .collect();
     let omitted = total - selected.len();
     let mut out = std::io::stdout().lock();
     if args.json {

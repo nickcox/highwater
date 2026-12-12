@@ -6,7 +6,7 @@
 
 1. In a project where you have run a coding agent, run `highwater report`. It reports on recent sessions in that repository. If none are listed, run `highwater session list --all` to see sessions from other directories.
 2. Under **Findings** for a session, look for a line such as `Bash result (6,006 tokens) stayed in context for 12 calls`. This means the same result was sent to the model as input on 12 calls, not that the command ran 12 times.
-3. Copy and run the `highwater session show` command printed below that finding. It includes the session reference and item ID. Read the tool's arguments and output to see what was sent. Not every finding points to a specific item, so some have no command to copy.
+3. Copy and run the `highwater session show` command printed below that finding. It includes the session reference, item ID and any custom source needed for that session. Run it from the same directory so relative paths still work. The command uses POSIX shell quoting. Read the tool's arguments and output to see what was sent. Findings without a recorded example, such as unrecorded request context, have no command to copy.
 
 ## Commands
 
@@ -27,7 +27,7 @@ highwater skill install [--agent agents|claude-code] [--project | --dir PATH] [-
 
 **Speed.** A release build reports on 10 sessions in about two seconds, most of it spent finding the sessions. A debug build, such as `cargo run`, is about 15 times slower.
 
-**Show.** `session show` prints the item's label and its text as Highwater counts it, cut at about `--max-tokens` tokens (default 4,000, at four characters a token). Tool results include the producing tool's name and arguments (cut to 500 characters) before the result, when recorded.
+**Show.** `--max-tokens` must be positive. `session show` prints the item's label and its text as Highwater counts it, cut at about `--max-tokens` tokens (default 4,000, at four characters a token). Tool results include the producing tool's name and arguments (cut to 500 characters) before the result, when recorded.
 
 `--lines A..B` selects a one-based inclusive line range; `--grep PATTERN` selects lines matching a regular expression, with `--around N` lines either side. Selected lines show their original line numbers, followed by `:` for range lines and grep matches, or a space for grep context lines. A `--` line separates non-adjacent groups. Overlapping matches include each line only once. Grep output ends with the number of matching lines out of the item's total lines, or an explicit no-match message; this summary is printed even when output is cut. These two selectors cannot be combined. The token limit still applies to the selected text, including line numbers and group separators. `--offset N` skips characters in that formatted text, not bytes; the cut message gives the next offset to use with the other options unchanged. Items measured from reported usage, such as the Unrecorded request context, have no text.
 
@@ -42,7 +42,7 @@ highwater skill install [--agent agents|claude-code] [--project | --dir PATH] [-
 
 **Session list.** `highwater session list` lists the 20 most recently updated top-level sessions in the report scope, without opening them. Use `--search TEXT` to match every word, ignoring case, against titles, directories, first prompts, branches and references. Unlike the viewer, this command does not search later prompts. Search runs before `--last N`; a matching child includes its parent. `--children` includes child rows, and `--json` gives catalogue fields and the number of remaining top-level sessions. Text times use local time; JSON times use UTC. `--harness` selects one agent. Use `report` for costs and call counts.
 
-**Session turns.** `highwater session turns SESSION` lists one row per report turn. Use `--sort order|cost|calls` (default `order`), `--limit N` (default 30), `--offset N` and `--json`. Like `report`, it accepts `--tokenization`.
+**Session turns.** `highwater session turns SESSION` lists one row per report turn. Use `--sort order|cost|calls` (default `order`), `--limit N` (positive, default 30), `--offset N` and `--json`. Like `report`, it accepts `--tokenization`.
 
 Rows show inclusive call bounds, breaks longer than five minutes, reported prompt tokens at the first and last call, estimated whole-call cost, tool and failed-tool counts, the two most frequent command families or tools, and the start of the user's prompt. Text uses compact token counts such as `176K` and `1.2M`, shows breaks below 90 minutes in minutes and longer breaks in hours, and limits prompts to 60 characters (JSON keeps up to 80). The header includes the session cost, user-started turns and compactions. Turns not started by the user show their starter in brackets. Unknown tokens or costs display as `?`. Sorting keeps the original turn numbers; pagination is applied after sorting. The final line gives the number of later turns and the next offset; when none remain, it mentions earlier turns instead, if any. JSON gives `reference`, `totalTurns`, `omittedTurns` and the selected `turns`.
 

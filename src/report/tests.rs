@@ -1562,7 +1562,7 @@ fn report_of(session: super::types::SessionReport) -> super::types::Report {
 
 fn report_text(report: &super::types::Report) -> String {
     let mut text = Vec::new();
-    super::text::write(&mut text, report).expect("text report");
+    super::text::write(&mut text, report, &Default::default()).expect("text report");
     String::from_utf8(text).expect("UTF-8")
 }
 
@@ -1919,7 +1919,7 @@ fn show_missing_item_points_to_report_ids() {
     let error = super::show(super::ShowArgs {
         session: session.id,
         item: "no-such-item".into(),
-        max_tokens: 4000,
+        max_tokens: std::num::NonZeroUsize::new(4000).unwrap(),
         lines: None,
         grep: None,
         around: 0,

@@ -60,6 +60,115 @@ fn session_turns_labels_bb_system_in_text_only() {
 }
 
 #[test]
+fn report_show_commands_work_with_custom_and_default_sources() {
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join("Pi's sessions");
+    let unrelated = home.path().join("unrelated");
+    std::fs::create_dir(&unrelated).unwrap();
+    std::fs::create_dir(&root).unwrap();
+    for file in std::fs::read_dir("fixtures/pi").unwrap() {
+        let file = file.unwrap();
+        std::fs::copy(file.path(), root.join(file.file_name())).unwrap();
+    }
+    for custom in [true, false] {
+        let command = || {
+            let mut cmd = cli(home.path());
+            if !custom {
+                cmd.env("PI_CODING_AGENT_SESSION_DIR", &root);
+            }
+            cmd
+        };
+        let mut report = command();
+        report.args(["report", "--all", "--last", "40", "--harness", "pi"]);
+        if custom {
+            report
+                .args(["--no-default-sources", "--pi-root"])
+                .arg(&unrelated)
+                .arg("--pi-root")
+                .arg(&root);
+        }
+        let output = report.output().unwrap();
+        assert!(output.status.success(), "{output:?}");
+        let text = String::from_utf8(output.stdout).unwrap();
+        let suggestion = text
+            .lines()
+            .find_map(|line| line.trim().strip_prefix("highwater session show "))
+            .unwrap();
+        let (reference, rest) = suggestion.split_once(" '").unwrap();
+        let (item, options) = rest.split_once('\'').unwrap();
+        let mut show = command();
+        show.args(["session", "show", reference, item]);
+        if custom {
+            let path = options
+                .strip_prefix(" --no-default-sources --pi-root '")
+                .unwrap()
+                .strip_suffix('\'')
+                .unwrap();
+            assert!(path.contains("Pi'\\''s sessions"));
+            let path = path.replace("'\\''", "'");
+            assert_eq!(Path::new(&path), root);
+            show.args(["--no-default-sources", "--pi-root", &path]);
+        } else {
+            assert_eq!(options, "");
+        }
+        let shown = show.args(["--max-tokens", "1"]).output().unwrap();
+        assert!(shown.status.success(), "{shown:?}");
+        assert!(String::from_utf8_lossy(&shown.stdout).contains("continue with --offset 4"));
+    }
+}
+
+#[test]
+fn report_does_not_suggest_showing_unrecorded_context() {
+    let home = tempfile::tempdir().unwrap();
+    let output = cli(home.path())
+        .args([
+            "report",
+            "--all",
+            "--last",
+            "40",
+            "--no-default-sources",
+            "--claude-root",
+            "fixtures/claude-code/projects",
+        ])
+        .output()
+        .unwrap();
+    assert!(output.status.success());
+    let text = String::from_utf8(output.stdout).unwrap();
+    assert!(text.contains("Unrecorded request context"));
+    assert!(!text
+        .lines()
+        .any(|line| line.contains("session show") && line.contains("unrecorded-context:")));
+}
+
+#[test]
+fn session_pages_require_positive_sizes() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::copy("fixtures/pi/simple.jsonl", home.path().join("simple.jsonl")).unwrap();
+    let run = |args: &[&str]| {
+        cli(home.path())
+            .args(args)
+            .args(["--no-default-sources", "--pi-root"])
+            .arg(home.path())
+            .output()
+            .unwrap()
+    };
+    let list: serde_json::Value =
+        serde_json::from_slice(&run(&["session", "list", "--all", "--json"]).stdout).unwrap();
+    let reference = list["sessions"][0]["reference"].as_str().unwrap();
+    for args in [
+        vec!["session", "turns", reference, "--limit", "0"],
+        vec!["session", "show", reference, "item", "--max-tokens", "0"],
+    ] {
+        let output = run(&args);
+        assert!(!output.status.success());
+        assert!(String::from_utf8_lossy(&output.stderr).contains(args[args.len() - 2]));
+    }
+    let page = run(&["session", "turns", reference, "--limit", "1"]);
+    assert!(page.status.success());
+    assert!(String::from_utf8_lossy(&page.stdout).contains("--offset 1"));
+}
+
+#[test]
 fn missing_source_names_the_option_and_path() {
     let home = tempfile::tempdir().unwrap();
     let missing = home.path().join("missing-projects");

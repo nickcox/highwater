@@ -811,7 +811,9 @@ fn fixed_overheads(reports: &[SessionReport], thresholds: &Thresholds) -> Vec<Fi
                     let total = &mut parts[position];
                     total.cost.add(part.cost);
                     let usd = part.cost.rank();
-                    if total.example.is_none_or(|(largest, _, _)| usd > largest) {
+                    if part.kind != "unrecordedContext"
+                        && total.example.is_none_or(|(largest, _, _)| usd > largest)
+                    {
                         total.example = Some((usd, &session.reference, &part.item_id));
                     }
                     let tokens = in_session.entry(position).or_default();

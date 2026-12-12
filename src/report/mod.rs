@@ -95,8 +95,8 @@ struct ShowArgs {
     /// The item's ID, as a report's finding gives it.
     item: String,
     /// Stop after about this many tokens (four characters each).
-    #[arg(long, default_value_t = 4000)]
-    max_tokens: usize,
+    #[arg(long, default_value = "4000")]
+    max_tokens: std::num::NonZeroUsize,
     /// One-based inclusive line range, for example 10..20.
     #[arg(long, conflicts_with = "grep", value_parser = parse_lines)]
     lines: Option<(usize, usize)>,
@@ -120,13 +120,13 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
         tokenization: args.tokenization.into(),
         perf_diagnostics: false,
     };
-    let explicit_sources = (!args.sessions.is_empty()).then(|| args.sources.clone());
+    let sources = args.sources.clone();
     let sessions = match args.sessions.as_slice() {
         [reference] => crate::server::discover_session_sources(args.sources, reference)?,
         [] => crate::server::discover_harness_sources(args.sources, args.scope.harness.as_deref())?,
         _ => crate::server::discover_sessions(args.sources)?,
     };
-    let (scope, groups) = if let Some(sources) = explicit_sources {
+    let (scope, groups) = if !args.sessions.is_empty() {
         let mut seen = std::collections::HashSet::new();
         let mut groups = Vec::new();
         for reference in &args.sessions {
@@ -207,7 +207,14 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
         serde_json::to_writer(&mut out, &report)?;
         writeln!(out)?;
     } else {
-        text::write(&mut out, &report)?;
+        text::write(
+            &mut out,
+            &report,
+            &text::ShowSources {
+                args: sources,
+                sessions: &sessions,
+            },
+        )?;
     }
     Ok(())
 }
@@ -586,7 +593,7 @@ fn write_selection(out: &mut impl Write, text: &str, args: &ShowArgs) -> Result<
         text
     };
     let total = text.chars().count();
-    let limit = args.max_tokens.saturating_mul(4);
+    let limit = args.max_tokens.get().saturating_mul(4);
     let shown: String = text.chars().skip(args.offset).take(limit).collect();
     if !shown.is_empty() || match_summary.is_none() {
         writeln!(out, "{shown}")?;

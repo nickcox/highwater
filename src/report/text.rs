@@ -11,7 +11,17 @@ use std::{
 const TOOL_LIMIT: usize = 5;
 const KIND_LIMIT: usize = 4;
 
-pub(super) fn write(out: &mut impl Write, report: &Report) -> io::Result<()> {
+#[derive(Default)]
+pub(super) struct ShowSources<'a> {
+    pub args: crate::server::SourceArgs,
+    pub sessions: &'a [crate::server::SessionFile],
+}
+
+pub(super) fn write(
+    out: &mut impl Write,
+    report: &Report,
+    sources: &ShowSources<'_>,
+) -> io::Result<()> {
     let children = report
         .sessions
         .iter()
@@ -49,11 +59,11 @@ pub(super) fn write(out: &mut impl Write, report: &Report) -> io::Result<()> {
     if !report.across_sessions.is_empty() {
         writeln!(out, "\nAcross sessions")?;
         for finding in &report.across_sessions {
-            write_finding(out, finding, None)?;
+            write_finding(out, finding, None, sources)?;
         }
     }
     for session in &report.sessions {
-        write_session(out, session)?;
+        write_session(out, session, sources)?;
     }
     for skipped in &report.skipped {
         writeln!(out, "\nSkipped {}: {}", skipped.reference, skipped.reason)?;
@@ -75,7 +85,11 @@ fn json_count(value: &serde_json::Value) -> String {
         .unwrap_or_else(|| "unknown".into())
 }
 
-fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()> {
+fn write_session(
+    out: &mut impl Write,
+    session: &SessionReport,
+    sources: &ShowSources<'_>,
+) -> io::Result<()> {
     let date = session
         .updated_at
         .as_deref()
@@ -273,7 +287,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
     if !session.findings.is_empty() {
         writeln!(out, "  Findings")?;
         for finding in &session.findings {
-            write_finding(out, finding, Some(&session.reference))?;
+            write_finding(out, finding, Some(&session.reference), sources)?;
         }
     }
     Ok(())
@@ -301,7 +315,60 @@ fn write_family(out: &mut impl Write, family: &FamilyTotal) -> io::Result<()> {
     )
 }
 
-fn write_finding(out: &mut impl Write, finding: &Finding, session: Option<&str>) -> io::Result<()> {
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+impl ShowSources<'_> {
+    fn options(&self, reference: &str) -> Option<String> {
+        let mut matches = self
+            .sessions
+            .iter()
+            .filter(|session| session.id == reference);
+        let session = matches.next()?;
+        if matches.next().is_some() {
+            return None;
+        }
+        let args = &self.args;
+        let (option, roots) = match session.harness {
+            Harness::Pi if !args.session_root.is_empty() => ("--session-root", &args.session_root),
+            Harness::Pi => ("--pi-root", &args.pi_root),
+            Harness::ClaudeCode => ("--claude-root", &args.claude_root),
+            Harness::OpenCode => ("--opencode-db", &args.opencode_db),
+            Harness::VsCodeCopilot => ("--vscode-user-dir", &args.vscode_user_dir),
+            Harness::Codex => ("--codex-home", &args.codex_home),
+            Harness::Copilot => ("--copilot-home", &args.copilot_home),
+            #[cfg(test)]
+            Harness::Test(_) => return None,
+        };
+        let mut options = String::new();
+        if args.no_default_sources {
+            options.push_str(" --no-default-sources");
+        }
+        // Only print the supplied path for this session, never a default or unrelated root.
+        let root = match roots.as_slice() {
+            [] => return Some(options),
+            [root] => root,
+            roots => roots.iter().find(|root| {
+                root.canonicalize()
+                    .is_ok_and(|path| session.source_locator().path().starts_with(path))
+            })?,
+        };
+        let path = root.to_str()?;
+        if path.chars().any(char::is_control) {
+            return None;
+        }
+        options.push_str(&format!(" {option} {}", shell_quote(path)));
+        Some(options)
+    }
+}
+
+fn write_finding(
+    out: &mut impl Write,
+    finding: &Finding,
+    session: Option<&str>,
+    sources: &ShowSources<'_>,
+) -> io::Result<()> {
     let summary = (finding.pattern == "fixedOverhead").then(|| fixed_overhead_summary(finding));
     writeln!(
         out,
@@ -310,11 +377,16 @@ fn write_finding(out: &mut impl Write, finding: &Finding, session: Option<&str>)
         summary.as_deref().unwrap_or(&finding.summary)
     )?;
     if let Some(item) = finding.items.first() {
-        let reference = session.or(item.reference.as_deref()).unwrap_or("");
+        let Some(reference) = session.or(item.reference.as_deref()) else {
+            return Ok(());
+        };
+        let Some(options) = sources.options(reference) else {
+            return Ok(());
+        };
         writeln!(
             out,
-            "            highwater session show {reference} '{}'",
-            item.item_id
+            "            highwater session show {reference} {}{options}",
+            shell_quote(&item.item_id)
         )?;
     }
     Ok(())
