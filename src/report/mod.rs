@@ -127,13 +127,15 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
         _ => crate::server::discover_sessions(args.sources)?,
     };
     let (scope, groups) = if let Some(sources) = explicit_sources {
-        let groups = args
-            .sessions
-            .iter()
-            .map(|reference| {
-                resolve_session(&sessions, reference, &sources).map(|session| vec![session])
-            })
-            .collect::<Result<Vec<_>, _>>()?;
+        let mut seen = std::collections::HashSet::new();
+        let mut groups = Vec::new();
+        for reference in &args.sessions {
+            let session = resolve_session(&sessions, reference, &sources)?;
+            if !seen.insert(&session.id) {
+                return Err(format!("duplicate session reference: {reference}").into());
+            }
+            groups.push(vec![session]);
+        }
         (Scope::sessions(), groups)
     } else {
         select(&sessions, &args.scope, args.last)?

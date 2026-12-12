@@ -153,6 +153,47 @@ fn empty_discovery_explains_the_locations_in_serve_report_and_list() {
 }
 
 #[test]
+fn report_accepts_each_session_once_in_argument_order() {
+    let home = tempfile::tempdir().unwrap();
+    let run = |args: &[&str]| {
+        cli(home.path())
+            .args(args)
+            .args([
+                "--no-default-sources",
+                "--claude-root",
+                "fixtures/claude-code/projects",
+            ])
+            .output()
+            .unwrap()
+    };
+    let json = |args: &[&str]| {
+        let output = run(args);
+        assert!(output.status.success(), "{output:?}");
+        serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+    };
+    let list = json(&["session", "list", "--all", "--json"]);
+    let first = list["sessions"][1]["reference"].as_str().unwrap();
+    let second = list["sessions"][0]["reference"].as_str().unwrap();
+    let single = json(&["report", "--json", first]);
+    assert_eq!(single["sessions"].as_array().unwrap().len(), 1);
+    assert_eq!(single["sessions"][0]["ref"], first);
+    let distinct = json(&["report", "--json", first, second]);
+    assert_eq!(distinct["sessions"].as_array().unwrap().len(), 2);
+    assert_eq!(distinct["sessions"][0]["ref"], first);
+    assert_eq!(distinct["sessions"][1]["ref"], second);
+    for args in [
+        vec!["report", first, second, first],
+        vec!["report", "--json", first, first, first],
+    ] {
+        let output = run(&args);
+        assert!(!output.status.success(), "accepted {args:?}");
+        assert!(output.stdout.is_empty());
+        assert!(String::from_utf8_lossy(&output.stderr)
+            .contains(&format!("duplicate session reference: {first}")));
+    }
+}
+
+#[test]
 fn commands_reject_ambiguous_session_references_and_explain_how_to_choose() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().canonicalize().unwrap();
