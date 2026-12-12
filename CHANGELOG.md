@@ -3,10 +3,14 @@
 ## 1.0.0 (unreleased)
 
 - The viewer shows one session cost. Select **About session cost** to see how Highwater combined recorded charges and estimates.
-- Reports reject repeated session references. Suggested `session show` commands use recorded examples, include custom source locations and quote arguments for PowerShell on Windows or a POSIX shell elsewhere. JSON examples are unchanged.
+
+- Reports reject repeated session references. Suggested `session show` commands use recorded examples, include custom source locations and quote arguments for PowerShell on Windows or a POSIX shell elsewhere.
+
 - `session turns --limit` and `session show --max-tokens` now require positive values.
+
 - Removed `--session-root`. For Pi, use `--pi-root A --no-default-sources`. See the [migration instructions](README.md#options) for other agents and multiple locations.
-- The bb plugin is now listed as **Highwater** without the experimental label. Upgrade plugin 0.8 to at least 0.9 before using Highwater 1.0. Git installs on `^0.9` need a [range update](integrations/bb/README.md#installation-and-upgrades) to receive 1.x.
+
+- The bb plugin is now named **Highwater** without the experimental label. Upgrade plugin 0.8 to at least 0.9 before using Highwater 1.0. Git installs on `^0.9` need a [range update](integrations/bb/README.md#installation-and-upgrades) to receive 1.x.
 
 ## 0.9.0 – 2026-12-12
 

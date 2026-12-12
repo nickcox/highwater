@@ -177,7 +177,9 @@ The item inspector shows "version N of M" for a versioned item and lists every v
 - the approximate visible call range;
 - the pinned call and the selected item.
 
-Reloading the page, or going Back or Forward, restores the view. You can keep using existing view links in 1.x. If the linked session is unavailable, Highwater shows a notice and opens the default view of the selected session, if there is one. It does not apply the linked call or item to another session. Choose a session or make the linked session available and refresh. Highwater refuses a reference that matches more than one session.
+You can keep using existing view links in 1.x. Reloading the page or going Back or Forward restores the view. If the session is available but a linked call, item or range is missing, Highwater shows a notice and ignores only the unavailable settings.
+
+If the session itself is unavailable, Highwater shows a notice. When you open the link in a new tab or reload the page, Highwater selects the first listed session, if any. When you go Back or Forward, it keeps the current selection. In either case it shows the selected session's default view rather than applying another session's settings. Highwater refuses a reference that matches more than one session.
 
 Panning and zooming update the current history entry; other navigation can add entries. A link carries opaque identifiers, not session content or local paths, and does not give anyone access to the session. A display mode in the link overrides your saved one; without one, your saved preference applies (**Item types** by default). Opening a link does not change your saved preferences. If the browser blocks the clipboard, the link appears in a field you can copy by hand. Copied links leave out URL credentials and unused query parameters.
 
