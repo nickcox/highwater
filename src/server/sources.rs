@@ -128,9 +128,6 @@ impl SourceSet {
         copilot_home_env: Option<&Path>,
         only: Option<Harness>,
     ) -> Result<Self, AppError> {
-        // Keep non-Pi defaults when an explicit agent overrides `--session-root`.
-        let legacy = !args.session_root.is_empty() && only.is_none_or(|h| h == Harness::Pi);
-        let defaults_enabled = !legacy && !args.no_default_sources;
         let mut searched = Vec::new();
         let mut select =
             |harness: Harness, option, explicit: Vec<PathBuf>, defaults: Vec<PathBuf>| {
@@ -138,7 +135,7 @@ impl SourceSet {
                 let paths = if only.is_some_and(|h| h != harness) {
                     Vec::new()
                 } else if !is_explicit {
-                    if defaults_enabled {
+                    if !args.no_default_sources {
                         defaults
                     } else {
                         Vec::new()
@@ -176,29 +173,12 @@ impl SourceSet {
                 searched.push(SearchLocation {
                     harness,
                     label: harness.legacy_name(),
-                    option: if harness == Harness::Pi {
-                        "--pi-root"
-                    } else {
-                        option
-                    },
+                    option,
                     paths: checked,
                 });
                 Ok::<_, AppError>(resolved)
             };
-        let pi_roots = select(
-            Harness::Pi,
-            if legacy {
-                "--session-root"
-            } else {
-                "--pi-root"
-            },
-            if legacy {
-                args.session_root
-            } else {
-                args.pi_root
-            },
-            pi_defaults.to_vec(),
-        )?;
+        let pi_roots = select(Harness::Pi, "--pi-root", args.pi_root, pi_defaults.to_vec())?;
         let databases = select(
             Harness::OpenCode,
             "--opencode-db",

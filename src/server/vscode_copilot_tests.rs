@@ -73,7 +73,7 @@ fn sessions_with_requests_are_listed_once() {
 }
 
 #[test]
-fn vscode_defaults_are_used_when_they_exist_unless_pi_is_explicit() {
+fn vscode_defaults_are_used_when_they_exist_unless_disabled() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let home = fs::canonicalize(directory.path()).expect("home");
     let data = home.join("data");
@@ -100,7 +100,8 @@ fn vscode_defaults_are_used_when_they_exist_unless_pi_is_explicit() {
     fs::create_dir_all(&pi).expect("Pi root");
     let pi_only = SourceSet::configured(
         super::SourceArgs {
-            session_root: vec![pi.clone()],
+            pi_root: vec![pi.clone()],
+            no_default_sources: true,
             ..Default::default()
         },
         &super::sources::default_pi_roots(&home, |_| None),
@@ -117,7 +118,8 @@ fn vscode_defaults_are_used_when_they_exist_unless_pi_is_explicit() {
 
     let explicit = SourceSet::configured(
         super::SourceArgs {
-            session_root: vec![pi],
+            pi_root: vec![pi],
+            no_default_sources: true,
             vscode_user_dir: vec![user_dir()],
             ..Default::default()
         },

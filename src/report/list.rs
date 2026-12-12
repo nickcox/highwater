@@ -441,7 +441,6 @@ mod tests {
         let sources = SourceArgs {
             pi_root: vec![PathBuf::from("/nonexistent/pi")],
             no_default_sources: true,
-            session_root: Vec::new(),
             opencode_db: vec![PathBuf::from("Cargo.toml")],
             claude_root: vec![PathBuf::from("fixtures/claude-code/projects")],
             vscode_user_dir: vec![],

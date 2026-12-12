@@ -89,9 +89,6 @@ pub(crate) struct SourceArgs {
     /// Pi sessions folder (repeatable). Replaces the default Pi and bb folders.
     #[arg(long)]
     pub pi_root: Vec<PathBuf>,
-    // Remove at 1.0. Unlike --pi-root, this option also disables other source defaults.
-    #[arg(long, hide = true, conflicts_with = "pi_root")]
-    pub session_root: Vec<PathBuf>,
     /// Only read session locations explicitly given on the command line.
     #[arg(long)]
     pub no_default_sources: bool,

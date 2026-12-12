@@ -524,7 +524,6 @@ fn empty_source_args() -> server::SourceArgs {
     server::SourceArgs {
         pi_root: vec![],
         no_default_sources: false,
-        session_root: Vec::new(),
         opencode_db: vec![],
         claude_root: vec![],
         vscode_user_dir: vec![],

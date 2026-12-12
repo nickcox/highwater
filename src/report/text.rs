@@ -372,7 +372,6 @@ impl ShowSources<'_> {
         }
         let args = &self.args;
         let (option, roots) = match session.harness {
-            Harness::Pi if !args.session_root.is_empty() => ("--session-root", &args.session_root),
             Harness::Pi => ("--pi-root", &args.pi_root),
             Harness::ClaudeCode => ("--claude-root", &args.claude_root),
             Harness::OpenCode => ("--opencode-db", &args.opencode_db),

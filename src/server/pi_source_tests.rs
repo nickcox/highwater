@@ -89,7 +89,7 @@ fn default_pi_roots_follow_the_environment_and_pi_settings() {
 }
 
 #[test]
-fn existing_default_pi_roots_are_used_until_session_roots_are_given() {
+fn existing_default_pi_roots_are_used_until_explicit_pi_roots_are_given() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let home = fs::canonicalize(directory.path()).expect("home");
     let defaults = default_pi_roots(&home, |_| None);

@@ -847,7 +847,8 @@ fn database_only_defaults_and_explicit_pi_only_configuration_are_supported() {
     let pi = std::fs::canonicalize("fixtures/pi").expect("Pi fixtures");
     let explicit = SourceSet::configured(
         super::SourceArgs {
-            session_root: vec![pi],
+            pi_root: vec![pi],
+            no_default_sources: true,
             ..Default::default()
         },
         &super::sources::default_pi_roots(&home, |_| None),

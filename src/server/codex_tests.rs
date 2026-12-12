@@ -169,7 +169,8 @@ fn codex_home_comes_from_the_flag_then_codex_home_then_the_home_folder() {
     let configured = |homes: Vec<PathBuf>, env: Option<&Path>, pi: Option<PathBuf>| {
         SourceSet::configured(
             super::SourceArgs {
-                session_root: pi.into_iter().collect(),
+                no_default_sources: pi.is_some(),
+                pi_root: pi.into_iter().collect(),
                 codex_home: homes,
                 ..Default::default()
             },

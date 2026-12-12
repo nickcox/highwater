@@ -340,7 +340,7 @@ fn a_removed_root_empties_its_entries_and_other_sources_are_kept() {
 }
 
 #[test]
-fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
+fn claude_code_defaults_follow_the_config_directory_unless_disabled() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let home = directory.path().join("home");
     let data = directory.path().join("data");
@@ -384,7 +384,8 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
     let pi = fs::canonicalize("fixtures/pi").expect("Pi fixtures");
     let pi_only = SourceSet::configured(
         super::SourceArgs {
-            session_root: vec![pi.clone()],
+            pi_root: vec![pi.clone()],
+            no_default_sources: true,
             ..Default::default()
         },
         &super::sources::default_pi_roots(&home, |_| None),
@@ -401,7 +402,8 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
 
     let explicit = SourceSet::configured(
         super::SourceArgs {
-            session_root: vec![pi],
+            pi_root: vec![pi],
+            no_default_sources: true,
             claude_root: vec![fixture_root()],
             ..Default::default()
         },

@@ -37,7 +37,6 @@ pub(super) fn fixture_sessions() -> Vec<SessionFile> {
     discover_sessions(SourceArgs {
         pi_root: vec![empty.path().to_path_buf()],
         no_default_sources: true,
-        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: vec![PathBuf::from("fixtures/claude-code/projects")],
         vscode_user_dir: Vec::new(),
@@ -63,7 +62,6 @@ fn args(dir: Option<&str>) -> ReportArgs {
         sources: SourceArgs {
             pi_root: Vec::new(),
             no_default_sources: false,
-            session_root: Vec::new(),
             opencode_db: Vec::new(),
             claude_root: Vec::new(),
             vscode_user_dir: Vec::new(),
@@ -150,7 +148,6 @@ fn report_uses_the_readers_tool_actions() {
     let sessions = discover_sessions(SourceArgs {
         pi_root: vec![empty.path().to_path_buf()],
         no_default_sources: true,
-        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: Vec::new(),
         vscode_user_dir: Vec::new(),
@@ -725,7 +722,6 @@ fn copilot_counts_linked_queued_prompts_at_their_own_turn() {
     let session = discover_sessions(SourceArgs {
         pi_root: vec![empty.path().to_path_buf()],
         no_default_sources: true,
-        session_root: Vec::new(),
         copilot_home: vec![PathBuf::from("fixtures/copilot/home")],
         ..args(None).sources
     })
@@ -1294,7 +1290,6 @@ fn a_fork_reports_only_its_own_turns_and_tool_runs() {
     let sessions = discover_sessions(SourceArgs {
         pi_root: vec![root.path().to_path_buf()],
         no_default_sources: true,
-        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: Vec::new(),
         vscode_user_dir: Vec::new(),
@@ -1829,7 +1824,6 @@ fn a_session_report_counts_the_compactions_own_calls_and_their_cost() {
     let sessions = discover_sessions(SourceArgs {
         pi_root: vec![empty.path().to_path_buf()],
         no_default_sources: true,
-        session_root: Vec::new(),
         opencode_db: Vec::new(),
         claude_root: Vec::new(),
         vscode_user_dir: Vec::new(),

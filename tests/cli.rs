@@ -548,7 +548,7 @@ fn command_help_names_the_viewer_options_and_uses_session_show() {
     assert!(help(&["session", "show"]).contains("context item's text"));
 }
 
-fn listed_harnesses(home: &Path, args: &[&str], root: &Path) -> Vec<String> {
+fn listed_harnesses(home: &Path, args: &[&str]) -> Vec<String> {
     let output = cli(home)
         .env(
             "CLAUDE_CONFIG_DIR",
@@ -556,7 +556,6 @@ fn listed_harnesses(home: &Path, args: &[&str], root: &Path) -> Vec<String> {
         )
         .args(["session", "list", "--all", "--json"])
         .args(args)
-        .arg(root)
         .output()
         .unwrap();
     assert!(
@@ -577,56 +576,59 @@ fn listed_harnesses(home: &Path, args: &[&str], root: &Path) -> Vec<String> {
 }
 
 #[test]
-fn pi_root_overrides_pi_only_but_legacy_alias_suppresses_other_defaults() {
+fn pi_root_keeps_other_defaults_unless_disabled() {
     let home = tempfile::tempdir().unwrap();
-    let root = Path::new("fixtures/pi");
+    assert_eq!(listed_harnesses(home.path(), &[]), ["claude-code"]);
     assert_eq!(
-        listed_harnesses(home.path(), &["--pi-root"], root),
+        listed_harnesses(home.path(), &["--pi-root", "fixtures/pi"]),
         ["claude-code", "pi"]
     );
     assert_eq!(
-        listed_harnesses(home.path(), &["--session-root"], root),
-        ["pi"]
-    );
-    assert_eq!(
-        listed_harnesses(home.path(), &["--no-default-sources", "--pi-root"], root),
+        listed_harnesses(
+            home.path(),
+            &["--pi-root", "fixtures/pi", "--no-default-sources"]
+        ),
         ["pi"]
     );
 }
 
 #[test]
-fn legacy_pi_root_can_be_scoped_and_conflicts_with_pi_root() {
+fn session_root_is_an_unknown_option() {
     let home = tempfile::tempdir().unwrap();
-    let root = Path::new("fixtures/pi");
-    assert_eq!(
-        listed_harnesses(home.path(), &["--harness", "pi", "--session-root"], root),
-        ["pi"]
-    );
+    for command in [&["session", "list"][..], &["serve"]] {
+        let output = cli(home.path())
+            .args(command)
+            .args(["--session-root", "fixtures/pi", "--help"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{command:?}");
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            error.contains("unexpected argument '--session-root'"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn scoped_listing_uses_explicit_pi_roots_or_the_selected_agents_defaults() {
+    let home = tempfile::tempdir().unwrap();
     assert_eq!(
         listed_harnesses(
             home.path(),
-            &["--harness", "claude-code", "--session-root"],
-            &home.path().join("ignored")
+            &[
+                "--harness",
+                "pi",
+                "--pi-root",
+                "fixtures/pi",
+                "--no-default-sources"
+            ]
         ),
-        ["claude-code"]
+        ["pi"]
     );
-    let output = cli(home.path())
-        .args([
-            "session",
-            "list",
-            "--session-root",
-            "old",
-            "--pi-root",
-            "new",
-        ])
-        .output()
-        .unwrap();
-    assert_eq!(output.status.code(), Some(2));
-    let error = String::from_utf8_lossy(&output.stderr);
-    assert!(
-        error.contains("--session-root")
-            && error.contains("--pi-root")
-            && error.contains("cannot be used with")
+    assert_eq!(
+        listed_harnesses(home.path(), &["--harness", "claude-code"]),
+        ["claude-code"]
     );
 }
 
@@ -637,8 +639,7 @@ fn vscode_accepts_the_user_folder_or_its_parent() {
         assert_eq!(
             listed_harnesses(
                 home.path(),
-                &["--no-default-sources", "--vscode-user-dir"],
-                Path::new(root)
+                &["--no-default-sources", "--vscode-user-dir", root]
             ),
             ["vscode-copilot"]
         );
