@@ -219,6 +219,12 @@ mod tests {
             fs::rename(&nested, &renamed).unwrap();
             assert!(relevant_event(&wait_for_path(&events, &renamed), &root));
 
+            // The inotify backend reports the rename before it finishes reattaching
+            // descendant watches. The rename already schedules a full catalogue scan;
+            // check that later writes get their own events once the backend is ready.
+            #[cfg(target_os = "linux")]
+            watcher.watched_paths().unwrap();
+
             let session = renamed.join("session.jsonl");
             OpenOptions::new()
                 .append(true)
