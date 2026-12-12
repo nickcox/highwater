@@ -104,8 +104,9 @@ fn report_show_commands_work_with_custom_and_default_sources() {
                 .unwrap()
                 .strip_suffix('\'')
                 .unwrap();
-            assert!(path.contains("Pi'\\''s sessions"));
-            let path = path.replace("'\\''", "'");
+            let apostrophe = if cfg!(windows) { "''" } else { "'\\''" };
+            assert!(path.contains(&format!("Pi{apostrophe}s sessions")));
+            let path = path.replace(apostrophe, "'");
             assert_eq!(Path::new(&path), root);
             show.args(["--no-default-sources", "--pi-root", &path]);
         } else {
@@ -120,24 +121,57 @@ fn report_show_commands_work_with_custom_and_default_sources() {
 #[test]
 fn report_does_not_suggest_showing_unrecorded_context() {
     let home = tempfile::tempdir().unwrap();
-    let output = cli(home.path())
-        .args([
-            "report",
-            "--all",
-            "--last",
-            "40",
-            "--no-default-sources",
-            "--claude-root",
-            "fixtures/claude-code/projects",
-        ])
-        .output()
-        .unwrap();
+    let root = "fixtures/claude-code/projects";
+    let mut report = cli(home.path());
+    report.args([
+        "report",
+        "--all",
+        "--last",
+        "40",
+        "--no-default-sources",
+        "--claude-root",
+        root,
+    ]);
+    let output = report.output().unwrap();
     assert!(output.status.success());
     let text = String::from_utf8(output.stdout).unwrap();
     assert!(text.contains("Unrecorded request context"));
     assert!(!text
         .lines()
         .any(|line| line.contains("session show") && line.contains("unrecorded-context:")));
+    let json = report.arg("--json").output().unwrap();
+    assert!(json.status.success());
+    let report: serde_json::Value = serde_json::from_slice(&json.stdout).unwrap();
+    let fixed = &report["acrossSessions"][0];
+    assert_eq!(fixed["pattern"], "fixedOverhead");
+    assert_eq!(
+        fixed["items"],
+        serde_json::json!([
+            {"ref": "claude-code-03c42de475cc", "itemId": "unrecorded-context:4"},
+            {"ref": "claude-code-c5bfcd4f56fa", "itemId": "claude-code:attachment:s8-e1"},
+            {"ref": "claude-code-c5bfcd4f56fa", "itemId": "claude-code:meta:s8-m1"}
+        ])
+    );
+    let reference = fixed["items"][1]["ref"].as_str().unwrap();
+    let item = fixed["items"][1]["itemId"].as_str().unwrap();
+    let suggestion = format!(
+        "highwater session show {reference} '{item}' --no-default-sources --claude-root '{root}'"
+    );
+    assert!(text.lines().any(|line| line.trim() == suggestion));
+    let shown = cli(home.path())
+        .args([
+            "session",
+            "show",
+            reference,
+            item,
+            "--no-default-sources",
+            "--claude-root",
+            root,
+        ])
+        .output()
+        .unwrap();
+    assert!(shown.status.success(), "{shown:?}");
+    assert!(String::from_utf8_lossy(&shown.stdout).contains("Primary working directory"));
 }
 
 #[test]
@@ -161,7 +195,9 @@ fn session_pages_require_positive_sizes() {
     ] {
         let output = run(&args);
         assert!(!output.status.success());
-        assert!(String::from_utf8_lossy(&output.stderr).contains(args[args.len() - 2]));
+        let error = String::from_utf8_lossy(&output.stderr);
+        assert!(error.contains(args[args.len() - 2]));
+        assert!(error.contains("must be at least 1"), "{error}");
     }
     let page = run(&["session", "turns", reference, "--limit", "1"]);
     assert!(page.status.success());

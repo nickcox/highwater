@@ -6,7 +6,7 @@
 
 1. In a project where you have run a coding agent, run `highwater report`. It reports on recent sessions in that repository. If none are listed, run `highwater session list --all` to see sessions from other directories.
 2. Under **Findings** for a session, look for a line such as `Bash result (6,006 tokens) stayed in context for 12 calls`. This means the same result was sent to the model as input on 12 calls, not that the command ran 12 times.
-3. Copy and run the `highwater session show` command printed below that finding. It includes the session reference, item ID and any custom source needed for that session. Run it from the same directory so relative paths still work. The command uses POSIX shell quoting. Read the tool's arguments and output to see what was sent. Findings without a recorded example, such as unrecorded request context, have no command to copy.
+3. Copy and run the `highwater session show` command printed below that finding. It includes the session reference, item ID and any custom source needed for that session. Run it from the same directory so relative paths still work. The command uses PowerShell quoting on Windows and POSIX shell quoting elsewhere. If Highwater cannot safely quote a value or identify a unique session, it prints instructions instead. Read the tool's arguments and output to see what was sent. Findings without a recorded example, such as unrecorded request context, have no command to copy.
 
 ## Commands
 
@@ -102,7 +102,7 @@ Each session has:
 
 ## Findings
 
-A finding has a `pattern`, a `basis` (`measured`, or `estimated` when it depends on the cost model), an `estimatedCost` (`usd` and `tokenTurns`), a one-line `summary`, up to three `items` (`itemId`, and `ref` for findings across sessions) and `facts` specific to the pattern. Findings state what was measured, not what to change.
+A finding has a `pattern`, a `basis` (`measured`, or `estimated` when it depends on the cost model), an `estimatedCost` (`usd` and `tokenTurns`), a one-line `summary`, up to three `items` (`itemId`, and `ref` for findings across sessions) and `facts` specific to the pattern. An `itemId` beginning with `unrecorded-context:` identifies usage measured from the agent's reported totals. It has no recorded text, so the text report suggests the first example you can inspect instead. Findings state what was measured, not what to change.
 
 For each pattern, the report ranks findings from individual sessions together and keeps up to `--limit` (default 10). It applies the same limit separately to findings that combine results from multiple sessions.
 
@@ -151,7 +151,7 @@ The first call's prompt also includes the user's first message, and forks are le
 
 **Cache rewrites.** `cacheRewrites` gives `calls`, `usd`, `afterExpiry` and up to five `largest` writes (`call`, `tokens`, `usd`, `breakSeconds`). It excludes the first call and compaction calls, requires a prompt of at least 20,000 tokens and a write of at least half the prompt. Breaks use previous end to current start, falling back to current end; missing timing is not counted as expiry. Expiry is one hour if any call wrote one-hour entries, five minutes otherwise. Its cost is the whole call, not a cache-miss penalty. Report-wide rewrite totals do not repeat the largest entries.
 
-**Largest items.** `largestItems` contains up to ten items ranked by estimated item cost: full `id` for `highwater session show`, `kind`, `label`, `tokens`, `calls` present, `firstCall` and `usd`. These are estimates over all calls where the item was present. Labels are limited to 80 characters; IDs are not shortened.
+**Largest items.** `largestItems` contains up to ten items ranked by estimated item cost: full `id`, `kind`, `label`, `tokens`, `calls` present, `firstCall` and `usd`. These are estimates over all calls where the item was present. Labels are limited to 80 characters; IDs are not shortened. Use the ID with `highwater session show` for recorded items. Items of kind `unrecordedContext` have measurable usage but no text to show.
 
 Dollar figures use four decimal places, as other report costs do.
 

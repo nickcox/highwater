@@ -315,8 +315,49 @@ fn write_family(out: &mut impl Write, family: &FamilyTotal) -> io::Result<()> {
     )
 }
 
-fn shell_quote(value: &str) -> String {
-    format!("'{}'", value.replace('\'', "'\\''"))
+enum Shell {
+    Posix,
+    PowerShell,
+}
+
+const SHELL: Shell = if cfg!(windows) {
+    Shell::PowerShell
+} else {
+    Shell::Posix
+};
+
+impl Shell {
+    fn quote(&self, value: &str) -> Option<String> {
+        if value.chars().any(char::is_control) {
+            return None;
+        }
+        let apostrophe = match self {
+            Self::Posix => "'\\''",
+            // PowerShell also recognises typographic quotes as string delimiters.
+            Self::PowerShell if value.contains(['‘', '’', '‚', '‛', '“', '”', '„', '‟']) => {
+                return None
+            }
+            Self::PowerShell => "''",
+        };
+        Some(format!("'{}'", value.replace('\'', apostrophe)))
+    }
+}
+
+#[test]
+fn show_arguments_are_quoted_for_the_target_shell() {
+    let path = r"C:\Users\O'Brien\pi sessions";
+    assert_eq!(
+        Shell::PowerShell.quote(path).as_deref(),
+        Some(r"'C:\Users\O''Brien\pi sessions'")
+    );
+    assert_eq!(
+        Shell::Posix.quote(path).as_deref(),
+        Some(r"'C:\Users\O'\''Brien\pi sessions'")
+    );
+    assert_eq!(Shell::PowerShell.quote("O’Brien"), None);
+    assert_eq!(Shell::PowerShell.quote("“sessions”"), None);
+    assert_eq!(Shell::Posix.quote("O’Brien").as_deref(), Some("'O’Brien'"));
+    assert_eq!(Shell::Posix.quote("a\nb"), None);
 }
 
 impl ShowSources<'_> {
@@ -354,11 +395,8 @@ impl ShowSources<'_> {
                     .is_ok_and(|path| session.source_locator().path().starts_with(path))
             })?,
         };
-        let path = root.to_str()?;
-        if path.chars().any(char::is_control) {
-            return None;
-        }
-        options.push_str(&format!(" {option} {}", shell_quote(path)));
+        let path = SHELL.quote(root.to_str()?)?;
+        options.push_str(&format!(" {option} {path}"));
         Some(options)
     }
 }
@@ -376,18 +414,26 @@ fn write_finding(
         cost(&finding.estimated_cost),
         summary.as_deref().unwrap_or(&finding.summary)
     )?;
-    if let Some(item) = finding.items.first() {
+    let mut recorded = false;
+    for item in &finding.items {
+        if item.item_id.starts_with("unrecorded-context:") {
+            continue;
+        }
+        recorded = true;
         let Some(reference) = session.or(item.reference.as_deref()) else {
-            return Ok(());
+            continue;
         };
-        let Some(options) = sources.options(reference) else {
-            return Ok(());
+        let (Some(options), Some(id)) = (sources.options(reference), SHELL.quote(&item.item_id))
+        else {
+            continue;
         };
-        writeln!(
+        return writeln!(
             out,
-            "            highwater session show {reference} {}{options}",
-            shell_quote(&item.item_id)
-        )?;
+            "            highwater session show {reference} {id}{options}"
+        );
+    }
+    if recorded {
+        writeln!(out, "            Use session show with the reference and item ID from the JSON report. Repeat the source options for just that session's location.")?;
     }
     Ok(())
 }
