@@ -210,7 +210,8 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
     Ok(())
 }
 
-/// An unused fork should not count towards the limit unless explicitly requested.
+/// When a limit applies, leave out sessions with no calls so they do not take the place
+/// of sessions that did work. An explicit reference can still select a session with no calls.
 fn analyse_groups<'a>(
     groups: &[Vec<&'a SessionFile>],
     last: Option<usize>,

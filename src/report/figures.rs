@@ -1,10 +1,10 @@
 use super::{
-    shared::{pause_ms, ItemCost},
+    shared::{cache_lifetime_ms, compaction_call_ids, pause_ms, ItemCost},
     types::{ContextBand, RewriteTotal, SessionReport, StarterTotal, TokenTotals, TurnSummary},
 };
 use crate::{api::Analysis, domain::NormalizedSession, pricing::InputPrice};
 use serde_json::{json, Value};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 fn add(total: &mut Option<f64>, value: Option<f64>) {
     if let Some(value) = value {
@@ -45,11 +45,9 @@ pub(super) fn sum_bands(sessions: &[SessionReport]) -> Vec<ContextBand> {
     }
     result
 }
-pub(super) fn rewrites(
-    analysis: &Analysis,
-    compaction_calls: &HashSet<usize>,
-    lifetime: i64,
-) -> RewriteTotal {
+pub(super) fn rewrites(analysis: &Analysis) -> RewriteTotal {
+    let compaction_calls = compaction_call_ids(analysis);
+    let lifetime = cache_lifetime_ms(analysis);
     let mut result = RewriteTotal::default();
     for pair in analysis.model_calls.windows(2) {
         let (previous, call) = (&pair[0], &pair[1]);

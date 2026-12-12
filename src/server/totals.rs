@@ -308,6 +308,7 @@ struct Worker {
     indexed_databases: HashMap<PathBuf, IndexedDatabase>,
 }
 
+// The flag is true only for results for the exact catalogue stamp.
 pub(super) type Batch = Vec<(TotalKey, SessionTotals, bool)>;
 
 impl Worker {
@@ -996,7 +997,7 @@ mod tests {
             .unwrap()
             .is_some());
         let snapshot = catalog.snapshot().unwrap();
-        assert_eq!(snapshot.figure_counts().0, 0);
+        assert!(!snapshot.has_exact_figures());
         let previous = snapshot.figures(&growing_key).unwrap().clone();
         assert_eq!(previous.calls.as_ref().unwrap().count, 7);
         assert!(worker
@@ -1026,7 +1027,7 @@ mod tests {
         let snapshot = catalog.snapshot().unwrap();
         let current = snapshot.exact_figures(&quiet_key).unwrap();
         assert_eq!(current.calls.as_ref().unwrap().count, 8);
-        assert_eq!(snapshot.figure_counts().1, 0);
+        assert!(!snapshot.has_previous_figures());
         let cached = worker.cache.as_ref().unwrap().read_all().unwrap();
         assert_eq!(
             cached[&job.reference],

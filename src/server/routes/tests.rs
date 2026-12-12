@@ -64,7 +64,7 @@ async fn growing_session_with_previous_figures_still_counts_as_checked() {
     session.byte_size = Some(2);
     catalog.install(vec![session], true).unwrap();
     let snapshot = catalog.snapshot().unwrap();
-    assert_eq!(snapshot.figure_counts().0, 0);
+    assert!(!snapshot.has_exact_figures());
     let response = list_response(&snapshot, LiveAvailability::Active, &HeaderMap::new()).unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body(response).await).unwrap();
     assert_eq!(json["figures"]["checked"], 1);

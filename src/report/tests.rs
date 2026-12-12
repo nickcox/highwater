@@ -1700,7 +1700,7 @@ fn report_text_keeps_calculated_peak_and_uses_compact_units() {
 fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
     use super::types::StarterTotal;
     let mut session = report_with_usage(&[Default::default()]);
-    let starters = ["harness", "agentMessage", "bbSystem"];
+    let starters = ["harness", "agentMessage", "bbSystem", "taskNotification"];
     for starter in starters {
         session.turns_by_starter.insert(
             starter.into(),
@@ -1731,8 +1731,11 @@ fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
     assert!(text.contains("t2 (call 2, $0.04, message from another bb thread)"));
     assert!(text.contains("bb system message: 1 turn"));
     assert!(text.contains("t3 (call 3, $0.04, bb system message)"));
+    assert!(text.contains("background task notification: 1 turn"));
+    assert!(text.contains("t4 (call 4, $0.04, background task notification)"));
     assert!(!text.contains("harness"));
     assert!(!text.contains("bbSystem"));
+    assert!(!text.contains("taskNotification"));
     let json = serde_json::to_value(&report).unwrap();
     assert_eq!(
         json["sessions"][0]["expensiveTurns"][0]["starter"],
@@ -1745,6 +1748,10 @@ fn report_text_distinguishes_agent_started_turns_from_bb_messages() {
     assert_eq!(
         json["sessions"][0]["expensiveTurns"][2]["starter"],
         "bbSystem"
+    );
+    assert_eq!(
+        json["sessions"][0]["expensiveTurns"][3]["starter"],
+        "taskNotification"
     );
 }
 
@@ -2018,13 +2025,7 @@ fn cache_rewrite_expiry_and_compaction_exclusion() {
     call.usage.cache_write = Some(10_000);
     call.usage.cache_write_1h = Some(1);
     call.timing.started_at_ms = Some(3_600_000);
-    let rewrites = |analysis: &super::Analysis| {
-        super::figures::rewrites(
-            analysis,
-            &super::shared::compaction_call_ids(analysis),
-            super::shared::cache_lifetime_ms(analysis),
-        )
-    };
+    use super::figures::rewrites;
     assert_eq!(rewrites(&analysis).after_expiry, 0);
     analysis.model_calls[1].timing.started_at_ms = Some(3_600_001);
     assert_eq!(rewrites(&analysis).after_expiry, 1);

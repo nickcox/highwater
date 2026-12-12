@@ -376,6 +376,10 @@ fn sqlite_catalog_tracker_detects_wal_commits_without_session_timestamps() {
     );
 }
 
+fn listed_revision(session: &SessionFile) -> Option<u64> {
+    session.opencode.map(|state| state.revision)
+}
+
 fn pending_batch(catalog: &SessionCatalog, database: &FsPath) -> opencode_prompts::PromptBatch {
     let snapshot = catalog.snapshot().expect("catalogue");
     opencode_prompts::pending_batches(&snapshot.sessions)
@@ -511,19 +515,13 @@ fn a_commit_during_open_code_listing_keeps_the_catalogue_complete() {
     assert_eq!(initial.len(), 1);
     assert_eq!(initial[0].display_name, "Synthetic task");
     assert!(initial[0].first_prompt.is_none());
-    let old_revision = initial[0]
-        .opencode
-        .map(|state| state.revision)
-        .expect("initial revision");
+    let old_revision = listed_revision(&initial[0]).expect("initial revision");
     let catalog = SessionCatalog::new("test".into(), initial, complete);
 
     let refreshed = scan(&scanner);
     assert_eq!(refreshed.len(), 1);
     assert_eq!(refreshed[0].display_name, "Updated title");
-    let new_revision = refreshed[0]
-        .opencode
-        .map(|state| state.revision)
-        .expect("refreshed revision");
+    let new_revision = listed_revision(&refreshed[0]).expect("refreshed revision");
     assert!(new_revision > old_revision);
     assert!(catalog
         .install(refreshed, !signals.sources_degraded.load(Ordering::Acquire))
@@ -567,13 +565,7 @@ fn a_commit_during_a_prompt_read_can_publish_into_the_newer_catalogue() {
                 [],
             ).expect("commit while the prompt transaction is open");
             let entries = scan(&scanner);
-            assert!(
-                entries[0]
-                    .opencode
-                    .map(|state| state.revision)
-                    .expect("new revision")
-                    > batch.revision
-            );
+            assert!(listed_revision(&entries[0]).expect("new revision") > batch.revision);
             changed = catalog
                 .install(entries, true)
                 .expect("install newer catalogue");
@@ -673,10 +665,7 @@ async fn a_successful_unchanged_scan_retries_prompts_after_a_database_error() {
         .execute_batch("ROLLBACK")
         .expect("release lock without committing");
     let recovered = scan(&scanner);
-    assert_eq!(
-        recovered[0].opencode.map(|state| state.revision),
-        Some(batch.revision)
-    );
+    assert_eq!(listed_revision(&recovered[0]), Some(batch.revision));
     assert!(!signals.sources_degraded.load(Ordering::Acquire));
     assert!(!catalog
         .install(recovered, true)
@@ -955,10 +944,7 @@ fn database_catalog_discovers_a_replacement() {
     let after = scan(&scanner);
     assert_eq!(after.len(), 1);
     assert_eq!(after[0].display_name, "Replacement task");
-    assert!(
-        after[0].opencode.map(|state| state.revision)
-            > before[0].opencode.map(|state| state.revision)
-    );
+    assert!(listed_revision(&after[0]) > listed_revision(&before[0]));
     assert!(catalog.install(after, true).expect("install new database"));
     assert!(catalog.snapshot().expect("new database").sessions[0]
         .first_prompt
@@ -994,10 +980,7 @@ fn database_catalog_treats_a_restored_database_as_a_new_instance() {
     std::fs::copy(&replacement.path, &fixture.path).expect("recreate database");
     let after = scan(&scanner);
     assert_eq!(after.len(), 1);
-    assert!(
-        after[0].opencode.map(|state| state.revision)
-            > before[0].opencode.map(|state| state.revision)
-    );
+    assert!(listed_revision(&after[0]) > listed_revision(&before[0]));
     assert_eq!(scanner.database_discovery_attempts(), [3]);
 }
 

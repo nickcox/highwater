@@ -1,8 +1,8 @@
 use super::{
     distinct, findings,
     shared::{
-        cache_lifetime_ms, call_prices, compaction_call_ids, inherited, item_costs, report_turns,
-        tool_runs, turn_summaries, user_turns, ItemCost, CARRIED_AFTER_TURNS,
+        call_prices, compaction_call_ids, inherited, item_costs, report_turns, tool_runs,
+        turn_summaries, user_turns, ItemCost, CARRIED_AFTER_TURNS,
     },
     types::{
         CarriedContext, CompactionCalls, FamilyTotal, FindingCost, FixedOverhead, FixedPart,
@@ -39,8 +39,6 @@ pub(super) fn session_report(
         .and_then(|total| total.checked_div(tokens.coverage.prompt.recorded_calls as u64));
     let turns = user_turns.last().copied().unwrap_or(0);
     let carried = carried_context(&costs);
-    let compaction_ids = compaction_call_ids(analysis);
-    let lifetime_ms = cache_lifetime_ms(analysis);
     let fixed = fixed_overhead(analysis, &costs, &prices);
     let findings = findings::session_findings(
         &findings::SessionFacts {
@@ -48,8 +46,6 @@ pub(super) fn session_report(
             prices: &prices,
             costs: &costs,
             runs: &runs,
-            compaction_calls: &compaction_ids,
-            cache_lifetime_ms: lifetime_ms,
             carried: &carried,
             turns,
             average_context_tokens,
@@ -81,7 +77,7 @@ pub(super) fn session_report(
         calls,
         cost_by_input: super::figures::input(analysis, normalized, &prices, &tokens),
         cost_by_context_size: super::figures::bands(analysis),
-        cache_rewrites: super::figures::rewrites(analysis, &compaction_ids, lifetime_ms),
+        cache_rewrites: super::figures::rewrites(analysis),
         largest_items: super::figures::items(analysis, &costs),
         average_context_tokens,
         tokens,
@@ -101,7 +97,7 @@ pub(super) fn session_report(
         peak_context_tokens: summary.peak_calculated_visible_tokens,
         failed_attempt_calls: summary.cost_summary.totals.failed_attempt_calls,
         compactions: analysis.compactions.len(),
-        compaction_calls: compaction_calls(analysis, &compaction_ids),
+        compaction_calls: compaction_calls(analysis),
         user_turns: turns,
         turns: report_turns.len(),
         carried_context: carried,
@@ -185,7 +181,9 @@ fn carried_context(costs: &[ItemCost]) -> CarriedContext {
     }
 }
 
-/// Match replacements as the viewer does in `web/src/lib/analysis-ordering.ts`.
+/// A `customMessage` counts at the first call or when it replaces a message with the same label
+/// removed by a compaction. Match replacements as the viewer does in
+/// `web/src/lib/analysis-ordering.ts`.
 pub(super) fn fixed_overhead(
     analysis: &Analysis,
     costs: &[ItemCost],
@@ -416,7 +414,8 @@ fn tool_totals(analysis: &Analysis, costs: &[ItemCost], runs: &[ToolRun]) -> Vec
         .collect()
 }
 
-fn compaction_calls(analysis: &Analysis, ids: &HashSet<usize>) -> CompactionCalls {
+fn compaction_calls(analysis: &Analysis) -> CompactionCalls {
+    let ids = compaction_call_ids(analysis);
     let calls: Vec<&ModelCall> = analysis
         .model_calls
         .iter()

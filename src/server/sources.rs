@@ -287,6 +287,7 @@ pub(super) fn default_pi_roots(home: &Path, env: impl Fn(&str) -> Option<PathBuf
         .chain([agent_dir.join("sessions")])
         .chain([env("BB_PI_BRIDGE_SESSION_DIR")
             .unwrap_or_else(|| home.join(".bb/plugins/provider-pi/bridge-data/sessions"))])
+        // Older bb installations may still have sessions in this folder.
         .chain([home.join(".bb/pi-bridge-sessions")])
         .collect();
     let mut seen = HashSet::new();

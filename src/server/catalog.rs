@@ -59,15 +59,8 @@ impl CatalogSnapshot {
         let Some(key) = self.total_key(locator) else {
             return DisplayFigures::CheckedWithoutFigures;
         };
-        match self.figures(key) {
-            None => DisplayFigures::Pending,
-            Some(SessionTotals {
-                cost: None,
-                calls: None,
-                last_activity_ms: None,
-            }) => DisplayFigures::CheckedWithoutFigures,
-            Some(figures) => DisplayFigures::Available(figures),
-        }
+        self.figures(key)
+            .map_or(DisplayFigures::Pending, DisplayFigures::Available)
     }
 
     pub(super) fn figures(&self, key: &TotalKey) -> Option<&SessionTotals> {
@@ -76,8 +69,13 @@ impl CatalogSnapshot {
     }
 
     #[cfg(test)]
-    pub(super) fn figure_counts(&self) -> (usize, usize) {
-        (self.totals.len(), self.previous_totals.len())
+    pub(super) fn has_exact_figures(&self) -> bool {
+        !self.totals.is_empty()
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_previous_figures(&self) -> bool {
+        !self.previous_totals.is_empty()
     }
 }
 

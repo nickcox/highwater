@@ -133,7 +133,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
         session.opencode.as_mut().unwrap().revision = revision;
         catalog.install(vec![session.clone()], true).unwrap();
         let snapshot = catalog.snapshot().unwrap();
-        assert_eq!(snapshot.figure_counts().0, 0);
+        assert!(!snapshot.has_exact_figures());
         assert_eq!(
             snapshot.figures(&TotalKey::of(&session).unwrap()),
             Some(&figures(1))
@@ -144,7 +144,7 @@ fn opencode_figures_stay_visible_until_the_new_revision_is_read() {
         .install_worker_batch(vec![(current.clone(), figures(2), true)], false)
         .unwrap();
     let snapshot = catalog.snapshot().unwrap();
-    assert_eq!(snapshot.figure_counts().1, 0);
+    assert!(!snapshot.has_previous_figures());
     assert_eq!(snapshot.figures(&current), Some(&figures(2)));
 
     let listing = session.opencode.as_mut().unwrap();

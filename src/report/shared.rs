@@ -277,7 +277,9 @@ pub(super) fn call_prices(
         .collect()
 }
 
-/// Scale item prices to the call's input cost to account for cache misses and rewrites.
+/// Price the first send in each uninterrupted stretch as a cache write or uncached input,
+/// and later sends as cache reads. Scale item prices to the call's input cost to account for
+/// cache misses and rewrites.
 pub(super) fn item_costs(
     analysis: &Analysis,
     prices: &[Option<InputPrice>],

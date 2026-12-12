@@ -1,7 +1,10 @@
 //! See `docs/report.md` for the meaning of each finding.
 
 use super::{
-    shared::{has_output_limit, inherited, pause_ms, ItemCost, LIMITABLE_FAMILIES},
+    shared::{
+        cache_lifetime_ms, compaction_call_ids, has_output_limit, inherited, pause_ms, ItemCost,
+        LIMITABLE_FAMILIES,
+    },
     text::plural,
     types::{CarriedContext, Finding, FindingCost, ItemRef, SessionReport, Thresholds, ToolRun},
 };
@@ -23,8 +26,6 @@ pub(super) struct SessionFacts<'a> {
     pub prices: &'a [Option<InputPrice>],
     pub costs: &'a [ItemCost],
     pub runs: &'a [ToolRun],
-    pub compaction_calls: &'a HashSet<usize>,
-    pub cache_lifetime_ms: i64,
     pub carried: &'a CarriedContext,
     pub turns: usize,
     pub average_context_tokens: Option<u64>,
@@ -52,13 +53,7 @@ pub(super) fn session_findings(
         facts.runs,
         thresholds,
     ));
-    findings.extend(cache_misses(
-        facts.analysis,
-        facts.prices,
-        thresholds,
-        facts.compaction_calls,
-        facts.cache_lifetime_ms,
-    ));
+    findings.extend(cache_misses(facts.analysis, facts.prices, thresholds));
     findings
 }
 
@@ -87,9 +82,9 @@ fn cache_misses(
     analysis: &Analysis,
     prices: &[Option<InputPrice>],
     thresholds: &Thresholds,
-    compaction_calls: &HashSet<usize>,
-    lifetime_ms: i64,
 ) -> Option<Finding> {
+    let compaction_calls = compaction_call_ids(analysis);
+    let lifetime_ms = cache_lifetime_ms(analysis);
     struct Miss {
         call: usize,
         shortfall: u64,
@@ -103,7 +98,7 @@ fn cache_misses(
         let [previous, call] = pair else {
             continue;
         };
-        if !comparable(previous, call, compaction_calls) {
+        if !comparable(previous, call, &compaction_calls) {
             continue;
         }
         let (Some(previous_prompt), Some(prompt), Some(read)) = (
@@ -1034,14 +1029,7 @@ pub(super) fn cache_misses_for_test(
     prices: &[Option<InputPrice>],
     thresholds: &Thresholds,
 ) -> Option<Finding> {
-    use super::shared::{cache_lifetime_ms, compaction_call_ids};
-    cache_misses(
-        analysis,
-        prices,
-        thresholds,
-        &compaction_call_ids(analysis),
-        cache_lifetime_ms(analysis),
-    )
+    cache_misses(analysis, prices, thresholds)
 }
 
 #[cfg(test)]

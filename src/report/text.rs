@@ -180,7 +180,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
         .map(|(starter, total)| {
             format!(
                 "{}: {}, {}, {}",
-                report_starter_label(starter),
+                starter_label(starter),
                 plural(total.turns, "turn"),
                 plural(total.calls, "call"),
                 total.usd.map(usd).unwrap_or_else(|| "unknown cost".into())
@@ -205,7 +205,7 @@ fn write_session(out: &mut impl Write, session: &SessionReport) -> io::Result<()
                     .filter(|v| v.is_finite())
                     .map(usd)
                     .unwrap_or_else(|| "unknown cost".into()),
-                report_starter_label(&turn.starter)
+                starter_label(&turn.starter)
             )
         })
         .collect();
@@ -376,20 +376,15 @@ fn fixed_overhead_summary(finding: &Finding) -> String {
     )
 }
 
-fn report_starter_label(starter: &str) -> &str {
-    match starter {
-        "bbSystem" => "bb system message",
-        "bbWorkflow" => "bb workflow",
-        "guardianReview" => "guardian review",
-        "injectedContext" => "agent-added context",
-        _ => starter_label(starter),
-    }
-}
-
 pub(super) fn starter_label(starter: &str) -> &str {
     match starter {
         "harness" => "agent",
         "agentMessage" => "message from another bb thread",
+        "bbSystem" => "bb system message",
+        "bbWorkflow" => "bb workflow",
+        "guardianReview" => "guardian review",
+        "injectedContext" => "agent-added context",
+        "taskNotification" => "background task notification",
         _ => starter,
     }
 }

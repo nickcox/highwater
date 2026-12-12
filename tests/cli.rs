@@ -26,6 +26,40 @@ fn cli(home: &Path) -> Command {
 }
 
 #[test]
+fn session_turns_labels_bb_system_in_text_only() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("bb-only.jsonl"),
+        include_bytes!("../fixtures/typed-prompts/pi/bb-only.jsonl"),
+    )
+    .unwrap();
+    let run = |args: &[&str]| {
+        let output = cli(home.path())
+            .args(args)
+            .arg("--no-default-sources")
+            .arg("--pi-root")
+            .arg(home.path())
+            .output()
+            .unwrap();
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).unwrap()
+    };
+    let list: serde_json::Value =
+        serde_json::from_str(&run(&["session", "list", "--all", "--json"])).unwrap();
+    let reference = list["sessions"][0]["reference"].as_str().unwrap();
+    let text = run(&["session", "turns", reference]);
+    assert!(text.contains("[bb system message]"));
+    assert!(!text.contains("[bbSystem]"));
+    let json: serde_json::Value =
+        serde_json::from_str(&run(&["session", "turns", reference, "--json"])).unwrap();
+    assert_eq!(json["turns"][0]["starter"], "bbSystem");
+}
+
+#[test]
 fn missing_source_names_the_option_and_path() {
     let home = tempfile::tempdir().unwrap();
     let missing = home.path().join("missing-projects");

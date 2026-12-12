@@ -84,7 +84,8 @@ pub(super) struct AnalysisFlight {
     pub result: watch::Sender<Option<SharedResult>>,
 }
 
-/// Ready responses and active flights use one lock so requests cannot miss both.
+/// Cache insertion and flight removal use one lock so a request always finds either
+/// the cached response or the running flight when the result is cacheable.
 #[derive(Debug)]
 pub(super) struct AnalysisState {
     pub entries: HashMap<AnalysisCacheKey, CachedEntry>,
@@ -376,8 +377,8 @@ impl AnalysisService {
             }
         };
         let key = AnalysisCacheKey::File(file_key.clone());
-        // Register before acquiring a permit so queued requests for the same key can join this
-        // flight.
+        // No await or HTTP/JSON work under this lock. Register before acquiring a permit so
+        // queued requests for the same key can join this flight.
         let (flight, start) = {
             let mut state = self
                 .state
@@ -429,8 +430,9 @@ impl AnalysisService {
                 Err(_) => Err(Arc::new(FlightError::Unavailable)),
             };
             let failure = result.as_ref().err().cloned();
-            // Publish under the lock so waiters receive the result even if it is too large to
-            // cache.
+            // Insert, publish and remove under one lock so a new request cannot miss both the
+            // cached response and the flight. An oversized result is not cached, so the next
+            // request after removal starts a new flight.
             if let Ok(mut state) = service.state.lock() {
                 if let Ok(response) = &result {
                     state.insert(key.clone(), Arc::clone(response));
