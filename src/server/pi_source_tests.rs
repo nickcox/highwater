@@ -28,14 +28,24 @@ fn scan(sources: &SourceSet) -> Vec<SessionFile> {
 
 #[test]
 fn default_pi_roots_include_pi_and_bb_folders() {
-    let home = PathBuf::from("/home/someone");
+    let directory = tempfile::tempdir().expect("temporary directory");
+    let home = directory.path();
+    let bb = home.join(".bb");
+    let expected = [
+        home.join(".pi").join("agent").join("sessions"),
+        bb.join("plugins")
+            .join("provider-pi")
+            .join("bridge-data")
+            .join("sessions"),
+        bb.join("pi-bridge-sessions"),
+    ];
+    // Compare the paths as displayed, including their separators.
     assert_eq!(
-        default_pi_roots(&home, |_| None),
-        vec![
-            home.join(".pi/agent/sessions"),
-            home.join(".bb/plugins/provider-pi/bridge-data/sessions"),
-            home.join(".bb/pi-bridge-sessions"),
-        ]
+        default_pi_roots(home, |_| None)
+            .into_iter()
+            .map(PathBuf::into_os_string)
+            .collect::<Vec<_>>(),
+        expected.map(PathBuf::into_os_string)
     );
 }
 

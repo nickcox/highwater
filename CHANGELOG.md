@@ -24,6 +24,8 @@
 
 - Start-up errors name the option and affected path or port. If Highwater finds no sessions, the terminal and viewer list the locations checked.
 
+- Default source and skill installation paths are displayed with native separators on Windows.
+
 - Use `--pi-root` to replace Pi's default session folders without turning off other sources. Use `--no-default-sources` to read only the locations you give. `--session-root` still works as before until 1.0. `--vscode-user-dir` now accepts the `User` folder or its parent.
 
 - Session search updates as prompts are indexed, says when results are capped or prompt search fails, and shows a single Clear button.

@@ -80,13 +80,13 @@ fn skills_folder(agent: Agent, project: bool) -> Result<PathBuf, Box<dyn std::er
         std::env::home_dir().ok_or("the home folder is unknown; use --dir")?
     };
     Ok(match agent {
-        Agent::Agents => base.join(".agents/skills"),
+        Agent::Agents => base.join(".agents").join("skills"),
         Agent::ClaudeCode if !project => std::env::var_os("CLAUDE_CONFIG_DIR")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
             .unwrap_or_else(|| base.join(".claude"))
             .join("skills"),
-        Agent::ClaudeCode => base.join(".claude/skills"),
+        Agent::ClaudeCode => base.join(".claude").join("skills"),
     })
 }
 

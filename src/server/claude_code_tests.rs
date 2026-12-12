@@ -345,7 +345,8 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
     let home = directory.path().join("home");
     let data = directory.path().join("data");
     let configured = directory.path().join("configured");
-    fs::create_dir_all(home.join(".claude/projects")).expect("default root");
+    let default_projects = home.join(".claude").join("projects");
+    fs::create_dir_all(&default_projects).expect("default root");
     fs::create_dir_all(configured.join("projects")).expect("configured root");
     let canonical = |path: PathBuf| fs::canonicalize(path).expect("canonical");
 
@@ -361,10 +362,7 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
         None,
     )
     .expect("default Claude Code root");
-    assert_eq!(
-        defaults.claude_roots,
-        vec![canonical(home.join(".claude/projects"))]
-    );
+    assert_eq!(defaults.claude_roots, vec![canonical(default_projects)]);
 
     let from_config = SourceSet::configured(
         super::SourceArgs::default(),
@@ -451,7 +449,8 @@ fn claude_code_defaults_follow_the_config_directory_and_explicit_pi_roots() {
     assert!(empty.claude_roots.is_empty());
     let text = super::sources::empty_state_text(&empty.searched);
     assert!(text.contains("--claude-root"));
-    assert!(text.contains(&empty_home.join(".claude/projects").display().to_string()));
+    let projects = empty_home.join(".claude").join("projects");
+    assert!(text.contains(&projects.display().to_string()), "{text}");
 }
 
 #[tokio::test]

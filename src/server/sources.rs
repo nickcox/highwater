@@ -253,7 +253,7 @@ pub(super) fn default_vscode_user_dirs(home: &Path) -> Vec<PathBuf> {
         std::env::var_os("APPDATA")
             .map(PathBuf::from)
             .filter(|path| path.is_absolute())
-            .unwrap_or_else(|| home.join("AppData/Roaming"))
+            .unwrap_or_else(|| home.join("AppData").join("Roaming"))
     } else {
         std::env::var_os("XDG_CONFIG_HOME")
             .map(PathBuf::from)
@@ -270,7 +270,7 @@ pub(super) fn default_vscode_user_dirs(home: &Path) -> Vec<PathBuf> {
 pub(super) fn default_pi_roots(home: &Path, env: impl Fn(&str) -> Option<PathBuf>) -> Vec<PathBuf> {
     let absolute = |path: PathBuf| path.is_absolute().then_some(path);
     let env = |name: &str| env(name).and_then(absolute);
-    let agent_dir = env("PI_CODING_AGENT_DIR").unwrap_or_else(|| home.join(".pi/agent"));
+    let agent_dir = env("PI_CODING_AGENT_DIR").unwrap_or_else(|| home.join(".pi").join("agent"));
     let setting = fs::read(agent_dir.join("settings.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
@@ -281,14 +281,19 @@ pub(super) fn default_pi_roots(home: &Path, env: impl Fn(&str) -> Option<PathBuf
                 None => absolute(PathBuf::from(value)),
             }
         });
+    let bb = home.join(".bb");
     let mut roots: Vec<PathBuf> = env("PI_CODING_AGENT_SESSION_DIR")
         .into_iter()
         .chain(setting)
         .chain([agent_dir.join("sessions")])
-        .chain([env("BB_PI_BRIDGE_SESSION_DIR")
-            .unwrap_or_else(|| home.join(".bb/plugins/provider-pi/bridge-data/sessions"))])
+        .chain([env("BB_PI_BRIDGE_SESSION_DIR").unwrap_or_else(|| {
+            bb.join("plugins")
+                .join("provider-pi")
+                .join("bridge-data")
+                .join("sessions")
+        })])
         // Older bb installations may still have sessions in this folder.
-        .chain([home.join(".bb/pi-bridge-sessions")])
+        .chain([bb.join("pi-bridge-sessions")])
         .collect();
     let mut seen = HashSet::new();
     roots.retain(|root| seen.insert(root.clone()));

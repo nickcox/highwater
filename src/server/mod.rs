@@ -341,7 +341,7 @@ fn configured_sources(
     let data_home = std::env::var_os("XDG_DATA_HOME")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
-        .unwrap_or_else(|| home.join(".local/share"));
+        .unwrap_or_else(|| home.join(".local").join("share"));
     let claude_config_dir = std::env::var_os("CLAUDE_CONFIG_DIR")
         .map(PathBuf::from)
         .filter(|path| path.is_absolute());
