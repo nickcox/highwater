@@ -455,7 +455,9 @@
           <dd>{cacheWriteShareValue()}</dd>
         </div>
         <div>
-          <dt>{inputShareLabels[inputCategory ?? 'nonRead']}</dt>
+          <dt>
+            {inputCategory ? inputShareLabels[inputCategory] : 'Fresh / uncached input share'}
+          </dt>
           <dd>{freshRatioValue()}</dd>
         </div>
         {#if showCostComponents && source !== 'copilot'}

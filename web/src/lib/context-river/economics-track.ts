@@ -10,13 +10,7 @@ export type CacheMarkStatus = 'complete' | 'zero' | 'partial' | 'missing' | 'uns
 export type CacheShareStatus = 'complete' | 'zeroPrompt' | 'unavailable';
 export type CostMarkStatus = 'known' | 'zero' | 'partial' | 'missing';
 export type CacheCategoryAvailability =
-  | 'available'
-  | 'measuredZero'
-  | 'partial'
-  | 'missing'
-  | 'notReported'
-  | 'notRetained'
-  | 'unsupported';
+  'available' | 'measuredZero' | 'partial' | 'missing' | 'unsupported';
 
 export interface EconomicsEventDetailEvent {
   id: string;

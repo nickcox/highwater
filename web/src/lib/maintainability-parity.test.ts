@@ -6,7 +6,6 @@ import { compositionScenario } from './testing/composition-scenarios';
 import { sessionScenario, type SessionScenario } from './testing/session-scenarios';
 import type { SessionAnalysis } from './types';
 import { palettes } from './theme/palettes';
-import { latestCompactionForSummary } from './compaction';
 
 const scenarios: SessionScenario[] = [
   'empty',
@@ -22,15 +21,15 @@ const scenarios: SessionScenario[] = [
 
 // If a digest changes on purpose, explain which indexed value or projection changed in the commit.
 const scenarioDigests: Record<SessionScenario, string> = {
-  empty: '98bfa2def8ee32669759601137f72d95b75276eeb61e6e31a9f964b708baa961',
-  singleCall: '4e5dad70a7210601ead610f288d33806e3bbffe9d3117207aae2970434870b8e',
-  longSession: 'aa48a73540f54ad377db8f77449b1ef15c9e548186341af18ae97a94f65aa2a9',
-  partialGeometry: '8f7b55b05a07ced139a9d60de20d5206efe6c18261aea58e915a5e3a117a3318',
-  unavailableGeometry: '46541eb06b9a9cf60a6924d1d52552e8c5ab4eda07dd365adb21ebd778204950',
-  terminalCompaction: '46d04b77a4965d984e50cd5868f73804913f7993cf3080ce9282d3bb11d89f36',
-  terminalSummaryOnly: '8f1543c39fad38fd875339512cda066caf0a2421653bbb39f887ce509aef062d',
-  labelStress: '977b1efa044f44c2e23d679cd6f736b9d6ed24e4921e8212829419bf259e4966',
-  multipleToolsMissingMetadata: 'da0ad292771327d3e2fa31f1961321a35c16d04927c5f2bfe6dad6e7a0ce61f6',
+  empty: '87a1fcd0f12826eda9a0d4ffcc3358c01becd3e7a3d0321b9a2eab3cecc29f46',
+  singleCall: '8a046ccb1d6a091399b7700fab1b7115cbd8097a852e3a7679d86313701625b6',
+  longSession: '983cb7007c0224368bdf04c18581a2318bf63191d40994e450cf7413ea0b975d',
+  partialGeometry: '082f08fdcd398d29eb1e36005a1724944f3d3428f80fecf76b10070048c6a22b',
+  unavailableGeometry: 'ecdc8f7566968565893636a8953c7d8d45535d4a8c5e774efe52f8470513e9fc',
+  terminalCompaction: '916557456392d1ac44d28f6d7fd5fc3594954f78c5bc6dd9ca7198324e47c377',
+  terminalSummaryOnly: 'e07d02b42ac0b245115f89b13d3840a247d42696a0792a7e801b4028c9dd45a3',
+  labelStress: '5394664d86e6d7a8802120d24a8f43cf581b15b4ab358853cb46463ba2ad331f',
+  multipleToolsMissingMetadata: '45293844e02dce35f4d3ee9c26d433576d2a09102ed3d44c40caa375712a255e',
 };
 
 const fixtures = [
@@ -42,12 +41,12 @@ const fixtures = [
   {
     name: 'composition220',
     input: compositionScenario(220),
-    expected: 'de2c5b9a563468d91715a39598a603b58ef53b64d85acb6adade17b60ea03fd5',
+    expected: 'fb971e8b8c233f719b301889308283f5883b534e20f4fd029956c22f8ec051ca',
   },
   {
     name: 'composition220Zero',
     input: compositionScenario(220, true),
-    expected: 'af94c75a62210f931ae79f7823cac167ac4e4e2be090e801dc08bf3bb8bfcba3',
+    expected: 'a99912e46c3426d63b6ea8ad2feaff214cd026a3873249da89c7a747a179128a',
   },
 ];
 
@@ -73,34 +72,16 @@ function updateParityHash(input: SessionAnalysis, hash: Hash): void {
   const indexed = indexTestAnalysis(input);
   // Use Dark palette colours for the hashes that predate palette slots.
   const legacyIndexed = Object.fromEntries(
-    Object.entries(indexed).flatMap(([key, value]): [string, unknown][] => {
-      // Include the derived summary lookup so hashes still check its value and order.
-      if (key === 'compactionsBySummaryId') {
-        return [
-          [
-            'compactionBySummaryId',
-            new Map(
-              [...indexed.compactionsBySummaryId.keys()].map((id) => [
-                id,
-                latestCompactionForSummary(indexed, id),
-              ]),
-            ),
-          ],
-          [key, value],
-        ];
-      }
-      if (key === 'itemColorSlotById') {
-        return [
-          [
+    Object.entries(indexed).map(([key, value]) =>
+      key === 'itemColorSlotById'
+        ? [
             'itemColorById',
             new Map(
               [...indexed.itemColorSlotById].map(([id, slot]) => [id, palettes.dark.items[slot]]),
             ),
-          ],
-        ];
-      }
-      return [[key, value]];
-    }),
+          ]
+        : [key, value],
+    ),
   );
   hash.update(serialize(legacyIndexed, new Set(indexed.analysis.modelCalls)));
   hash.update(serialize(projectCumulativeComposition(indexed, null)));

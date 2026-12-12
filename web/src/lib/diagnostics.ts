@@ -70,10 +70,6 @@ const TOKEN_DIAGNOSTICS: Readonly<Record<string, DiagnosticDescription>> = {
     impact:
       'The provider drops thinking it cannot read for this model, so it adds no tokens to this request.',
   },
-  excludedFromContext: {
-    title: 'Content was excluded from model context',
-    impact: 'This item does not contribute to the request token estimate.',
-  },
 };
 
 export function describeTokenDiagnostic(code: string): DiagnosticDescription | null {
