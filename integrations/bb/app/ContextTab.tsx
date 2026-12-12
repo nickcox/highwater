@@ -35,6 +35,7 @@ export function ContextTab({ threadId }: { threadId: string }) {
       resolveThreadLabels: (ids, signal) => fetchThreadLabels(pluginId, ids, signal),
       openThread: (id) => navigate.toThread(id, { split: true }),
       density: 'compact',
+      // Following shows recent calls, so scale the River to them.
       defaultVerticalScale: 'visible',
       loadAnalysis: async (signal, etag) => {
         try {

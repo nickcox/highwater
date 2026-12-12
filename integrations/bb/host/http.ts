@@ -80,7 +80,9 @@ export async function highwaterError(response: Response): Promise<never> {
     const parsed = JSON.parse(body.toString('utf8'));
     if (typeof parsed?.error?.code === 'string') code = parsed.error.code;
     if (typeof parsed?.error?.message === 'string') message = parsed.error.message;
-  } catch {}
+  } catch {
+    // Keep the HTTP status if the body is not an API error.
+  }
   throw new HostFailure(response.status >= 400 ? response.status : 502, code, message);
 }
 

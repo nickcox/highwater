@@ -59,7 +59,9 @@
     lastSaved = next;
     try {
       localStorage.setItem(storageKey, next);
-    } catch {}
+    } catch {
+      // The picker still works when storage is blocked.
+    }
   });
   let unique = $derived([...new Map(sessions.map((s) => [s.id, s])).values()]);
   let selected = $derived(unique.find((s) => s.id === selectedId));

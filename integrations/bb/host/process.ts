@@ -163,6 +163,7 @@ export class HighwaterProcess {
       }
       const binary = override ?? (await this.provisioner.get(this.lifetime.signal));
       const found = await this.probe(binary);
+      // An explicit binary may differ from the pin; the Context tab reports the version.
       if (!override && found !== expected)
         throw new Error(`Cached Highwater reports ${found}, not pinned version ${expected}.`);
       if (this.closed) throw new Error('The Highwater host has been disposed.');

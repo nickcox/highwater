@@ -289,6 +289,7 @@
         ? null
         : new ResizeObserver(([entry]) => {
             const width = entry.contentRect.width;
+            // Apply the layout change after the observer has finished measuring.
             requestAnimationFrame(() => {
               if (!disposed) measureWidth(width);
             });

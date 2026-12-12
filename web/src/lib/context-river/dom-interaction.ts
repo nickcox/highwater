@@ -80,5 +80,7 @@ export function capturePointer(host: HTMLElement, pointerId: number): void {
 export function releasePointer(host: HTMLElement, pointerId: number): void {
   try {
     if (host.hasPointerCapture?.(pointerId)) host.releasePointerCapture(pointerId);
-  } catch {}
+  } catch {
+    // The browser may already have released capture.
+  }
 }

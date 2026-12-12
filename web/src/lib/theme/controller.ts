@@ -44,7 +44,9 @@ export function createThemeController() {
     let raw: string | null = null;
     try {
       raw = window.localStorage.getItem(THEME_KEY);
-    } catch {}
+    } catch {
+      // Use the default when storage is blocked.
+    }
     current = parseThemePreference(raw, paletteIds) as ThemePreference;
     try {
       media = window.matchMedia('(prefers-color-scheme: dark)');

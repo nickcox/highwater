@@ -214,6 +214,7 @@
   } | null>(null);
   /** Null means Fit all; otherwise this is the CSS-pixel distance between adjacent calls. */
   let callSpacing = $state<number | null>(null);
+  // Keep the requested range fitted on resize until other navigation replaces it.
   let requestedRange = $state<RequestedRange | null>(null);
   let pendingRangeResize = $state<RequestedRange | null>(null);
   let lastPositionSignature = '';
@@ -785,6 +786,7 @@
   function currentStatus(): RiverViewportStatus {
     const clientWidth = measuredClientWidth();
     const ready = hasObservedWidth || clientWidth > 0;
+    // Callers refresh the cached offset in syncScaleViewportMetrics first.
     const contentOffsetX = measuredChartOffsetX;
     const range = ready
       ? visibleCallRange(viewportColumns, host.scrollLeft, clientWidth, contentOffsetX)
@@ -1281,6 +1283,7 @@
   }
 
   function refreshEconomicsOverlay(): void {
+    // Only an open breakdown has a position that depends on the page.
     if (!economicsEventBreakdown) return;
     economicsBreakdownStyle = positionEconomicsBreakdown();
     if (host && !economicsAnchorVisible(host, economicsEventBreakdown))

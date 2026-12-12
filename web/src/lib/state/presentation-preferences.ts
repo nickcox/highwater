@@ -53,7 +53,9 @@ export function parsePresentationPreferences(
       if (value.economics.cacheView === 'tokens' || value.economics.cacheView === 'share')
         result.economics.cacheView = value.economics.cacheView;
     }
-  } catch {}
+  } catch {
+    // Use defaults if storage is blocked or contains malformed preferences.
+  }
   return result;
 }
 

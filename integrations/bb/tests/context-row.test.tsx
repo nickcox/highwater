@@ -167,6 +167,7 @@ describe('Context row and segment', () => {
           'Some items have partial or missing token estimates.',
         );
       }
+      // The row uses bb's 62.4k, not Highwater's 99k last reported input.
       expect(slot.queryByText('99k / 200k')).toBeNull();
       fireEvent.click(slot.getByRole('button', { name: /Context/ }));
       expect(slot.inspection.experimental_panelCalls).toMatchObject([

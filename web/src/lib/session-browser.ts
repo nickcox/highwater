@@ -72,7 +72,9 @@ export function restore(raw: string | null): SessionBrowserState {
       ['asc', 'desc'].includes(value.sort?.direction)
     )
       state.sort = value.sort;
-  } catch {}
+  } catch {
+    // Use defaults if saved preferences are malformed.
+  }
   return state;
 }
 export function projectOf(s: Session): string | null {

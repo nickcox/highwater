@@ -333,6 +333,7 @@ describe('view links', () => {
     expect(JSON.parse(localStorage.getItem('highwater.presentation.v1')!).river.display).toBe(
       'itemTypes',
     );
+    // A later entry without a display mode uses storage, not the earlier link's override.
     window.history.pushState(null, '', '/#session=one');
     window.dispatchEvent(new PopStateEvent('popstate'));
     await waitFor(() =>
