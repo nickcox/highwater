@@ -1,6 +1,6 @@
 # Highwater bb plugin
 
-**Experimental.** The Context tab works for Pi, Claude Code and Codex threads. It uses the shared Highwater session view and updates from bb thread events. A Context row in the thread card, or a segment above the composer in narrow panes, shows a small summary and opens the tab.
+The Context tab works for Pi, Claude Code and Codex threads. It uses the shared Highwater session view and updates from bb thread events. A Context row in the thread card, or a segment above the composer in narrow panes, shows a small summary and opens the tab.
 
 The plugin runs a private Highwater server on the agent's machine, reads its catalogue and analyses through the existing HTTP API, and prepares compressed transfers and small summaries for bb. It does not read or modify session files itself.
 
@@ -18,7 +18,16 @@ Refreshes start no more than once every two seconds, and no sooner than five tim
 
 Analyses contain session content and travel through bb. The plugin tries the first Highwater executable on the agent machine’s PATH if it reports the pinned version or newer. If there is no compatible executable or it fails to start, the plugin uses its privately cached release or downloads it and verifies its archive and executable SHA-256 hashes. GitHub receives only binary download requests, not session content. Later starts recheck cached files and work offline. Download failures show a message and Retry; an explicit override can use a preinstalled binary.
 
-Install Highwater from the bb marketplace with `bb plugin install highwater`, or from GitHub with `bb plugin install 'git:https://github.com/nickcox/highwater.git@^0.9' --tag-prefix bb/ --plugin highwater`. Plugin releases are tagged `bb/vX.Y.Z`, and both installs let `bb plugin outdated` and `bb plugin update` find newer ones. If you installed with `--tag-prefix bb-plugin-`, install again with one of these commands: releases after 0.8.0 are not tagged `bb-plugin-vX.Y.Z`. Install from a plugin release tag rather than the default branch: between releases, the default branch has a newer UI than any published Highwater binary. For local development, use the path installation below.
+Setting **Highwater binary** (`binaryPath`) explicitly bypasses automatic selection and downloads. There is no minimum version for an explicit override. Support for older binaries is best effort. The tab warns about older or unknown versions because some views may not work. For versions before 0.9, the plugin passes `--session-root` instead of `--pi-root` and `--no-default-sources`.
+
+## Installation and upgrades
+
+Install from the bb marketplace with `bb plugin install highwater` or from GitHub with `bb plugin install 'git:https://github.com/nickcox/highwater.git@^1.0' --tag-prefix bb/ --plugin highwater`. Both use `bb/vX.Y.Z` release tags. Avoid the default branch because its UI may be newer than the published binary.
+
+**Upgrade plugin 0.8 to at least 0.9 before pointing it at Highwater 1.0.** Plugin 0.8 passes `--session-root`, which Highwater 1.0 no longer accepts.
+
+- Use `bb plugin outdated` to check for compatible releases and `bb plugin update highwater` to install one. A Git range of `^0.9` excludes 1.0. If your tag prefix is already `bb/`, run `bb plugin update highwater --range '^1.0'` to change the saved range and install the latest compatible 1.x release.
+- If you installed with `--tag-prefix bb-plugin-`, changing the range alone will not find releases after 0.8.0. Reinstall using a command above. **Removal deletes plugin settings and stored data.** Before running `bb plugin remove highwater`, record `showContextSummary` and `binaryPath` with `bb plugin config highwater` and back up any plugin files you need. After installation, restore your settings in bb. The managed binary can be downloaded again.
 
 ## Context summary
 

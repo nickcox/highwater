@@ -16,7 +16,7 @@
     ]
   },
   "bb": {
-    "name": "Highwater [Experimental]",
+    "name": "Highwater",
     "description": "See how a coding-agent thread uses its context window, call by call.",
     "branding": {
       "icon": "./assets/icon.svg",
