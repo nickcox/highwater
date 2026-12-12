@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (unreleased)
+## 1.0.0 – 2026-12-12
 
 - The viewer shows one session cost. Select **About session cost** to see how Highwater combined recorded charges and estimates.
 
