@@ -34,7 +34,7 @@ struct TurnsArgs {
     #[arg(long, value_enum, default_value_t = Sort::Order)]
     sort: Sort,
     /// Maximum number of turns to print.
-    #[arg(long, default_value = "30")]
+    #[arg(long, default_value = "30", value_parser = super::parse_page_size)]
     limit: std::num::NonZeroUsize,
     /// Skip this many turns after sorting.
     #[arg(long, default_value_t = 0)]

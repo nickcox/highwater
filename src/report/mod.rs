@@ -56,6 +56,10 @@ pub(crate) struct ScopeArgs {
     harness: Option<String>,
 }
 
+fn parse_page_size(value: &str) -> Result<std::num::NonZeroUsize, &'static str> {
+    value.parse().map_err(|_| "must be at least 1")
+}
+
 fn parse_date(value: &str) -> Result<NaiveDate, &'static str> {
     NaiveDate::parse_from_str(value, "%Y-%m-%d")
         .ok()
@@ -95,7 +99,7 @@ struct ShowArgs {
     /// The item's ID, as a report's finding gives it.
     item: String,
     /// Stop after about this many tokens (four characters each).
-    #[arg(long, default_value = "4000")]
+    #[arg(long, default_value = "4000", value_parser = parse_page_size)]
     max_tokens: std::num::NonZeroUsize,
     /// One-based inclusive line range, for example 10..20.
     #[arg(long, conflicts_with = "grep", value_parser = parse_lines)]
