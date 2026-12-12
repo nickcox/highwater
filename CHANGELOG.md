@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added viewer and report walkthroughs, an options table, a glossary and instructions for turning off prompt storage and removing stored prompts.
+
 - `highwater report`, `session show` and `session turns` list matching locations instead of opening the first session when a reference matches more than one.
 
 - The viewer, bb plugin and CLI use the same agent names and distinguish **Peak context** from **Peak recorded input**. Text reports match the viewer's item type and cost labels, and **Cache & cost** uses clearer labels and closes without a separate **Off** button.
@@ -38,17 +40,17 @@
 
 - Costs for current Claude and OpenAI models that went missing in late October are shown again.
 
-- The session picker can search the prompts you typed in every session. Messages a harness adds, such as bb messages, are left out. Use `--no-prompt-search` to turn search off.
+- The session picker can search the prompts you typed in every session. Messages an agent adds, such as bb messages, are left out. Use `--no-prompt-search` to turn search off.
 
-- The session table and header now use the same cost estimate for every harness. The header marks it **partial** when some calls have no price.
+- The session table and header now use the same cost estimate for every agent. The header marks it **partial** when some calls have no price.
 
-- OpenCode and Copilot app and CLI sessions now show turns. Turn statuses and durations are more accurate for Pi, Claude Code and Codex, and the Turn section shows the prompt you typed without text the harness added.
+- OpenCode and Copilot app and CLI sessions now show turns. Turn statuses and durations are more accurate for Pi, Claude Code and Codex, and the Turn section shows the prompt you typed without text the agent added.
 
 - `highwater report` counts user turns more accurately for OpenCode and Copilot, and marks bb workflow turns as `bbWorkflow`.
 
 - The session table fills in its figures much faster and with much less memory, and keeps them in a local cache so unchanged sessions do not need to be read again after a restart. Use `--session-cache <path>` to choose the cache file, `--no-session-cache` to turn it off, or `--no-session-figures` to skip computing the table's figures. Highwater also starts faster with large OpenCode databases.
 
-- Session listings show typed prompts in preference to harness messages, show Claude Code slash commands, and show the inherited prompt for forks. Untitled sessions recorded on Windows show their project folder name on macOS and Linux.
+- Session listings show typed prompts in preference to messages an agent added, show Claude Code slash commands, and show the inherited prompt for forks. Untitled sessions recorded on Windows show their project folder name on macOS and Linux.
 
 - The bb plugin now requires bb 0.51 or later, and the bb marketplace offers its new releases again. If you installed it from GitHub with `--tag-prefix bb-plugin-`, install it again with `bb plugin install highwater`. Its Context row no longer shows a percentage.
 

@@ -7,7 +7,7 @@ Highwater shows how a coding agent's context window fills up over a session. It 
 - **Context River:** every context item's estimated size at every call, with compactions, the input each call reported, and zoom, pan and keyboard navigation.
 - **Composition:** what made up the context at one call, or across the session, as a treemap or a ranked list.
 - **Context lifespans:** when each item entered and left the context, searchable and filterable.
-- **Cache and cost:** cache reads and writes per call, and each call's cost, recorded or estimated from bundled price data.
+- **Cache & cost:** cache reads and writes per call, and each call's cost, recorded or estimated from bundled price data.
 
 Standalone Highwater runs locally: it serves its interface on `127.0.0.1` and reads session files without changing them. The optional bb plugin sends analyses through your bb server to your client, not to another analysis service.
 
@@ -47,22 +47,37 @@ highwater serve
 
 Then open the URL it prints. `serve` is the default command, so `highwater` on its own does the same, and so does `highwater` followed by any of `serve`'s options.
 
-Without options, Highwater finds sessions in each tool's default location, when it exists:
+Follow the [viewer walkthrough](docs/user-guide.md#getting-started) to open a session and read the Context River.
 
-| Agent | Default location | Option |
-| --- | --- | --- |
-| Pi | `~/.pi/agent/sessions` (or Pi's configured session folder), and bb's Pi sessions | `--pi-root <dir>` (repeatable) |
-| OpenCode | `opencode.db` and `opencode-stable.db` in `$XDG_DATA_HOME/opencode` (default `~/.local/share/opencode`) | `--opencode-db <file>` (repeatable) |
-| Claude Code | `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects`) | `--claude-root <dir>` (repeatable) |
-| Codex | `$CODEX_HOME` (default `~/.codex`) | `--codex-home <dir>` (repeatable) |
-| Copilot app and CLI | `$COPILOT_HOME` (default `~/.copilot`) | `--copilot-home <dir>` (repeatable) |
-| VS Code Copilot Chat | The `User` folders for VS Code and VS Code Insiders | `--vscode-user-dir <dir>` (repeatable; accepts `User` or its parent) |
+### What is stored locally
 
-Each option replaces only that source's default. To read only the locations you specify, add `--no-default-sources`. If no sessions are found, the terminal and viewer list the locations checked and the options for changing them. Use `--port` to choose a different port (the default is 43123), or `--port 0` to choose a free one. Run `highwater serve --help` for more options.
+By default, Highwater keeps a SQLite cache of session figures and the text of the prompts you typed, so the viewer can search them. Nothing leaves your machine when you use the standalone viewer. Highwater listens only on `127.0.0.1` and accepts only requests addressed to its own local address.
 
-By default Highwater saves session figures and copies of your typed prompts in a local SQLite cache so you can search them. Use `--session-cache <path>` or `HIGHWATER_SESSION_CACHE` to choose the file. Use `--no-session-cache` or `HIGHWATER_NO_SESSION_CACHE=1` to keep the index in memory and compute figures on each start. Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to disable prompt indexing and search. Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to also skip computing Cost, Model, Calls and Peak recorded input.
+Highwater keeps one file, `sessions-<hash>.db`, for each set of session locations, in `~/Library/Caches/highwater` on macOS, `%LOCALAPPDATA%\highwater` on Windows, and `$XDG_CACHE_HOME/highwater` on Linux (`~/.cache/highwater` if `XDG_CACHE_HOME` is unset or not an absolute path).
 
-Highwater rejects requests addressed to any name other than `127.0.0.1` or `localhost`, so other web pages cannot read session data through it.
+Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to stop storing and searching typed prompts. `--no-session-figures` also disables prompt search and leaves the cache unopened. To remove existing copies, stop all Highwater servers using the cache and delete the cache files as described in [the user guide](docs/user-guide.md#figures-cache-and-prompt-search). Highwater never changes the original session logs.
+
+### Options
+
+Each location option can be repeated and replaces only that agent's default locations. If no sessions are found, the terminal and viewer list the locations checked and the options for changing them.
+
+| Option | Environment variable | What it does | Default |
+| --- | --- | --- | --- |
+| `--pi-root <dir>` | | Read Pi sessions from this folder. | [Pi's configured and default folders, including bb's Pi sessions](docs/sources/pi.md#where-sessions-are). |
+| `--no-default-sources` | | Read only locations given on the command line. | Search default locations for agents without an explicit location. |
+| `--opencode-db <file>` | | Read this OpenCode database. | `opencode.db` and `opencode-stable.db` in `$XDG_DATA_HOME/opencode` (otherwise `~/.local/share/opencode`). |
+| `--claude-root <dir>` | | Read Claude Code projects from this folder. | `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`. |
+| `--vscode-user-dir <dir>` | | Read VS Code Copilot Chat sessions. Give a `User` folder or its parent. | The [VS Code and VS Code Insiders `User` folders](docs/sources/vscode-copilot.md#where-sessions-are). |
+| `--codex-home <dir>` | | Use this Codex home folder, which contains `sessions` and `archived_sessions`. | `$CODEX_HOME` or `~/.codex`. |
+| `--copilot-home <dir>` | | Use this Copilot app and CLI home folder, which contains `session-state`. | `$COPILOT_HOME` or `~/.copilot`. |
+| `--port <port>` | | Choose the viewer's local port. Use `0` to choose a free one. | `43123` |
+| `--tokenization <mode>` | | Choose how to estimate token counts: `auto`, `strict`, `heuristic` or `off`. | `auto` |
+| `--no-session-figures` | `HIGHWATER_NO_SESSION_FIGURES` | Skip the session table's figures and turn off prompt search. | Figures and prompt search enabled. |
+| `--session-cache <path>` | `HIGHWATER_SESSION_CACHE` | Choose the SQLite file for figures and typed prompts. | [The platform cache location above](#what-is-stored-locally). |
+| `--no-session-cache` | `HIGHWATER_NO_SESSION_CACHE` | Compute figures without a cache file. Keep the prompt index in memory if search is enabled. | Use the cache file. |
+| `--no-prompt-search` | `HIGHWATER_NO_PROMPT_SEARCH` | Turn off typed prompt indexing and search. | Prompt search enabled. |
+| `-h`, `--help` | | Print help. Use `highwater serve --help` for viewer options. | |
+| `-V`, `--version` | | Print the version. | |
 
 ## Token reports
 
@@ -74,7 +89,8 @@ Session files record how many input tokens each call used, and some record its c
 
 ## Documentation
 
-- [User guide](docs/user-guide.md): the River, Composition, lifespans, view links and the cache and cost track.
+- [User guide](docs/user-guide.md): getting started with the viewer, the Context River, Composition, lifespans and view links.
+- [Glossary](docs/glossary.md): the terms used in the viewer and reports.
 - [Data semantics](docs/data-semantics.md): tokenisation, cost, the analysis API, and what each number means.
 - [Token reports](docs/report.md): `highwater report`, `session list`, `session turns`, `session show` and the `token-efficiency` skill.
 - Sources: [Pi](docs/sources/pi.md), [OpenCode](docs/sources/opencode.md), [Claude Code](docs/sources/claude-code.md), [Codex](docs/sources/codex.md), [Copilot app and CLI](docs/sources/copilot.md) and [VS Code Copilot Chat](docs/sources/vscode-copilot.md).
