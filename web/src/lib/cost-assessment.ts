@@ -112,16 +112,44 @@ export const RANGE_EXPLANATION =
 export const SESSION_COST_EXPLANATION =
   'Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription.';
 
+export function sessionCostCopy(
+  source: string,
+  calls: readonly { costAssessment: CostAssessment }[],
+) {
+  const kinds = new Set(calls.map(({ costAssessment }) => costAssessment.kind));
+  const recorded = kinds.has('recorded');
+  const estimated = kinds.has('estimated');
+  const subscription = kinds.has('apiEquivalent');
+  const api = estimated || subscription;
+  const label = api && !recorded ? 'Estimated cost (USD)' : 'Cost (USD)';
+  const help: string[] = [];
+  if (recorded) {
+    if (source === 'copilot' || source === 'vscode-copilot') {
+      help.push('Highwater values recorded Copilot credits at US$0.01 each.');
+    } else {
+      const agent = agentName(source);
+      help.push(`${agent} uses its configured model prices to record costs.`);
+    }
+  }
+  if (api && (source === 'claude-code' || source === 'codex')) {
+    help.push('Estimated at API prices. Your subscription may cover this usage.');
+  } else {
+    if (estimated) help.push('Highwater estimates missing or zero costs at API prices.');
+    if (subscription) help.push('Subscription usage is shown at API prices.');
+  }
+  if (kinds.has('free')) help.push('Calls at a listed price of $0 count as free.');
+  if (!help.length) help.push('No call has a known or estimated cost.');
+  return { label, help: help.join(' '), showPrices: api || kinds.has('free'), estimated };
+}
+
 export function sessionCostValue(cost: SessionCostLine | null, partial: boolean): string {
   return cost?.amount != null ? `${cost.value}${partial ? ' (Partial)' : ''}` : 'Unknown';
 }
 
 export interface SessionCostLine {
-  label: string;
   amount: number | null;
   value: string;
   note: string;
-  title: string;
   split: string | null;
 }
 
@@ -138,20 +166,21 @@ export function sumSubtotals(parts: CostSubtotal[]): CostSubtotal {
   };
 }
 
-/** Show a split only when the total mixes money spent with subscription calls priced at API rates. */
-export function sessionCost(summary: CostTotals): SessionCostLine | null {
+/** Show a split only when the total includes both per-token and subscription calls. */
+export function sessionCost(
+  summary: CostTotals,
+  includesPerTokenEstimate = false,
+): SessionCostLine | null {
   const total = sumSubtotals([summary.billed, summary.apiEquivalent]);
   if (total.calls === 0) return null;
   const calls = (count: number) => `${count.toLocaleString('en-AU')} call${count === 1 ? '' : 's'}`;
   return {
-    label: 'Cost',
     amount: total.low,
     value: formatCostSubtotal(total),
     note: calls(total.calls),
-    title: SESSION_COST_EXPLANATION,
     split:
       summary.billed.calls > 0 && summary.apiEquivalent.calls > 0
-        ? `${formatCostSubtotal(summary.billed)} billed per token · ${formatCostSubtotal(summary.apiEquivalent)} covered by a subscription`
+        ? `${formatCostSubtotal(summary.billed)} ${includesPerTokenEstimate ? 'for per-token calls (includes estimates)' : 'billed per token'} · ${formatCostSubtotal(summary.apiEquivalent)} covered by a subscription`
         : null,
   };
 }

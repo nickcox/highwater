@@ -92,7 +92,7 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   await expect(page.locator('.estimate-level')).toBeVisible();
   const costSummary = analysis.session.costSummary;
   await expect(page.locator('.cost-metric')).toContainText(
-    costSummary.billed.calls + costSummary.apiEquivalent.calls > 0 ? 'Cost' : 'Unknown',
+    costSummary.billed.calls + costSummary.apiEquivalent.calls > 0 ? /cost \(USD\)/i : 'Unknown',
   );
   await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
   await expect(page).toHaveURL(/#session=opencode-/);

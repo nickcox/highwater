@@ -10,8 +10,7 @@
   import { agentName } from '../agent-names';
   import { recordedCoverageNote } from '../recorded-usage';
   import {
-    formatCostSubtotal,
-    SESSION_COST_EXPLANATION,
+    sessionCostCopy,
     sessionCostValue,
     sessionCostCoverage,
     sessionCost,
@@ -86,7 +85,8 @@
   let hasReconciliation = $derived(session.reconciliationComparableCalls > 0);
   let inputSummary = $derived(hasReconciliation ? null : summarizeInputComparisons(indexed));
   let costSummary = $derived(session.costSummary);
-  let cost = $derived(sessionCost(costSummary));
+  let costInfo = $derived(sessionCostCopy(session.source, analysis.modelCalls));
+  let cost = $derived(sessionCost(costSummary, costInfo.estimated));
   let costValue = $derived(sessionCostValue(cost, costSummary.unknownCalls > 0));
   let costCoverage = $derived(sessionCostCoverage(costSummary));
   let priceData = $derived(costSummary.priceData);
@@ -100,9 +100,38 @@
   );
 </script>
 
+{#snippet costMetric()}
+  <div class="cost-metric">
+    <span>
+      {costInfo.label}{#if compact}: <b>{costValue}</b>{/if}<InfoPopover
+        id="session-cost-note"
+        label="About session cost"
+      >
+        {costInfo.help}
+        {#if costInfo.showPrices}
+          <span class="price-source">
+            Prices from models.dev {priceData.modelsDevCommit.slice(0, 7)} ({priceData.modelsDevCommittedAt.slice(
+              0,
+              10,
+            )}){#if priceData.amendmentsImportedFrom}, with corrections from model-prices {priceData.amendmentsImportedFrom.slice(
+                0,
+                7,
+              )}{/if}.
+          </span>
+        {/if}
+      </InfoPopover>
+    </span>
+    {#if !compact}<b>{costValue}</b>{/if}
+    {#if costCoverage || (!compact && cost)}
+      <small class="metric-note">{[cost?.note, costCoverage].filter(Boolean).join(' · ')}</small>
+    {/if}
+    {#if cost?.split}<small class="metric-note">{cost.split}</small>{/if}
+  </div>
+{/snippet}
+
 <section class="summary" aria-label="Session summary">
   {#if compact}
-    <p class="compact-metrics" title={cost ? `${cost.label}: ${cost.note}` : undefined}>
+    <div class="compact-metrics">
       <span>
         {formatInteger(analysis.modelCalls.length)}
         {analysis.modelCalls.length === 1 ? 'call' : 'calls'}
@@ -112,8 +141,8 @@
         {analysis.contextItems.length === 1 ? 'item' : 'items'}
       </span>
       <span>Peak context: {formatMetric(session.peakCalculatedVisibleTokens)}</span>
-      <span>Cost: {costValue}</span>
-    </p>
+      {@render costMetric()}
+    </div>
   {:else}
     <div class="primary-metrics">
       <div><span>Model calls</span><b>{formatInteger(analysis.modelCalls.length)}</b></div>
@@ -126,30 +155,7 @@
             : formatWeight(session.peakCalculatedVisibleTokens, 'calculatedTokens')}
         </b>
       </div>
-      <div class="cost-metric">
-        {#if cost}
-          <span>
-            {cost.label}<InfoPopover id="session-cost-note" label="Where prices come from">
-              <span class="price-source">
-                Prices from models.dev {priceData.modelsDevCommit.slice(0, 7)} ({priceData.modelsDevCommittedAt.slice(
-                  0,
-                  10,
-                )}){#if priceData.amendmentsImportedFrom}, with corrections from model-prices {priceData.amendmentsImportedFrom.slice(
-                    0,
-                    7,
-                  )}{/if}.
-              </span>
-            </InfoPopover>
-          </span>
-          <b>{costValue}</b>
-          <small class="metric-note">{cost.note}{costCoverage ? ` · ${costCoverage}` : ''}</small>
-          {#if cost.split}<small class="metric-note">{cost.split}</small>{/if}
-        {:else}
-          <span>Cost</span>
-          <b title="No call in this session has a known or estimated cost.">Unknown</b>
-          {#if costCoverage}<small class="metric-note">{costCoverage}</small>{/if}
-        {/if}
-      </div>
+      {@render costMetric()}
     </div>
   {/if}
 
@@ -227,45 +233,6 @@
               <dt>Compactions</dt>
               <dd>{formatInteger(analysis.compactions.length)}</dd>
             </div>
-            {#if costSummary.billed.calls > 0 || !['claude-code', 'codex'].includes(session.source)}
-              <div>
-                <dt>Cost billed per token (USD)</dt>
-                <dd>
-                  {costSummary.billed.calls > 0 ? formatCostSubtotal(costSummary.billed) : 'None'}
-                </dd>
-              </div>
-            {/if}
-            <div>
-              <dt>
-                Cost recorded by {agentName(session.source)} (USD)<InfoPopover
-                  id="recorded-cost-note"
-                  label="About the recorded cost"
-                >
-                  {costCopy.note}
-                </InfoPopover>
-              </dt>
-              <dd>
-                {#if session.reportedCostTotal === null}Not recorded{:else}{formatSessionCost(
-                    session.reportedCostTotal,
-                  )}{/if}
-                {#if costCoverageNote}<small class="metric-note">{costCoverageNote}</small>{/if}
-              </dd>
-            </div>
-            {#if costSummary.apiEquivalent.calls > 0}
-              <div>
-                <dt>
-                  {['claude-code', 'codex'].includes(session.source) &&
-                  costSummary.billed.calls === 0
-                    ? 'Cost (USD)'
-                    : 'Cost covered by a subscription (USD)'}
-                </dt>
-                <dd>{formatCostSubtotal(costSummary.apiEquivalent)}</dd>
-              </div>
-            {/if}
-            <div>
-              <dt>What cost covers</dt>
-              <dd>{SESSION_COST_EXPLANATION}</dd>
-            </div>
           </dl>
         </section>
         <section>
@@ -308,6 +275,15 @@
               {formatInteger(economics.usageCompleteness.unsupported)} unsupported
             </dd>
           </div>
+          {#if session.reportedCostTotal !== null}
+            <div>
+              <dt>Cost recorded by {agentName(session.source)} (USD)</dt>
+              <dd>
+                {formatSessionCost(session.reportedCostTotal)}
+                {#if costCoverageNote}<small class="metric-note">{costCoverageNote}</small>{/if}
+              </dd>
+            </div>
+          {/if}
           {#if session.recordsCostComponents !== false && session.source !== 'copilot'}
             <div>
               <dt>
@@ -473,7 +449,10 @@
     font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
-  .compact-metrics span:not(:last-child)::after {
+  .cost-metric {
+    overflow-wrap: anywhere;
+  }
+  .compact-metrics > span::after {
     content: '·';
     margin: 0 6px;
     color: var(--secondary);

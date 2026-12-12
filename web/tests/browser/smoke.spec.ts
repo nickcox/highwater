@@ -3,7 +3,11 @@ import { emptyCompactionDetails } from '../../src/lib/compaction-details';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { expect, test, type Page } from '@playwright/test';
-import { costAssessmentOf, testAnalysis } from '../../src/lib/context-river/test-data';
+import {
+  costAssessmentOf,
+  costSummaryFor,
+  testAnalysis,
+} from '../../src/lib/context-river/test-data';
 import type { WireSessionAnalysis } from '../../src/lib/types';
 import { toWireAnalysis } from '../../src/lib/testing/wire-analysis';
 import { palettes } from '../../src/lib/theme/palettes';
@@ -3181,6 +3185,29 @@ test('quiet defaults, explicit preferences, staged Escape and inspector remount 
   await expect(page.locator('#selected-item-summary')).toBeVisible();
 });
 
+test('narrow session cost keeps the mixed estimate, coverage and price help', async ({ page }) => {
+  test.skip(integrated, 'Uses mocked per-token and subscription calls.');
+  const analysis = testAnalysis();
+  analysis.session.source = 'pi';
+  analysis.modelCalls[1].costAssessment = costAssessmentOf('apiEquivalent', 1);
+  analysis.modelCalls[2].costAssessment = costAssessmentOf('estimated', 2);
+  analysis.modelCalls[3].costAssessment = costAssessmentOf('free', 0);
+  analysis.session.costSummary = costSummaryFor(analysis.modelCalls);
+  await mockApi(page, analysis);
+  await page.setViewportSize({ width: 340, height: 800 });
+  await page.goto('/');
+  const metric = page.locator('.compact-metrics .cost-metric');
+  await expect(metric).toContainText('Estimated cost (USD): $3.00 (Partial)');
+  await expect(metric).toContainText('3 calls · 1 call without a price');
+  await expect(metric).toContainText(
+    '$2.00 for per-token calls (includes estimates) · $1.00 covered by a subscription',
+  );
+  await metric.getByRole('button', { name: 'About session cost' }).click();
+  await expect(metric.locator('#session-cost-note')).toBeVisible();
+  await expect(metric.locator('#session-cost-note')).toContainText('Prices from models.dev');
+  expect(await metric.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('quiet workspace responsive evidence and actual rendered palette contrast', async ({
   page,
 }) => {
@@ -3200,7 +3227,8 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
       await expect(page.locator('summary', { hasText: 'Zoom' })).toBeVisible();
       const metrics = page.locator('.compact-metrics');
       await expect(metrics).toContainText('Peak context:');
-      await expect(metrics).toContainText('Cost:');
+      await expect(metrics).toContainText(/cost \(USD\):/i);
+      await expect(metrics.getByRole('button', { name: 'About session cost' })).toBeVisible();
       expect(await metrics.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
     }
     await expect(page.getByRole('button', { name: 'Latest call', exact: true })).toBeVisible();

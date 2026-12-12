@@ -84,16 +84,11 @@ When the River panel is narrow, chart help becomes **?**, **Copy view link** bec
 
 The summary shows the number of model calls and context items, the peak context, and the cost.
 
-**Cost** is the session's cost at API rates: each call's recorded cost, or an estimate at the provider's rate on the call's date. Calls covered by a subscription, such as a ChatGPT plan, are priced at what they would have cost. When a session has both kinds of call, a line underneath splits the cost into what was billed per token and what a subscription covered. Calls without a price, and failed attempts, are counted under the amount. The Cost tile's note lists the price sources; see [cost assessment](data-semantics.md#cost-assessment) for the rules.
+**Cost (USD)** combines recorded costs and estimates. If the entire amount comes from API estimates, including subscription usage, the label is **Estimated cost (USD)**. Mixed sessions show separate per-token and subscription amounts below the total. Highwater also counts calls without a price and failed attempts. Select **About session cost** for an explanation and any [price sources](data-semantics.md#cost-assessment) used.
 
 **Estimates: good / partial / rough** rates the River's token estimates by how closely they match the input the provider reported: within 2% on the median is good, within 10% partial. When nothing can be compared, it rates them by how the tokens were counted. Its note explains the rating and lists what the agent does not record.
 
-**Session details** opens to show:
-
-- separate costs for calls billed per token and calls covered by a subscription, where available, and an explanation of which calls contribute to the cost;
-- the cost the agent recorded for those calls, or that it recorded none;
-- token usage across all calls, cache-read share, compactions, model and provider, and session metadata;
-- a closed **Diagnostics** section with the estimator's own figures: usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles.
+**Session details** shows token usage, cache-read share, compactions and session metadata. Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles. If the agent recorded a cost, Diagnostics also shows that total (including $0) and notes any gaps in coverage.
 
 ## The Context River
 

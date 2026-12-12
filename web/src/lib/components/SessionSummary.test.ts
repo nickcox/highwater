@@ -81,11 +81,16 @@ describe('SessionSummary', () => {
     const note = container.querySelector('#session-cost-note');
     expect(note).toHaveTextContent('Prices from models.dev');
     const details = container.querySelector('details.session-details')!;
-    expect(details).toHaveTextContent('Cost covered by a subscription (USD)');
-    expect(details).toHaveTextContent('What cost covers');
-    expect(details).toHaveTextContent(
-      'Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription.',
-    );
+    expect(details.querySelector('.detail-columns')).not.toHaveTextContent(/cost/i);
+    expect(details.querySelector('.diagnostics')).toHaveTextContent('3 of 4 calls');
+    expect(details.querySelector('#recorded-cost-note')).toBeNull();
+    const compact = render(SessionSummary, {
+      props: { indexed: indexTestAnalysis(analysis), compact: true },
+    });
+    const metric = compact.container.querySelector('.compact-metrics .cost-metric');
+    expect(metric).toHaveTextContent('1 failed attempt not counted');
+    expect(metric).toHaveTextContent('covered by a subscription');
+    expect(metric?.querySelector('b')).toHaveTextContent(cost.querySelector('b')!.textContent);
     expect(details).not.toHaveTextContent('Price data');
   });
 
@@ -97,14 +102,35 @@ describe('SessionSummary', () => {
       props: { indexed: indexTestAnalysis(analysis) },
     });
     const cost = container.querySelectorAll('.primary-metrics > div')[3];
-    expect(cost).toHaveTextContent(/Cost\s*Unknown\s*4 calls without a price/);
+    expect(cost.querySelector('b')).toHaveTextContent('Unknown');
+    expect(cost).toHaveTextContent('4 calls without a price');
     const compact = render(SessionSummary, {
       props: { indexed: indexTestAnalysis(analysis), compact: true },
     });
-    expect(compact.container.querySelector('.compact-metrics')).toHaveTextContent('Cost: Unknown');
-    expect(compact.container.querySelector('.session-details')).toHaveTextContent(
-      'Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription.',
+    expect(compact.container.querySelector('.compact-metrics')).toHaveTextContent(
+      'Cost (USD): Unknown',
     );
+    expect(compact.container.querySelector('#session-cost-note')).toHaveTextContent(
+      'No call has a known or estimated cost.',
+    );
+  });
+
+  it('keeps a recorded zero in Diagnostics when the priced calls are estimates', () => {
+    const analysis = testAnalysis();
+    analysis.session.source = 'opencode';
+    analysis.session.reportedCostTotal = 0;
+    for (const call of analysis.modelCalls.slice(1))
+      call.costAssessment = costAssessmentOf('estimated', 0.01);
+    analysis.session.costSummary = costSummaryFor(analysis.modelCalls);
+    const { container } = render(SessionSummary, {
+      props: { indexed: indexTestAnalysis(analysis) },
+    });
+    expect(container.querySelector('.cost-metric')).toHaveTextContent('Estimated cost (USD)');
+    expect(container.querySelector('.cost-metric b')).toHaveTextContent('$0.03 (Partial)');
+    expect(container.querySelector('.diagnostics')).toHaveTextContent(
+      /Cost recorded by OpenCode \(USD\).*\$0\.00.*3 of 4 calls/,
+    );
+    expect(container.querySelector('.detail-columns')).not.toHaveTextContent(/cost/i);
   });
 
   it.each([
@@ -242,14 +268,14 @@ describe('SessionSummary in a narrow view', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const { container } = render(SessionSummary, { props: { indexed, compact: true } });
     expect(container.querySelector('.primary-metrics')).toBeNull();
-    const parts = [...container.querySelectorAll('.compact-metrics span')].map((part) =>
+    const parts = [...container.querySelectorAll('.compact-metrics > *')].map((part) =>
       part.textContent.replace(/\s+/g, ' ').trim(),
     );
     expect(parts).toHaveLength(4);
     expect(parts[0]).toBe(`${formatInteger(indexed.analysis.modelCalls.length)} calls`);
     expect(parts[1]).toBe(`${formatInteger(indexed.analysis.contextItems.length)} items`);
     expect(parts[2]).toBe('Peak context: 95');
-    expect(parts[3]).toMatch(/^Cost: /);
+    expect(parts[3]).toMatch(/^Cost \(USD\): /);
     expect(container.querySelector('details.session-details')).not.toBeNull();
   });
 });

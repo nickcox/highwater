@@ -523,7 +523,12 @@ test('the compact bb panel uses smaller controls, List view, a lifespans filter 
   await expect.poll(rowGap).toBeGreaterThanOrEqual(8);
   const metrics = app.locator('.compact-metrics');
   await expect(metrics).toContainText('Peak context:');
-  await expect(metrics).toContainText('Cost:');
+  await expect(metrics).toContainText('Cost (USD):');
+  const costHelp = metrics.getByRole('button', { name: 'About session cost' });
+  await costHelp.press('Enter');
+  await expect(metrics.locator('#session-cost-note')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(costHelp).toBeFocused();
   expect(await metrics.evaluate((row) => row.scrollWidth <= row.clientWidth)).toBe(true);
   // Where the full navigation returns, the toggles share a row. They need more width with
   // Linux fonts than with macOS fonts.

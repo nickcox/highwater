@@ -63,7 +63,7 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   const coverage = page.locator('#estimate-quality-note');
   await expect(coverage).toContainText("The agent's own model calls");
   await expect(coverage).toContainText('Some compaction records have no request usage');
-  await expect(page.locator('.cost-metric')).toContainText('Cost');
+  await expect(page.locator('.cost-metric')).toContainText('Estimated cost (USD)');
   await expect(page.locator('.cost-metric .metric-note')).not.toContainText([
     'covered by a subscription',
   ]);
@@ -85,7 +85,7 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await chooseSession(page, withCheckpoint.id);
   await page.locator('#session-details-summary').click();
   await expect(page.locator('#session-details')).not.toContainText("Claude Code's own total");
-  await expect(page.locator('#session-details')).toContainText('Cost (USD)');
+  await expect(page.locator('#session-details')).not.toContainText('Cost (USD)');
   const headerCost = page.locator('.cost-metric b');
   await expect(headerCost).toHaveText('<$0.01');
   await picker.click();
@@ -96,10 +96,12 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
     /Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription\./,
   );
   await picker.click();
-  await expect(page.locator('#session-details')).toContainText('Not recorded');
-  await expect(page.locator('#recorded-cost-note')).toContainText(
-    'Claude Code records token usage but no cost for each call',
+  await expect(page.locator('#session-details')).not.toContainText('Cost recorded by');
+  await page.getByRole('button', { name: 'About session cost' }).click();
+  await expect(page.locator('#session-cost-note')).toContainText(
+    'Estimated at API prices. Your subscription may cover this usage.',
   );
+  await page.keyboard.press('Escape');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(picker).toBeVisible();
