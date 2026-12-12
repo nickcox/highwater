@@ -79,6 +79,10 @@ Each location option can be repeated and replaces only that agent's default loca
 | `-h`, `--help` | | Print help. Use `highwater serve --help` for viewer options. | |
 | `-V`, `--version` | | Print the version. | |
 
+**Upgrading to 1.0.** Highwater no longer accepts `--session-root A`. To keep discovery limited to the same locations, replace it with `--pi-root A --no-default-sources`. For several folders, repeat `--pi-root` and give `--no-default-sources` once: `--pi-root A --pi-root B --no-default-sources`. Keep any other explicit source options.
+
+If a single non-Pi session reference or a non-Pi `--harness` already limits discovery, just remove `--session-root A` so that agent's default locations still apply. A report with several explicit references uses unrestricted discovery, even if all references name the same agent. Use the replacement above for those reports.
+
 ## Token reports
 
 `highwater session list` finds recent sessions by reference, with `--search` for catalogue text. `highwater report` lists where recent sessions in the current repository spent tokens: the large tool results that stayed in context longest, and the commands run again and again. `--json` gives the same report for an agent to read, and `highwater skill install` installs a skill that has Codex, Claude Code or another agent read it and suggest changes, such as narrower commands, a new skill or script, or shorter instructions. See [Token reports](docs/report.md).

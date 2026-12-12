@@ -2,6 +2,8 @@
 
 What Highwater reads, what it calculates, which usage figures come from providers, and how it keeps missing values apart from zeros. For using the interface, see the [user guide](user-guide.md).
 
+The viewer's HTTP endpoints are internal and can change with the viewer. For scripts, use the [CLI and its JSON formats](report.md#json).
+
 ## Tokenisation
 
 Highwater counts tokens locally, without network access. With `--tokenization auto`, the default, it uses:

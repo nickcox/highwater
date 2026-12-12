@@ -63,7 +63,15 @@ Cost is in USD: recorded charges where the agent logs them, otherwise API prices
 
 ## JSON
 
-The JSON is one object, written without spaces. `schemaVersion` changes when a field is removed or changes meaning. Version 2 counts requests rather than user messages: `turns` counts all requests and `userTurns` counts only those started by the user. Version 1 counted user messages, including agent messages, in `userTurns`.
+For scripts using Highwater 1.x, use the documented commands and options above. Check the exit status and read `--json` from standard output. Text output, help and diagnostics can change. Treat each command's format separately and ignore additional fields:
+
+- `highwater report --json`: check for `schemaVersion: 2`.
+- `highwater session list --json`: check for `schemaVersion: 1`.
+- `highwater session turns SESSION --json`: there is no schema version. Check the fields you use, such as `turns` and `totalTurns`.
+
+If a version is unfamiliar, check the format before processing it. The Highwater release number is not a schema version.
+
+The rest of this section describes `report --json`. The JSON is one object, written without spaces. `schemaVersion` changes when a field is removed or changes meaning. Version 2 counts requests rather than user messages: `turns` counts all requests and `userTurns` counts only those started by the user. Version 1 counted user messages, including agent messages, in `userTurns`.
 
 Token totals are subtotals over calls that recorded each value. `null` means no value was recorded, or the sum exceeded the safe JSON integer range; zero means a recorded zero. Each field has coverage counts under `tokens.coverage`: `recordedCalls`, `failedAttemptCalls` and `missingCalls`. These counts add up to the session's call count. Failed-attempt placeholder counters are not measurements.
 
