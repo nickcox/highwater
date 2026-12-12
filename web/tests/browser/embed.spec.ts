@@ -1,6 +1,6 @@
 import { checkTurnLayout } from './turn-layout';
 import { readFile } from 'node:fs/promises';
-import { test, expect, type Page } from '@playwright/test';
+import { test, expect, type Locator, type Page } from '@playwright/test';
 import { testAnalysis } from '../../src/lib/context-river/test-data';
 import { toWireAnalysis } from '../../src/lib/testing/wire-analysis';
 import { sessionScenario } from '../../src/lib/testing/session-scenarios';
@@ -356,6 +356,22 @@ test('a wide panel order keeps the details beside the chart and lifespans', asyn
   expect(chart.y).toBeGreaterThan(call.y + call.height - 1);
 });
 
+async function expectNavigationAligned(app: Locator) {
+  const centreY = (name: string) =>
+    app.getByRole('button', { name, exact: true }).evaluate((el) => {
+      const { top, height } = el.getBoundingClientRect();
+      return top + height / 2;
+    });
+
+  for (const [left, right] of [
+    ['Latest call', 'Fit all calls'],
+    ['Item types', 'Visible calls'],
+  ]) {
+    const difference = Math.abs((await centreY(left)) - (await centreY(right)));
+    expect(difference, `${left} and ${right} should be on the same row`).toBeLessThanOrEqual(1);
+  }
+}
+
 test('the compact density shows the full River navigation from a narrower width', async ({
   page,
 }) => {
@@ -367,10 +383,6 @@ test('the compact density shows the full River navigation from a narrower width'
       el.style.width = `${width}px`;
     }, width);
   const fitAll = app.getByRole('button', { name: 'Fit all calls' });
-  const rowTop = (name: string) =>
-    app
-      .getByRole('button', { name, exact: true })
-      .evaluate((el) => Math.round(el.getBoundingClientRect().top));
 
   await setWidth(400);
   const header = app.locator('.river-panel .panel-head');
@@ -388,8 +400,7 @@ test('the compact density shows the full River navigation from a narrower width'
   await expect(fitAll).toBeHidden();
   await setWidth(560);
   await expect(fitAll).toBeVisible();
-  expect(await rowTop('Latest call')).toBe(await rowTop('Fit all calls'));
-  expect(await rowTop('Item types')).toBe(await rowTop('Visible calls'));
+  await expectNavigationAligned(app);
 });
 
 test('the compact panel uses two columns for call metrics only when they fit', async ({ page }) => {
@@ -462,12 +473,7 @@ test('a narrow panel keeps view controls visible and puts zoom controls in a men
     el.style.width = '600px';
   });
   await expect(fitAll).toBeVisible();
-  const rowTop = (name: string) =>
-    app
-      .getByRole('button', { name, exact: true })
-      .evaluate((el) => Math.round(el.getBoundingClientRect().top));
-  expect(await rowTop('Latest call')).toBe(await rowTop('Fit all calls'));
-  expect(await rowTop('Item types')).toBe(await rowTop('Visible calls'));
+  await expectNavigationAligned(app);
   await expect(app.locator('.compact-metrics')).toBeVisible();
   expect(await listColumns()).toBe(1);
   await app.evaluate((el) => {
