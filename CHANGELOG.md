@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.9.0 – 2026-12-12
 
 - Added viewer and report walkthroughs, an options table, a glossary and instructions for turning off prompt storage and removing stored prompts.
 
