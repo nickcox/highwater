@@ -55,6 +55,7 @@
     formatInteger,
     formatMetric,
     formatPercent,
+    formatRatioPercent,
   } from '../context-river/format';
 
   let {
@@ -143,6 +144,54 @@
     return displayItemLabel(indexed.itemById.get(id), id);
   }
 
+  function measuredShare(modelCall: ModelCall | null | undefined) {
+    if (!modelCall || modelCall.usage.placeholder) return null;
+    const { cacheReadMeasured, cacheReadRatio, promptTokens, usageCompleteness, policyId } =
+      modelCall.economics;
+    const reads = modelCall.usage.cacheRead;
+    // Older Pi and Claude Code readers kept absent counters distinct from zero.
+    const measured =
+      cacheReadMeasured === undefined
+        ? reads !== 0 || ['pi', 'claude-code'].includes(indexed.analysis.session.source)
+        : cacheReadMeasured === true;
+    if (
+      !measured ||
+      !cachePolicy(policyId) ||
+      usageCompleteness !== 'complete' ||
+      !promptTokens ||
+      promptTokens < 0 ||
+      cacheReadRatio == null ||
+      !Number.isFinite(cacheReadRatio) ||
+      reads == null ||
+      reads < 0 ||
+      reads > promptTokens ||
+      (reads === 0) !== (cacheReadRatio === 0)
+    )
+      return null;
+    return { ratio: cacheReadRatio, reads, prompt: promptTokens };
+  }
+
+  function comparisonPercent(ratio: number) {
+    return ratio > 0 && ratio < 0.0005 ? '<0.1%' : formatRatioPercent(ratio);
+  }
+
+  function sharePercent(ratio: number) {
+    return ratio === 0 ? '0%' : comparisonPercent(ratio);
+  }
+
+  let share = $derived(measuredShare(call));
+  // Some readers subtract a default zero from the prompt to get the input bucket.
+  let ambiguousZero = $derived(
+    call && call.economics.cacheReadRatio !== null && !share && call.usage.cacheRead === 0,
+  );
+  let change = $derived.by(() => {
+    const event = call?.economics.cacheRatioDiscontinuity;
+    return share && event && measuredShare(indexed.callByIndex.get(event.previousCallIndex))
+      ? event
+      : null;
+  });
+  let drop = $derived(change?.direction === 'drop' ? change : null);
+
   let inputCategory = $derived(cachePolicy(call?.economics.policyId)?.inputCategory);
   const inputBucketLabels = {
     fresh: 'Fresh input',
@@ -206,7 +255,7 @@
     if (inputCategory === 'nonRead') {
       return 'Unavailable; writes may be included in non-read input';
     }
-    return ratioValue(call.economics.freshRatio);
+    return ambiguousZero ? 'Unknown' : ratioValue(call.economics.freshRatio);
   }
 </script>
 
@@ -315,6 +364,41 @@
         {timingText}
       </span>{/if}
 
+    <div class="cache-share" class:drop={drop !== null}>
+      {#if drop}
+        <strong>{drop.currentRatio === 0 ? 'No cache reads' : 'Cache-read share fell'}</strong>
+        <span class="sr-only">
+          From {sharePercent(drop.previousRatio)} to {sharePercent(drop.currentRatio)}
+        </span>
+        <span class="share-value" aria-hidden="true">
+          <span class="secondary">{sharePercent(drop.previousRatio)} →</span>
+          {sharePercent(drop.currentRatio)}
+        </span>
+        <span class="comparison">
+          Compared with <button
+            type="button"
+            aria-label={`Pin previous call ${drop.previousCallIndex}`}
+            onclick={() => onPinCall(drop.previousCallIndex)}
+          >
+            call {drop.previousCallIndex}
+          </button>
+        </span>
+      {:else}
+        <span class="secondary">Cache-read share</span>
+        <span class="share-value">
+          {#if share}
+            {sharePercent(share.ratio)}
+            <span class="secondary" aria-hidden="true">
+              {formatMetric(share.reads)} / {formatMetric(share.prompt)}
+            </span>
+            <span class="sr-only">
+              {formatInteger(share.reads)} cache-read tokens out of {formatInteger(share.prompt)} prompt
+              tokens
+            </span>
+          {:else}Unknown{/if}
+        </span>
+      {/if}
+    </div>
     {#if turn}<TurnDetails {turn} callIndex={call.index} {indexed} {onSelectItem} />{/if}
 
     {#if call.addedItemIds.length > 0 || call.droppedItemIds.length > 0}
@@ -436,11 +520,13 @@
       <dl class="detail-rows">
         <div>
           <dt>{inputCategory ? inputBucketLabels[inputCategory] : 'Input as recorded'}</dt>
-          <dd>{formatMetric(call.usage.input)}</dd>
+          <dd>{ambiguousZero && inputCategory ? 'Unknown' : formatMetric(call.usage.input)}</dd>
         </div>
         <div>
           <dt>{call.economics.policyId ? 'Cache read' : 'Cache read (raw field)'}</dt>
-          <dd>{formatMetric(call.usage.cacheRead)}</dd>
+          <dd>
+            {ambiguousZero ? 'Unknown' : formatMetric(call.usage.cacheRead)}
+          </dd>
         </div>
         <div>
           <dt>{cacheWriteLabel()}</dt>
@@ -448,7 +534,13 @@
         </div>
         <div>
           <dt>Cache-read share</dt>
-          <dd>{ratioValue(call.economics.cacheReadRatio)}</dd>
+          <dd>
+            {share
+              ? sharePercent(share.ratio)
+              : call.economics.cacheReadRatio === null
+                ? ratioValue(null)
+                : 'Unknown'}
+          </dd>
         </div>
         <div>
           <dt>Cache-write share</dt>
@@ -501,10 +593,9 @@
           </div>
         {/if}
       </dl>
-      {#if call.economics.cacheRatioDiscontinuity}
-        {@const change = call.economics.cacheRatioDiscontinuity}
+      {#if change}
         <div class="ratio-discontinuity" role="note">
-          <b>{cacheShareChangeLabel(change, call.index)}</b>
+          <b>{cacheShareChangeLabel(change, call.index, comparisonPercent)}</b>
           <p>
             Adjacent-call change: {formatInteger(change.previousPromptTokens)} to
             {formatInteger(change.currentPromptTokens)} prompt tokens; change of
@@ -821,6 +912,49 @@
     grid-template-columns: repeat(auto-fit, minmax(var(--detail-column-width), 1fr));
     gap: 7px var(--detail-column-gap);
     margin: 0;
+  }
+  .cache-share,
+  .share-value {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 3px 8px;
+    overflow-wrap: anywhere;
+  }
+  .cache-share {
+    margin-top: 9px;
+    padding-top: 7px;
+    border-top: 1px solid var(--separator);
+    color: var(--text-strong);
+  }
+  .share-value {
+    margin-left: auto;
+    justify-content: flex-end;
+    font-variant-numeric: tabular-nums;
+  }
+  .secondary,
+  .comparison {
+    font-size: var(--text-sm);
+    color: var(--secondary);
+  }
+  .cache-share.drop {
+    padding: 7px 9px;
+    border: 0;
+    border-left: 3px solid var(--event-warning);
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--event-warning) 10%, transparent);
+  }
+  .comparison {
+    flex-basis: 100%;
+  }
+  .comparison button {
+    background: none;
+    border: none;
+    padding: 0;
+    color: var(--text-strong);
+    font: inherit;
+    text-decoration: underline;
+    cursor: pointer;
   }
   .cost-explanation p {
     margin: 0;

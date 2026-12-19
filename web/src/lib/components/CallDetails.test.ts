@@ -726,8 +726,168 @@ describe('CallDetails change lists', () => {
     expect(container).not.toHaveTextContent('Cache write 0');
   });
 
-  it('explains cache-share changes and links to the prior call', async () => {
+  function measuredCalls() {
     const indexed = indexTestAnalysis(testAnalysis());
+    for (const call of indexed.analysis.modelCalls) {
+      call.usage.cacheRead = 500;
+      Object.assign(call.economics, {
+        policyId: 'anthropic-messages-cache-v1',
+        usageCompleteness: 'complete',
+        cacheReadMeasured: true,
+        promptTokens: 1000,
+        cacheReadRatio: 0.5,
+      });
+    }
+    return indexed;
+  }
+
+  it.each([
+    [0, '0%', '0'],
+    [1, '<0.1%', '1'],
+    [76640, '95.8%', '76.6K'],
+  ] as const)('shows %i reads on the first call without a comparison', (reads, percent, count) => {
+    const indexed = measuredCalls();
+    const call = indexed.analysis.modelCalls[0];
+    call.usage.cacheRead = reads;
+    call.economics.promptTokens = 80000;
+    call.economics.cacheReadRatio = reads / 80000;
+    const { container } = render(CallDetails, { props: { call, indexed } });
+    const row = container.querySelector('.cache-share')!;
+    expect(row).toHaveTextContent(`Cache-read share ${percent} ${count} / 80K`);
+    expect(row).toHaveTextContent('out of 80,000 prompt tokens');
+    expect(
+      screen
+        .getByText('Cache-read share', { selector: 'dt' })
+        .nextElementSibling?.textContent?.trim(),
+    ).toBe(percent);
+    expect(row.querySelector('button')).toBeNull();
+  });
+
+  it.each(['pi', 'claude-code', 'codex', 'copilot', 'vscode-copilot'])(
+    'handles legacy zero reads from %s',
+    (source) => {
+      const { call, indexed } = changedShare();
+      indexed.analysis.session.source = source;
+      delete call.economics.cacheReadMeasured;
+      delete indexed.analysis.modelCalls[0].economics.cacheReadMeasured;
+      call.usage.cacheRead = 0;
+      call.economics.cacheReadRatio = 0;
+      call.economics.cacheRatioDiscontinuity.currentRatio = 0;
+      const { container } = render(CallDetails, { props: { call, indexed } });
+      const known = source === 'pi' || source === 'claude-code';
+      expect(container.querySelector('.cache-share')).toHaveTextContent(
+        known ? 'No cache reads' : 'Unknown',
+      );
+      expect(!!container.querySelector('.ratio-discontinuity')).toBe(known);
+      expect(
+        screen.getByText('Cache read', { selector: 'dt' }).nextElementSibling?.textContent?.trim(),
+      ).toBe(known ? '0' : 'Unknown');
+    },
+  );
+
+  function breakdownValue(label: string) {
+    return screen.getByText(label, { selector: 'dt' }).nextElementSibling?.textContent?.trim();
+  }
+
+  it.each(['legacy', 'unmeasured', 'measured'])(
+    'shows only known input buckets for %s Copilot zero reads',
+    (kind) => {
+      const indexed = measuredCalls();
+      indexed.analysis.session.source = 'copilot';
+      const call = indexed.analysis.modelCalls[0];
+      call.reportedPromptTokens = 1000;
+      Object.assign(call.usage, { input: 800, cacheRead: 0, cacheWrite: 200 });
+      Object.assign(call.economics, {
+        policyId: 'github-copilot-responses-cache-v1',
+        cacheReadRatio: 0,
+        cacheWriteStatus: 'reported',
+        cacheWriteRatio: 0.2,
+        freshRatio: 0.8,
+      });
+      if (kind === 'legacy') delete call.economics.cacheReadMeasured;
+      else call.economics.cacheReadMeasured = kind === 'measured';
+      const { container } = render(CallDetails, { props: { call, indexed } });
+      const known = kind === 'measured';
+      expect(container.querySelector('.essential-metrics')).toHaveTextContent('1K');
+      expect(breakdownValue('Cache read')).toBe(known ? '0' : 'Unknown');
+      expect(breakdownValue('Fresh input')).toBe(known ? '800' : 'Unknown');
+      expect(breakdownValue('Fresh-input share')).toBe(known ? '80%' : 'Unknown');
+      expect(breakdownValue('Cache write')).toBe('200');
+      expect(breakdownValue('Cache-write share')).toBe('20%');
+    },
+  );
+
+  it('keeps positive recorded reads when inconsistent totals rule out a share', () => {
+    const { call, indexed } = changedShare();
+    indexed.analysis.session.source = 'codex';
+    call.usage.cacheRead = 50;
+    call.economics.cacheReadMeasured = false;
+    call.economics.cacheReadRatio = 0.05;
+    call.economics.cacheRatioDiscontinuity.currentRatio = 0.05;
+    const { container } = render(CallDetails, { props: { call, indexed } });
+    expect(container.querySelector('.cache-share')).toHaveTextContent('Cache-read share Unknown');
+    expect(breakdownValue('Cache read')).toBe('50');
+    expect(breakdownValue('Cache-read share')).toBe('Unknown');
+    expect(container.querySelector('.ratio-discontinuity')).toBeNull();
+  });
+
+  it('keeps positive legacy counters and comparisons, including tiny shares', () => {
+    const { call, indexed } = changedShare();
+    indexed.analysis.session.source = 'codex';
+    const previous = indexed.analysis.modelCalls[0];
+    delete previous.economics.cacheReadMeasured;
+    delete call.economics.cacheReadMeasured;
+    call.usage.cacheRead = 1;
+    call.economics.promptTokens = 80000;
+    call.economics.cacheReadRatio = 1 / 80000;
+    Object.assign(call.economics.cacheRatioDiscontinuity, {
+      currentRatio: 1 / 80000,
+      currentPromptTokens: 80000,
+    });
+    const { container, unmount } = render(CallDetails, { props: { call, indexed } });
+    expect(container.querySelector('.cache-share')).toHaveTextContent('50.0% → <0.1%');
+    expect(container.querySelector('.ratio-discontinuity')).toHaveTextContent(
+      'from 50.0% on call 1 to <0.1% on call 2',
+    );
+    unmount();
+    const prior = render(CallDetails, { props: { call: previous, indexed } });
+    expect(prior.container.querySelector('.cache-share')).toHaveTextContent('50.0% 500 / 1K');
+    expect(screen.getByText('Cache read', { selector: 'dt' }).nextElementSibling).toHaveTextContent(
+      '500',
+    );
+  });
+
+  it.each(['absent counter', 'missing', 'partial', 'unsupported', 'empty', 'placeholder'])(
+    'shows Unknown for %s evidence',
+    (kind) => {
+      const indexed = measuredCalls();
+      const call = indexed.analysis.modelCalls[0];
+      if (kind === 'absent counter') call.usage.cacheRead = null;
+      if (kind === 'missing') call.economics.cacheReadMeasured = false;
+      if (kind === 'partial') call.economics.usageCompleteness = 'partial';
+      if (kind === 'unsupported') call.economics.policyId = null;
+      if (kind === 'empty') call.economics.promptTokens = 0;
+      if (kind === 'placeholder')
+        call.usage.placeholder = {
+          reason: 'failedAttempt',
+          input: 0,
+          output: 0,
+          cacheRead: 0,
+          cacheWrite: 0,
+          cacheWrite1h: null,
+          reasoning: null,
+          totalTokens: 0,
+          cost: null,
+        };
+      const { container } = render(CallDetails, { props: { call, indexed } });
+      expect(container.querySelector('.cache-share')).toHaveTextContent(
+        /^Cache-read share Unknown$/,
+      );
+    },
+  );
+
+  function changedShare() {
+    const indexed = measuredCalls();
     const call = {
       ...indexed.analysis.modelCalls[1],
       economics: {
@@ -746,11 +906,45 @@ describe('CallDetails change lists', () => {
         },
       },
     };
+    call.usage.cacheRead = 250;
+    call.economics.cacheReadRatio = 0.25;
+    return { call, indexed };
+  }
+
+  it.each(['rise', 'unmeasured previous', 'unmeasured current'])('does not warn for %s', (kind) => {
+    const { call, indexed } = changedShare();
+    if (kind === 'rise') {
+      Object.assign(call.economics.cacheRatioDiscontinuity, {
+        direction: 'rise',
+        currentRatio: 0.75,
+      });
+      call.economics.cacheReadRatio = 0.75;
+      call.usage.cacheRead = 750;
+    } else if (kind === 'unmeasured previous')
+      indexed.analysis.modelCalls[0].economics.cacheReadMeasured = false;
+    else call.economics.cacheReadMeasured = false;
+    const { container } = render(CallDetails, { props: { call, indexed } });
+    expect(container.querySelector('.cache-share.drop')).toBeNull();
+    expect(container.querySelector('.cache-share')).toHaveTextContent(
+      kind === 'rise' ? '75.0%' : kind === 'unmeasured previous' ? '25.0%' : 'Unknown',
+    );
+  });
+
+  it('explains cache-share changes and links to the prior call', async () => {
+    const { call, indexed } = changedShare();
     const onPinCall = vi.fn<(index: number) => void>();
     const { container } = render(CallDetails, {
       props: { call, indexed, pinned: true, onPinCall },
     });
 
+    const row = container.querySelector('.cache-share')!;
+    expect(row).toHaveTextContent('Cache-read share fell From 50.0% to 25.0%');
+    expect(row).toHaveTextContent('50.0% → 25.0% Compared with call 1');
+    await fireEvent.click(row.querySelector('button')!);
+    expect(onPinCall).toHaveBeenCalledWith(1);
+    expect(screen.getByText('Usage, cache and cost').closest('details')).not.toHaveAttribute(
+      'open',
+    );
     expect(container).toHaveTextContent(
       'Cache-read share dropped from 50.0% on call 1 to 25.0% on call 2',
     );

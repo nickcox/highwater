@@ -1691,6 +1691,36 @@ test('inspector diagnostics retain identity and manual section choices without a
   await expect(page.getByRole('button', { name: 'Close pinned call' })).toBeVisible();
 });
 
+for (const width of [390, 1440]) {
+  test(`pinned cache share and previous call fit at ${width}px`, async ({ page }) => {
+    test.skip(integrated, 'Uses synthetic per-call counters.');
+    await page.setViewportSize({ width, height: 900 });
+    await mockApi(page, economicsScenario());
+    await page.goto('/#session=browser-smoke&pin=2');
+    await assertLoaded(page);
+    const row = page.locator('.cache-share');
+    await expect(row).toContainText('No cache reads');
+    await expect(row).toContainText('25.0% → 0%');
+    await expect(page.locator('.ratio-discontinuity')).not.toBeVisible();
+    for (const state of ['drop', 'normal']) {
+      await row.scrollIntoViewIfNeeded();
+      expect(await row.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      if (process.env.HIGHWATER_CACHE_SCREENSHOTS)
+        await page.screenshot({
+          path: `${process.env.HIGHWATER_CACHE_SCREENSHOTS}/${state}-${width}.png`,
+        });
+      if (state === 'drop') {
+        await row.getByRole('button', { name: 'Pin previous call 1' }).press('Enter');
+        await expect(page.getByText('Pinned call 1')).toBeVisible();
+        await expect(row).toContainText('250 / 1K');
+        await expect(row).toHaveCSS('border-top-width', '1px');
+        await expect(row).toHaveCSS('border-top-style', 'solid');
+        await expect(row).not.toHaveCSS('border-top-color', 'rgba(0, 0, 0, 0)');
+      }
+    }
+  });
+}
+
 test('cache and cost tracks share the river axis and expose a ratio change', async ({ page }) => {
   test.skip(integrated, 'This track regression uses deterministic mocked economics data.');
   await mockApi(page, economicsScenario());

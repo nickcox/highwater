@@ -155,6 +155,8 @@ Versions of an item share one row, with a mark at each change; clicking a segmen
 
 ## The inspector
 
+**Cache-read share** shows how much of the pinned call’s full prompt came from cache, followed by read tokens / prompt tokens. **Unknown** means Highwater cannot measure the share. After a significant drop, select the previous call number to pin that call. Open **Usage, cache and cost** for the calculation and comparison method.
+
 On wide screens the River and the lifespans list share the main column, and the call and item inspector appears beside them only while a call or item is selected. Key values and actions stay visible; usage breakdowns, token diagnostics, profiles and identifiers are in disclosures, which stay open or closed as you left them for the rest of the session. **Copy** buttons say when an ID has been copied.
 
 For recognised turns in Pi, Codex, Claude Code, the Copilot app and CLI, VS Code Copilot Chat and OpenCode, the **Turn** section below the pinned call’s metrics shows the user prompt, recorded call counts and the pinned call’s position in the turn. When a starting message is available, select the prompt to open it in the item inspector, where **Show more** expands its preview. In sessions from Copilot app and CLI or VS Code Copilot Chat, the Turn section shows up to 640 characters of the typed prompt without text the agent added. Select **Show more** to see the rest of the preview when it spans more than three lines. For turns without typed text, the section still shows up to two lines from the stored message after the prompt.

@@ -116,6 +116,30 @@ fn cache_share_uses_inclusive_input_across_endpoints_without_changing_call_polic
 }
 
 #[test]
+fn cache_share_distinguishes_missing_reads_from_explicit_zero_with_writes() {
+    let mut events = vec![("user.message", json!({"content":"Start"}))];
+    for usage in [
+        json!({"apiEndpoint":"/responses","inputTokens":100,"cacheWriteTokens":20}),
+        json!({"apiEndpoint":"/responses","inputTokens":100,"cacheWriteTokens":20,"cacheReadTokens":0}),
+    ] {
+        events.extend([
+            ("assistant.turn_start", json!({})),
+            ("session.usage_record", json!({"usage":usage})),
+            ("assistant.message", json!({"content":"Done"})),
+            ("assistant.turn_end", json!({})),
+        ]);
+    }
+    let analysis = crate::analysis::analyze_without_tokenization(turn_log(&events));
+    let calls = &analysis.model_calls;
+    for call in calls {
+        assert_eq!(call.economics.cache_read_ratio, Some(0.0));
+        assert_eq!(call.economics.cache_write_ratio, Some(0.2));
+    }
+    assert!(!calls[0].economics.cache_read_measured);
+    assert!(calls[1].economics.cache_read_measured);
+}
+
+#[test]
 fn cache_share_counts_the_app_compaction_once_and_preserves_cli_zero() {
     let app = crate::analysis::analyze_without_tokenization(load("001").session);
     assert_eq!(app.economics.cache_read_eligible_calls, 5);

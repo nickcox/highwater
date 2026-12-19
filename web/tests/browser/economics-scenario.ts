@@ -26,6 +26,7 @@ export function economicsScenario(): ReturnType<typeof testAnalysis> {
       costCompleteness: 'complete',
       cacheWriteStatus: 'reported',
       promptTokens,
+      cacheReadMeasured: true,
       cacheReadRatio: cacheRead / promptTokens,
       cacheWriteRatio: 0,
       freshRatio: input / promptTokens,

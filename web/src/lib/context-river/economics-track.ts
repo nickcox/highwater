@@ -107,8 +107,12 @@ const CATEGORY_ORDER: CacheSegmentKind[] = [
   'nonRead',
 ];
 
-export function cacheShareChangeLabel(change: CacheRatioDiscontinuity, callIndex: number): string {
-  return `Cache-read share ${change.direction === 'drop' ? 'dropped' : 'rose'} from ${formatRatioPercent(change.previousRatio)} on call ${change.previousCallIndex} to ${formatRatioPercent(change.currentRatio)} on call ${callIndex}`;
+export function cacheShareChangeLabel(
+  change: CacheRatioDiscontinuity,
+  callIndex: number,
+  percent = formatRatioPercent,
+): string {
+  return `Cache-read share ${change.direction === 'drop' ? 'dropped' : 'rose'} from ${percent(change.previousRatio)} on call ${change.previousCallIndex} to ${percent(change.currentRatio)} on call ${callIndex}`;
 }
 
 export function cacheShareDeltaLabel(change: CacheRatioDiscontinuity): string {

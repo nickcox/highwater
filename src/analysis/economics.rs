@@ -254,7 +254,7 @@ fn derive_calls(
     let mut read_sum = Some(0_u64);
 
     for call in calls {
-        let derived = derive(call);
+        let mut derived = derive(call);
         count_status(&mut summary.usage_completeness, derived.usage_completeness);
         count_status(&mut summary.cost_completeness, derived.cost_completeness);
 
@@ -277,6 +277,11 @@ fn derive_calls(
             CachePrompt::Pi => pi_completions_prompt(call),
             _ => None,
         };
+        // Codex, Copilot app and CLI, and VS Code Copilot can default missing reads to zero.
+        // Require explicit counters for the same prompt as the per-call ratio.
+        derived.cache_read_measured = derived.cache_read_ratio.is_some()
+            && prompt == derived.prompt_tokens
+            && super::reached_a_model(call);
         if let (Some(prompt), Some(read)) = (prompt, call.reported_usage.cache_read) {
             summary.cache_read_eligible_calls += 1;
             prompt_sum = checked_safe_add(prompt_sum, prompt);
@@ -481,6 +486,7 @@ fn derive_with(call: &NormalizedModelCall, policy: Option<Policy>) -> CallEconom
         cost_completeness,
         cache_write_status,
         prompt_tokens,
+        cache_read_measured: false,
         cache_read_ratio,
         cache_write_ratio,
         fresh_ratio,

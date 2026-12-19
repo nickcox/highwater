@@ -1635,6 +1635,7 @@ mod tests {
             analysis.model_calls[0].economics.cache_read_ratio,
             Some(0.0)
         );
+        assert!(!analysis.model_calls[0].economics.cache_read_measured);
         assert_eq!(analysis.economics.cache_read_eligible_calls, 0);
         assert_eq!(analysis.economics.cache_read_ratio, None);
     }
@@ -1662,7 +1663,11 @@ mod tests {
                 record("event_msg", &event.to_string()),
             ]);
         }
-        let summary = crate::analysis::analyze_without_tokenization(read(&lines).session).economics;
+        let analysis = crate::analysis::analyze_without_tokenization(read(&lines).session);
+        for (index, call) in analysis.model_calls.iter().enumerate() {
+            assert_eq!(call.economics.cache_read_measured, index < 2);
+        }
+        let summary = analysis.economics;
         assert_eq!(summary.cache_read_eligible_calls, 2);
         assert_eq!(summary.cache_read_prompt_tokens, Some(400));
         assert_eq!(summary.cache_read_tokens, Some(200));

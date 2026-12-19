@@ -45,6 +45,7 @@ export interface CallEconomics {
   costCompleteness: EconomicsCompleteness;
   cacheWriteStatus: CacheWriteStatus;
   promptTokens: number | null;
+  cacheReadMeasured?: boolean;
   cacheReadRatio: number | null;
   cacheWriteRatio: number | null;
   freshRatio: number | null;
