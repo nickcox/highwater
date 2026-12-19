@@ -477,13 +477,14 @@
     });
   }
 
-  function inspectCall(index: number): void {
+  function inspectCall(index: number, reveal = false): void {
     if (!indexed?.callByIndex.has(index)) return;
     const requestedSessionId = sessionId;
     const sourceId = indexed.callByIndex.get(index)?.sourceRecordId;
     const itemId = interaction.selectedItemId;
     const requestId = ++viewDetailsRequestId;
-    pinCall(index);
+    if (reveal) stepToCall(index);
+    else pinCall(index);
     void tick().then(() => {
       if (
         requestId !== viewDetailsRequestId ||
@@ -706,6 +707,7 @@
               {sessionId}
               {sessions}
               compact={compactSummary}
+              onInspectCall={(index) => inspectCall(index, true)}
             />{/key}
         </div>
       {:else if id === 'call'}

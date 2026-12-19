@@ -433,6 +433,8 @@ export interface TurnDistribution {
   average: number | null;
   median: number | null;
   p90: number | null;
+  max?: number | null;
+  maxFirstCall?: number | null;
 }
 
 export interface SessionAnalysis {

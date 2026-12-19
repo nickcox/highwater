@@ -111,7 +111,7 @@ For Pi's built-in APIs that Highwater has checked, a positive interval between t
 
 ### User turns
 
-The viewer's **Avg calls per user turn** and the table in **Session details** use the report's user-started turns, described below. Calls in automated turns do not contribute to the average. The viewer and `turnsByStarter` classify prompts within each session. A child session may record its parent agent's instructions as a user prompt. To avoid counting delegated work as a separate human request, the report's `costConcentration` counts only direct costs and user turns in sessions without a subagent parent, including forks. The optional analysis field `userTurnStats` gives `count`, `average`, `median` and `p90` for each of `calls`, `costUsd` and `elapsedMs`. An empty sample has null statistics. The median averages the two middle values for even samples. P90 is the value at rank 90% of the sample size rounded up, counting from one in ascending order.
+The viewer's **Avg calls per user turn** and the table in **Session details** use the report's user-started turns, described below. Calls in automated turns do not contribute to the average. The viewer and `turnsByStarter` classify prompts within each session. A child session may record its parent agent's instructions as a user prompt. To avoid counting delegated work as a separate human request, the report's `costConcentration` counts only direct costs and user turns in sessions without a subagent parent, including forks. The optional analysis field `userTurnStats` gives `count`, `average`, `median`, `p90`, `max` and `maxFirstCall` for each of `calls`, `costUsd` and `elapsedMs`. Each row uses the same eligible turns for all its statistics. `maxFirstCall` is the one-based index of the first model call in the earliest turn with the unrounded maximum, not a turn number. An empty sample has a count of zero and null values for the other fields. The median averages the two middle values for even samples. P90 is the value at rank 90% of the sample size rounded up, counting from one in ascending order.
 
 Calls and costs include work recorded so far, even for unfinished turns. Failed attempts count towards model calls but their placeholder amounts do not count towards cost. A turn needs at least one other call and a price for every such call. A priced retry qualifies, but a turn with only failed attempts has unknown cost, not zero. Cost uses the low end of ranges, including subscription API equivalents, not necessarily charges. Elapsed time includes tool work. It requires a completed recorded turn with matching call bounds and a known duration. `estimatedTimes` counts durations estimated from timestamps. Highwater does not add up model response times to fill gaps.
 
@@ -145,7 +145,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (17), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (18), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -176,6 +176,8 @@ Analysis output version 15 includes two additional [Pi Completions routes](sourc
 Analysis output version 16 requires explicit cache reads for Codex and both Copilot sources in the session summary. Copilot calls no longer need a recognised API for this summary. The public schema remains v1.
 
 Analysis output version 17 keeps the boundaries of Codex calls with confirmed repeated usage. These calls no longer inherit the previous call's usage or price. The public schema is unchanged.
+
+Analysis output version 18 adds `max` and `maxFirstCall` to each `userTurnStats` row. The public schema remains at version 1.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps cost for calls billed per token separate from cost for calls covered by a subscription. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 

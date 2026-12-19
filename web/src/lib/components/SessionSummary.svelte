@@ -31,11 +31,13 @@
     sessionId = null,
     sessions = [],
     compact = false,
+    onInspectCall,
   }: {
     indexed: IndexedAnalysis;
     sessionId?: string | null;
     sessions?: readonly SessionListItem[];
     compact?: boolean;
+    onInspectCall?: (index: number) => void;
   } = $props();
 
   let listed = $derived(sessions.find((candidate) => candidate.id === sessionId));
@@ -59,6 +61,9 @@
   let session = $derived(analysis.session);
   let tokenAnalysis = $derived(analysis.tokenAnalysis);
   let stats = $derived(analysis.userTurnStats);
+  let showMax = $derived(
+    stats && [stats.calls, stats.costUsd, stats.elapsedMs].some((row) => row.max !== undefined),
+  );
   const headingId = $props.id();
   let turnTotal = $derived(
     stats && `${formatInteger(stats.calls.count)} ${stats.calls.count === 1 ? 'turn' : 'turns'}`,
@@ -285,13 +290,35 @@
             Per user turn {#if stats}<span>· {turnTotal}</span>{/if}
           </h3>
           {#if stats && stats.calls.count}
-            {#snippet values(data: TurnDistribution, format: (value: number | null) => string)}
+            {#snippet values(
+              data: TurnDistribution,
+              format: (value: number | null) => string,
+              metric: string,
+            )}
               {#if data.count}
                 <td>{format(data.average)}</td><td>{format(data.median)}</td><td>
                   {format(data.p90)}
                 </td>
+                {#if showMax}
+                  {@const target = data.maxFirstCall}
+                  {@const value = Number.isFinite(data.max) ? (data.max ?? null) : null}
+                  <td>
+                    {#if value !== null && onInspectCall && target != null && Number.isSafeInteger(target) && target > 0 && indexed.callByIndex.has(target)}
+                      <button
+                        type="button"
+                        class="maximum"
+                        aria-label={`Show turn with maximum ${metric}: ${format(value)}`}
+                        onclick={() => onInspectCall?.(target)}
+                      >
+                        {format(value)}
+                      </button>
+                    {:else}
+                      {format(value)}
+                    {/if}
+                  </td>
+                {/if}
               {:else}
-                <td colspan="3">Unavailable</td>
+                <td colspan={showMax ? 4 : 3}>Unavailable</td>
               {/if}
             {/snippet}
             <!-- Keyboard users need to focus the region to scroll across the table. -->
@@ -300,16 +327,21 @@
               <table aria-labelledby={headingId}>
                 <thead>
                   <tr>
-                    <td></td><th scope="col">Average</th><th scope="col">Median</th>
-                    <th scope="col">
-                      P90<InfoPopover id="turn-p90-note" label="About P90">
-                        At least 90% of sampled turns are at or below the P90 value.
-                      </InfoPopover>
-                    </th>
+                    <td></td><th scope="col" aria-label="Average">
+                      <span class="average">Average</span><span class="abbreviated">Avg</span>
+                    </th><th scope="col">Median</th>
+                    <th scope="col">P90</th>
+                    {#if showMax}<th scope="col">Max</th>{/if}
                   </tr>
                 </thead>
                 <tbody>
-                  <tr><th scope="row">Model calls</th>{@render values(stats.calls, calls)}</tr>
+                  <tr>
+                    <th scope="row">Model calls</th>{@render values(
+                      stats.calls,
+                      calls,
+                      'model calls',
+                    )}
+                  </tr>
                   <tr>
                     <th scope="row">
                       Cost (USD)<InfoPopover id="turn-cost-note" label="About cost per user turn">
@@ -319,7 +351,7 @@
                           Cost available for {formatInteger(stats.costUsd.count)} of {turnTotal}.
                         </span>
                       </InfoPopover>
-                    </th>{@render values(stats.costUsd, formatSessionCost)}
+                    </th>{@render values(stats.costUsd, formatSessionCost, 'cost (USD)')}
                   </tr>
                   <tr>
                     <th scope="row">
@@ -334,7 +366,7 @@
                           ({formatInteger(stats.estimatedTimes)} estimated).
                         </span>
                       </InfoPopover>
-                    </th>{@render values(stats.elapsedMs, responseDuration)}
+                    </th>{@render values(stats.elapsedMs, responseDuration, 'elapsed time')}
                   </tr>
                 </tbody>
               </table>
@@ -656,6 +688,34 @@
   td:last-child {
     padding-right: 0;
   }
+  .abbreviated {
+    display: none;
+  }
+  @container (width < 40rem) {
+    th,
+    td {
+      padding-right: 7px;
+    }
+    td,
+    .maximum {
+      white-space: normal;
+    }
+  }
+  .maximum {
+    background: none;
+    border: 0;
+    padding: 0;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    cursor: pointer;
+  }
+  .maximum:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -1px;
+  }
   tbody tr {
     border-top: 1px solid var(--separator);
   }
@@ -688,6 +748,17 @@
     border: 1px solid var(--separator);
     border-radius: var(--radius);
   }
+  @container (width < 23rem) {
+    .detail-columns {
+      padding-inline: 8px;
+    }
+    .average {
+      display: none;
+    }
+    .abbreviated {
+      display: inline;
+    }
+  }
   @container (min-width: 40rem) {
     .detail-columns {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -695,6 +766,9 @@
     }
     table {
       table-layout: fixed;
+    }
+    thead tr > :nth-child(-n + 3) {
+      width: 25%;
     }
     th,
     td {

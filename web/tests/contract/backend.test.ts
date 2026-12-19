@@ -32,6 +32,15 @@ function output(name: string): SessionAnalysis {
   return analysis;
 }
 
+it('identifies the first model call of the most expensive user turn', () => {
+  const analysis = output('claude-code-compaction-auto');
+  const cost = analysis.userTurnStats!.costUsd;
+  expect(cost).toMatchObject({ max: 0.032948, maxFirstCall: 4 });
+  expect(analysis.modelCalls.find((call) => call.index === cost.maxFirstCall)?.sourceRecordId).toBe(
+    'msg_s6_4',
+  );
+});
+
 it('exports the prompt search response expected by the picker', () => {
   const response = JSON.parse(
     readFileSync(join(directory!, 'prompt-search.json'), 'utf8'),
@@ -488,7 +497,7 @@ describe('live production Rust -> indexAnalysis contract', () => {
 
   it('records Rust-side rejection and current versions instead of sending bad successes to TS', () => {
     expect(manifest.schemaVersion).toBe(ANALYSIS_SCHEMA_VERSION);
-    expect(manifest.outputVersion).toBe(17);
+    expect(manifest.outputVersion).toBe(18);
     for (const sample of manifest.cases) {
       expect(output(sample.name).session).not.toHaveProperty('harnessSessionCost');
     }

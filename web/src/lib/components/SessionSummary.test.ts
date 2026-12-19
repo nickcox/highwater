@@ -376,6 +376,25 @@ describe('SessionSummary related sessions', () => {
 });
 
 describe('SessionSummary in a narrow view', () => {
+  it.each([undefined, null, 0, 1.5, 999, 1])(
+    'shows plain maxima without a usable destination (%s)',
+    (maxFirstCall) => {
+      const analysis = testAnalysis();
+      const row = { count: 1, average: 0, median: 0, p90: 0, max: 0, maxFirstCall };
+      analysis.userTurnStats = { calls: row, costUsd: row, elapsedMs: row, estimatedTimes: 0 };
+      const { container } = render(SessionSummary, {
+        props: {
+          indexed: indexTestAnalysis(analysis),
+          onInspectCall: maxFirstCall === 1 ? undefined : () => {},
+        },
+      });
+      container.querySelector('summary')!.click();
+      const table = within(container).getByRole('table');
+      expect(within(table).queryByRole('button', { name: /maximum/ })).toBeNull();
+      expect(table.querySelector('tbody td:last-child')).toHaveTextContent('0');
+    },
+  );
+
   it('shows the four main figures in a compact row', () => {
     const analysis = testAnalysis();
     analysis.userTurnStats = {

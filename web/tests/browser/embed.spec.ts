@@ -154,7 +154,7 @@ test('turn statistics align with the fields above and scroll inside a narrow sum
   }
   const empty = { count: 0, average: null, median: null, p90: null };
   analysis.userTurnStats = {
-    calls: { count: 1, average: 3, median: 3, p90: 3 },
+    calls: { count: 1, average: 3, median: 3, p90: 3, max: 3, maxFirstCall: 1 },
     costUsd: empty,
     elapsedMs: empty,
     estimatedTimes: 0,
@@ -182,10 +182,22 @@ test('turn statistics align with the fields above and scroll inside a narrow sum
   await checkCoverage('cost', 'Cost available for 0 of 1 turn');
   await checkCoverage('elapsed time', 'Elapsed time available for 0 of 1 turn');
   await expect(region.getByText('Unavailable')).toHaveCount(2);
+  await expect(region.getByText('Unavailable').first()).toHaveAttribute('colspan', '4');
+  await expect(region.getByRole('columnheader')).toHaveText(['Average', 'Median', 'P90', 'Max'], {
+    useInnerText: true,
+  });
+  await expect(region.getByRole('button', { name: 'About P90' })).toHaveCount(0);
   analysis.userTurnStats = {
-    calls: { count: 118, average: 14.64, median: 8, p90: 18 },
-    costUsd: { count: 118, average: 1.52, median: 0.84, p90: 2.58 },
-    elapsedMs: { count: 111, average: 1295000, median: 283000, p90: 1666000 },
+    calls: { count: 118, average: 14.64, median: 8, p90: 18, max: 29, maxFirstCall: 3 },
+    costUsd: { count: 118, average: 1.52, median: 0.84, p90: 2.58, max: 3.15, maxFirstCall: 1 },
+    elapsedMs: {
+      count: 111,
+      average: 1295000,
+      median: 283000,
+      p90: 1666000,
+      max: 1800000,
+      maxFirstCall: 2,
+    },
     estimatedTimes: 5,
   };
   await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
@@ -213,7 +225,8 @@ test('turn statistics align with the fields above and scroll inside a narrow sum
           align: getComputedStyle(cell).textAlign,
         })),
       );
-      expect(cells).toHaveLength(4);
+      expect(cells).toHaveLength(5);
+      fields[4] = (fields[3] + turns.right) / 2;
       cells.forEach(({ left, align }, i) => {
         expect(Math.abs(left - fields[i])).toBeLessThan(1);
         expect(align).toBe('left');
@@ -232,17 +245,17 @@ test('turn statistics align with the fields above and scroll inside a narrow sum
       ),
     )
     .toBeGreaterThan(0);
+  await expect(region.getByRole('columnheader', { name: 'Average' })).toHaveText('Avg', {
+    useInnerText: true,
+  });
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   expect(await region.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await panel.screenshot({ path: testInfo.outputPath('details-320.png') });
   await app.evaluate((el) => (el.style.width = '260px'));
   expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await region.press('ArrowRight');
   await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
-  for (const name of [
-    'About P90',
-    'About cost per user turn',
-    'About elapsed time per user turn',
-  ]) {
+  for (const name of ['About cost per user turn', 'About elapsed time per user turn']) {
     const button = region.getByRole('button', { name });
     await button.press('Enter');
     await expect(region.getByRole('note')).toBeInViewport({ ratio: 1 });
@@ -250,9 +263,31 @@ test('turn statistics align with the fields above and scroll inside a narrow sum
     await expect(button).toBeFocused();
     await expect(button).toHaveAttribute('aria-expanded', 'false');
   }
+  const pinned = app.locator('#pinned-call-summary');
+  for (const [metric, call] of [
+    ['model calls', 3],
+    ['cost', 1],
+    ['elapsed time', 2],
+  ] as const) {
+    const button = region.getByRole('button', {
+      name: new RegExp(`Show turn with maximum ${metric}`),
+    });
+    if (call === 3) await button.click();
+    else await button.press('Enter');
+    await expect(pinned).toHaveText(`Pinned call ${call}`);
+    await expect(pinned).toBeFocused();
+    await expect(pinned).toBeInViewport();
+  }
   expect(await app.locator('.summary').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );
+
+  await app.evaluate((el) => (el.style.width = '320px'));
+  analysis.userTurnStats.costUsd.max = 123456789.12;
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  await expect(region.getByText('$123,456,789.12')).toBeVisible();
+  expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  expect(await panel.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
 });
 
 test('updates reconcile selections, reset new sessions, and retain cached data on errors', async ({

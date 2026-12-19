@@ -2200,6 +2200,9 @@ fn user_statistics_exclude_automated_calls_partial_costs_and_unfinished_times() 
     assert_eq!(stats["costUsd"]["count"], 2);
     assert_eq!(stats["costUsd"]["average"], 1.0);
     assert_eq!(stats["elapsedMs"]["average"], 100.0);
+    assert_eq!(stats["calls"]["maxFirstCall"], 2);
+    assert_eq!(stats["costUsd"]["maxFirstCall"], 4);
+    assert_eq!(stats["elapsedMs"]["maxFirstCall"], 2);
     assert_eq!(stats["estimatedTimes"], 1);
 
     // A failed attempt followed by a priced retry, a failed-only turn and a free call.
@@ -2221,6 +2224,8 @@ fn user_statistics_exclude_automated_calls_partial_costs_and_unfinished_times() 
     assert_eq!(stats["calls"]["average"], 4.0 / 3.0);
     assert_eq!(stats["costUsd"]["count"], 2);
     assert_eq!(stats["costUsd"]["average"], 3.5);
+    assert_eq!(stats["costUsd"]["max"], 7.0);
+    assert_eq!(stats["costUsd"]["maxFirstCall"], 2);
 }
 
 #[test]
