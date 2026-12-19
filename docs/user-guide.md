@@ -134,6 +134,8 @@ The compaction's own call is the one that wrote the summary: where the agent rec
 
 The **▸ Cache & cost** disclosure under the River starts closed. Open it to choose **Cache** or **Cost**, and for Cache, **Tokens** or **Share (%)**. Closing it keeps your last choices for next time.
 
+If the agent did not report cache reads, the River shows no input split for that call. It does not treat missing reads as zero or compare cache-read shares across the gap.
+
 - **Cache** shows each call's cache reads, cache writes and fresh input, where the agent's usage figures support it. Missing, partial, unsupported and measured-zero calls are each marked differently.
 - **Cost** shows each call's assessed cost. Calls covered by a subscription use hollow, dashed marks in their own colour, and a shaded bar marks a cost that is a range.
 

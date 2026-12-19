@@ -137,6 +137,7 @@ function economicsAnalysis(): IndexedAnalysis {
       costCompleteness: 'complete',
       cacheWriteStatus: 'reported',
       promptTokens,
+      cacheReadMeasured: true,
       cacheReadRatio: cacheRead / promptTokens,
       cacheWriteRatio: cacheWrite / promptTokens,
       freshRatio: input / promptTokens,

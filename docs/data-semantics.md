@@ -179,7 +179,7 @@ Analysis output version 17 keeps the boundaries of Codex calls with confirmed re
 
 Analysis output version 18 adds `max` and `maxFirstCall` to each `userTurnStats` row. The public schema remains at version 1.
 
-Analysis output version 19 adds `economics.cacheReadMeasured` to each call. The flag is true when explicit reads and a consistent prompt support the per-call share. A recorded read count alone is not enough. The inspector checks both calls in a comparison. In older exports without the flag, it accepts validated positive shares from any reader, but accepts zero only from Pi and Claude Code. It shows **Unknown** for ambiguous zeros because Codex and both Copilot readers can default missing reads to zero. The public schema remains at version 1.
+Analysis output version 19 adds `economics.cacheReadMeasured` to each call. The flag is true when explicit reads and a consistent prompt support the per-call share. With zero input tokens, the share is undefined even when all token counts are recorded as zero. The inspector and the River check both calls before showing a change. In older exports without the flag, both accept validated positive shares from any reader, but accept a zero share only from Pi and Claude Code. Codex and both Copilot readers can default missing reads to zero. For these ambiguous zeros, the inspector shows **Unknown** and the River omits the input split. The public schema remains at version 1.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps cost for calls billed per token separate from cost for calls covered by a subscription. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 

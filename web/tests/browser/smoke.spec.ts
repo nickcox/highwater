@@ -1721,6 +1721,36 @@ for (const width of [390, 1440]) {
   });
 }
 
+if (!integrated)
+  test('missing cache reads leave a gap in both River views', async ({ page }) => {
+    const analysis = economicsScenario();
+    analysis.modelCalls[1].economics.cacheReadMeasured = false;
+    await mockApi(page, analysis);
+    await page.goto('/#session=browser-smoke&pin=2');
+    await assertLoaded(page);
+    await expandEconomics(page);
+    const mark = page.locator('#economics-call-2');
+    for (const mode of ['Tokens', 'Share (%)']) {
+      await page.getByRole('button', { name: mode, exact: true }).click();
+      await expect(mark.locator('.uncertain-mark')).toHaveCount(1);
+      await expect(mark.locator('.cache-segment')).toHaveCount(0);
+      await expect(mark).toHaveAttribute('aria-label', /Cache-read share unavailable/);
+      await expect(mark.locator('title')).not.toContainText(/Fresh input|Cache read 0|dropped/);
+      await expect(page.locator('.economics-readout')).toContainText(
+        'Cache-read share unavailable',
+      );
+      await expect(page.locator('.track-event-trigger')).toHaveCount(2);
+      await mark.locator('.uncertain-mark').hover();
+      await expect(page.locator('.economics-readout')).not.toContainText(
+        /Fresh input|Cache read 0|0\.0%/,
+      );
+      if (process.env.HIGHWATER_CACHE_SCREENSHOTS)
+        await page.screenshot({
+          path: `${process.env.HIGHWATER_CACHE_SCREENSHOTS}/gap-${mode.split(' ')[0]}.png`,
+        });
+    }
+  });
+
 test('cache and cost tracks share the river axis and expose a ratio change', async ({ page }) => {
   test.skip(integrated, 'This track regression uses deterministic mocked economics data.');
   await mockApi(page, economicsScenario());

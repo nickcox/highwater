@@ -45,6 +45,75 @@ function cacheCall(
 }
 
 describe('economics track projections', () => {
+  const sources = ['pi', 'claude-code', 'codex', 'copilot'];
+  function positivePrompts(source: string) {
+    const analysis = testAnalysis();
+    analysis.session.source = source;
+    const policy = 'openai-responses-cache-read-v1';
+    cacheCall(analysis, 1, policy, 100, 0, null, 100);
+    cacheCall(analysis, 2, policy, 10, 90, null, 100);
+    return analysis;
+  }
+
+  it.each(sources)('requires evidence for legacy zeros from %s', (source) => {
+    const analysis = positivePrompts(source);
+    const known = source === 'pi' || source === 'claude-code';
+    expect(
+      projectCacheTrack(analysis)
+        .points.slice(0, 2)
+        .map((p) => p.status),
+    ).toEqual([known ? 'complete' : 'partial', 'complete']);
+  });
+
+  it.each(sources)('uses explicit measurement flags for positive prompts from %s', (source) => {
+    const analysis = positivePrompts(source);
+    analysis.modelCalls[0].economics.cacheReadMeasured = false;
+    analysis.modelCalls[1].economics.cacheReadMeasured = false;
+    const track = projectCacheTrack(analysis);
+    expect(track.points[0]).toMatchObject({
+      status: 'partial',
+      segments: [],
+      shareSegments: [],
+      shareStatus: 'unavailable',
+    });
+    expect(track.presentation).toEqual(projectCachePresentation(analysis));
+    for (const category of track.presentation.categories) {
+      expect(category).toMatchObject({
+        availability: 'partial',
+        completeCalls: 0,
+        applicableCalls: 2,
+      });
+    }
+    analysis.modelCalls[0].economics.cacheReadMeasured = true;
+    expect(projectCacheTrack(analysis).points[0].shareSegments[0].percentage).toBe(0);
+  });
+
+  it('requires both adjacent measurements for drops and rises', () => {
+    const analysis = testAnalysis();
+    for (const [i, reads] of [90, 0, 90, 0].entries()) {
+      cacheCall(analysis, i + 1, 'openai-completions-cache-v1', 100 - reads, reads, null, 100);
+      const economics = analysis.modelCalls[i].economics;
+      economics.cacheReadMeasured = i !== 1;
+      if (i)
+        economics.cacheRatioDiscontinuity = {
+          previousCallIndex: i,
+          direction: reads ? 'rise' : 'drop',
+          previousRatio: reads ? 0 : 0.9,
+          currentRatio: reads / 100,
+          delta: 0.9,
+          magnitude: 'large',
+          method: 'adjacent-cache-read-share-v1',
+          previousPromptTokens: 100,
+          currentPromptTokens: 100,
+          compactionBefore: null,
+        };
+    }
+    const directions = () =>
+      projectCacheTrack(analysis).points.map((p) => p.discontinuity?.direction);
+    expect(directions()).toEqual([undefined, undefined, undefined, 'drop']);
+    analysis.modelCalls[1].economics.cacheReadMeasured = true;
+    expect(directions()).toEqual([undefined, 'drop', 'rise', 'drop']);
+  });
   it('projects audited Copilot buckets and distinguishes zero, partial and missing calls', () => {
     const track = projectCacheTrack(indexAnalysis(copilotExport as WireSessionAnalysis).analysis);
     expect(track.points[1].status).toBe('complete');
@@ -57,6 +126,11 @@ describe('economics track projections', () => {
       ['cacheRead', 55482],
       ['cacheWrite', 408],
       ['fresh', 3],
+    ]);
+    expect(track.points[3].segments.map((s) => [s.kind, s.value])).toEqual([
+      ['cacheRead', 0],
+      ['cacheWrite', 0],
+      ['fresh', 0],
     ]);
     expect(track.points.slice(3).map((p) => p.status)).toEqual([
       'zero',
@@ -135,6 +209,32 @@ describe('economics track projections', () => {
       projection.presentation.categories.find((category) => category.kind === 'cacheWrite')
         ?.availability,
     ).toBe('available');
+  });
+
+  it('counts complete zero prompts in legend coverage without assigning shares', () => {
+    const analysis = testAnalysis();
+    for (const call of analysis.modelCalls) {
+      cacheCall(analysis, call.index, 'anthropic-messages-cache-v1', 0, 0, 0, 0);
+      call.economics.cacheReadMeasured = false;
+    }
+    const track = projectCacheTrack(analysis);
+    expect(track.presentation).toEqual(projectCachePresentation(analysis));
+    expect(track.presentation.categories).toHaveLength(3);
+    for (const category of track.presentation.categories) {
+      expect(category).toMatchObject({
+        availability: 'measuredZero',
+        completeCalls: 4,
+        applicableCalls: 4,
+      });
+    }
+    for (const point of track.points) {
+      expect(point).toMatchObject({
+        status: 'zero',
+        shareStatus: 'zeroPrompt',
+        shareSegments: [],
+        discontinuity: null,
+      });
+    }
   });
 
   it('keeps zero prompt denominators explicit and distinguishes unavailable policy data', () => {

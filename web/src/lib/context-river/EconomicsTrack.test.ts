@@ -121,6 +121,45 @@ describe('EconomicsTrack cost scaling', () => {
     expect(onReadoutChange).toHaveBeenLastCalledWith(expect.stringContaining('50.0%'));
   });
 
+  it('shows recorded zero counts but no share for a zero prompt', () => {
+    const props = cacheTrackProps();
+    const call = props.indexed.analysis.modelCalls[0];
+    Object.assign(call.usage, { input: 0, cacheRead: 0 });
+    Object.assign(call.economics, {
+      promptTokens: 0,
+      cacheReadMeasured: false,
+      cacheReadRatio: null,
+      cacheWriteRatio: null,
+      freshRatio: null,
+    });
+    const view = render(EconomicsTrack, { props });
+    const mark = view.container.querySelector('#economics-call-1')!;
+    const counts = 'Cache read 0 · Cache write 0 · Fresh input 0';
+    expect(mark.getAttribute('aria-label')).toContain(counts);
+    expect(mark.querySelector('title')?.textContent).toContain('cache-read share Unknown');
+    expect(props.onReadoutChange).toHaveBeenLastCalledWith(
+      expect.stringContaining(`${counts} · Cache-read share unavailable`),
+    );
+  });
+
+  it('does not round tiny measured reads to zero in labels or readouts', () => {
+    const props = cacheTrackProps();
+    const call = props.indexed.analysis.modelCalls[0];
+    Object.assign(call.usage, { input: 9999, cacheRead: 1 });
+    Object.assign(call.economics, {
+      promptTokens: 10000,
+      cacheReadRatio: 0.0001,
+      freshRatio: 0.9999,
+    });
+    const view = render(EconomicsTrack, { props: { ...props, cacheView: 'share' } });
+    const mark = view.container.querySelector('#economics-call-1')!;
+    expect(mark.getAttribute('aria-label')).toContain('Cache read <0.1%');
+    expect(mark.querySelector('title')?.textContent).toContain('cache-read share <0.1%');
+    expect(props.onReadoutChange).toHaveBeenLastCalledWith(
+      expect.stringContaining('cache-read share <0.1%'),
+    );
+  });
+
   it('labels only the newly pinned cache bar as pinned', async () => {
     const props = cacheTrackProps();
     const view = render(EconomicsTrack, { props });
@@ -147,6 +186,7 @@ describe('EconomicsTrack cost scaling', () => {
         policyId: 'anthropic-messages-cache-v1',
         usageCompleteness: 'complete',
         promptTokens: 1000,
+        cacheReadMeasured: true,
         cacheReadRatio: index === 0 ? 0.5 : 0,
         cacheWriteStatus: 'reported',
         costCompleteness: 'complete',
@@ -243,6 +283,15 @@ describe('EconomicsTrack cost scaling', () => {
     expect(onPinCall).not.toHaveBeenCalled();
     view.component.closeEventBreakdown();
     await waitFor(() => expect(cluster).toHaveFocus());
+    const incomplete = structuredClone(analysis);
+    incomplete.modelCalls[1].economics.cacheReadMeasured = false;
+    await view.rerender({ indexed: indexTestAnalysis(incomplete) });
+    await fireEvent.click(view.container.querySelector('.track-event-cluster')!);
+    expect(
+      onEventBreakdownChange.mock.lastCall?.[0]?.events.map(
+        (event: { kind: string }) => event.kind,
+      ),
+    ).toEqual(['compaction', 'targetChange']);
   });
 });
 

@@ -1,7 +1,7 @@
 import type { CacheRatioDiscontinuity, CostKind, ModelCall, SessionAnalysis } from '../types';
 import { isPiSource } from '../cost-basis';
 import { cachePolicy, type EconomicsCacheCategory } from '../economics-policy';
-import { formatRatioPercent } from './format';
+import { comparableChange, comparisonPercent, measuredShare } from '../cache-share';
 
 export type EconomicsTrackMode = 'cache' | 'cost' | 'off';
 export type CacheViewMode = 'tokens' | 'share';
@@ -107,12 +107,8 @@ const CATEGORY_ORDER: CacheSegmentKind[] = [
   'nonRead',
 ];
 
-export function cacheShareChangeLabel(
-  change: CacheRatioDiscontinuity,
-  callIndex: number,
-  percent = formatRatioPercent,
-): string {
-  return `Cache-read share ${change.direction === 'drop' ? 'dropped' : 'rose'} from ${percent(change.previousRatio)} on call ${change.previousCallIndex} to ${percent(change.currentRatio)} on call ${callIndex}`;
+export function cacheShareChangeLabel(change: CacheRatioDiscontinuity, callIndex: number): string {
+  return `Cache-read share ${change.direction === 'drop' ? 'dropped' : 'rose'} from ${comparisonPercent(change.previousRatio)} on call ${change.previousCallIndex} to ${comparisonPercent(change.currentRatio)} on call ${callIndex}`;
 }
 
 export function cacheShareDeltaLabel(change: CacheRatioDiscontinuity): string {
@@ -120,7 +116,8 @@ export function cacheShareDeltaLabel(change: CacheRatioDiscontinuity): string {
 }
 
 export function projectCacheTrack(analysis: SessionAnalysis): CacheTrackProjection {
-  const points = analysis.modelCalls.map((call) => projectCacheCall(call, analysis));
+  const byIndex = new Map(analysis.modelCalls.map((call) => [call.index, call]));
+  const points = analysis.modelCalls.map((call) => projectCacheCall(call, analysis, byIndex));
   const maximum = points.reduce(
     (current, point) =>
       point.status === 'complete' || point.status === 'zero'
@@ -251,7 +248,11 @@ export function projectCachePresentation(
   };
 }
 
-function projectCacheCall(call: ModelCall, analysis: SessionAnalysis): CacheTrackPoint {
+function projectCacheCall(
+  call: ModelCall,
+  analysis: SessionAnalysis,
+  byIndex?: ReadonlyMap<number, ModelCall>,
+): CacheTrackPoint {
   const economics = call.economics;
   const incomplete = (
     status: Exclude<CacheMarkStatus, 'complete' | 'zero'>,
@@ -295,6 +296,13 @@ function projectCacheCall(call: ModelCall, analysis: SessionAnalysis): CacheTrac
       'Cache policy unsupported; raw fields remain in call details.',
     );
   }
+  const source = analysis.session.source;
+  if (call.usage.placeholder || (economics.promptTokens !== 0 && !measuredShare(call, source))) {
+    return incomplete(
+      'partial',
+      'Cache-read share unavailable. See call details for recorded usage.',
+    );
+  }
   const segments: CacheTrackSegment[] = [
     { kind: 'cacheRead', label: 'Cache read', value: cacheRead },
   ];
@@ -332,7 +340,7 @@ function projectCacheCall(call: ModelCall, analysis: SessionAnalysis): CacheTrac
     shareStatus,
     shareDenominator: economics.promptTokens,
     note,
-    discontinuity: economics.cacheRatioDiscontinuity,
+    discontinuity: byIndex ? comparableChange(call, source, byIndex) : null,
   };
 }
 

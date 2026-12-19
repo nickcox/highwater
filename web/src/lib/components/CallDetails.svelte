@@ -19,6 +19,7 @@
     formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   import { tokenizerNote, estimateMethodLabel } from '../token-estimate';
   import { sessionWideExplanationCodes } from '../estimate-quality';
+  import { comparableChange, comparisonPercent, measuredShare } from '../cache-share';
   import type { IndexedAnalysis, ModelCall } from '../types';
   import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { describeTokenDiagnostic } from '../diagnostics';
@@ -55,7 +56,6 @@
     formatInteger,
     formatMetric,
     formatPercent,
-    formatRatioPercent,
   } from '../context-river/format';
 
   let {
@@ -144,52 +144,18 @@
     return displayItemLabel(indexed.itemById.get(id), id);
   }
 
-  function measuredShare(modelCall: ModelCall | null | undefined) {
-    if (!modelCall || modelCall.usage.placeholder) return null;
-    const { cacheReadMeasured, cacheReadRatio, promptTokens, usageCompleteness, policyId } =
-      modelCall.economics;
-    const reads = modelCall.usage.cacheRead;
-    // Older Pi and Claude Code readers kept absent counters distinct from zero.
-    const measured =
-      cacheReadMeasured === undefined
-        ? reads !== 0 || ['pi', 'claude-code'].includes(indexed.analysis.session.source)
-        : cacheReadMeasured === true;
-    if (
-      !measured ||
-      !cachePolicy(policyId) ||
-      usageCompleteness !== 'complete' ||
-      !promptTokens ||
-      promptTokens < 0 ||
-      cacheReadRatio == null ||
-      !Number.isFinite(cacheReadRatio) ||
-      reads == null ||
-      reads < 0 ||
-      reads > promptTokens ||
-      (reads === 0) !== (cacheReadRatio === 0)
-    )
-      return null;
-    return { ratio: cacheReadRatio, reads, prompt: promptTokens };
-  }
-
-  function comparisonPercent(ratio: number) {
-    return ratio > 0 && ratio < 0.0005 ? '<0.1%' : formatRatioPercent(ratio);
-  }
-
   function sharePercent(ratio: number) {
     return ratio === 0 ? '0%' : comparisonPercent(ratio);
   }
 
-  let share = $derived(measuredShare(call));
+  let share = $derived(measuredShare(call, indexed.analysis.session.source));
   // Some readers subtract a default zero from the prompt to get the input bucket.
   let ambiguousZero = $derived(
     call && call.economics.cacheReadRatio !== null && !share && call.usage.cacheRead === 0,
   );
-  let change = $derived.by(() => {
-    const event = call?.economics.cacheRatioDiscontinuity;
-    return share && event && measuredShare(indexed.callByIndex.get(event.previousCallIndex))
-      ? event
-      : null;
-  });
+  let change = $derived(
+    comparableChange(call, indexed.analysis.session.source, indexed.callByIndex),
+  );
   let drop = $derived(change?.direction === 'drop' ? change : null);
 
   let inputCategory = $derived(cachePolicy(call?.economics.policyId)?.inputCategory);
@@ -595,7 +561,7 @@
       </dl>
       {#if change}
         <div class="ratio-discontinuity" role="note">
-          <b>{cacheShareChangeLabel(change, call.index, comparisonPercent)}</b>
+          <b>{cacheShareChangeLabel(change, call.index)}</b>
           <p>
             Adjacent-call change: {formatInteger(change.previousPromptTokens)} to
             {formatInteger(change.currentPromptTokens)} prompt tokens; change of

@@ -4,7 +4,8 @@
   import { onDestroy, untrack } from 'svelte';
   import { createOverlayFocus } from './overlay-focus';
   import type { IndexedAnalysis } from '../types';
-  import { formatCostTick, formatInteger, formatPercent, formatRatioPercent } from './format';
+  import { formatCostTick, formatInteger } from './format';
+  import { comparisonPercent } from '../cache-share';
   import { costKindLabel, formatAssessedCost } from '../cost-assessment';
   import { formatVerticalTick, verticalScaleTicks } from './vertical-scale';
   import type { CallColumn } from './types';
@@ -445,8 +446,14 @@
     if (!call) return '';
     if (mode === 'cache') {
       const point = cachePointsByCall.get(callIndex);
+      const costLabel =
+        call.costAssessment.amount === null
+          ? ''
+          : ` · Cost ${formatAssessedCost(call.costAssessment)} USD (${costKindLabel(call.costAssessment, indexed.analysis.session.source)})`;
+      const pinnedLabel =
+        pinnedCallIndex === callIndex && hoveredCallIndex !== callIndex ? ' · pinned' : '';
       if (!point || (point.status !== 'complete' && point.status !== 'zero')) {
-        return `Call ${callIndex} · ${point?.note ?? 'Cache data unavailable'}`;
+        return `Call ${callIndex}${pinnedLabel} · ${point?.note ?? 'Cache data unavailable'}${costLabel}`;
       }
       const buckets = point.segments
         .map((segment) => `${segment.label} ${formatInteger(segment.value)}`)
@@ -459,14 +466,8 @@
           ? 'Cache-read share unavailable: no input tokens or no recorded total'
           : ratio === null
             ? `cache-read share unavailable of ${formatInteger(promptTokens)} input tokens`
-            : `cache-read share ${formatRatioPercent(ratio)} of ${formatInteger(promptTokens)} input tokens`;
-      const costLabel =
-        call.costAssessment.amount === null
-          ? ''
-          : ` · Cost ${formatAssessedCost(call.costAssessment)} USD (${costKindLabel(call.costAssessment, indexed.analysis.session.source)})`;
-      const pinnedLabel =
-        pinnedCallIndex === callIndex && hoveredCallIndex !== callIndex ? ' · pinned' : '';
-      return `Call ${callIndex}${pinnedLabel} · ${buckets} · ${mode === 'cache' && cacheView === 'share' ? `${share} · ` : ''}${ratioLabel}${costLabel}`;
+            : `cache-read share ${comparisonPercent(ratio)} of ${formatInteger(promptTokens)} input tokens`;
+      return `Call ${callIndex}${pinnedLabel} · ${buckets} · ${cacheView === 'share' ? `${share} · ` : ''}${ratioLabel}${costLabel}`;
     }
     return call.costAssessment.amount === null
       ? `Call ${callIndex} · cost unavailable`
@@ -531,7 +532,10 @@
       .map((segment) => `${segment.label} ${formatInteger(segment.value)}`)
       .join(' · ');
     const share = cacheShareText(point);
-    const ratio = call ? formatPercent(call.economics.cacheReadRatio) : 'Unknown';
+    const ratio =
+      call?.economics.cacheReadRatio == null
+        ? 'Unknown'
+        : comparisonPercent(call.economics.cacheReadRatio);
     const change = point.discontinuity;
     const targetChange = targetChangesByCall.get(point.callIndex)?.label;
     const targetLabel = targetChange ? ` · ${targetChange}.` : '';
@@ -542,7 +546,7 @@
     const showsPin = point.status === 'complete' || point.status === 'zero';
     const labelDetail = showsPin
       ? ` · ${formatInteger(point.promptTokens ?? 0)} input tokens · ${buckets}${viewLabel} · cache-read share ${ratio}${point.note ? ` · ${point.note}` : ''}${targetLabel}${changeLabel}`
-      : ` · ${point.note}`;
+      : ` · ${point.note}${targetLabel}`;
     return { point, x, segments, labelDetail, showsPin };
   }
 
@@ -590,7 +594,7 @@
   function cacheShareText(point: CacheTrackPoint): string {
     if (point.shareStatus === 'complete') {
       return point.shareSegments
-        .map((segment) => `${segment.label} ${formatRatioPercent(segment.percentage / 100)}`)
+        .map((segment) => `${segment.label} ${comparisonPercent(segment.percentage / 100)}`)
         .join(' · ');
     }
     return point.shareStatus === 'zeroPrompt'
