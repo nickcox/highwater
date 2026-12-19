@@ -11,6 +11,10 @@ use std::{
     sync::Arc,
 };
 
+#[cfg(test)]
+mod repeated_usage_tests;
+mod usage;
+
 pub(crate) struct Reconstruction {
     pub session: NormalizedSession,
     pub limitations: BTreeSet<Limitation>,
@@ -29,6 +33,7 @@ struct OpenResponse {
 
 struct TurnStart {
     id: String,
+    evidence: usage::Evidence,
     first_call: usize,
     prompt: Option<String>,
     started_at_ms: Option<i64>,
@@ -160,6 +165,24 @@ impl State {
         {
             self.last_activity_ms = self.last_activity_ms.max(at);
         }
+        if let Some(turn) = &mut self.pending_turn {
+            if self.prompt_reader.inherited
+                || matches!(record_type, Some("session_meta" | "compacted"))
+                || (record_type == Some("event_msg")
+                    && matches!(
+                        kind,
+                        "thread_rolled_back"
+                            | "context_compacted"
+                            | "task_complete"
+                            | "turn_aborted"
+                    ))
+                || (record_type == Some("token_usage_record") && self.open.is_none())
+            {
+                turn.evidence = usage::Evidence::default();
+            } else if record_type == Some("token_usage_record") {
+                turn.evidence.record(payload, &turn.id);
+            }
+        }
         match record_type {
             Some("session_meta") => self.apply_meta(payload),
             Some("turn_context") => {
@@ -175,6 +198,7 @@ impl State {
                     self.turn_has_call = false;
                     self.pending_turn = text(payload, "turn_id").map(|id| TurnStart {
                         id,
+                        evidence: usage::Evidence::default(),
                         first_call: self.calls.len(),
                         prompt: None,
                         started_at_ms: at,
@@ -493,6 +517,10 @@ impl State {
 
     fn response(&mut self, line: usize, record: &Value) -> &mut OpenResponse {
         if self.open.as_ref().is_some_and(|open| open.after_input) {
+            // The previous response ended without a measurement.
+            if let Some(turn) = &mut self.pending_turn {
+                turn.evidence = usage::Evidence::default();
+            }
             self.close_response();
         }
         if self.open.is_none() {
@@ -555,24 +583,32 @@ impl State {
     /// `token_count` follows each response. One with no input or output, such as the one
     /// written after a compaction, is not a call.
     fn apply_usage(&mut self, payload: &Value) {
-        let Some(usage) = payload
-            .get("info")
-            .and_then(|info| info.get("last_token_usage"))
-        else {
-            return;
-        };
+        let usage = &payload["info"]["last_token_usage"];
         let count = |key: &str| usage.get(key).and_then(Value::as_u64);
-        if self.prompt_reader.inherited
-            || count("input_tokens").unwrap_or(0) == 0 && count("output_tokens").unwrap_or(0) == 0
-        {
-            return;
-        }
-        let Some(open) = &self.open else {
+        let Some(open) = self.open.as_ref().filter(|_| {
+            !self.prompt_reader.inherited
+                && (count("input_tokens").unwrap_or(0) > 0
+                    || count("output_tokens").unwrap_or(0) > 0)
+        }) else {
+            if let Some(turn) = &mut self.pending_turn {
+                turn.evidence = usage::Evidence::default();
+            }
             return;
         };
         let (call, starts_turn) = (open.call, open.starts_turn);
-        self.calls[call].reported_usage = reported_usage(usage);
-        self.check_reported_input(call, starts_turn);
+        let repeated = self.pending_turn.as_mut().is_some_and(|turn| {
+            if self.calls[call].stop_reason.is_some() {
+                // A combined web response is not an ordinary measurement.
+                turn.evidence = usage::Evidence::default();
+                return false;
+            }
+            turn.evidence.repeated(&payload["info"])
+        });
+        // A repeat still ends this response, but its counts belong to the previous call.
+        if !repeated {
+            self.calls[call].reported_usage = reported_usage(usage);
+            self.check_reported_input(call, starts_turn);
+        }
         self.close_response();
     }
 
