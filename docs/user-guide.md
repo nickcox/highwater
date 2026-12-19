@@ -88,9 +88,11 @@ The summary shows total model calls, average calls per user turn, peak context a
 
 **Estimates: good / partial / rough** rates the River's token estimates by how closely they match the input the provider reported: within 2% on the median is good, within 10% partial. When nothing can be compared, it rates them by how the tokens were counted. Its note explains the rating and lists what the agent does not record.
 
-**Session details** shows the average, median and P90 for model calls, cost and elapsed time per user-started turn. At least 90% of the sampled turns are at or below P90. Each row shows how many turns qualified. Cost uses fully priced turns. Elapsed time includes tool work and uses completed turns with known times, including estimates. Older analyses may not have these statistics.
+In **Session details**, two sections appear above the table. **Usage breakdown** shows token usage and cache-read share. **Session metadata** includes the number of compactions.
 
-Session details also shows token usage, cache-read share, compactions and session metadata. Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles. If the agent recorded a cost, Diagnostics also shows that total (including $0) and notes any gaps in coverage.
+The **Per user turn** heading shows the total number of user-started turns. The table shows the average, median and P90 for model calls, cost and elapsed time. At least 90% of the sampled turns are at or below P90. Use the information buttons beside cost and elapsed time to see how many turns contributed to each row. The elapsed time button also shows how many durations were estimated. Cost uses fully priced turns and the low end of price ranges. Subscription API equivalents are not charges. Elapsed time includes tool work and uses completed turns with known times, including estimates. Older analyses may not have these statistics.
+
+Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles. If the agent recorded a cost, Diagnostics also shows that total (including $0) and notes any gaps in coverage.
 
 ## The Context River
 

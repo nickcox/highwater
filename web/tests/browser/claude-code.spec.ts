@@ -85,7 +85,10 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await chooseSession(page, withCheckpoint.id);
   await page.locator('#session-details-summary').click();
   await expect(page.locator('#session-details')).not.toContainText("Claude Code's own total");
-  await expect(page.locator('#session-details')).not.toContainText('Cost (USD)');
+  // Only the per-turn table labels a cost here, not a second session total.
+  const details = page.locator('#session-details');
+  await expect(details.getByRole('rowheader', { name: /^Cost \(USD\)/ })).toBeVisible();
+  await expect(details).not.toContainText(/Cost \(USD\)[\s\S]*Cost \(USD\)/);
   const headerCost = page.locator('.cost-metric b');
   await expect(headerCost).toHaveText('<$0.01');
   await picker.click();

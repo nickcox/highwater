@@ -59,6 +59,10 @@
   let session = $derived(analysis.session);
   let tokenAnalysis = $derived(analysis.tokenAnalysis);
   let stats = $derived(analysis.userTurnStats);
+  const headingId = $props.id();
+  let turnTotal = $derived(
+    stats && `${formatInteger(stats.calls.count)} ${stats.calls.count === 1 ? 'turn' : 'turns'}`,
+  );
   const calls = (value: number | null) =>
     value?.toLocaleString('en-AU', { maximumFractionDigits: 2 }) ?? 'Unavailable';
   let averageCalls = $derived(calls(stats?.calls.average ?? null));
@@ -182,62 +186,13 @@
     </div>
     <details class="session-details" id="session-details">
       <summary class="disclosure" id="session-details-summary">Session details</summary>
-      <div class="turn-stats">
-        {#if stats && stats.calls.count}
-          {#snippet row(
-            label: string,
-            data: TurnDistribution,
-            format: (value: number | null) => string,
-          )}
-            <tr>
-              <th scope="row">{label}</th><td>{formatInteger(data.count)}</td><td>
-                {format(data.average)}
-              </td><td>{format(data.median)}</td><td>{format(data.p90)}</td>
-            </tr>
-          {/snippet}
-          <!-- Keyboard users need to focus the region to scroll across the table. -->
-          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-          <div class="table-scroll" role="region" aria-label="User turn statistics" tabindex="0">
-            <table>
-              <caption>Per user-started turn</caption>
-              <thead>
-                <tr>
-                  <th scope="col">Measure</th><th scope="col">Turns</th><th scope="col">
-                    Average
-                  </th><th scope="col">Median</th><th scope="col">P90</th>
-                </tr>
-              </thead>
-              <tbody>
-                {@render row('Model calls', stats.calls, calls)}
-                {@render row('Cost per turn (USD)', stats.costUsd, formatSessionCost)}
-                {@render row('Elapsed', stats.elapsedMs, responseDuration)}
-              </tbody>
-            </table>
-          </div>
-          <p>
-            At least 90% of sampled turns are at or below the P90 value. Cost includes only fully
-            priced turns and uses the low end of ranges. Subscription API equivalents are not
-            charges.
-          </p>
-          <p>
-            Elapsed time includes tool work. Only completed turns with known times count ({formatInteger(
-              stats.estimatedTimes,
-            )} estimated).
-          </p>
-        {:else}
-          {stats ? 'No user-started turns.' : 'User turn statistics unavailable for this analysis.'}
-        {/if}
-      </div>
       <div class="detail-columns">
         <section>
           <h3>Usage breakdown</h3>
           <dl>
             <div>
               <dt>
-                Input tokens, all calls<InfoPopover
-                  id="input-tokens-note"
-                  label="About input tokens"
-                >
+                Input tokens<InfoPopover id="input-tokens-note" label="About input tokens">
                   Input tokens summed over every call. Each call sends the whole context again, so
                   most of these are cache reads.
                 </InfoPopover>
@@ -248,11 +203,11 @@
               </dd>
             </div>
             <div>
-              <dt>Output tokens, all calls</dt>
+              <dt>Output tokens</dt>
               <dd>{formatMetric(session.reportedCompletionTokens)}</dd>
             </div>
             <div>
-              <dt>Reasoning tokens, all calls</dt>
+              <dt>Reasoning tokens</dt>
               <dd>
                 {#if session.reportedReasoningTokens === null}Not recorded<InfoPopover
                     id="reasoning-tokens-note"
@@ -277,10 +232,6 @@
               </dt>
               <dd>{formatPercent(economics.cacheReadRatio)}</dd>
             </div>
-            <div>
-              <dt>Compactions</dt>
-              <dd>{formatInteger(analysis.compactions.length)}</dd>
-            </div>
           </dl>
         </section>
         <section>
@@ -295,7 +246,7 @@
               <dd>{models}</dd>
             </div>
             {#if session.title}
-              <div>
+              <div class="title">
                 <dt>Title</dt>
                 <dd>{session.title}</dd>
               </div>
@@ -304,7 +255,76 @@
               <dt>Working directory</dt>
               <dd>{session.workingDirectory ?? 'Unknown'}</dd>
             </div>
+            <div>
+              <dt>Compactions</dt>
+              <dd>{formatInteger(analysis.compactions.length)}</dd>
+            </div>
           </dl>
+        </section>
+        <section class="turn-stats">
+          <h3 id={headingId}>
+            Per user turn {#if stats}<span>· {turnTotal}</span>{/if}
+          </h3>
+          {#if stats && stats.calls.count}
+            {#snippet values(data: TurnDistribution, format: (value: number | null) => string)}
+              {#if data.count}
+                <td>{format(data.average)}</td><td>{format(data.median)}</td><td>
+                  {format(data.p90)}
+                </td>
+              {:else}
+                <td colspan="3">Unavailable</td>
+              {/if}
+            {/snippet}
+            <!-- Keyboard users need to focus the region to scroll across the table. -->
+            <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+            <div class="table-scroll" role="region" aria-label="User turn statistics" tabindex="0">
+              <table aria-labelledby={headingId}>
+                <thead>
+                  <tr>
+                    <td></td><th scope="col">Average</th><th scope="col">Median</th>
+                    <th scope="col">
+                      P90<InfoPopover id="turn-p90-note" label="About P90">
+                        At least 90% of sampled turns are at or below the P90 value.
+                      </InfoPopover>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr><th scope="row">Model calls</th>{@render values(stats.calls, calls)}</tr>
+                  <tr>
+                    <th scope="row">
+                      Cost (USD)<InfoPopover id="turn-cost-note" label="About cost per user turn">
+                        Cost includes only fully priced turns and uses the low end of ranges.
+                        Subscription API equivalents are not charges.
+                        <span class="sample">
+                          Cost available for {formatInteger(stats.costUsd.count)} of {turnTotal}.
+                        </span>
+                      </InfoPopover>
+                    </th>{@render values(stats.costUsd, formatSessionCost)}
+                  </tr>
+                  <tr>
+                    <th scope="row">
+                      Elapsed time<InfoPopover
+                        id="turn-time-note"
+                        label="About elapsed time per user turn"
+                      >
+                        Elapsed time runs from the user request to the completed response, including
+                        tool work. Only turns with known times count.
+                        <span class="sample">
+                          Elapsed time available for {formatInteger(stats.elapsedMs.count)} of {turnTotal}
+                          ({formatInteger(stats.estimatedTimes)} estimated).
+                        </span>
+                      </InfoPopover>
+                    </th>{@render values(stats.elapsedMs, responseDuration)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          {:else}
+            {stats
+              ? 'No user-started turns.'
+              : 'User turn statistics unavailable for this analysis.'}
+          {/if}
         </section>
       </div>
       <details class="diagnostics">
@@ -485,6 +505,7 @@
     color: var(--accent);
   }
   .summary {
+    container-type: inline-size;
     margin-top: 16px;
     min-width: 0;
   }
@@ -588,8 +609,10 @@
     width: fit-content;
   }
   .turn-stats {
-    clear: both;
-    padding-top: 12px;
+    grid-column: 1 / -1;
+    border-top: 1px solid var(--separator);
+    padding-top: 15px;
+    min-width: 0;
     font-size: var(--text-sm);
   }
   .table-scroll {
@@ -598,41 +621,77 @@
   table {
     border-collapse: collapse;
     width: 100%;
-    max-width: 44rem;
     font-variant-numeric: tabular-nums;
   }
-  caption {
-    text-align: left;
-    font-weight: 600;
-    font-size: var(--text-md);
+  th {
+    color: var(--secondary);
+    font-weight: normal;
   }
   th,
   td {
-    text-align: right;
-    padding: 5px 8px;
-    white-space: nowrap;
-    border-bottom: 1px solid var(--separator);
-  }
-  th:first-child {
     text-align: left;
-    padding-left: 0;
+    padding: 7px 3px 7px 0;
+    white-space: nowrap;
   }
-  .turn-stats p {
-    margin: 6px 0 0;
+  th:last-child,
+  td:last-child {
+    padding-right: 0;
+  }
+  tbody tr {
+    border-top: 1px solid var(--separator);
+  }
+  tbody tr:last-child > * {
+    padding-bottom: 5px;
+  }
+  thead th {
+    padding-top: 3px;
+    font-weight: 500;
+  }
+  h3 span {
+    margin-left: 8px;
+    font-weight: normal;
+    font-size: var(--text-sm);
     color: var(--secondary);
-    max-width: 80ch;
+  }
+  .sample {
+    display: block;
+    margin-top: 6px;
   }
   .detail-columns {
     clear: both;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+    grid-template-columns: minmax(0, 1fr);
     align-items: start;
-    gap: 14px 24px;
+    row-gap: 18px;
     margin-top: 10px;
-    padding: 12px;
+    padding: 16px;
     background: var(--surface);
     border: 1px solid var(--separator);
     border-radius: var(--radius);
+  }
+  @container (min-width: 40rem) {
+    .detail-columns {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      --field-spacing: 14px;
+    }
+    table {
+      table-layout: fixed;
+    }
+    th,
+    td {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
+  .detail-columns dl {
+    gap: 12px 0;
+    overflow-wrap: anywhere;
+  }
+  .detail-columns dl > div {
+    padding-inline-end: var(--field-spacing, 6px);
+  }
+  .title {
+    grid-column: 1 / -1;
   }
   h3 {
     margin: 0 0 7px;

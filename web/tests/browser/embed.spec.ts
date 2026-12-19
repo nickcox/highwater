@@ -132,9 +132,26 @@ test('built module uses its container and theme without changing the host page o
   expect(hoverBounds!.x + hoverBounds!.width).toBeLessThanOrEqual(1400);
 });
 
-test('turn statistics scroll inside a narrow summary', async ({ page }) => {
+test('turn statistics align with the fields above and scroll inside a narrow summary', async ({
+  page,
+}, testInfo) => {
   await open(page);
+  await page.evaluate(() => window.highwaterHarness.setTheme('dark'));
   const analysis = testAnalysis();
+  Object.assign(analysis.session, {
+    source: 'opencode',
+    workingDirectory: '/Users/demo/code/example/app',
+    reportedUsageCoverage: { recordedCalls: 4, failedAttemptCalls: 0, missingCalls: 0 },
+    reportedPromptTokens: 141700000,
+    reportedCompletionTokens: 1800000,
+    reportedReasoningTokens: 1400000,
+  });
+  for (const call of analysis.modelCalls) {
+    call.reportedPromptTokens = 35425000;
+    call.reportedCompletionTokens = 450000;
+    call.provider = 'github-copilot';
+    call.model = 'gpt-5.4';
+  }
   const empty = { count: 0, average: null, median: null, p90: null };
   analysis.userTurnStats = {
     calls: { count: 1, average: 3, median: 3, p90: 3 },
@@ -144,13 +161,95 @@ test('turn statistics scroll inside a narrow summary', async ({ page }) => {
   };
   await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
   const app = page.locator('#embed');
-  await app.evaluate((el) => (el.style.width = '320px'));
+  await app.evaluate((el) => (el.style.width = '1200px'));
   await app.locator('#session-details-summary').click();
   const region = app.getByRole('region', { name: 'User turn statistics' });
-  await expect(region.getByRole('table')).toBeVisible();
+  await expect(region.getByRole('table', { name: 'Per user turn · 1 turn' })).toBeVisible();
+  const sections = app.locator('.detail-columns > section');
+  await expect(sections.locator('h3')).toHaveText([
+    'Usage breakdown',
+    'Session metadata',
+    /Per user turn/,
+  ]);
+  const checkCoverage = async (metric: string, text: string) => {
+    const button = region.getByRole('button', { name: `About ${metric} per user turn` });
+    await expect(app.getByText(text)).toBeHidden();
+    await button.press('Enter');
+    await expect(region.getByRole('note')).toContainText(text);
+    await expect(region.getByRole('note')).toBeInViewport({ ratio: 1 });
+    await button.press('Escape');
+  };
+  await checkCoverage('cost', 'Cost available for 0 of 1 turn');
+  await checkCoverage('elapsed time', 'Elapsed time available for 0 of 1 turn');
+  await expect(region.getByText('Unavailable')).toHaveCount(2);
+  analysis.userTurnStats = {
+    calls: { count: 118, average: 14.64, median: 8, p90: 18 },
+    costUsd: { count: 118, average: 1.52, median: 0.84, p90: 2.58 },
+    elapsedMs: { count: 111, average: 1295000, median: 283000, p90: 1666000 },
+    estimatedTimes: 5,
+  };
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  await checkCoverage('cost', 'Cost available for 118 of 118 turns');
+  await checkCoverage('elapsed time', 'Elapsed time available for 111 of 118 turns (5 estimated)');
+  await app.locator('#session-details-summary').focus();
+  const panel = app.locator('.detail-columns');
+  for (const width of [1440, 1920]) {
+    await page.setViewportSize({ width, height: 1100 });
+    await app.evaluate((el, width) => (el.style.width = `${width - 48}px`), width);
+    const [usage, metadata, turns] = await sections.evaluateAll((nodes) =>
+      nodes.map((node) => node.getBoundingClientRect()),
+    );
+    expect(usage.top).toBe(metadata.top);
+    expect(turns.top).toBeGreaterThan(Math.max(usage.bottom, metadata.bottom));
+    expect(turns.width).toBeCloseTo(usage.width + metadata.width, 0);
+    const fields = await panel
+      .locator('dl > div:nth-child(-n+2) dt')
+      .evaluateAll((nodes) => nodes.map((node) => node.getBoundingClientRect().left));
+    expect(fields).toHaveLength(4);
+    for (const row of await region.locator('tr').all()) {
+      const cells = await row.evaluate((el) =>
+        Array.from(el.children, (cell) => ({
+          left: cell.getBoundingClientRect().left,
+          align: getComputedStyle(cell).textAlign,
+        })),
+      );
+      expect(cells).toHaveLength(4);
+      cells.forEach(({ left, align }, i) => {
+        expect(Math.abs(left - fields[i])).toBeLessThan(1);
+        expect(align).toBe('left');
+      });
+    }
+    await panel.screenshot({ path: testInfo.outputPath(`details-${width}.png`) });
+  }
+  await app.evaluate((el) => (el.style.width = '320px'));
+  await expect
+    .poll(() =>
+      sections.evaluateAll(([usage, metadata, table]) =>
+        Math.min(
+          metadata.getBoundingClientRect().top - usage.getBoundingClientRect().bottom,
+          table.getBoundingClientRect().top - metadata.getBoundingClientRect().bottom,
+        ),
+      ),
+    )
+    .toBeGreaterThan(0);
+  expect(await region.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await panel.screenshot({ path: testInfo.outputPath('details-320.png') });
+  await app.evaluate((el) => (el.style.width = '260px'));
   expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await region.press('ArrowRight');
   await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  for (const name of [
+    'About P90',
+    'About cost per user turn',
+    'About elapsed time per user turn',
+  ]) {
+    const button = region.getByRole('button', { name });
+    await button.press('Enter');
+    await expect(region.getByRole('note')).toBeInViewport({ ratio: 1 });
+    await button.press('Escape');
+    await expect(button).toBeFocused();
+    await expect(button).toHaveAttribute('aria-expanded', 'false');
+  }
   expect(await app.locator('.summary').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
     true,
   );

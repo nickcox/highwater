@@ -35,9 +35,6 @@ describe('SessionSummary', () => {
     const details = container.querySelector('details.session-details') as HTMLDetailsElement;
     expect(details.open).toBe(false);
     expect(details.querySelector('summary')).toHaveTextContent('Session details');
-    expect(details).toHaveTextContent('Input tokens, all calls');
-    expect(details).toHaveTextContent('Compactions');
-    expect(details).toHaveTextContent('Working directory');
     expect(details).not.toHaveTextContent('Reported input not reconstructed');
     expect(details).not.toHaveTextContent('Residual median / maximum');
     expect(details).not.toHaveTextContent('Estimate quality');
@@ -48,17 +45,50 @@ describe('SessionSummary', () => {
 
     const columns = container.querySelector('.detail-columns')!;
     const groups = [...columns.querySelectorAll(':scope > section')];
-    expect(groups).toHaveLength(2);
+    expect(groups).toHaveLength(3);
     expect(groups[0]).toHaveTextContent('Usage breakdown');
     expect(groups[0]).toHaveTextContent('Cache-read share');
     expect(groups[1]).toHaveTextContent('Session metadata');
     expect(groups[1]).not.toHaveTextContent('Source');
+    expect(groups[2]).toHaveTextContent('Per user turn');
     const diagnostics = details.querySelector('details.diagnostics') as HTMLDetailsElement;
     expect(diagnostics.open).toBe(false);
     expect(diagnostics).toHaveTextContent('Tokenizer methods');
     expect(diagnostics).toHaveTextContent('Estimate coverage');
     expect(columns).not.toHaveTextContent('Tokenizer methods');
     expect(details).not.toHaveTextContent('Calls missing provider usage');
+  });
+
+  it.each([null, 'Example session'])('groups usage and metadata with title %s', (title) => {
+    const analysis = testAnalysis();
+    analysis.session.title = title;
+    analysis.modelCalls[0].reportedPromptTokens = 123;
+    analysis.session.reportedUsageCoverage.recordedCalls = 1;
+    analysis.session.reportedUsageCoverage.missingCalls = 3;
+    analysis.session.reportedPromptTokens = 123;
+    analysis.session.reportedReasoningTokens = 3;
+    const { container } = render(SessionSummary, {
+      props: { indexed: indexTestAnalysis(analysis) },
+    });
+
+    const usage = within(container).getByText('Usage breakdown').parentElement!;
+    expect(usage.querySelectorAll('dt')).toHaveLength(4);
+    expect(within(usage).getByText('Input tokens').nextElementSibling).toHaveTextContent(/^123/);
+    expect(within(usage).getByText('Output tokens').nextElementSibling).toHaveTextContent(/^8$/);
+    expect(within(usage).getByText('Reasoning tokens').nextElementSibling).toHaveTextContent(/^3$/);
+
+    const metadata = within(container).getByText('Session metadata').parentElement!;
+    expect([...metadata.querySelectorAll('dt')].map((term) => term.textContent)).toEqual([
+      'Provider',
+      'Model',
+      ...(title ? ['Title'] : []),
+      'Working directory',
+      'Compactions',
+    ]);
+    if (title) expect(metadata).toHaveTextContent(title);
+    expect(within(metadata).getByText('Compactions').nextElementSibling?.textContent).toBe(
+      formatInteger(analysis.compactions.length),
+    );
   });
 
   it('shows billed cost with its call count and the calls without a price', () => {
@@ -290,10 +320,14 @@ describe('SessionSummary in a narrow view', () => {
     const indexed = indexTestAnalysis(analysis);
     const { container } = render(SessionSummary, { props: { indexed, compact: true } });
     container.querySelector('summary')!.click();
-    const table = screen.getByRole('table', { name: 'Per user-started turn' });
-    expect(within(table).getByRole('row', { name: /Cost/ })).toHaveTextContent('1<$0.01');
+    const table = screen.getByRole('table', { name: 'Per user turn · 2 turns' });
+    expect(within(table).getAllByRole('columnheader')).toHaveLength(3);
+    expect(within(table).getAllByRole('rowheader')).toHaveLength(3);
+    expect(within(table).getByRole('row', { name: /Cost/ })).toHaveTextContent('<$0.01');
+    expect(within(table).getByText(/Cost available for 1 of 2 turns/)).not.toBeVisible();
+    expect(within(table).getByText(/Elapsed time available for 1 of 2 turns/)).not.toBeVisible();
     expect(within(table).getByRole('row', { name: /Elapsed/ })).toHaveTextContent('1m 3s');
-    expect(screen.getByText(/1 estimated/)).toBeInTheDocument();
+    expect(within(table).getByText(/1 estimated/)).not.toBeVisible();
     expect(container.querySelector('.primary-metrics')).toBeNull();
     const parts = [...container.querySelectorAll('.compact-metrics > *')].map((part) =>
       part.textContent.replace(/\s+/g, ' ').trim(),
