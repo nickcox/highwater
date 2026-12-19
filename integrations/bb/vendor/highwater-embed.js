@@ -8907,9 +8907,17 @@ function Xg(e, t) {
 		id: "cache-read-share-note",
 		label: "About cache-read share",
 		children: (e, t) => {
-			be();
-			var n = fa();
-			V((e) => K(n, `The share of input tokens read from the provider's cache, over the ${e ?? ""} calls with complete usage.`), [() => ic(H(b).cacheReadEligibleCalls, H(p).modelCalls.length)]), G(e, n);
+			var n = pa(), r = R(n), i = (e) => {
+				var t = fa();
+				V((e) => K(t, `Cache reads as a share of input tokens, including cache writes. Only calls with
+                    all three recorded input counters qualify. Calls included: ${e ?? ""}.`), [() => ic(H(b).cacheReadEligibleCalls, H(p).modelCalls.length)]), G(e, t);
+			}, a = (e) => {
+				var t = fa();
+				V((e) => K(t, `The share of input tokens read from the provider's cache, over the ${e ?? ""} calls with complete usage.`), [() => ic(H(b).cacheReadEligibleCalls, H(p).modelCalls.length)]), G(e, t);
+			};
+			q(r, (e) => {
+				H(m).source === "opencode" ? e(i) : e(a, -1);
+			}), G(e, n);
 		},
 		$$slots: { default: !0 }
 	}), M(Fe);

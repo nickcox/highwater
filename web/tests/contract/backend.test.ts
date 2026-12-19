@@ -99,6 +99,30 @@ describe('live production Rust -> indexAnalysis contract', () => {
     expect(analysis.session.source).toBe('codex');
     expect(analysis.reconstruction).toBeUndefined();
   });
+  it.each([
+    ['opencode-sqlite-auto', 2, 210],
+    ['opencode-modern-auto', 3, 260],
+  ] as const)(
+    'indexes the recorded cache share without per-call policies for %s',
+    (name, calls, prompt) => {
+      const analysis = output(name);
+      indexTestAnalysis(analysis);
+      expect(analysis.economics).toMatchObject({
+        supportedPolicyIds: [],
+        cacheReadEligibleCalls: calls,
+        cacheReadTokens: 30,
+        cacheReadPromptTokens: prompt,
+        cacheReadRatio: 30 / prompt,
+      });
+      for (const call of analysis.modelCalls) {
+        expect(call.economics).toMatchObject({
+          usageCompleteness: 'unsupported',
+          cacheReadRatio: null,
+          piPromptCost: null,
+        });
+      }
+    },
+  );
   it('indexes SQLite OpenCode replay with explicit coverage and independent source cost', () => {
     const analysis = output('opencode-sqlite-auto');
     expect(analysis.session.source).toBe('opencode');
@@ -461,7 +485,7 @@ describe('live production Rust -> indexAnalysis contract', () => {
 
   it('records Rust-side rejection and current versions instead of sending bad successes to TS', () => {
     expect(manifest.schemaVersion).toBe(ANALYSIS_SCHEMA_VERSION);
-    expect(manifest.outputVersion).toBe(13);
+    expect(manifest.outputVersion).toBe(14);
     for (const sample of manifest.cases) {
       expect(output(sample.name).session).not.toHaveProperty('harnessSessionCost');
     }

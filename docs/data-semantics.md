@@ -144,7 +144,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (13), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (14), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -164,9 +164,11 @@ Analysis output version 10 adds `turns` for modern OpenCode sessions. Calls, con
 
 Analysis output version 11 sorts OpenCode's `contextItems` by first call and then by ID, like other readers, and updates the item indexes in model calls. Turn ranges, costs and catalogue figures are unchanged.
 
+Analysis output version 12 adds `session.recordsCostComponents` and, where supported, `session.callTimingBasis`. Schema version 1, existing analysis fields and the session catalogue are unchanged.
+
 Analysis output version 13 adds `userTurnStats` to the analysis. The public schema remains at version 1.
 
-Analysis output version 12 adds `session.recordsCostComponents` and, where supported, `session.callTimingBasis`. Schema version 1, existing analysis fields and the session catalogue are unchanged.
+Analysis output version 14 fills in the existing session cache-read totals, coverage and share for [OpenCode](sources/opencode.md) from recorded input counters. Per-call economics and the public schema are unchanged.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps cost for calls billed per token separate from cost for calls covered by a subscription. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 

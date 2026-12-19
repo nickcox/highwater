@@ -137,14 +137,20 @@ impl Policy {
 
 #[cfg(test)]
 pub(crate) fn derive(calls: &[NormalizedModelCall]) -> (Vec<CallEconomics>, EconomicsSummary) {
-    derive_with_cost_basis(calls, CostBasis::PiModelRates)
+    derive_with_cost_basis(calls, CostBasis::PiModelRates, CachePrompt::Policy)
 }
 
-pub(crate) fn derive_with_cost_basis(
+pub(super) enum CachePrompt {
+    Policy,
+    OpenCodeRecorded,
+}
+
+pub(super) fn derive_with_cost_basis(
     calls: &[NormalizedModelCall],
     cost_basis: CostBasis,
+    cache_prompt: CachePrompt,
 ) -> (Vec<CallEconomics>, EconomicsSummary) {
-    derive_calls(calls, cost_basis, |call| {
+    derive_calls(calls, cost_basis, cache_prompt, |call| {
         if cost_basis == CostBasis::PiModelRates {
             derive_call(call)
         } else {
@@ -163,7 +169,7 @@ pub(crate) fn derive_with_cost_basis(
 pub(crate) fn derive_usage_only(
     calls: &[NormalizedModelCall],
 ) -> (Vec<CallEconomics>, EconomicsSummary) {
-    derive_calls(calls, CostBasis::Unknown, |call| {
+    derive_calls(calls, CostBasis::Unknown, CachePrompt::Policy, |call| {
         let policy = match (call.target.provider.as_deref(), call.target.api.as_deref()) {
             (Some("github-copilot"), Some("anthropic-messages")) => {
                 Some(Policy::GithubCopilotMessages)
@@ -193,6 +199,7 @@ pub(crate) fn derive_usage_only(
 fn derive_calls(
     calls: &[NormalizedModelCall],
     cost_basis: CostBasis,
+    cache_prompt: CachePrompt,
     derive: impl Fn(&NormalizedModelCall) -> CallEconomics,
 ) -> (Vec<CallEconomics>, EconomicsSummary) {
     let mut derived_calls = Vec::with_capacity(calls.len());
@@ -213,14 +220,22 @@ fn derive_calls(
             policy_ids.insert(policy_id.to_owned());
         }
 
-        if derived.usage_completeness == EconomicsCompleteness::Complete {
-            if let (Some(prompt), Some(read)) =
-                (derived.prompt_tokens, call.reported_usage.cache_read)
-            {
-                summary.cache_read_eligible_calls += 1;
-                prompt_sum = checked_safe_add(prompt_sum, prompt);
-                read_sum = checked_safe_add(read_sum, read);
+        // OpenCode records separate input buckets but no API for per-call policies.
+        let prompt = match cache_prompt {
+            CachePrompt::OpenCodeRecorded if super::reached_a_model(call) => {
+                call.reported_usage.prompt().total()
             }
+            CachePrompt::Policy
+                if derived.usage_completeness == EconomicsCompleteness::Complete =>
+            {
+                derived.prompt_tokens
+            }
+            _ => None,
+        };
+        if let (Some(prompt), Some(read)) = (prompt, call.reported_usage.cache_read) {
+            summary.cache_read_eligible_calls += 1;
+            prompt_sum = checked_safe_add(prompt_sum, prompt);
+            read_sum = checked_safe_add(read_sum, read);
         }
 
         derived_calls.push(derived);
@@ -1036,9 +1051,70 @@ mod tests {
     }
 
     #[test]
+    fn opencode_cache_share_uses_only_measured_input_buckets() {
+        let mut template = fixture_calls().remove(0);
+        template.target.provider = Some("github-copilot".into());
+        template.target.api = None;
+        let call = |input, cache_read, cache_write| {
+            let mut call = template.clone();
+            call.reported_usage = ReportedUsage {
+                input,
+                cache_read,
+                cache_write,
+                ..ReportedUsage::default()
+            };
+            call
+        };
+        let summary = |calls: &[NormalizedModelCall]| {
+            derive_with_cost_basis(
+                calls,
+                CostBasis::SourceModelRates,
+                CachePrompt::OpenCodeRecorded,
+            )
+            .1
+        };
+        let mut placeholder = call(Some(0), Some(0), Some(0));
+        placeholder.reported_usage.placeholder = Some(crate::domain::PlaceholderUsage {
+            cache_write_1h: None,
+            reasoning: None,
+            cost: ReportedCost::default(),
+        });
+        let mut calls = vec![
+            placeholder,
+            call(None, Some(90), Some(1)),
+            call(Some(90), None, Some(1)),
+            call(Some(1), Some(90), None),
+        ];
+        let missing = summary(&calls);
+        assert_eq!(missing.cache_read_eligible_calls, 0);
+        assert_eq!(missing.cache_read_ratio, None);
+        calls.push(call(Some(0), Some(0), Some(0)));
+        let zero = summary(&calls);
+        assert_eq!(zero.cache_read_eligible_calls, 1);
+        assert_eq!(zero.cache_read_ratio, None);
+        calls.push(call(Some(10), Some(0), Some(20)));
+        assert_eq!(summary(&calls).cache_read_ratio, Some(0.0));
+        calls.push(call(Some(5), Some(5), Some(0)));
+        let partial = summary(&calls);
+        assert_eq!(partial.cache_read_eligible_calls, 3);
+        assert_eq!(partial.cache_read_ratio, Some(5.0 / 40.0));
+        calls.push(call(Some(MAX_SAFE_JSON_INTEGER), Some(0), Some(0)));
+        let overflow = summary(&calls);
+        assert_eq!(overflow.cache_read_eligible_calls, 4);
+        assert_eq!(overflow.cache_read_prompt_tokens, None);
+        assert_eq!(overflow.cache_read_tokens, None);
+        assert_eq!(overflow.cache_read_ratio, None);
+        assert!(overflow
+            .explanation_codes
+            .contains(&"cacheReadAggregateOutOfRange".into()));
+    }
+
+    #[test]
     fn non_pi_cost_basis_does_not_claim_pi_derived_economics() {
         let calls = fixture_calls();
-        let (derived, summary) = derive_with_cost_basis(&calls, CostBasis::SourceModelRates);
+        let (derived, summary) =
+            derive_with_cost_basis(&calls, CostBasis::SourceModelRates, CachePrompt::Policy);
+        assert_eq!(summary.cache_read_eligible_calls, 0);
         assert_eq!(summary.cost_basis, EconomicsCostBasis::SourceModelRates);
         assert!(derived.iter().all(|call| {
             call.policy_id.is_none()

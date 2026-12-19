@@ -224,10 +224,18 @@
                   id="cache-read-share-note"
                   label="About cache-read share"
                 >
-                  The share of input tokens read from the provider's cache, over the {coverageLabel(
-                    economics.cacheReadEligibleCalls,
-                    analysis.modelCalls.length,
-                  )} calls with complete usage.
+                  {#if session.source === 'opencode'}
+                    Cache reads as a share of input tokens, including cache writes. Only calls with
+                    all three recorded input counters qualify. Calls included: {coverageLabel(
+                      economics.cacheReadEligibleCalls,
+                      analysis.modelCalls.length,
+                    )}.
+                  {:else}
+                    The share of input tokens read from the provider's cache, over the {coverageLabel(
+                      economics.cacheReadEligibleCalls,
+                      analysis.modelCalls.length,
+                    )} calls with complete usage.
+                  {/if}
                 </InfoPopover>
               </dt>
               <dd>{formatPercent(economics.cacheReadRatio)}</dd>

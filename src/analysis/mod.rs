@@ -47,7 +47,7 @@ pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 // Bump this when serialized analysis output can change without a schema change.
-pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 13;
+pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 14;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AnalysisConfig {
@@ -252,7 +252,16 @@ fn derive_calls(
     let (call_economics, economics_summary) = if session.source.kind.uses_usage_only_economics() {
         economics::derive_usage_only(&session.model_calls)
     } else {
-        economics::derive_with_cost_basis(&session.model_calls, session.source.cost_basis)
+        let cache_prompt = if session.source.kind == Harness::OpenCode {
+            economics::CachePrompt::OpenCodeRecorded
+        } else {
+            economics::CachePrompt::Policy
+        };
+        economics::derive_with_cost_basis(
+            &session.model_calls,
+            session.source.cost_basis,
+            cache_prompt,
+        )
     };
     let mut model_calls = Vec::with_capacity(works.len());
     let mut cost_assessments = Vec::with_capacity(works.len());

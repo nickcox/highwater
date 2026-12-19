@@ -55,7 +55,9 @@ OpenCode records optional token counters and a total cost for each call, and Hig
 
 Whether a step's output includes its reasoning is decided from the step's stored `total`, which OpenCode takes from the provider and which counts reasoning once. Up to v1.3.x, output included reasoning (total = input + output + cache); from v1.4.0, reasoning is stored separately (total = input + output + reasoning + cache). Modern records have no `total`, so a modern record uses the legacy step-finish copy with the same message ID, when the part is under 64 KiB and all its counters match. The database layout and the session's creation version are never used to decide this. When a step's total fits neither rule, or it has none, its output stays unavailable.
 
-The recorded cost is kept as it is; the [cost assessment](../data-semantics.md#cost-assessment) calculates costs separately, including what subscription calls would have cost. The call inspector shows the recorded total without cost components. OpenCode sessions have no cache figures or per-call durations.
+The recorded cost is kept as it is; the [cost assessment](../data-semantics.md#cost-assessment) calculates costs separately, including what subscription calls would have cost. The call inspector shows the recorded total without cost components. OpenCode does not provide the API needed for per-call cache policies. Highwater does not show a cache chart, cache changes or per-call durations for OpenCode.
+
+In both layouts, **Cache-read share** in Session details uses the recorded input counters. Highwater divides total `tokens.cache.read` by total `tokens.input` + `tokens.cache.read` + `tokens.cache.write` over the same measured calls. Calls with missing input counters and failed-attempt placeholders do not count. Output, reasoning and prices are not required. The info popover shows how many calls qualify. Zero reads over positive input gives 0%. The share is unknown if no calls qualify, total input is zero or the sums exceed the safe integer range.
 
 ## Freshness and limits
 

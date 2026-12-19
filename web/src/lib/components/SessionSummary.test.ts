@@ -160,6 +160,34 @@ describe('SessionSummary', () => {
     );
   });
 
+  it.each([
+    { included: 1, share: '30%' },
+    { included: 0, share: 'Unknown' }, // Older analyses did not calculate OpenCode coverage.
+  ])('shows $share for OpenCode with $included calls included', ({ included, share }) => {
+    const analysis = testAnalysis();
+    analysis.session.source = 'opencode';
+    analysis.modelCalls[0].usage = {
+      ...analysis.modelCalls[0].usage,
+      input: 60,
+      cacheRead: 30,
+      cacheWrite: 10,
+    };
+    Object.assign(analysis.economics, {
+      costBasis: 'sourceModelRates',
+      cacheReadEligibleCalls: included,
+      cacheReadTokens: included ? 30 : null,
+      cacheReadPromptTokens: included ? 100 : null,
+      cacheReadRatio: included ? 0.3 : null,
+    });
+    const { container } = render(SessionSummary, {
+      props: { indexed: indexTestAnalysis(analysis) },
+    });
+    const note = container.querySelector('#cache-read-share-note');
+    expect(note).toHaveTextContent('Only calls with all three recorded input counters qualify.');
+    expect(note).toHaveTextContent(`Calls included: ${included} / 4.`);
+    expect(note?.closest('dt')?.nextElementSibling).toHaveTextContent(share);
+  });
+
   it('keeps a recorded zero in Diagnostics when the priced calls are estimates', () => {
     const analysis = testAnalysis();
     analysis.session.source = 'opencode';
