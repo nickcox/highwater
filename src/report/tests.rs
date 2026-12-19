@@ -1540,6 +1540,8 @@ fn report_preserves_partial_buckets_without_claiming_a_complete_prompt() {
 
 fn report_of(session: super::types::SessionReport) -> super::types::Report {
     super::types::Report {
+        cost_concentration: super::statistics::concentration(std::slice::from_ref(&session)),
+        subagent_cost: super::statistics::subagent_cost(std::slice::from_ref(&session)),
         schema_version: super::REPORT_SCHEMA_VERSION,
         highwater_version: env!("CARGO_PKG_VERSION"),
         price_data_commit: None,
@@ -1559,6 +1561,76 @@ fn report_text(report: &super::types::Report) -> String {
     let mut text = Vec::new();
     super::text::write(&mut text, report, &Default::default()).expect("text report");
     String::from_utf8(text).expect("UTF-8")
+}
+
+#[test]
+fn report_text_explains_absent_user_turns_and_missing_prices() {
+    let mut session = report_with_usage(&[]);
+    session.user_turns = 0;
+    let mut report = report_of(session);
+    let text = report_text(&report);
+    assert!(text.contains("Cost concentration: no user-started turns in top-level sessions."));
+    assert!(text.contains("Subagents: no child sessions. No calls were priced."));
+    assert!(!text.contains("$0.00 of unknown"));
+
+    let mut child = report_with_usage(&[]);
+    report.sessions[0].user_turns = 30;
+    child.user_turns = 4;
+    child.parent = Some(report.sessions[0].reference.clone());
+    child.cost.unknown_calls = 30;
+    report.sessions.push(child);
+    report.cost_concentration = super::statistics::concentration(&report.sessions);
+    report.subagent_cost = super::statistics::subagent_cost(&report.sessions);
+    let text = report_text(&report);
+    assert!(text.contains("no fully priced turns among 30 user turns in top-level sessions."));
+    assert!(text.contains("Subagents (1 child session): no calls were priced in any session."));
+    assert!(!text.contains("unknown of unknown"));
+    assert!(!text.contains("0 of 0 fully priced"));
+
+    report.sessions[0].cost.unknown_calls = 1;
+    report.sessions[0].cost.billed = Some(super::types::UsdRange { low: 2., high: 2. });
+    report.subagent_cost = super::statistics::subagent_cost(&report.sessions);
+    let text = report_text(&report);
+    assert!(text.contains("no child calls were priced. All priced calls total $2.00."));
+    assert!(text.contains("Unpriced calls: 30 in subagents, 31 overall."));
+}
+
+#[test]
+fn report_serialises_cost_denominators_and_explains_small_samples() {
+    let mut session = report_with_usage(&[]);
+    session.user_turns = 3;
+    session.user_turn_prices = vec![1., 2.];
+    let mut report = report_of(session);
+    let mut child = report_with_usage(&[]);
+    child.parent = Some(report.sessions[0].reference.clone());
+    child.user_turns = 1;
+    child.user_turn_prices = vec![300.];
+    child.cost.api_equivalent = Some(super::types::UsdRange {
+        low: 300.,
+        high: 400.,
+    });
+    child.cost.unknown_calls = 1;
+    let child_only = report_of(child);
+    assert!(report_text(&child_only).contains("report contains only child sessions"));
+    assert_eq!(child_only.cost_concentration.user_turns, 0);
+    assert_eq!(child_only.cost_concentration.fully_priced_usd, None);
+    assert_eq!(child_only.sessions[0].user_turns, 1);
+    report.sessions.extend(child_only.sessions);
+    report.cost_concentration = super::statistics::concentration(&report.sessions);
+    report.subagent_cost = super::statistics::subagent_cost(&report.sessions);
+    let text = report_text(&report);
+    assert!(text.contains("direct costs in top-level sessions"));
+    assert!(text.contains("1 of 2 fully priced user turns (3 user turns total)"));
+    assert!(text.contains("share needs at least 10 fully priced turns"));
+    assert!(text.contains(
+        "Subagents (1 child session): $300.00 of $300.00 across all priced calls (100.0%)"
+    ));
+    let json = serde_json::to_value(report).unwrap();
+    assert_eq!(json["costConcentration"]["fullyPricedUsd"], 3.0);
+    assert!(json["costConcentration"]["share"].is_null());
+    assert_eq!(json["subagentCost"]["childUnknownCalls"], 1);
+    assert_eq!(json["subagentCost"]["share"], 1.0);
+    assert!(json["sessions"][0].get("userTurnPrices").is_none());
 }
 
 #[test]
@@ -2080,6 +2152,133 @@ fn turn_figures_rank_sum_and_preserve_unknowns() {
     assert_eq!(expensive[2]["usd"], 1.1235);
     analysis.model_calls.clear();
     assert!(figures(&analysis).0.is_empty());
+}
+
+#[test]
+fn user_statistics_exclude_automated_calls_partial_costs_and_unfinished_times() {
+    use crate::domain::TurnStatus;
+    let mut analysis = fixture_sessions()
+        .iter()
+        .find_map(|s| {
+            let (_, a) = analyse(s.source_locator(), CONFIG).ok()?;
+            (a.model_calls.len() >= 5).then_some(a)
+        })
+        .unwrap();
+    analysis.session.source = crate::domain::Harness::Pi;
+    analysis.model_calls.truncate(5);
+    analysis.context_items.clear();
+    analysis.turns.clear();
+    for (i, call) in analysis.model_calls.iter_mut().enumerate() {
+        call.stop_reason = None;
+        call.cost_assessment.classification_rule = "noPrice";
+        call.cost_assessment.amount = [Some(50.), Some(1.), None, Some(2.), Some(0.)][i];
+    }
+    for (first, last, starter, status, ms) in [
+        (1, 1, "heartbeat", TurnStatus::Completed, Some(500)),
+        (2, 3, "user", TurnStatus::Completed, Some(100)),
+        (4, 4, "user", TurnStatus::Unfinished, Some(200)),
+        (5, 5, "user", TurnStatus::Completed, None),
+    ] {
+        analysis.turns.push(
+            crate::domain::RecordedTurn {
+                first_call: first,
+                last_call: last,
+                starter: Some(starter.into()),
+                status: Some(status),
+                duration_ms: ms,
+                duration_estimated: true,
+                prompt: None,
+                prompt_is_typed: false,
+                prompt_item_id: None,
+                combined_calls: false,
+            }
+            .into(),
+        );
+    }
+    let stats = serde_json::to_value(super::statistics::user_turn_stats(&analysis)).unwrap();
+    assert_eq!(stats["calls"]["average"], 4.0 / 3.0);
+    assert_eq!(stats["costUsd"]["count"], 2);
+    assert_eq!(stats["costUsd"]["average"], 1.0);
+    assert_eq!(stats["elapsedMs"]["average"], 100.0);
+    assert_eq!(stats["estimatedTimes"], 1);
+
+    // A failed attempt followed by a priced retry, a failed-only turn and a free call.
+    for index in [1, 3] {
+        let cost = &mut analysis.model_calls[index].cost_assessment;
+        cost.kind = "unknown";
+        cost.classification_rule = "failedAttempt";
+        cost.amount = None;
+    }
+    let retry = &mut analysis.model_calls[2].cost_assessment;
+    retry.kind = "recorded";
+    retry.classification_rule = "recordedCost";
+    retry.amount = Some(7.);
+    let retried = super::statistics::user_turn_stats(&analysis);
+    assert_eq!(retried.prices, [0., 7.]);
+    let stats = serde_json::to_value(retried).unwrap();
+    let (totals, _) = super::figures::turns(turn_summaries(&analysis, &report_turns(&analysis)));
+    assert_eq!(totals["user"].calls, 4);
+    assert_eq!(stats["calls"]["average"], 4.0 / 3.0);
+    assert_eq!(stats["costUsd"]["count"], 2);
+    assert_eq!(stats["costUsd"]["average"], 3.5);
+}
+
+#[test]
+fn pooled_costs_count_each_descendant_once_and_exclude_unpriced_turns() {
+    use super::statistics::{concentration, subagent_cost};
+    use super::types::UsdRange;
+    let mut sessions = [
+        report_with_usage(&[]),
+        report_with_usage(&[]),
+        report_with_usage(&[]),
+        report_with_usage(&[]),
+    ];
+    for (i, s) in sessions.iter_mut().enumerate() {
+        s.reference = i.to_string();
+        s.cost.billed = None;
+        s.cost.api_equivalent = None;
+        s.cost.unknown_calls = 0;
+        s.user_turn_prices.clear();
+        s.user_turns = 0;
+    }
+    sessions[1].parent = Some("0".into());
+    sessions[2].parent = Some("1".into());
+    // Forks, like the fourth session, have no subagent parent reference.
+    assert_eq!(subagent_cost(&sessions).child_usd, None);
+    sessions[0].cost.billed = Some(UsdRange { low: 0., high: 0. });
+    assert_eq!(subagent_cost(&sessions).share, None);
+    sessions[1].cost.billed = Some(UsdRange { low: 2., high: 3. });
+    sessions[2].cost.api_equivalent = Some(UsdRange { low: 1., high: 1. });
+    sessions[2].cost.unknown_calls = 1;
+    sessions[3].cost.billed = Some(UsdRange { low: 7., high: 7. });
+    let s = subagent_cost(&sessions);
+    assert_eq!(
+        (
+            s.child_sessions,
+            s.child_unknown_calls,
+            s.child_usd,
+            s.total_usd,
+            s.share
+        ),
+        (2, 1, Some(3.), Some(10.), Some(0.3))
+    );
+    sessions[0].user_turn_prices = vec![1.; 9];
+    sessions[0].user_turns = 10;
+    assert_eq!(concentration(&sessions).share, None);
+    sessions[1].user_turn_prices = vec![600., 500.];
+    sessions[1].user_turns = 2;
+    sessions[2].user_turn_prices = vec![900.];
+    sessions[2].user_turns = 1;
+    assert_eq!(concentration(&sessions).share, None);
+    sessions[3].user_turn_prices = vec![6., 5.];
+    sessions[3].user_turns = 2;
+    let c = concentration(&sessions);
+    assert_eq!(
+        (c.user_turns, c.fully_priced_turns, c.top_turns, c.share),
+        (12, 11, 2, Some(0.55))
+    );
+    sessions[0].user_turn_prices = vec![0.; 10];
+    assert_eq!(concentration(&sessions[..1]).share, None);
 }
 
 #[test]

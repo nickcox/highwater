@@ -658,7 +658,7 @@
     if (['h', 'l', 'H', 'L'].includes(event.key) && bodyTarget) return;
     if (
       target.closest(
-        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="tab"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [role="menu"], [role="radio"]',
+        '.turn-stats .table-scroll, input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="tab"], [role="slider"], [role="spinbutton"], [role="combobox"], [role="listbox"], [role="menu"], [role="radio"]',
       )
     )
       return;

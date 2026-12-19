@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Analysis {
+    pub user_turn_stats: crate::report::statistics::UserTurnStats,
     pub schema_version: u32,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reconstruction: Option<ReconstructionCoverage>,

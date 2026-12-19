@@ -47,7 +47,7 @@ pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 // Bump this when serialized analysis output can change without a schema change.
-pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 12;
+pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 13;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AnalysisConfig {
@@ -897,7 +897,8 @@ fn assemble_analysis(
             .cmp(&right.to)
             .then_with(|| left.from.cmp(&right.from))
     });
-    Analysis {
+    let mut analysis = Analysis {
+        user_turn_stats: Default::default(),
         schema_version: ANALYSIS_SCHEMA_VERSION,
         reconstruction: None,
         token_analysis: analysis_summary,
@@ -945,7 +946,9 @@ fn assemble_analysis(
             })
             .collect(),
         lineage,
-    }
+    };
+    analysis.user_turn_stats = crate::report::statistics::user_turn_stats(&analysis);
+    analysis
 }
 
 fn to_api_call(

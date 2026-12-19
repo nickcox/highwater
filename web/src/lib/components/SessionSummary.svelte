@@ -1,5 +1,6 @@
 <script lang="ts">
-  import type { IndexedAnalysis } from '../types';
+  import type { IndexedAnalysis, TurnDistribution } from '../types';
+  import { responseDuration } from './call-timing';
   import type { SessionListItem } from '../api/client';
   import { childSessions, sessionHref } from '../session-links';
   import { formatSessionTime } from '../session-label';
@@ -57,6 +58,10 @@
   let analysis = $derived(indexed.analysis);
   let session = $derived(analysis.session);
   let tokenAnalysis = $derived(analysis.tokenAnalysis);
+  let stats = $derived(analysis.userTurnStats);
+  const calls = (value: number | null) =>
+    value?.toLocaleString('en-AU', { maximumFractionDigits: 2 }) ?? 'Unavailable';
+  let averageCalls = $derived(calls(stats?.calls.average ?? null));
   let economics = $derived(analysis.economics);
   let providers = $derived(
     [...new Set(analysis.modelCalls.map((call) => call.provider).filter(Boolean))].join(', ') ||
@@ -136,17 +141,14 @@
         {formatInteger(analysis.modelCalls.length)}
         {analysis.modelCalls.length === 1 ? 'call' : 'calls'}
       </span>
-      <span>
-        {formatInteger(analysis.contextItems.length)}
-        {analysis.contextItems.length === 1 ? 'item' : 'items'}
-      </span>
+      <span>Avg calls per user turn: {averageCalls}</span>
       <span>Peak context: {formatMetric(session.peakCalculatedVisibleTokens)}</span>
       {@render costMetric()}
     </div>
   {:else}
     <div class="primary-metrics">
       <div><span>Model calls</span><b>{formatInteger(analysis.modelCalls.length)}</b></div>
-      <div><span>Context items</span><b>{formatInteger(analysis.contextItems.length)}</b></div>
+      <div><span>Avg calls per user turn</span><b>{averageCalls}</b></div>
       <div>
         <span>Peak context</span>
         <b>
@@ -180,6 +182,52 @@
     </div>
     <details class="session-details" id="session-details">
       <summary class="disclosure" id="session-details-summary">Session details</summary>
+      <div class="turn-stats">
+        {#if stats && stats.calls.count}
+          {#snippet row(
+            label: string,
+            data: TurnDistribution,
+            format: (value: number | null) => string,
+          )}
+            <tr>
+              <th scope="row">{label}</th><td>{formatInteger(data.count)}</td><td>
+                {format(data.average)}
+              </td><td>{format(data.median)}</td><td>{format(data.p90)}</td>
+            </tr>
+          {/snippet}
+          <!-- Keyboard users need to focus the region to scroll across the table. -->
+          <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+          <div class="table-scroll" role="region" aria-label="User turn statistics" tabindex="0">
+            <table>
+              <caption>Per user-started turn</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Measure</th><th scope="col">Turns</th><th scope="col">
+                    Average
+                  </th><th scope="col">Median</th><th scope="col">P90</th>
+                </tr>
+              </thead>
+              <tbody>
+                {@render row('Model calls', stats.calls, calls)}
+                {@render row('Cost per turn (USD)', stats.costUsd, formatSessionCost)}
+                {@render row('Elapsed', stats.elapsedMs, responseDuration)}
+              </tbody>
+            </table>
+          </div>
+          <p>
+            At least 90% of sampled turns are at or below the P90 value. Cost includes only fully
+            priced turns and uses the low end of ranges. Subscription API equivalents are not
+            charges.
+          </p>
+          <p>
+            Elapsed time includes tool work. Only completed turns with known times count ({formatInteger(
+              stats.estimatedTimes,
+            )} estimated).
+          </p>
+        {:else}
+          {stats ? 'No user-started turns.' : 'User turn statistics unavailable for this analysis.'}
+        {/if}
+      </div>
       <div class="detail-columns">
         <section>
           <h3>Usage breakdown</h3>
@@ -538,6 +586,41 @@
   summary {
     cursor: pointer;
     width: fit-content;
+  }
+  .turn-stats {
+    clear: both;
+    padding-top: 12px;
+    font-size: var(--text-sm);
+  }
+  .table-scroll {
+    overflow-x: auto;
+  }
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    max-width: 44rem;
+    font-variant-numeric: tabular-nums;
+  }
+  caption {
+    text-align: left;
+    font-weight: 600;
+    font-size: var(--text-md);
+  }
+  th,
+  td {
+    text-align: right;
+    padding: 5px 8px;
+    white-space: nowrap;
+    border-bottom: 1px solid var(--separator);
+  }
+  th:first-child {
+    text-align: left;
+    padding-left: 0;
+  }
+  .turn-stats p {
+    margin: 6px 0 0;
+    color: var(--secondary);
+    max-width: 80ch;
   }
   .detail-columns {
     clear: both;

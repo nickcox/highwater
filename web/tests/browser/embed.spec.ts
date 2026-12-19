@@ -132,6 +132,30 @@ test('built module uses its container and theme without changing the host page o
   expect(hoverBounds!.x + hoverBounds!.width).toBeLessThanOrEqual(1400);
 });
 
+test('turn statistics scroll inside a narrow summary', async ({ page }) => {
+  await open(page);
+  const analysis = testAnalysis();
+  const empty = { count: 0, average: null, median: null, p90: null };
+  analysis.userTurnStats = {
+    calls: { count: 1, average: 3, median: 3, p90: 3 },
+    costUsd: empty,
+    elapsedMs: empty,
+    estimatedTimes: 0,
+  };
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  const app = page.locator('#embed');
+  await app.evaluate((el) => (el.style.width = '320px'));
+  await app.locator('#session-details-summary').click();
+  const region = app.getByRole('region', { name: 'User turn statistics' });
+  await expect(region.getByRole('table')).toBeVisible();
+  expect(await region.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
+  await region.press('ArrowRight');
+  await expect.poll(() => region.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+  expect(await app.locator('.summary').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+    true,
+  );
+});
+
 test('updates reconcile selections, reset new sessions, and retain cached data on errors', async ({
   page,
 }) => {

@@ -151,6 +151,11 @@ fn fixture_outputs_match_pinned_digest() {
                             .remove("costSummary");
                     }
                 }
+                // The same dated call prices determine the user-turn cost distribution.
+                value["userTurnStats"]
+                    .as_object_mut()
+                    .expect("statistics")
+                    .remove("costUsd");
                 value["session"]
                     .as_object_mut()
                     .expect("session")
@@ -169,6 +174,6 @@ fn fixture_outputs_match_pinned_digest() {
     }
     assert_eq!(
         digest.finalize().to_hex().as_str(),
-        "a07231ef8dd3789732bc1d19a04bceafe5d558fe1d999cd73a93403df3cc398a"
+        "693234a4e334a6098cb7df6309d5b9f89e2de00941d8a14e57964446df856728"
     );
 }

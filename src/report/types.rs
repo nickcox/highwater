@@ -16,6 +16,8 @@ use std::collections::BTreeMap;
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Report {
+    pub(super) cost_concentration: super::statistics::Concentration,
+    pub(super) subagent_cost: super::statistics::SubagentCost,
     pub schema_version: u32,
     pub highwater_version: &'static str,
     pub price_data_commit: Option<String>,
@@ -136,6 +138,8 @@ pub(crate) struct SessionReport {
     pub tools: Vec<ToolTotal>,
     pub command_families: Vec<FamilyTotal>,
     pub child_sessions: Vec<String>,
+    #[serde(skip)]
+    pub user_turn_prices: Vec<f64>,
     pub findings: Vec<Finding>,
     /// Needed for finding commands repeated across sessions.
     #[serde(skip)]
@@ -162,6 +166,7 @@ pub(crate) struct TurnSummary {
 
 impl SessionReport {
     pub(crate) fn drop_working_data(&mut self) {
+        self.user_turn_prices = Vec::new();
         self.runs = Vec::new();
         self.fixed = FixedOverhead::default();
     }
@@ -371,7 +376,7 @@ impl ToolRun {
     }
 }
 
-fn usd<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+pub(super) fn usd<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
     value
         .map(|value| (value * 10_000.0).round() / 10_000.0)
         .serialize(serializer)
@@ -385,7 +390,10 @@ fn fraction<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error
     ((value * 1_000.0).round() / 1_000.0).serialize(serializer)
 }
 
-fn optional_fraction<S: Serializer>(value: &Option<f64>, serializer: S) -> Result<S::Ok, S::Error> {
+pub(super) fn optional_fraction<S: Serializer>(
+    value: &Option<f64>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
     value
         .map(|value| (value * 1_000.0).round() / 1_000.0)
         .serialize(serializer)

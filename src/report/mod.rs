@@ -5,6 +5,7 @@ mod list;
 mod repository;
 mod shared;
 mod skill;
+pub(crate) mod statistics;
 mod turns;
 pub(crate) use turns::{session, SessionArgs};
 #[cfg(test)]
@@ -184,6 +185,7 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
         .iter()
         .filter_map(|report| Some((report.parent.clone()?, report.reference.clone())))
         .collect();
+    let cost_concentration = statistics::concentration(&reports);
     for report in &mut reports {
         report.drop_working_data();
         report.child_sessions = children
@@ -202,6 +204,8 @@ pub(crate) fn run(args: ReportArgs) -> Result<(), Error> {
         cost_by_context_size: figures::sum_bands(&reports),
         cache_rewrites: figures::sum_rewrites(&reports),
         turns_by_starter: figures::sum_turns(&reports),
+        cost_concentration,
+        subagent_cost: statistics::subagent_cost(&reports),
         sessions: reports,
         across_sessions,
         skipped,

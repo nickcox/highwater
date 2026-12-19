@@ -6,13 +6,28 @@ import { formatInteger } from '../context-river/format';
 import SessionSummary from './SessionSummary.svelte';
 
 describe('SessionSummary', () => {
+  it('does not show zero as the average when all turns are automated', () => {
+    const analysis = testAnalysis();
+    const empty = { count: 0, average: null, median: null, p90: null };
+    analysis.userTurnStats = { calls: empty, costUsd: empty, elapsedMs: empty, estimatedTimes: 0 };
+    const { unmount } = render(SessionSummary, { props: { indexed: indexTestAnalysis(analysis) } });
+    expect(screen.getByText('Avg calls per user turn').parentElement).toHaveTextContent(
+      'Unavailable',
+    );
+    expect(screen.getByText('No user-started turns.')).toBeInTheDocument();
+    unmount();
+  });
+
   it('keeps four essential metrics visible and moves diagnostics into Session details', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const { container } = render(SessionSummary, { props: { indexed } });
 
     expect(container.querySelectorAll('.primary-metrics > div')).toHaveLength(4);
     expect(screen.getByText('Model calls')).toBeInTheDocument();
-    expect(screen.getByText('Context items')).toBeInTheDocument();
+    expect(screen.getByText('Avg calls per user turn').parentElement).toHaveTextContent(
+      'Unavailable',
+    );
+    expect(screen.getByText(/User turn statistics unavailable/)).toBeInTheDocument();
     expect(screen.getByText('Peak context')).toBeInTheDocument();
     expect(container.querySelectorAll('.primary-metrics > div')[3]).toHaveTextContent(/^Cost/);
     expect(screen.queryByTestId('estimate-caveat')).not.toBeInTheDocument();
@@ -265,15 +280,27 @@ describe('SessionSummary related sessions', () => {
 
 describe('SessionSummary in a narrow view', () => {
   it('shows the four main figures in a compact row', () => {
-    const indexed = indexTestAnalysis(testAnalysis());
+    const analysis = testAnalysis();
+    analysis.userTurnStats = {
+      calls: { count: 2, average: 1.5, median: 1.5, p90: 2 },
+      costUsd: { count: 1, average: 0.005, median: 0.005, p90: 0.005 },
+      elapsedMs: { count: 1, average: 62500, median: 62500, p90: 62500 },
+      estimatedTimes: 1,
+    };
+    const indexed = indexTestAnalysis(analysis);
     const { container } = render(SessionSummary, { props: { indexed, compact: true } });
+    container.querySelector('summary')!.click();
+    const table = screen.getByRole('table', { name: 'Per user-started turn' });
+    expect(within(table).getByRole('row', { name: /Cost/ })).toHaveTextContent('1<$0.01');
+    expect(within(table).getByRole('row', { name: /Elapsed/ })).toHaveTextContent('1m 3s');
+    expect(screen.getByText(/1 estimated/)).toBeInTheDocument();
     expect(container.querySelector('.primary-metrics')).toBeNull();
     const parts = [...container.querySelectorAll('.compact-metrics > *')].map((part) =>
       part.textContent.replace(/\s+/g, ' ').trim(),
     );
     expect(parts).toHaveLength(4);
     expect(parts[0]).toBe(`${formatInteger(indexed.analysis.modelCalls.length)} calls`);
-    expect(parts[1]).toBe(`${formatInteger(indexed.analysis.contextItems.length)} items`);
+    expect(parts[1]).toBe('Avg calls per user turn: 1.5');
     expect(parts[2]).toBe('Peak context: 95');
     expect(parts[3]).toMatch(/^Cost \(USD\): /);
     expect(container.querySelector('details.session-details')).not.toBeNull();

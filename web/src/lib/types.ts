@@ -428,7 +428,20 @@ export interface RecordedTurn {
   combinedCalls: boolean;
 }
 
+export interface TurnDistribution {
+  count: number;
+  average: number | null;
+  median: number | null;
+  p90: number | null;
+}
+
 export interface SessionAnalysis {
+  userTurnStats?: {
+    calls: TurnDistribution;
+    costUsd: TurnDistribution;
+    elapsedMs: TurnDistribution;
+    estimatedTimes: number;
+  };
   schemaVersion: number;
   reconstruction?: ReconstructionCoverage;
   tokenAnalysis: TokenAnalysisSummary;

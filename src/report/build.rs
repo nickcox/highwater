@@ -105,6 +105,7 @@ pub(super) fn session_report(
         tools: tool_totals(analysis, &costs, &runs),
         command_families: family_totals(&runs, FAMILY_LIMIT),
         child_sessions: Vec::new(),
+        user_turn_prices: analysis.user_turn_stats.prices.clone(),
         findings,
         runs,
         fixed,

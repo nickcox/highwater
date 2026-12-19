@@ -76,19 +76,21 @@ Your choice is saved in this browser for future visits. It does not change the s
 
 ## Narrow windows
 
-When the view is 760 pixels wide or less, the session summary shows calls, items, peak context and cost in a compact row that can wrap, and the Latest call panel in bb shows its lists one above the other. At 540 pixels or less (510 pixels in bb, whose controls are smaller), such as in a narrow bb side panel or on a phone, zoom controls and **Fit all** are under **Zoom**. The call field stays on the toolbar between the previous and next call buttons. The vertical scale and display controls wrap above the chart when they need more room. Wider views show the navigation controls on one row and the vertical scale and display controls on another.
+When the view is 760 pixels wide or less, the session summary shows model calls, average calls per user turn, peak context and cost in a compact row that can wrap, and the Latest call panel in bb shows its lists one above the other. At 540 pixels or less (510 pixels in bb, whose controls are smaller), such as in a narrow bb side panel or on a phone, zoom controls and **Fit all** are under **Zoom**. The call field stays on the toolbar between the previous and next call buttons. The vertical scale and display controls wrap above the chart when they need more room. Wider views show the navigation controls on one row and the vertical scale and display controls on another.
 
 When the River panel is narrow, chart help becomes **?**, **Copy view link** becomes **Copy link**, and **Clear selection** becomes **Clear**. Composition opens in **List**, which shows every item, unless you choose **Treemap**. Context lifespans shows each item's label on its own line, up to two lines, above its bar, and its search, item type, sort and scope controls are under **Filter and sort**, which shows how many filters are active. Escape or a click elsewhere closes these menus.
 
 ## The session summary
 
-The summary shows the number of model calls and context items, the peak context, and the cost.
+The summary shows total model calls, average calls per user turn, peak context and cost. The average counts only calls in user-started turns. In a child session, the parent agent's instructions can count as a user prompt.
 
 **Cost (USD)** combines recorded costs and estimates. If the entire amount comes from API estimates, including subscription usage, the label is **Estimated cost (USD)**. Mixed sessions show separate per-token and subscription amounts below the total. Highwater also counts calls without a price and failed attempts. Select **About session cost** for an explanation and any [price sources](data-semantics.md#cost-assessment) used.
 
 **Estimates: good / partial / rough** rates the River's token estimates by how closely they match the input the provider reported: within 2% on the median is good, within 10% partial. When nothing can be compared, it rates them by how the tokens were counted. Its note explains the rating and lists what the agent does not record.
 
-**Session details** shows token usage, cache-read share, compactions and session metadata. Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles. If the agent recorded a cost, Diagnostics also shows that total (including $0) and notes any gaps in coverage.
+**Session details** shows the average, median and P90 for model calls, cost and elapsed time per user-started turn. At least 90% of the sampled turns are at or below P90. Each row shows how many turns qualified. Cost uses fully priced turns. Elapsed time includes tool work and uses completed turns with known times, including estimates. Older analyses may not have these statistics.
+
+Session details also shows token usage, cache-read share, compactions and session metadata. Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles. If the agent recorded a cost, Diagnostics also shows that total (including $0) and notes any gaps in coverage.
 
 ## The Context River
 

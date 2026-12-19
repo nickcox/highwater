@@ -110,6 +110,10 @@ For Pi's built-in APIs that Highwater has checked, a positive interval between t
 
 ### User turns
 
+The viewer's **Avg calls per user turn** and the table in **Session details** use the report's user-started turns, described below. Calls in automated turns do not contribute to the average. The viewer and `turnsByStarter` classify prompts within each session. A child session may record its parent agent's instructions as a user prompt. To avoid counting delegated work as a separate human request, the report's `costConcentration` counts only direct costs and user turns in sessions without a subagent parent, including forks. The optional analysis field `userTurnStats` gives `count`, `average`, `median` and `p90` for each of `calls`, `costUsd` and `elapsedMs`. An empty sample has null statistics. The median averages the two middle values for even samples. P90 is the value at rank 90% of the sample size rounded up, counting from one in ascending order.
+
+Calls and costs include work recorded so far, even for unfinished turns. Failed attempts count towards model calls but their placeholder amounts do not count towards cost. A turn needs at least one other call and a price for every such call. A priced retry qualifies, but a turn with only failed attempts has unknown cost, not zero. Cost uses the low end of ranges, including subscription API equivalents, not necessarily charges. Elapsed time includes tool work. It requires a completed recorded turn with matching call bounds and a known duration. `estimatedTimes` counts durations estimated from timestamps. Highwater does not add up model response times to fill gaps.
+
 Each recognised analysis turn has a `summary`. `reportedPromptTokens`, `reportedCompletionTokens` and `reportedReasoningTokens` use the session subtotal rules over that turn's calls. `reportedUsageCoverage` counts calls with recorded usage, failed attempts excluded from the subtotal and calls without usage; no coverage gives a null subtotal, not zero. `costSummary` uses the session pricing rules, with separate amounts for calls billed per token and calls covered by a subscription kept separate and unknown and failed-attempt counts retained.
 
 `firstCallInputTokens` and `lastCallInputTokens` are the reported input of the first and last calls, or null when unavailable. Tool counts are not part of `summary`; the viewer counts tool calls and failures from each turn's calls' `toolCallsAfter` entries. Unfinished summaries cover only calls recorded so far. Analysis output version 4 adds these summaries without changing the reader's turn ranges. Older analyses can omit `summary`.
@@ -140,7 +144,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (12), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (13), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -159,6 +163,8 @@ Analysis output version 9 uses the typed prompt records for `turns[].prompt` in 
 Analysis output version 10 adds `turns` for modern OpenCode sessions. Calls, context and session totals are unchanged.
 
 Analysis output version 11 sorts OpenCode's `contextItems` by first call and then by ID, like other readers, and updates the item indexes in model calls. Turn ranges, costs and catalogue figures are unchanged.
+
+Analysis output version 13 adds `userTurnStats` to the analysis. The public schema remains at version 1.
 
 Analysis output version 12 adds `session.recordsCostComponents` and, where supported, `session.callTimingBasis`. Schema version 1, existing analysis fields and the session catalogue are unchanged.
 

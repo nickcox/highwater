@@ -50,6 +50,72 @@ pub(super) fn write(
         out,
         "Cost is in USD: recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription."
     )?;
+    if !report.sessions.is_empty() {
+        let c = &report.cost_concentration;
+        let s = &report.subagent_cost;
+        let share = |value: Option<f64>| {
+            value
+                .map(|v| format!("{:.1}%", v * 100.0))
+                .unwrap_or_else(|| "share unavailable".into())
+        };
+        if count == 0 {
+            writeln!(
+                out,
+                "Cost concentration: unavailable because the report contains only child sessions."
+            )?;
+        } else if c.user_turns == 0 {
+            writeln!(
+                out,
+                "Cost concentration: no user-started turns in top-level sessions."
+            )?;
+        } else if let (Some(top), Some(total)) = (c.top_usd, c.fully_priced_usd) {
+            let concentration = if c.fully_priced_turns < 10 {
+                "share needs at least 10 fully priced turns".into()
+            } else {
+                share(c.share)
+            };
+            writeln!(out,
+                "Cost concentration (direct costs in top-level sessions, top 10% rounded up): {} of {} fully priced user turns ({} total), {} of {} ({concentration}).",
+                grouped(c.top_turns as u64), grouped(c.fully_priced_turns as u64), plural(c.user_turns, "user turn"), usd(top), usd(total),
+            )?;
+        } else {
+            writeln!(
+                out,
+                "Cost concentration: no fully priced turns among {} in top-level sessions.",
+                plural(c.user_turns, "user turn")
+            )?;
+        }
+        let children = plural(s.child_sessions, "child session");
+        match (s.child_sessions, s.child_usd, s.total_usd) {
+            (0, _, None) => writeln!(out, "Subagents: no child sessions. No calls were priced.")?,
+            (_, _, None) => writeln!(
+                out,
+                "Subagents ({children}): no calls were priced in any session."
+            )?,
+            (_, None, Some(total)) => writeln!(
+                out,
+                "Subagents ({children}): no child calls were priced. All priced calls total {}.",
+                usd(total)
+            )?,
+            (_, Some(child), Some(total)) => writeln!(
+                out,
+                "Subagents ({children}): {} of {} across all priced calls ({}).",
+                usd(child),
+                usd(total),
+                share(s.share)
+            )?,
+        }
+        if s.unknown_calls + s.failed_attempt_calls > 0 {
+            writeln!(
+                out,
+                "Unpriced calls: {} in subagents, {} overall. Failed attempts excluded: {}.",
+                s.child_unknown_calls, s.unknown_calls, s.failed_attempt_calls
+            )?;
+        }
+        if s.total_usd.is_some() {
+            writeln!(out, "These figures use the low end of price ranges. Subscription equivalents are not charges.")?;
+        }
+    }
     if !report.command_families.is_empty() {
         writeln!(out, "\nShell commands by family, over all sessions")?;
         for family in &report.command_families {
