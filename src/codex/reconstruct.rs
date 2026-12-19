@@ -1376,10 +1376,23 @@ fn reported_usage(usage: &Value) -> ReportedUsage {
     };
     let cache_read = count("cached_input_tokens");
     let cache_write = count("cache_write_input_tokens");
-    let input = count("input_tokens")
+    let inclusive = count("input_tokens");
+    let input = inclusive
         .and_then(|input| input.checked_sub(cache_read.unwrap_or(0) + cache_write.unwrap_or(0)));
     let output = count("output_tokens");
+    let total_tokens = count("total_tokens");
+    let cache_share_input = inclusive.filter(|&total_input| {
+        input.is_some()
+            && cache_read.is_some()
+            && (usage.get("cache_write_input_tokens").is_none() || cache_write == Some(0))
+            && (usage.get("output_tokens").is_none() || output.is_some())
+            && (usage.get("total_tokens").is_none()
+                || total_tokens.is_some_and(|total| {
+                    ReportedUsage::consistent_total(total_input, output, total)
+                }))
+    });
     ReportedUsage {
+        cache_share_input,
         placeholder: None,
         input,
         input_total: None,
@@ -1390,7 +1403,7 @@ fn reported_usage(usage: &Value) -> ReportedUsage {
         cache_write: cache_write.or(Some(0)),
         cache_write_1h: None,
         reasoning: count("reasoning_output_tokens"),
-        total_tokens: count("total_tokens"),
+        total_tokens,
         cost: ReportedCost::default(),
     }
 }
@@ -1576,6 +1589,71 @@ mod tests {
     }
 
     #[test]
+    fn typed_prompt_without_cache_reads_has_unknown_session_share() {
+        let log = include_str!(
+            "../../fixtures/typed-prompts/codex/sessions/2026/11/01/rollout-typed.jsonl"
+        );
+        let loaded = reconstruct(log, "typed").unwrap();
+        let analysis = crate::analysis::analyze_without_tokenization(loaded.session);
+        assert_eq!(
+            analysis.model_calls[0].economics.cache_read_ratio,
+            Some(0.0)
+        );
+        assert_eq!(analysis.economics.cache_read_eligible_calls, 0);
+        assert_eq!(analysis.economics.cache_read_ratio, None);
+    }
+
+    #[test]
+    fn cache_share_uses_only_consistent_explicit_reads() {
+        let mut lines = vec![record("session_meta", r#"{"id":"thread"}"#), turn("t1")];
+        use serde_json::json;
+        for mut counters in [
+            json!({"input_tokens":100,"cached_input_tokens":0}),
+            json!({"input_tokens":300,"cached_input_tokens":200,"total_tokens":310}),
+            json!({"input_tokens":100,"cached_input_tokens":"bad"}),
+            json!({"input_tokens":100,"cached_input_tokens":9007199254740992_u64}),
+            json!({"input_tokens":100,"cached_input_tokens":101}),
+            json!({"input_tokens":100,"cached_input_tokens":50,"cache_write_input_tokens":1}),
+            json!({"input_tokens":100,"cached_input_tokens":50,"cache_write_input_tokens":null}),
+            json!({"input_tokens":100,"cached_input_tokens":50,"total_tokens":111}),
+            json!({"cached_input_tokens":0}),
+        ] {
+            counters["output_tokens"] = json!(10);
+            let event = json!({"type":"token_count","info":{"last_token_usage":counters}});
+            lines.extend([
+                message("user", "Continue"),
+                message("assistant", "Done"),
+                record("event_msg", &event.to_string()),
+            ]);
+        }
+        let summary = crate::analysis::analyze_without_tokenization(read(&lines).session).economics;
+        assert_eq!(summary.cache_read_eligible_calls, 2);
+        assert_eq!(summary.cache_read_prompt_tokens, Some(400));
+        assert_eq!(summary.cache_read_tokens, Some(200));
+        assert_eq!(summary.cache_read_ratio, Some(0.5));
+    }
+
+    #[test]
+    fn cache_share_is_unknown_for_zero_or_overflowing_input() {
+        for input in [0, MAX_SAFE_JSON_INTEGER] {
+            let loaded = read(&[
+                record("session_meta", r#"{"id":"thread"}"#),
+                turn("t1"),
+                message("user", "Start"),
+                message("assistant", "One"),
+                usage(input),
+                message("user", "Continue"),
+                message("assistant", "Two"),
+                usage(input),
+            ]);
+            let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+            assert_eq!(summary.cache_read_eligible_calls, 2);
+            assert_eq!(summary.cache_read_ratio, None);
+            assert_eq!(summary.cache_read_prompt_tokens, (input == 0).then_some(0));
+        }
+    }
+
+    #[test]
     fn a_response_with_web_searches_has_combined_usage() {
         let loaded = read(&[
             record("session_meta", r#"{"id":"thread"}"#),
@@ -1597,6 +1675,10 @@ mod tests {
             Some("web-search-aggregate")
         );
         assert_eq!(calls[1].stop_reason, None);
+        let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+        assert_eq!(summary.cache_read_eligible_calls, 2);
+        assert_eq!(summary.cache_read_prompt_tokens, Some(10_200));
+        assert_eq!(summary.cache_read_ratio, Some(0.0));
     }
 
     #[test]
@@ -1719,6 +1801,12 @@ mod tests {
         assert!(!loaded
             .limitations
             .contains(&Limitation::MissingCompactionUsage));
+
+        let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+        assert_eq!(summary.cache_read_eligible_calls, 3);
+        assert_eq!(summary.cache_read_tokens, Some(4900));
+        assert_eq!(summary.cache_read_prompt_tokens, Some(9900));
+        assert_eq!(summary.cache_read_ratio, Some(4900.0 / 9900.0));
 
         let without = read(&[
             record("session_meta", r#"{"id":"thread"}"#),

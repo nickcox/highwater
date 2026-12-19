@@ -90,6 +90,10 @@ The summary shows total model calls, average calls per user turn, peak context a
 
 In **Session details**, two sections appear above the table. **Usage breakdown** shows token usage and cache-read share. **Session metadata** includes the number of compactions.
 
+**Cache-read share** shows how much of the input came from the cache. Highwater adds up reads and input over the same calls, so larger inputs contribute more. **Partial** means some calls were left out. Open the information popover for the counts, which exclude failed placeholders. **0%** means zero recorded reads over positive input. **Unknown** means Highwater could not calculate a share.
+
+The session share can differ from the **Cache** view in **Cache & cost**. For example, Copilot calls with recorded reads can count even without a recognised API. VS Code needs matched traces. A missing read counter in Codex or Copilot does not count as zero in the summary, even if the individual call shows zero.
+
 The **Per user turn** heading shows the total number of user-started turns. The table shows the average, median and P90 for model calls, cost and elapsed time. At least 90% of the sampled turns are at or below P90. Use the information buttons beside cost and elapsed time to see how many turns contributed to each row. The elapsed time button also shows how many durations were estimated. Cost uses fully priced turns and the low end of price ranges. Subscription API equivalents are not charges. Elapsed time includes tool work and uses completed turns with known times, including estimates. Older analyses may not have these statistics.
 
 Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliation, tokeniser methods and profiles. If the agent recorded a cost, Diagnostics also shows that total (including $0) and notes any gaps in coverage.

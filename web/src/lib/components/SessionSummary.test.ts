@@ -160,35 +160,47 @@ describe('SessionSummary', () => {
     );
   });
 
-  it.each([
-    { included: 1, failed: 0, ratio: 0, share: '0% · Partial' },
-    { included: 2, failed: 2, ratio: 0, share: '0%' },
-    { included: 4, failed: 0, ratio: 0.3, share: '30%' },
-    { included: 0, failed: 0, ratio: null, share: 'Unknown' },
-    { included: 1, failed: 0, ratio: null, share: 'Unknown' },
-  ])(
-    'shows Pi coverage for $included included and $failed failed calls: $share',
-    ({ included, failed, ratio, share }) => {
-      const analysis = testAnalysis();
-      analysis.session.source = 'pi';
-      analysis.session.reportedUsageCoverage.failedAttemptCalls = failed;
-      Object.assign(analysis.economics, {
-        cacheReadEligibleCalls: included,
-        cacheReadRatio: ratio,
-        cacheReadTokens: ratio === null ? null : ratio * 100,
-        cacheReadPromptTokens: ratio === null ? null : 100,
-      });
-      const { container } = render(SessionSummary, {
-        props: { indexed: indexTestAnalysis(analysis) },
-      });
-      const note = container.querySelector('#cache-read-share-note');
-      expect(note).toHaveTextContent(`Calls included: ${included} / ${4 - failed}`);
-      expect(note?.closest('dt')?.nextElementSibling?.textContent?.trim()).toBe(share);
-    },
-  );
+  for (const source of [
+    'pi',
+    'claude-code',
+    'codex',
+    'copilot',
+    'vscode-copilot',
+    'opencode',
+  ] as const) {
+    it.each([
+      { included: 1, failed: 0, ratio: 0, share: '0% · Partial' },
+      { included: 2, failed: 1, ratio: 0.3, share: '30% · Partial' },
+      { included: 2, failed: 2, ratio: 0, share: '0%' },
+      { included: 4, failed: 0, ratio: 0.3, share: '30%' },
+      { included: 0, failed: 0, ratio: null, share: 'Unknown' },
+      { included: 1, failed: 0, ratio: null, share: 'Unknown' },
+    ])(
+      `shows ${source} coverage for $included included and $failed failed calls: $share`,
+      ({ included, failed, ratio, share }) => {
+        const analysis = testAnalysis();
+        analysis.session.source = source;
+        analysis.session.reportedUsageCoverage.failedAttemptCalls = failed;
+        if (included + failed < 4) analysis.modelCalls[3].usage.input = null;
+        Object.assign(analysis.economics, {
+          cacheReadEligibleCalls: included,
+          cacheReadRatio: ratio,
+          cacheReadTokens: ratio === null ? null : ratio * 100,
+          cacheReadPromptTokens: ratio === null ? null : 100,
+        });
+        const { container } = render(SessionSummary, {
+          props: { indexed: indexTestAnalysis(analysis) },
+        });
+        const note = container.querySelector('#cache-read-share-note');
+        expect(note).toHaveTextContent(`Calls included: ${included} / ${4 - failed}`);
+        if (source === 'vscode-copilot') expect(note).toHaveTextContent('matched traces');
+        expect(note?.closest('dt')?.nextElementSibling?.textContent?.trim()).toBe(share);
+      },
+    );
+  }
 
   it.each([
-    { included: 1, share: '30%' },
+    { included: 1, share: '30% · Partial' },
     { included: 0, share: 'Unknown' }, // Older analyses did not calculate OpenCode coverage.
   ])('shows $share for OpenCode with $included calls included', ({ included, share }) => {
     const analysis = testAnalysis();

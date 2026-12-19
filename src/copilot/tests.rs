@@ -82,6 +82,52 @@ fn turn_usage() -> serde_json::Value {
 }
 
 #[test]
+fn cache_share_uses_inclusive_input_across_endpoints_without_changing_call_policies() {
+    let mut events = vec![("user.message", json!({"content":"Start"}))];
+    for usage in [
+        json!({"apiEndpoint":"/chat/completions","inputTokens":300,"cacheReadTokens":200,"cacheWriteTokens":100}),
+        json!({"inputTokens":100,"cacheReadTokens":0}),
+        json!({"apiEndpoint":"/responses","inputTokens":100}),
+        json!({"apiEndpoint":"/v1/messages","inputTokens":100,"cacheReadTokens":-1}),
+        json!({"inputTokens":100,"cacheReadTokens":9007199254740992_u64}),
+        json!({"inputTokens":100,"cacheReadTokens":90,"cacheWriteTokens":11}),
+        json!({"inputTokens":100,"cacheReadTokens":90,"cacheWriteTokens":"bad"}),
+        json!({"inputTokens":100,"cacheReadTokens":90,"outputTokens":5,"totalTokens":106}),
+        json!({"cacheReadTokens":0}),
+    ] {
+        events.extend([
+            ("assistant.turn_start", json!({})),
+            ("session.usage_record", json!({"usage":usage})),
+            ("assistant.message", json!({"content":"Done"})),
+            ("assistant.turn_end", json!({})),
+        ]);
+    }
+    let analysis = crate::analysis::analyze_without_tokenization(turn_log(&events));
+    assert_eq!(analysis.model_calls[0].economics.policy_id, None);
+    assert_eq!(analysis.model_calls[1].economics.policy_id, None);
+    assert_eq!(
+        analysis.model_calls[2].economics.cache_read_ratio,
+        Some(0.0)
+    );
+    assert_eq!(analysis.economics.cache_read_eligible_calls, 2);
+    assert_eq!(analysis.economics.cache_read_prompt_tokens, Some(400));
+    assert_eq!(analysis.economics.cache_read_tokens, Some(200));
+    assert_eq!(analysis.economics.cache_read_ratio, Some(0.5));
+}
+
+#[test]
+fn cache_share_counts_the_app_compaction_once_and_preserves_cli_zero() {
+    let app = crate::analysis::analyze_without_tokenization(load("001").session);
+    assert_eq!(app.economics.cache_read_eligible_calls, 5);
+    assert_eq!(app.economics.cache_read_tokens, Some(3730));
+    assert_eq!(app.economics.cache_read_prompt_tokens, Some(6950));
+    let cli = crate::analysis::analyze_without_tokenization(load("002").session);
+    assert_eq!(cli.economics.cache_read_eligible_calls, 1);
+    assert_eq!(cli.economics.cache_read_prompt_tokens, Some(1100));
+    assert_eq!(cli.economics.cache_read_ratio, Some(0.0));
+}
+
+#[test]
 fn app_turns_skip_background_compaction_and_link_the_prompt_in_analysis() {
     use crate::analysis::{analyze, AnalysisConfig, TokenizationPolicy};
 

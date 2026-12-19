@@ -320,6 +320,75 @@ fn turns_use_request_timestamps_without_traces_but_not_synthesised_cancel_times(
 }
 
 #[test]
+fn cache_share_requires_measured_reads_on_matched_traces_but_not_a_known_api() {
+    let analyze = |spans: &[Span]| {
+        let (_directory, path) = user_folder(&gpt_session(), spans);
+        crate::analysis::analyze_without_tokenization(loaded(&path).session)
+    };
+    for spans in [vec![], gpt_spans("call_other")] {
+        let summary = analyze(&spans).economics;
+        assert_eq!(summary.cache_read_eligible_calls, 0);
+        assert_eq!(summary.cache_read_ratio, None);
+    }
+    let mut spans = gpt_spans("call_read");
+    for span in &mut spans {
+        span.attributes
+            .retain(|(key, _)| *key != "copilot_chat.request.shape");
+    }
+    let write = "gen_ai.usage.cache_creation.input_tokens";
+    spans[0].attributes.push((write, "300".into()));
+    let analysis = analyze(&spans);
+    assert_eq!(analysis.model_calls.len(), 3);
+    assert_eq!(analysis.model_calls[0].economics.policy_id, None);
+    assert_eq!(analysis.economics.cache_read_eligible_calls, 2);
+    assert_eq!(analysis.economics.cache_read_ratio, Some(3300.0 / 3800.0));
+    for (read, writes) in [
+        (None, None),
+        (Some(-1), None),
+        (Some(9007199254740992), None),
+        (Some(1800), Some("201")),
+        (Some(1800), Some("bad")),
+    ] {
+        let mut spans = gpt_spans("call_read");
+        spans[2].cached = read;
+        if let Some(value) = writes {
+            spans[2].attributes.push((write, value.into()));
+        }
+        let analysis = analyze(&spans);
+        if read.is_none() {
+            assert_eq!(
+                analysis.model_calls[1].economics.cache_read_ratio,
+                Some(0.0)
+            );
+        }
+        assert_eq!(analysis.economics.cache_read_eligible_calls, 1);
+        assert_eq!(analysis.economics.cache_read_prompt_tokens, Some(1800));
+        assert_eq!(analysis.economics.cache_read_tokens, Some(1500));
+    }
+}
+
+#[test]
+fn cache_share_accepts_absent_writes_but_excludes_a_null_write_attribute() {
+    let (directory, path) = user_folder(&gpt_session(), &gpt_spans("call_read"));
+    let database = directory
+        .path()
+        .join("User/globalStorage/github.copilot-chat/agent-traces.db");
+    Connection::open(database).expect("database").execute(
+        "INSERT INTO span_attributes (span_id, key, value) VALUES ('span-2', 'gen_ai.usage.cache_creation.input_tokens', NULL)",
+        [],
+    ).expect("null write attribute");
+
+    let analysis = crate::analysis::analyze_without_tokenization(loaded(&path).session);
+    assert_eq!(
+        analysis.model_calls[1].economics.cache_read_ratio,
+        Some(0.9)
+    );
+    assert_eq!(analysis.economics.cache_read_eligible_calls, 1);
+    assert_eq!(analysis.economics.cache_read_tokens, Some(1500));
+    assert_eq!(analysis.economics.cache_read_prompt_tokens, Some(1800));
+}
+
+#[test]
 fn trace_records_that_do_not_match_the_rounds_are_not_used() {
     let (_directory, path) = user_folder(&gpt_session(), &gpt_spans("call_other"));
     let loaded = loaded(&path);
@@ -460,6 +529,10 @@ fn a_stopped_request_is_split_into_its_traced_calls() {
         session.model_calls[0].tool_calls_after[0].name,
         "run_in_terminal"
     );
+    let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+    assert_eq!(summary.cache_read_eligible_calls, 3);
+    assert_eq!(summary.cache_read_prompt_tokens, Some(3100));
+    assert_eq!(summary.cache_read_ratio, Some(0.0));
 }
 
 #[test]

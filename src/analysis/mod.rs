@@ -47,7 +47,7 @@ pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 // Bump this when serialized analysis output can change without a schema change.
-pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 15;
+pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 16;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AnalysisConfig {
@@ -196,6 +196,18 @@ pub(crate) fn item_text(payload: &TokenizationPayload) -> String {
     .text
 }
 
+#[cfg(test)]
+pub(crate) fn analyze_without_tokenization(session: NormalizedSession) -> Analysis {
+    analyze(
+        session,
+        AnalysisConfig {
+            tokenization: TokenizationPolicy::Off,
+            perf_diagnostics: false,
+        },
+    )
+    .expect("analysis")
+}
+
 pub(crate) fn analyze(
     mut session: NormalizedSession,
     config: AnalysisConfig,
@@ -250,7 +262,7 @@ fn derive_calls(
     let destination_estimates = &prepared.destination_estimates;
     let (cumulative_usages, usage_totals) = usage_rollup(&session.model_calls);
     let (call_economics, economics_summary) = if session.source.kind.uses_usage_only_economics() {
-        economics::derive_usage_only(&session.model_calls)
+        economics::derive_usage_only(&session.model_calls, session.source.kind)
     } else {
         let cache_prompt = match session.source.kind {
             Harness::Pi => economics::CachePrompt::Pi,

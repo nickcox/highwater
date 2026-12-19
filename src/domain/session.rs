@@ -173,6 +173,8 @@ pub(crate) struct ReportedUsage {
     /// Raw default-zero counters from an unsuccessful attempt, not measurements.
     /// Qualified accounting fields below remain absent when this is present.
     pub placeholder: Option<PlaceholderUsage>,
+    /// Codex and Copilot only: inclusive input with explicit reads, before zero defaults.
+    pub cache_share_input: Option<u64>,
     pub input: Option<u64>,
     /// The total input, including any cached part, when the source reports only the total
     /// (a VS Code Copilot session file). `input` and the cache counters are then unknown.
@@ -206,6 +208,14 @@ impl ReportedPrompt {
 }
 
 impl ReportedUsage {
+    /// Check a supplied total without requiring an optional output measurement.
+    pub(crate) fn consistent_total(input: u64, output: Option<u64>, total: u64) -> bool {
+        match output {
+            Some(output) => input.checked_add(output) == Some(total),
+            None => input <= total,
+        }
+    }
+
     pub(crate) fn prompt(&self) -> ReportedPrompt {
         let buckets = [self.input, self.cache_read, self.cache_write];
         if buckets.iter().all(Option::is_none) {

@@ -8807,7 +8807,7 @@ function Xg(e, t) {
 		e.displayName,
 		e.subagentType,
 		mg(e.startedAt)
-	].filter(Boolean).join(" · "), p = /* @__PURE__ */ P(() => t.indexed.analysis), m = /* @__PURE__ */ P(() => H(p).session), h = /* @__PURE__ */ P(() => H(p).tokenAnalysis), g = /* @__PURE__ */ P(() => H(p).userTurnStats), _ = /* @__PURE__ */ P(() => H(g) && `${Q(H(g).calls.count)} ${H(g).calls.count === 1 ? "turn" : "turns"}`), v = (e) => e?.toLocaleString("en-AU", { maximumFractionDigits: 2 }) ?? "Unavailable", y = /* @__PURE__ */ P(() => v(H(g)?.calls.average ?? null)), b = /* @__PURE__ */ P(() => H(p).economics), x = /* @__PURE__ */ P(() => H(p).modelCalls.length - H(m).reportedUsageCoverage.failedAttemptCalls), S = /* @__PURE__ */ P(() => H(m).source === "pi" && H(b).cacheReadRatio != null && H(b).cacheReadEligibleCalls < H(x)), ee = /* @__PURE__ */ P(() => [...new Set(H(p).modelCalls.map((e) => e.provider).filter(Boolean))].join(", ") || "Unknown"), C = /* @__PURE__ */ P(() => [...new Set(H(p).modelCalls.filter((e) => !e.usage.placeholder).map((e) => e.model).filter(Boolean))].join(", ") || "Unknown"), w = /* @__PURE__ */ P(() => H(h).itemEstimateCoverage), T = /* @__PURE__ */ P(() => xf(t.indexed)), E = /* @__PURE__ */ P(() => df(H(p))), D = /* @__PURE__ */ P(() => Of(H(b).costBasis, H(m).source)), te = /* @__PURE__ */ P(() => H(p).modelCalls.some((e) => e.economics.cacheWriteStatus === "notRetainedByPi")), O = /* @__PURE__ */ P(() => H(m).reconciliationComparableCalls > 0), k = /* @__PURE__ */ P(() => H(O) ? null : nf(t.indexed)), ne = /* @__PURE__ */ P(() => H(m).costSummary), A = /* @__PURE__ */ P(() => Kf(H(m).source, H(p).modelCalls)), re = /* @__PURE__ */ P(() => Yf(H(ne), H(A).estimated)), ie = /* @__PURE__ */ P(() => qf(H(re), H(ne).unknownCalls > 0)), ae = /* @__PURE__ */ P(() => Xf(H(ne))), oe = /* @__PURE__ */ P(() => H(ne).priceData), se = /* @__PURE__ */ P(() => H(m).reportedCostTotal === null ? null : ep(H(m).reportedCostCoverage)), ce = /* @__PURE__ */ P(() => H(m).reportedPromptTokens === null ? null : ep(H(m).reportedUsageCoverage));
+	].filter(Boolean).join(" · "), p = /* @__PURE__ */ P(() => t.indexed.analysis), m = /* @__PURE__ */ P(() => H(p).session), h = /* @__PURE__ */ P(() => H(p).tokenAnalysis), g = /* @__PURE__ */ P(() => H(p).userTurnStats), _ = /* @__PURE__ */ P(() => H(g) && `${Q(H(g).calls.count)} ${H(g).calls.count === 1 ? "turn" : "turns"}`), v = (e) => e?.toLocaleString("en-AU", { maximumFractionDigits: 2 }) ?? "Unavailable", y = /* @__PURE__ */ P(() => v(H(g)?.calls.average ?? null)), b = /* @__PURE__ */ P(() => H(p).economics), x = /* @__PURE__ */ P(() => H(p).modelCalls.length - H(m).reportedUsageCoverage.failedAttemptCalls), S = /* @__PURE__ */ P(() => H(b).cacheReadRatio != null && H(b).cacheReadEligibleCalls < H(x)), ee = /* @__PURE__ */ P(() => [...new Set(H(p).modelCalls.map((e) => e.provider).filter(Boolean))].join(", ") || "Unknown"), C = /* @__PURE__ */ P(() => [...new Set(H(p).modelCalls.filter((e) => !e.usage.placeholder).map((e) => e.model).filter(Boolean))].join(", ") || "Unknown"), w = /* @__PURE__ */ P(() => H(h).itemEstimateCoverage), T = /* @__PURE__ */ P(() => xf(t.indexed)), E = /* @__PURE__ */ P(() => df(H(p))), D = /* @__PURE__ */ P(() => Of(H(b).costBasis, H(m).source)), te = /* @__PURE__ */ P(() => H(p).modelCalls.some((e) => e.economics.cacheWriteStatus === "notRetainedByPi")), O = /* @__PURE__ */ P(() => H(m).reconciliationComparableCalls > 0), k = /* @__PURE__ */ P(() => H(O) ? null : nf(t.indexed)), ne = /* @__PURE__ */ P(() => H(m).costSummary), A = /* @__PURE__ */ P(() => Kf(H(m).source, H(p).modelCalls)), re = /* @__PURE__ */ P(() => Yf(H(ne), H(A).estimated)), ie = /* @__PURE__ */ P(() => qf(H(re), H(ne).unknownCalls > 0)), ae = /* @__PURE__ */ P(() => Xf(H(ne))), oe = /* @__PURE__ */ P(() => H(ne).priceData), se = /* @__PURE__ */ P(() => H(m).reportedCostTotal === null ? null : ep(H(m).reportedCostCoverage)), ce = /* @__PURE__ */ P(() => H(m).reportedPromptTokens === null ? null : ep(H(m).reportedUsageCoverage));
 	var le = Jg(), ue = L(le), de = (e) => {
 		var t = xg(), n = L(t), i = z(n), a = B(n, 2), o = z(a), s = B(a, 2), c = z(s), l = B(s, 2);
 		r(l), M(t), V((e, t) => {
@@ -8907,23 +8907,22 @@ function Xg(e, t) {
 		id: "cache-read-share-note",
 		label: "About cache-read share",
 		children: (e, t) => {
-			var n = pa(), r = R(n), i = (e) => {
-				var t = fa();
-				V((e) => K(t, `Cache reads as a share of input tokens, including cache writes. Only calls with
-                    all three recorded input counters qualify. Calls included: ${e ?? ""}.`), [() => ic(H(b).cacheReadEligibleCalls, H(p).modelCalls.length)]), G(e, t);
-			}, a = (e) => {
-				var t = fa();
-				V((e) => K(t, `Cache reads as a share of input tokens on included calls. Calls included:
-                    ${e ?? ""}
-                    (excluding failed placeholders). Partial means some calls were excluded because their
-                    provider or API is unsupported, or their counters are incomplete or inconsistent.`), [() => ic(H(b).cacheReadEligibleCalls, H(x))]), G(e, t);
+			be();
+			var n = _g(), r = R(n), i = B(r), a = (e) => {
+				G(e, fa("Only calls with all three recorded input counters qualify."));
 			}, o = (e) => {
-				var t = fa();
-				V((e) => K(t, `The share of input tokens read from the provider's cache, over the ${e ?? ""} calls with complete usage.`), [() => ic(H(b).cacheReadEligibleCalls, H(p).modelCalls.length)]), G(e, t);
+				G(e, fa("The provider and API must also be supported."));
+			}, s = (e) => {
+				G(e, fa("Only matched traces record cache reads, not session totals."));
+			}, c = (e) => {
+				G(e, fa("Calls with positive cache writes are excluded."));
 			};
-			q(r, (e) => {
-				H(m).source === "opencode" ? e(i) : H(m).source === "pi" ? e(a, 1) : e(o, -1);
-			}), G(e, n);
+			q(i, (e) => {
+				H(m).source === "opencode" ? e(a) : H(m).source === "pi" ? e(o, 1) : H(m).source === "vscode-copilot" ? e(s, 2) : H(m).source === "codex" && e(c, 3);
+			}), V((e) => K(r, `Cache reads as a share of input tokens, including cache writes. Calls included:
+                  ${e ?? ""}. Failed
+                  placeholders don’t count. Partial means some other calls lacked usable
+                  measurements. `), [() => ic(H(b).cacheReadEligibleCalls, H(x))]), G(e, n);
 		},
 		$$slots: { default: !0 }
 	}), M(N);
@@ -9151,7 +9150,7 @@ function Xg(e, t) {
 	}, [
 		() => Z(H(m).reportedPromptTokens),
 		() => Z(H(m).reportedCompletionTokens),
-		() => H(m).source === "pi" && H(b).cacheReadRatio === 0 ? "0%" : $s(H(b).cacheReadRatio),
+		() => H(b).cacheReadRatio === 0 ? "0%" : $s(H(b).cacheReadRatio),
 		() => Pf(H(m).source),
 		() => Q(H(p).compactions.length),
 		() => Q(H(b).usageCompleteness.complete),

@@ -223,6 +223,9 @@ fn traced_usage(call: &TraceCall) -> ReportedUsage {
     let (input, cache_read, cache_write) =
         input_buckets(call.input, call.cache_read, call.cache_write);
     ReportedUsage {
+        cache_share_input: call.input.filter(|_| {
+            input.is_some() && call.cache_read.is_some() && !call.invalid_cache_share_counters
+        }),
         input,
         cache_read,
         cache_write,

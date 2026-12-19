@@ -71,9 +71,7 @@
     analysis.modelCalls.length - session.reportedUsageCoverage.failedAttemptCalls,
   );
   let partialCacheShare = $derived(
-    session.source === 'pi' &&
-      economics.cacheReadRatio != null &&
-      economics.cacheReadEligibleCalls < nonPlaceholderCalls,
+    economics.cacheReadRatio != null && economics.cacheReadEligibleCalls < nonPlaceholderCalls,
   );
   let providers = $derived(
     [...new Set(analysis.modelCalls.map((call) => call.provider).filter(Boolean))].join(', ') ||
@@ -232,27 +230,23 @@
                   id="cache-read-share-note"
                   label="About cache-read share"
                 >
+                  Cache reads as a share of input tokens, including cache writes. Calls included:
+                  {coverageLabel(economics.cacheReadEligibleCalls, nonPlaceholderCalls)}. Failed
+                  placeholders don’t count. Partial means some other calls lacked usable
+                  measurements.
                   {#if session.source === 'opencode'}
-                    Cache reads as a share of input tokens, including cache writes. Only calls with
-                    all three recorded input counters qualify. Calls included: {coverageLabel(
-                      economics.cacheReadEligibleCalls,
-                      analysis.modelCalls.length,
-                    )}.
+                    Only calls with all three recorded input counters qualify.
                   {:else if session.source === 'pi'}
-                    Cache reads as a share of input tokens on included calls. Calls included:
-                    {coverageLabel(economics.cacheReadEligibleCalls, nonPlaceholderCalls)}
-                    (excluding failed placeholders). Partial means some calls were excluded because their
-                    provider or API is unsupported, or their counters are incomplete or inconsistent.
-                  {:else}
-                    The share of input tokens read from the provider's cache, over the {coverageLabel(
-                      economics.cacheReadEligibleCalls,
-                      analysis.modelCalls.length,
-                    )} calls with complete usage.
+                    The provider and API must also be supported.
+                  {:else if session.source === 'vscode-copilot'}
+                    Only matched traces record cache reads, not session totals.
+                  {:else if session.source === 'codex'}
+                    Calls with positive cache writes are excluded.
                   {/if}
                 </InfoPopover>
               </dt>
               <dd>
-                {session.source === 'pi' && economics.cacheReadRatio === 0
+                {economics.cacheReadRatio === 0
                   ? '0%'
                   : formatPercent(economics.cacheReadRatio)}{partialCacheShare ? ' · Partial' : ''}
               </dd>

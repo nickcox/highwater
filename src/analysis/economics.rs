@@ -4,7 +4,7 @@ use crate::{
         CallEconomics, EconomicsCompleteness, EconomicsCostBasis, EconomicsSummary,
     },
     domain::{
-        CostBasis, ModelTarget, NormalizedModelCall, ReportedCost, ReportedUsage,
+        CostBasis, Harness, ModelTarget, NormalizedModelCall, ReportedCost, ReportedUsage,
         MAX_SAFE_JSON_INTEGER,
     },
 };
@@ -144,6 +144,7 @@ pub(super) enum CachePrompt {
     Policy,
     Pi,
     OpenCodeRecorded,
+    Inclusive,
 }
 
 pub(super) fn derive_with_cost_basis(
@@ -169,8 +170,13 @@ pub(super) fn derive_with_cost_basis(
 /// supplies cost components, as Copilot app and CLI do.
 pub(crate) fn derive_usage_only(
     calls: &[NormalizedModelCall],
+    source: Harness,
 ) -> (Vec<CallEconomics>, EconomicsSummary) {
-    derive_calls(calls, CostBasis::Unknown, CachePrompt::Policy, |call| {
+    let prompt = match source {
+        Harness::Codex | Harness::Copilot | Harness::VsCodeCopilot => CachePrompt::Inclusive,
+        _ => CachePrompt::Policy,
+    };
+    derive_calls(calls, CostBasis::Unknown, prompt, |call| {
         let policy = match (call.target.provider.as_deref(), call.target.api.as_deref()) {
             (Some("github-copilot"), Some("anthropic-messages")) => {
                 Some(Policy::GithubCopilotMessages)
@@ -256,8 +262,10 @@ fn derive_calls(
             policy_ids.insert(policy_id.to_owned());
         }
 
-        // OpenCode records separate input buckets but no API for per-call policies.
         let prompt = match cache_prompt {
+            CachePrompt::Inclusive if super::reached_a_model(call) => {
+                call.reported_usage.cache_share_input
+            }
             CachePrompt::OpenCodeRecorded if super::reached_a_model(call) => {
                 call.reported_usage.prompt().total()
             }
@@ -750,7 +758,7 @@ mod tests {
             output: Some(1_621),
             ..ReportedUsage::default()
         };
-        let (derived, _) = derive_usage_only(std::slice::from_ref(&call));
+        let (derived, _) = derive_usage_only(std::slice::from_ref(&call), Harness::Copilot);
         assert_eq!(
             derived[0].policy_id.as_deref(),
             Some("github-copilot-messages-cache-v1")
@@ -759,7 +767,7 @@ mod tests {
         let (pi, _) = derive(std::slice::from_ref(&call));
         assert_eq!(pi[0].policy_id, None);
         call.target.api = None;
-        let (derived, _) = derive_usage_only(std::slice::from_ref(&call));
+        let (derived, _) = derive_usage_only(std::slice::from_ref(&call), Harness::Copilot);
         assert_eq!(derived[0].policy_id, None);
         assert_eq!(
             derived[0].cost_completeness,
@@ -778,7 +786,7 @@ mod tests {
         .unwrap()
         .session
         .model_calls;
-        let (derived, summary) = derive_usage_only(&calls);
+        let (derived, summary) = derive_usage_only(&calls, Harness::ClaudeCode);
         let second = &derived[1];
         assert_eq!(
             second.policy_id.as_deref(),

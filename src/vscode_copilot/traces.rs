@@ -80,6 +80,7 @@ pub(crate) struct TraceCall {
     pub input: Option<u64>,
     pub cache_read: Option<u64>,
     pub cache_write: Option<u64>,
+    pub invalid_cache_share_counters: bool,
     pub output: Option<u64>,
     pub reasoning: Option<u64>,
     pub finish_reason: Option<String>,
@@ -203,6 +204,7 @@ fn read(
             }
             continue;
         }
+        let output = row.get(7)?;
         calls.push(TraceCall {
             span_id,
             retry: row.get::<_, Option<String>>(4)?.as_deref() == Some(AGENTS[1]),
@@ -210,7 +212,8 @@ fn read(
             ended_at_ms: instant(row.get(2)?),
             model: row.get(5)?,
             input: counter(row.get(6)?),
-            output: counter(row.get(7)?),
+            output: counter(output),
+            invalid_cache_share_counters: output.is_some() && counter(output).is_none(),
             cache_read: counter(row.get(8)?),
             reasoning: counter(row.get(9)?),
             ..TraceCall::default()
@@ -270,8 +273,11 @@ fn attributes<'a>(
             std::iter::once(span).chain(keys.iter().copied()),
         ))?;
         while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
             if let Some(value) = row.get::<_, Option<String>>(1)? {
-                values.insert(row.get(0)?, value);
+                values.insert(key, value);
+            } else if key == "gen_ai.usage.cache_creation.input_tokens" {
+                values.insert(key, String::new());
             }
         }
         output.insert(span.to_owned(), values);
@@ -303,6 +309,9 @@ fn apply_attributes(call: &mut TraceCall, values: &HashMap<String, String>) {
         .get("gen_ai.usage.cache_creation.input_tokens")
         .and_then(|value| value.parse().ok())
         .filter(|value| *value <= MAX_SAFE_JSON_INTEGER);
+    call.invalid_cache_share_counters |= values
+        .contains_key("gen_ai.usage.cache_creation.input_tokens")
+        && call.cache_write.is_none();
     call.api = json("copilot_chat.request.shape").and_then(|shape| {
         match shape.get("api").and_then(Value::as_str) {
             Some("responses") => Some("openai-responses".into()),

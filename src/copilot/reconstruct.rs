@@ -1139,13 +1139,25 @@ fn nano_aiu_usd(nano: f64) -> Option<f64> {
 /// `inputTokens` is the whole input, including cache reads and writes. For the Responses
 /// API, `outputTokens` includes reasoning; for the others it is not known.
 fn reported_usage(usage: &Value, api: Option<&str>) -> ReportedUsage {
-    let (input, cache_read, cache_write) = input_buckets(
-        count(usage, "inputTokens"),
-        count(usage, "cacheReadTokens"),
-        count(usage, "cacheWriteTokens"),
-    );
+    let inclusive = count(usage, "inputTokens");
+    let reads = count(usage, "cacheReadTokens");
+    let writes = count(usage, "cacheWriteTokens");
+    let (input, cache_read, cache_write) = input_buckets(inclusive, reads, writes);
     let output = count(usage, "outputTokens");
+    let cache_share_input = inclusive.filter(|&total_input| {
+        input.is_some()
+            && reads.is_some()
+            && (usage.get("cacheWriteTokens").is_none() || writes.is_some())
+            && (usage.get("outputTokens").is_none() || output.is_some())
+            // We don't require totalTokens. If present, conservatively assume it covers
+            // at least input and equals input plus output when output is recorded.
+            && (usage.get("totalTokens").is_none()
+                || count(usage, "totalTokens").is_some_and(|total| {
+                    ReportedUsage::consistent_total(total_input, output, total)
+                }))
+    });
     ReportedUsage {
+        cache_share_input,
         placeholder: None,
         input,
         input_total: None,
