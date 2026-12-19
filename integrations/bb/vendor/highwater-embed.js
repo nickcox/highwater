@@ -12028,11 +12028,12 @@ function z2(e, t) {
 	}))), Et = /* @__PURE__ */ P(() => t.indexed.analysis.displayWeightUnit === "unavailable" ? "structural placeholder stack weight (token geometry unavailable)" : nc(t.indexed.analysis.displayWeightUnit)), Dt = /* @__PURE__ */ P(() => H(se) === "session" ? `Session-wide scale in ${H(Et)}. Ribbon heights remain comparable across the session.` : `${H(ft).visibleCallCount} visible call markers in ${H(Et)}. Viewport edges are interpolated where needed; ribbon heights change as you pan or zoom.`), Ot = /* @__PURE__ */ P(() => `Vertical axis. ${H(Dt)} Tick values: ${H(wt).map(N_).join(", ")}.`), kt = /* @__PURE__ */ P(() => (t.indexed.analysis.turns ?? []).flatMap((e) => {
 		let t = H(lt).columns.findIndex((t) => t.callIndex === e.firstCall), n = H(lt).columns.findIndex((t) => t.callIndex === e.lastCall);
 		if (t < 0 || n < 0) return [];
-		let r = H(lt).columns[t].x, i = H(lt).columns[n].x;
+		let r = H(lt).columns[t].x, i = H(lt).columns[n].x, a = H(lt).columns[n + 1]?.x;
 		return [{
 			turn: e,
 			start: r,
-			right: n + 1 < H(lt).columns.length ? H(lt).columns[n + 1].x : i + Math.min(N.right, n > 0 ? (i - H(lt).columns[n - 1].x) / 2 : N.right)
+			shadeEnd: a ?? Math.max(i, r + 12),
+			nextBoundary: a
 		}];
 	})), At = /* @__PURE__ */ P(() => u() === null ? null : H(kt).find(({ turn: e }) => u() >= e.firstCall && u() <= e.lastCall) ?? null), jt = /* @__PURE__ */ P(() => X1(H(kt).map((e) => e.start), H(at), H(ot), 3) ? H(kt) : H(At) ? [H(At)] : []), Mt = /* @__PURE__ */ P(() => H(jt).map((e, t) => {
 		let n = H(jt)[t - 1], r = H(jt)[t + 1];
@@ -12657,7 +12658,7 @@ function z2(e, t) {
 	var Zr = L(Xr), Qr = (e) => {
 		var t = h2();
 		V(() => {
-			Y(t, "x", H(At).start), Y(t, "y", 500 - N.bottom), Y(t, "width", H(At).right - H(At).start), Y(t, "height", N.bottom - 11);
+			Y(t, "x", H(At).start), Y(t, "y", 500 - N.bottom), Y(t, "width", H(At).shadeEnd - H(At).start), Y(t, "height", N.bottom - 11);
 		}), G(e, t);
 	};
 	q(Zr, (e) => {
@@ -12748,7 +12749,7 @@ function z2(e, t) {
 	});
 	var ui = B(ci), di = (e) => {
 		var t = pa();
-		J(R(t), 17, () => [H(At).start, H(At).right], Na, (e, t) => {
+		J(R(t), 17, () => [H(At).start, H(At).nextBoundary], Na, (e, t) => {
 			var n = pa(), r = R(n), i = (e) => {
 				var n = T2();
 				V(() => {
@@ -12756,7 +12757,7 @@ function z2(e, t) {
 				}), G(e, n);
 			};
 			q(r, (e) => {
-				H(t) <= H(Je) - N.right && e(i);
+				H(t) !== void 0 && e(i);
 			}), G(e, n);
 		}), G(e, t);
 	};

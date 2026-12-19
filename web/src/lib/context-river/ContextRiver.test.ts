@@ -1687,6 +1687,43 @@ describe('River turn marks', () => {
     expect(view.container.querySelectorAll('.turn-shading')).toHaveLength(0);
     expect(view.container.querySelectorAll('.turn-edge')).toHaveLength(0);
   });
+  it.each([
+    { gap: 40, firstCall: 2, expectedWidth: 80 },
+    { gap: 6, firstCall: 2, expectedWidth: 12 },
+    { gap: 4, firstCall: 2, expectedWidth: 12 },
+    { gap: 40, firstCall: 4, expectedWidth: 12 },
+  ])(
+    'shades the unfinished final turn from call $firstCall at $gap px per call',
+    ({ gap, firstCall, expectedWidth }) => {
+      const analysis = testAnalysis();
+      const left = 42;
+      riverClientWidth = left + 3 * gap + 24;
+      analysis.turns = [
+        {
+          firstCall,
+          lastCall: 4,
+          prompt: 'Current turn',
+          durationMs: null,
+          status: 'unfinished',
+          combinedCalls: false,
+        },
+      ];
+      const view = render(ContextRiver, {
+        props: {
+          indexed: indexTestAnalysis(analysis),
+          pinnedCallIndex: firstCall === 4 ? 4 : 3,
+          ...callbacks(),
+        },
+      });
+      const shading = view.container.querySelector('.turn-shading')!;
+      const start = left + (firstCall - 1) * gap;
+      expect(Number(shading.getAttribute('x'))).toBeCloseTo(start);
+      expect(Number(shading.getAttribute('width'))).toBeCloseTo(expectedWidth);
+      const edges = [...view.container.querySelectorAll('.turn-edge')];
+      expect(edges).toHaveLength(1);
+      expect(Number(edges[0].getAttribute('x1'))).toBeCloseTo(start);
+    },
+  );
   it('hides every turn start while any two in view are too close together', () => {
     riverClientWidth = 70;
     const analysis = testAnalysis();

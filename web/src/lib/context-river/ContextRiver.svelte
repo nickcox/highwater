@@ -236,6 +236,7 @@
   const geometryWidth = 960;
   const condensedTargetSpacing = 52;
   const turnTickMinimumGap = 3;
+  const finalTurnMinimumWidthPx = 12;
   const dragThreshold = 7;
   const zoomMultiplier = 1.5;
   const wheelZoomSensitivity = 0.0035;
@@ -411,15 +412,12 @@
       const first = river.columns.findIndex((column) => column.callIndex === turn.firstCall);
       const last = river.columns.findIndex((column) => column.callIndex === turn.lastCall);
       if (first < 0 || last < 0) return [];
-      // Extend the final turn into the right margin so a one-call turn at the edge remains visible.
       const start = river.columns[first].x;
       const end = river.columns[last].x;
-      const right =
-        last + 1 < river.columns.length
-          ? river.columns[last + 1].x
-          : end +
-            Math.min(margin.right, last > 0 ? (end - river.columns[last - 1].x) / 2 : margin.right);
-      return [{ turn, start, right }];
+      const nextBoundary = river.columns[last + 1]?.x;
+      // Only narrow final turns need extra shading in the right margin.
+      const shadeEnd = nextBoundary ?? Math.max(end, start + finalTurnMinimumWidthPx);
+      return [{ turn, start, shadeEnd, nextBoundary }];
     }),
   );
   let pinnedTurnRegion = $derived(
@@ -1832,7 +1830,7 @@
               class="turn-shading"
               x={pinnedTurnRegion.start}
               y={height - margin.bottom}
-              width={pinnedTurnRegion.right - pinnedTurnRegion.start}
+              width={pinnedTurnRegion.shadeEnd - pinnedTurnRegion.start}
               height={margin.bottom - 11}
             />
           {/if}
@@ -1939,8 +1937,8 @@
             />
           {/if}
           {#if pinnedTurnRegion}
-            {#each [pinnedTurnRegion.start, pinnedTurnRegion.right] as x, index (index)}
-              {#if x <= width - margin.right}<line
+            {#each [pinnedTurnRegion.start, pinnedTurnRegion.nextBoundary] as x, index (index)}
+              {#if x !== undefined}<line
                   class="turn-edge"
                   x1={x}
                   x2={x}
