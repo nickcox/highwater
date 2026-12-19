@@ -268,7 +268,10 @@ describe('live production Rust -> indexAnalysis contract', () => {
     expect(a.modelCalls[4].economics.usageCompleteness).toBe('partial');
     expect(a.modelCalls[5].economics.usageCompleteness).toBe('missing');
     expect(a.modelCalls[6].economics.usageCompleteness).toBe('unsupported');
-    expect(a.economics.cacheReadPromptTokens).toBe(113378);
+    expect(a.economics.cacheReadEligibleCalls).toBe(5);
+    expect(a.economics.cacheReadPromptTokens).toBe(113391);
+    expect(a.economics.cacheReadTokens).toBe(56492);
+    expect(a.economics.cacheReadRatio).toBe(56492 / 113391);
   });
   it.each([
     ['cost-recorded', 'recorded', 'recordedCost', 'perToken', false],
@@ -485,7 +488,7 @@ describe('live production Rust -> indexAnalysis contract', () => {
 
   it('records Rust-side rejection and current versions instead of sending bad successes to TS', () => {
     expect(manifest.schemaVersion).toBe(ANALYSIS_SCHEMA_VERSION);
-    expect(manifest.outputVersion).toBe(14);
+    expect(manifest.outputVersion).toBe(15);
     for (const sample of manifest.cases) {
       expect(output(sample.name).session).not.toHaveProperty('harnessSessionCost');
     }

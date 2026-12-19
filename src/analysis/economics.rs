@@ -142,6 +142,7 @@ pub(crate) fn derive(calls: &[NormalizedModelCall]) -> (Vec<CallEconomics>, Econ
 
 pub(super) enum CachePrompt {
     Policy,
+    Pi,
     OpenCodeRecorded,
 }
 
@@ -196,6 +197,41 @@ pub(crate) fn derive_usage_only(
     })
 }
 
+// Pi 1.10.0's built-in Completions adapter subtracts both cache buckets from input.
+// Compaction calls inherit a target, so their adapter is unknown.
+fn pi_completions_prompt(call: &NormalizedModelCall) -> Option<u64> {
+    if !super::reached_a_model(call)
+        || call.stop_reason.as_deref() == Some("compaction-call")
+        || !matches!(
+            call.target.provider.as_deref(),
+            Some("openrouter" | "github-copilot")
+        )
+        || call.target.api.as_deref() != Some("openai-completions")
+    {
+        return None;
+    }
+    let usage = &call.reported_usage;
+    let writes = usage.cache_write?;
+    let prompt = usage.prompt().total()?;
+    if usage.cache_write_1h.is_some_and(|hour| hour > writes) {
+        return None;
+    }
+    // Output includes reasoning. Without output, reasoning still gives a lower bound.
+    let reasoning = usage.reasoning.unwrap_or(0);
+    let output = usage.output.unwrap_or(reasoning);
+    let minimum = checked_safe_add(Some(prompt), output)?;
+    if reasoning > output
+        || usage.total_tokens.is_some_and(|total| {
+            total > MAX_SAFE_JSON_INTEGER
+                || total < minimum
+                || (usage.output.is_some() && total != minimum)
+        })
+    {
+        return None;
+    }
+    Some(prompt)
+}
+
 fn derive_calls(
     calls: &[NormalizedModelCall],
     cost_basis: CostBasis,
@@ -225,11 +261,12 @@ fn derive_calls(
             CachePrompt::OpenCodeRecorded if super::reached_a_model(call) => {
                 call.reported_usage.prompt().total()
             }
-            CachePrompt::Policy
+            CachePrompt::Policy | CachePrompt::Pi
                 if derived.usage_completeness == EconomicsCompleteness::Complete =>
             {
                 derived.prompt_tokens
             }
+            CachePrompt::Pi => pi_completions_prompt(call),
             _ => None,
         };
         if let (Some(prompt), Some(read)) = (prompt, call.reported_usage.cache_read) {
@@ -1048,6 +1085,106 @@ mod tests {
         assert_eq!(measured_zero.cache_read_prompt_tokens, Some(0));
         assert_eq!(measured_zero.cache_read_tokens, Some(0));
         assert_eq!(measured_zero.cache_read_ratio, None);
+    }
+
+    #[test]
+    fn pi_cache_share_rejects_aliases_even_when_totals_match() {
+        let calls = fixture_calls();
+        let mut mixed = vec![calls[2].clone()];
+        mixed[0].reported_usage.cache_read = Some(0);
+        mixed[0].reported_usage.cache_write = None;
+        mixed[0].reported_usage.total_tokens = Some(905);
+        for alias in ["custom", "openrouter-local", "GitHub-Copilot"] {
+            let mut call = calls[5].clone();
+            call.target.provider = Some(alias.into());
+            mixed.push(call);
+        }
+        let summary = |calls: &[NormalizedModelCall]| {
+            derive_with_cost_basis(calls, CostBasis::PiModelRates, CachePrompt::Pi).1
+        };
+        assert_eq!(summary(&mixed[1..]).cache_read_ratio, None);
+        let partial = summary(&mixed);
+        assert_eq!(partial.cache_read_eligible_calls, 1);
+        assert_eq!(partial.cache_read_ratio, Some(0.0));
+        mixed[0].reported_usage.cache_write = Some(1);
+        assert_eq!(summary(&mixed).cache_read_eligible_calls, 0);
+    }
+
+    #[test]
+    fn pi_completions_distinguish_placeholders_zero_and_unsafe_session_sums() {
+        let summary = |calls: &[NormalizedModelCall]| {
+            derive_with_cost_basis(calls, CostBasis::PiModelRates, CachePrompt::Pi).1
+        };
+        let mut call = fixture_calls()[5].clone();
+        call.reported_usage = ReportedUsage {
+            input: Some(0),
+            cache_read: Some(0),
+            cache_write: Some(0),
+            ..Default::default()
+        };
+        let zero = summary(std::slice::from_ref(&call));
+        assert_eq!(zero.cache_read_eligible_calls, 1);
+        assert_eq!(zero.cache_read_ratio, None);
+        let mut placeholder = call.clone();
+        placeholder.reported_usage.placeholder = Some(crate::domain::PlaceholderUsage {
+            cache_write_1h: None,
+            reasoning: None,
+            cost: ReportedCost::default(),
+        });
+        assert_eq!(summary(&[placeholder]).cache_read_eligible_calls, 0);
+        call.reported_usage.input = Some(MAX_SAFE_JSON_INTEGER);
+        let overflow = summary(&[call.clone(), call]);
+        assert_eq!(overflow.cache_read_eligible_calls, 2);
+        assert_eq!(overflow.cache_read_prompt_tokens, None);
+        assert_eq!(overflow.cache_read_ratio, None);
+    }
+
+    #[test]
+    fn pi_completions_require_consistent_measured_input_buckets() {
+        let mut call = fixture_calls()[5].clone();
+        call.reported_usage = ReportedUsage {
+            input: Some(30),
+            cache_read: Some(10),
+            cache_write: Some(5),
+            ..Default::default()
+        };
+        let summary = derive_with_cost_basis(
+            std::slice::from_ref(&call),
+            CostBasis::PiModelRates,
+            CachePrompt::Pi,
+        )
+        .1;
+        assert_eq!(summary.cache_read_ratio, Some(10.0 / 45.0));
+        let invalid: &[fn(&mut ReportedUsage)] = &[
+            |u| u.input = None,
+            |u| u.cache_read = None,
+            |u| u.cache_write = None,
+            |u| u.cache_write_1h = Some(6),
+            |u| u.total_tokens = Some(44),
+            |u| {
+                u.output = Some(2);
+                u.total_tokens = Some(48);
+            },
+            |u| {
+                u.reasoning = Some(2);
+                u.output = Some(1);
+            },
+            |u| {
+                u.reasoning = Some(2);
+                u.total_tokens = Some(46);
+            },
+            |u| u.input = Some(MAX_SAFE_JSON_INTEGER),
+            |u| u.output = Some(MAX_SAFE_JSON_INTEGER),
+        ];
+        for change in invalid {
+            let mut bad = call.clone();
+            change(&mut bad.reported_usage);
+            assert_eq!(pi_completions_prompt(&bad), None);
+        }
+        call.reported_usage.total_tokens = Some(47);
+        assert_eq!(pi_completions_prompt(&call), Some(45));
+        call.stop_reason = Some("compaction-call".into());
+        assert_eq!(pi_completions_prompt(&call), None);
     }
 
     #[test]

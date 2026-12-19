@@ -51,6 +51,14 @@ Pi records each response's usage (`input`, `output`, `cacheRead`, `cacheWrite`, 
 
 `startedAtMs` is the assistant message's `timestamp` and `recordedAtMs` the entry's. For Pi's built-in APIs, a positive interval between them gives an approximate duration (basis `pi-message-timestamps`) and output rate; see the [analysis API](../data-semantics.md#analysis-api).
 
+### Cache-read share
+
+In **Session details**, Highwater divides total cache reads by total prompt tokens over the same included calls. **Partial** means the percentage covers fewer than all calls after excluding failed-attempt placeholders. The information popover shows both counts. Zero reads over positive input gives 0%. The share is **Unknown** if no calls qualify, the denominator is zero or the sums exceed the safe integer range.
+
+The summary uses complete per-call cache policies, including those that need only two counters. It also accepts exactly `openrouter` and `github-copilot` with `openai-completions`. For these two routes only, it adds `input + cacheRead + cacheWrite` and requires all three counters. It excludes inferred compaction targets and rejects inconsistent counters, such as one-hour writes above total writes or a total that cannot accommodate the prompt and reasoning. When both output and total are present, prompt plus output must equal total. Neither field is required. These additional calls still have no per-call cache policy or chart ratio.
+
+In `@earendil-works/pi-ai` 1.10.0, `dist/providers/openrouter.js` and `dist/providers/github-copilot.js` use the built-in adapter in `dist/api/openai-completions.js`. It subtracts reads and writes from inclusive prompt tokens, clamps input at zero and recalculates the total. Matching totals therefore cannot establish how a custom provider counts tokens. Highwater excludes other unaudited combinations and custom aliases. Session format v3 does not identify the adapter version or reveal whether an extension replaced a built-in adapter. Pi can also default absent upstream counters to zero, so recorded zeros need not be upstream measurements.
+
 ## System context
 
 Pi records its system instructions and tool declarations, including later changes to them: changed sections, tools added or removed, and the state saved at each compaction. Highwater replays these into a separate version of the system prompt and of each tool definition for each call. They appear in the River and Composition, but are never counted twice and are never drawn as sources of a compaction summary. Cumulative Composition counts each version only at the calls where it was present, so an old and a new version are never added together for the same call. Versions of the system prompt, and of a tool definition with the same name, are linked as versions of one item when one starts after the previous one ends. The browser works this out, and it changes no estimate or total.

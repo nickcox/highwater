@@ -67,6 +67,14 @@
     value?.toLocaleString('en-AU', { maximumFractionDigits: 2 }) ?? 'Unavailable';
   let averageCalls = $derived(calls(stats?.calls.average ?? null));
   let economics = $derived(analysis.economics);
+  let nonPlaceholderCalls = $derived(
+    analysis.modelCalls.length - session.reportedUsageCoverage.failedAttemptCalls,
+  );
+  let partialCacheShare = $derived(
+    session.source === 'pi' &&
+      economics.cacheReadRatio != null &&
+      economics.cacheReadEligibleCalls < nonPlaceholderCalls,
+  );
   let providers = $derived(
     [...new Set(analysis.modelCalls.map((call) => call.provider).filter(Boolean))].join(', ') ||
       'Unknown',
@@ -230,6 +238,11 @@
                       economics.cacheReadEligibleCalls,
                       analysis.modelCalls.length,
                     )}.
+                  {:else if session.source === 'pi'}
+                    Cache reads as a share of input tokens on included calls. Calls included:
+                    {coverageLabel(economics.cacheReadEligibleCalls, nonPlaceholderCalls)}
+                    (excluding failed placeholders). Partial means some calls were excluded because their
+                    provider or API is unsupported, or their counters are incomplete or inconsistent.
                   {:else}
                     The share of input tokens read from the provider's cache, over the {coverageLabel(
                       economics.cacheReadEligibleCalls,
@@ -238,7 +251,11 @@
                   {/if}
                 </InfoPopover>
               </dt>
-              <dd>{formatPercent(economics.cacheReadRatio)}</dd>
+              <dd>
+                {session.source === 'pi' && economics.cacheReadRatio === 0
+                  ? '0%'
+                  : formatPercent(economics.cacheReadRatio)}{partialCacheShare ? ' · Partial' : ''}
+              </dd>
             </div>
           </dl>
         </section>

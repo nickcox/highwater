@@ -144,7 +144,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (14), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (15), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -167,6 +167,8 @@ Analysis output version 11 sorts OpenCode's `contextItems` by first call and the
 Analysis output version 12 adds `session.recordsCostComponents` and, where supported, `session.callTimingBasis`. Schema version 1, existing analysis fields and the session catalogue are unchanged.
 
 Analysis output version 13 adds `userTurnStats` to the analysis. The public schema remains at version 1.
+
+Analysis output version 15 includes two additional [Pi Completions routes](sources/pi.md#cache-read-share) in the session cache-read totals, coverage and share. The public schema is unchanged.
 
 Analysis output version 14 fills in the existing session cache-read totals, coverage and share for [OpenCode](sources/opencode.md) from recorded input counters. Per-call economics and the public schema are unchanged.
 
@@ -193,6 +195,8 @@ A cache policy says how a provider's usage counters add up to the prompt, so the
 - **Claude Code** calls use `anthropic-messages-cache-v1`: prompt tokens are uncached input + cache reads + cache writes. Pi's rules for recorded cost components don't apply, because Claude Code records no cost.
 - **GitHub Copilot's `openai-responses` route** adds the uncached input, cache read and cache write counters to get prompt tokens. If any counter is missing, the usage is incomplete. A call with a recorded prompt of zero has no ratios. Pi's cost components, worked out from its configured rates, are shown when all of them are recorded.
 - **Direct OpenAI** policies only need the uncached input and cache read counters to calculate prompt tokens. They mark cache writes as unreported for Completions or as not retained by Pi for Responses. A positive cache write count makes the call unsupported by these policies.
+
+[Pi's session cache-read share](sources/pi.md#cache-read-share) can include OpenRouter and GitHub Copilot Completions calls even though their per-call economics remain unsupported. This does not change chart ratios, discontinuities or pricing.
 
 Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and may not hold for other versions.
 

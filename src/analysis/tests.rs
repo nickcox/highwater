@@ -98,6 +98,35 @@ fn inconsistent_placeholder_evidence_is_rejected_before_projection() {
 }
 
 #[test]
+fn pi_cache_share_includes_verified_completions_only_in_the_summary() {
+    for (fixture, index, count, reads, prompt) in [
+        ("economics-policies", 5, 6, 430, 3120),
+        ("copilot-economics", 6, 5, 56492, 113391),
+    ] {
+        let path = format!("fixtures/pi/{fixture}.jsonl");
+        let session = crate::pi::parse_path_with_stats(std::path::Path::new(&path))
+            .unwrap()
+            .0;
+        let analysis = analyze(
+            session,
+            AnalysisConfig {
+                tokenization: TokenizationPolicy::Auto,
+                perf_diagnostics: false,
+            },
+        )
+        .unwrap();
+        let summary = analysis.economics;
+        assert_eq!(summary.cache_read_eligible_calls, count);
+        assert_eq!(summary.cache_read_tokens, Some(reads));
+        assert_eq!(summary.cache_read_prompt_tokens, Some(prompt));
+        assert_eq!(summary.cache_read_ratio, Some(reads as f64 / prompt as f64));
+        let call = &analysis.model_calls[index].economics;
+        assert!(call.policy_id.is_none());
+        assert!(call.cache_read_ratio.is_none());
+    }
+}
+
+#[test]
 fn failed_usage_placeholders_do_not_become_measurements_or_complete_rollups() {
     use crate::pi;
     let session = pi::parse_path_with_stats(std::path::Path::new("fixtures/pi/failed-usage.jsonl"))
