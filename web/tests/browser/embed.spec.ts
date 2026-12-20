@@ -42,6 +42,61 @@ async function open(
   ).toBeEnabled();
 }
 
+test('a large compaction exposes every replaced item by keyboard at both widths', async ({
+  page,
+}, testInfo) => {
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  const analysis = testAnalysis();
+  const source = analysis.contextItems[0];
+  for (let i = 1; i < 147; i++) {
+    const id = `result-${i}`;
+    analysis.contextItems.push({
+      ...source,
+      id,
+      sourceRecordId: id,
+      label: i === 1 ? 'read: ' + 'long-path/'.repeat(12) : `Tool result ${i}`,
+    });
+    for (const call of analysis.modelCalls) {
+      if (call.contextItemIds.includes(source.id)) call.contextItemIds.push(id);
+      if (call.addedItemIds.includes(source.id)) call.addedItemIds.push(id);
+      if (call.droppedItemIds.includes(source.id)) call.droppedItemIds.push(id);
+      call.transitionItemCounts = {
+        added: call.addedItemIds.length,
+        retained: call.contextItemIds.length - call.addedItemIds.length,
+        dropped: call.droppedItemIds.length,
+      };
+    }
+    analysis.compactions[0].sourceItemIds.push(id);
+    analysis.lineage.push({ from: id, to: 'summary', kind: 'frameworkCompaction' });
+  }
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  const app = page.locator('#embed');
+  const lineage = app.locator('.lineage-actions');
+  const summary = lineage.getByText('Replaced items (147)');
+  const links = lineage.getByRole('button', { name: /^Select predecessor / });
+  for (const width of [320, 1300]) {
+    await app.evaluate((el, w) => (el.style.width = `${w}px`), width);
+    await app.getByRole('button', { name: 'Compaction summary', exact: true }).first().click();
+    await expect(summary).toBeVisible();
+    await expect(links).toHaveCount(0);
+    await lineage.screenshot({ path: testInfo.outputPath(`lineage-${width}.png`) });
+    await summary.focus();
+    await page.keyboard.press('Enter');
+    await expect(links).toHaveCount(147);
+    await page.keyboard.press('Tab');
+    await expect(links.first()).toBeFocused();
+    await expect(links.first()).toHaveAccessibleName('Select predecessor bash: npm test');
+    await lineage.screenshot({ path: testInfo.outputPath(`expanded-${width}.png`) });
+    expect(await lineage.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    await lineage
+      .getByRole('button', { name: 'Select predecessor Tool result 146' })
+      .press('Enter');
+    await expect(app.locator('#selected-item-summary')).toContainText('Tool result 146');
+    await lineage.getByRole('button', { name: 'Select successor Compaction summary' }).click();
+    await expect(links).toHaveCount(0);
+  }
+});
+
 test('built module uses its container and theme without changing the host page or shortcuts', async ({
   page,
 }, testInfo) => {

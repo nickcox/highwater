@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/svelte';
 import { indexTestAnalysis } from '../testing/wire-analysis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { testAnalysis } from '../context-river/test-data';
@@ -290,6 +290,68 @@ describe('ItemDetails child session', () => {
     cleanup();
     render(ItemDetails, { props: { item: indexed.itemById.get('a')!, indexed, sessions: [] } });
     expect(screen.getByText('Started a child session that is not listed.')).toBeInTheDocument();
+  });
+});
+
+describe('ItemDetails lineage', () => {
+  it('shows three links directly and omits empty directions', async () => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    const item = indexed.itemById.get('retained')!;
+    const view = render(ItemDetails, { props: { indexed, item } });
+    expect(screen.queryByText('Lineage')).toBeNull();
+    indexed.incomingLineage.set(
+      item.id,
+      ['a', 'summary', 'gap'].map((from) => ({ from, to: item.id, kind: 'frameworkCompaction' })),
+    );
+    await view.rerender({ indexed: { ...indexed } });
+    expect(screen.getByText('Predecessors').tagName).toBe('SPAN');
+    expect(screen.getAllByRole('button', { name: /^Select predecessor / })).toHaveLength(3);
+    expect(screen.queryByText(/Successors/)).toBeNull();
+    await view.rerender({ item: indexed.itemById.get('a')! });
+    expect(screen.queryByText('Predecessors')).toBeNull();
+    expect(screen.getByText('Successors')).toBeVisible();
+  });
+
+  it('keeps long lists independent and resets both on item or session changes', async () => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    const item = indexed.itemById.get('summary')!;
+    const ids = ['a', 'gap', 'retained', 'fourth'];
+    indexed.itemById.set('fourth', { ...item, id: 'fourth', label: 'Fourth' });
+    indexed.incomingLineage.set(
+      item.id,
+      ids.map((from) => ({ from, to: item.id, kind: 'frameworkCompaction' })),
+    );
+    indexed.outgoingLineage.set(
+      item.id,
+      ids.map((to) => ({ from: item.id, to, kind: 'frameworkCompaction' })),
+    );
+    const onSelectItem = vi.fn();
+    const view = render(ItemDetails, { props: { indexed, item, onSelectItem } });
+    const before = () => screen.getByText('Replaced items (4)');
+    const after = () => screen.getByText('Successors (4)');
+    const links = () =>
+      screen.queryAllByRole('button', { name: /^Select (predecessor|successor) / });
+    expect(links()).toHaveLength(0);
+    await fireEvent.click(before());
+    expect(await screen.findAllByRole('button', { name: /^Select predecessor / })).toHaveLength(4);
+    expect(links()).toHaveLength(4);
+    await fireEvent.click(after());
+    expect(await screen.findAllByRole('button', { name: /^Select successor / })).toHaveLength(4);
+    await view.rerender({ item: { ...item }, pinnedCallIndex: 3 });
+    expect(links()).toHaveLength(8);
+    await fireEvent.click(before());
+    await waitFor(() => expect(links()).toHaveLength(4));
+    await fireEvent.click(screen.getByRole('button', { name: 'Select successor Fourth' }));
+    expect(onSelectItem).toHaveBeenCalledWith('fourth');
+    await fireEvent.click(before());
+    await waitFor(() => expect(links()).toHaveLength(8));
+    await view.rerender({ item: indexed.itemById.get('a')! });
+    await view.rerender({ item });
+    expect(links()).toHaveLength(0);
+    await fireEvent.click(after());
+    await screen.findAllByRole('button', { name: /^Select successor / });
+    await view.rerender({ sessionId: 'another' });
+    expect(links()).toHaveLength(0);
   });
 });
 

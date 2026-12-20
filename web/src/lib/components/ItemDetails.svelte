@@ -8,6 +8,7 @@
   import type { ContextItem, IndexedAnalysis } from '../types';
   import type { ItemContentLoader, SessionListItem } from '../api/client';
   import ItemPreview from './ItemPreview.svelte';
+  import LineageLinks from './LineageLinks.svelte';
   import { childSessionOf, sessionHref } from '../session-links';
   import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { kindLabel } from '../kind-labels';
@@ -319,27 +320,23 @@
 
     {#if directPredecessors.length > 0 || directSuccessors.length > 0}
       <div class="lineage-actions">
-        <b>Lineage actions</b>
-        {#if directPredecessors.length > 0}<div class="relations">
-            <span>Predecessors</span>
-            {#each directPredecessors as id}<button
-                type="button"
-                aria-label={`Select predecessor ${itemLabel(id)}`}
-                onclick={() => onSelectItem(id)}
-              >
-                {itemLabel(id)}
-              </button>{/each}
-          </div>{/if}
-        {#if directSuccessors.length > 0}<div class="relations">
-            <span>Successors</span>
-            {#each directSuccessors as id}<button
-                type="button"
-                aria-label={`Select successor ${itemLabel(id)}`}
-                onclick={() => onSelectItem(id)}
-              >
-                {itemLabel(id)}
-              </button>{/each}
-          </div>{/if}
+        <b>Lineage</b>
+        {#key JSON.stringify([sessionId ?? indexed.analysis.session.id, item.id])}
+          <LineageLinks
+            label={summaryCompaction ? 'Replaced items' : 'Predecessors'}
+            direction="predecessor"
+            ids={directPredecessors}
+            {itemLabel}
+            {onSelectItem}
+          />
+          <LineageLinks
+            label="Successors"
+            direction="successor"
+            ids={directSuccessors}
+            {itemLabel}
+            {onSelectItem}
+          />
+        {/key}
       </div>
     {/if}
 
@@ -565,23 +562,9 @@
   }
   .lineage-actions {
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 7px;
     margin-top: 10px;
-  }
-  .relations {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: 5px;
-  }
-  .relations span {
-    color: var(--secondary);
-    font-size: var(--text-sm);
-  }
-  .relations button {
-    max-width: 100%;
-    overflow-wrap: anywhere;
-    text-align: left;
   }
   .diagnostics,
   .item-diagnostics ul,
