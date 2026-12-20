@@ -344,8 +344,12 @@
   }
 
   function viewCallDetails(): void {
+    callOverviewReturnSession = sessionId;
+    focusPinnedCall();
+  }
+
+  function focusPinnedCall(): void {
     const requestedSession = sessionId;
-    callOverviewReturnSession = requestedSession;
     void tick().then(() => {
       if (requestedSession !== sessionId) return;
       const heading = domRoot(appRoot).getElementById('pinned-call-summary');
@@ -752,17 +756,19 @@
                   </span>
                 </button>
               {/if}
+              {#if pinnedCall}
+                <button type="button" class="mobile-view-details" onclick={focusPinnedCall}>
+                  View call <span aria-hidden="true">↓</span>
+                </button>
+              {/if}
+              {#if selectedItem}
+                <button type="button" class="mobile-view-details" onclick={viewSelectedItemDetails}>
+                  View item <span aria-hidden="true">↓</span>
+                </button>
+              {/if}
               <button
                 type="button"
-                class="mobile-view-details"
-                aria-label="Item details"
-                disabled={!selectedItem}
-                onclick={viewSelectedItemDetails}
-              >
-                Item details
-              </button>
-              <button
-                type="button"
+                class="clear-selection"
                 aria-label={keepPin ? 'Clear selected item' : 'Clear selected item and pinned call'}
                 title={keepPin
                   ? 'Clears the selected item. The latest call stays pinned while following.'
@@ -1120,8 +1126,17 @@
     pointer-events: none;
   }
   @container highwater (max-width: 1050px) {
+    .clear-selection,
+    .panel-actions:has(.clear-selection:only-child) {
+      display: none;
+    }
     .mobile-view-details {
       display: inline-block;
+      white-space: nowrap;
+    }
+    .panel-actions button {
+      padding-inline: 6px;
+      font-size: var(--text-sm);
     }
   }
   .panel-head :global(.short-label) {

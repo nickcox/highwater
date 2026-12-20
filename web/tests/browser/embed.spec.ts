@@ -1,3 +1,4 @@
+import { captureHeader, checkClearStyle } from './river-header';
 import { checkTurnLayout } from './turn-layout';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Locator, type Page } from '@playwright/test';
@@ -103,6 +104,7 @@ test('built module uses its container and theme without changing the host page o
   await expect(dialog).toHaveCount(0);
   await expect(group).toBeFocused();
   await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
+  await app.evaluate((el) => (el.style.width = '1100px'));
   await app.getByRole('button', { name: 'Clear selected item and pinned call' }).click();
   await expect(app.locator('button[aria-label="Fit all calls"]')).toBeDisabled();
   await app.getByRole('application', { name: 'Context River' }).focus();
@@ -120,9 +122,6 @@ test('built module uses its container and theme without changing the host page o
   );
   await page.keyboard.press('Escape');
   await expect(page.locator('html')).toHaveAttribute('data-escape-unhandled', 'true');
-  await app.evaluate((el) => {
-    el.style.width = '1100px';
-  });
   await app.getByRole('button', { name: 'Items', exact: true }).click();
   await app.getByRole('button', { name: 'bash: npm test', exact: true }).first().hover();
   const hover = app.locator('.item-hover-position');
@@ -431,8 +430,6 @@ test('the panel order shows the latest call first and follows new calls until an
   await follow.click();
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
 
-  const clearItem = app.getByRole('button', { name: 'Clear selected item', exact: true });
-  await expect(clearItem).toBeDisabled();
   const largest = app.locator('.call-overview ol button').first();
   const label = await largest.textContent();
   await largest.click();
@@ -440,7 +437,10 @@ test('the panel order shows the latest call first and follows new calls until an
   await expect(summary).toBeFocused();
   await expect(summary).toBeInViewport();
   await expect(summary).toContainText(label!.trim());
+  await app.evaluate((el) => (el.style.width = '1200px'));
+  const clearItem = app.getByRole('button', { name: 'Clear selected item', exact: true });
   await clearItem.click();
+  await expect(clearItem).toBeDisabled();
   await expect(summary).toHaveCount(0);
   await expect(follow).toHaveAttribute('aria-pressed', 'true');
   await expect(app.locator('#pinned-call-summary')).toHaveText(`Pinned call ${last}`);
@@ -492,8 +492,72 @@ test('Latest call Details and its return keep the pin and the selected item', as
   await expect(details).toBeInViewport();
   await expect(call).toHaveText('Pinned call 4');
   await expect(app.locator('#selected-item-summary')).toContainText('retained tail');
-  await app.getByRole('button', { name: 'Item details' }).click();
+  await app.getByRole('button', { name: 'View item', exact: true }).click();
   await expect(app.locator('#selected-item-summary')).toBeFocused();
+  await app.getByRole('button', { name: 'Close pinned call' }).click();
+  await expect(app.getByRole('button', { name: 'Follow latest' })).toHaveAttribute(
+    'aria-pressed',
+    'false',
+  );
+  await expect(app.getByRole('button', { name: 'View call', exact: true })).toHaveCount(0);
+  await app.getByRole('button', { name: 'View item', exact: true }).click();
+  await expect(app.locator('#selected-item-summary')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(app.locator('.river-panel .panel-actions')).toBeHidden();
+});
+
+test('River header follows the embed width and preserves the latest pin', async ({ page }) => {
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  const app = page.locator('#embed');
+  const width = (px: number) => app.evaluate((el, w) => (el.style.width = `${w}px`), px);
+  const header = app.locator('.river-panel .panel-head');
+  const call = header.getByRole('button', { name: 'View call', exact: true });
+  const item = header.getByRole('button', { name: 'View item', exact: true });
+  const clear = header.getByRole('button', { name: 'Clear selected item', exact: true });
+  const follow = app.getByRole('button', { name: 'Follow latest' });
+  for (const theme of ['light', 'dark'] as const) {
+    await page.evaluate((theme) => window.highwaterHarness.setTheme(theme), theme);
+    await width(1200);
+    await expect(call).toHaveCount(0);
+    const disabled = await checkClearStyle(clear, false);
+    await captureHeader(header, `embed-${theme}-disabled`);
+    await width(420);
+    await expect(call).toBeVisible();
+    await expect(item).toHaveCount(0);
+    await expect(clear).toHaveCount(0);
+    await app.locator('.call-overview ol').getByRole('button', { name: 'retained tail' }).click();
+    for (const px of [320, 390, 420]) {
+      await width(px);
+      await expect(header.locator('.mobile-view-details')).toHaveText([
+        'View call ↓',
+        'View item ↓',
+      ]);
+      await expect(item).toBeVisible();
+      expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      await captureHeader(header, `embed-${theme}-${px}`);
+    }
+    await call.press('Enter');
+    await expect(app.locator('#pinned-call-summary')).toBeFocused();
+    await expect(app.locator('#pinned-call-summary')).toBeInViewport();
+    await expect(
+      app.getByRole('button', { name: /Back to (latest call|call overview)/i }),
+    ).toHaveCount(0);
+    await item.click();
+    await expect(app.locator('#selected-item-summary')).toBeFocused();
+    await expect(app.locator('#selected-item-summary')).toBeInViewport();
+    await expect(follow).toHaveAttribute('aria-pressed', 'true');
+    await width(1200);
+    await expect(call).toHaveCount(0);
+    await expect(item).toHaveCount(0);
+    const enabled = await checkClearStyle(clear, true);
+    expect(enabled.color).not.toBe(disabled.color);
+    expect(enabled.borderColor).not.toBe(disabled.borderColor);
+    await captureHeader(header, `embed-${theme}-enabled`);
+    await clear.click();
+    await expect(app.locator('#selected-item-summary')).toHaveCount(0);
+    await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 4');
+    await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  }
 });
 
 test('a wide panel order keeps the details beside the chart and lifespans', async ({ page }) => {
@@ -545,8 +609,13 @@ test('the compact density shows the full River navigation from a narrower width'
   await setWidth(400);
   const header = app.locator('.river-panel .panel-head');
   await expect(header.getByRole('button', { name: 'Copy view link' })).toHaveCount(0);
-  await expect(header.getByRole('button', { name: 'Item details' })).toBeVisible();
-  await expect(header.getByRole('button', { name: /^Clear selected/ })).toBeVisible();
+  await expect(header.getByRole('button', { name: /^View (call|item)$/ })).toHaveCount(0);
+  await expect(header.getByRole('button', { name: /^Clear selected/ })).toHaveCount(0);
+  const pin = app.getByRole('button', { name: 'Pin model call 2', exact: true });
+  await pin.hover();
+  await expect(header.locator('.panel-actions')).toBeHidden();
+  await pin.press('Enter');
+  await expect(header.getByRole('button', { name: 'View call' })).toBeVisible();
   const onSameRow = await header.evaluate((el) => {
     const [title, actions] = Array.from(el.children, (child) => child.getBoundingClientRect());
     return title.right <= actions.left && title.bottom > actions.top;
@@ -596,9 +665,8 @@ test('a narrow panel keeps view controls visible and puts zoom controls in a men
   await expect(app.getByRole('button', { name: 'Chart help' })).toHaveText('?', {
     useInnerText: true,
   });
-  await expect(app.getByRole('button', { name: 'Clear selected item' })).toHaveText('Clear', {
-    useInnerText: true,
-  });
+  await expect(app.getByRole('button', { name: 'Clear selected item' })).toHaveCount(0);
+  await expect(app.getByRole('button', { name: 'View call', exact: true })).toBeVisible();
 
   const fitAll = app.getByRole('button', { name: 'Fit all calls' });
   await expect(fitAll).toBeHidden();
@@ -667,10 +735,10 @@ test('the compact bb panel uses smaller controls, List view, a lifespans filter 
   await app.evaluate((el) => {
     el.style.width = '420px';
   });
-  const clear = app.getByRole('button', { name: 'Clear selected item' });
-  await expect(clear).toHaveText('Clear', { useInnerText: true });
-  expect((await clear.boundingBox())!.height).toBeLessThanOrEqual(25);
-  await expect(clear).toHaveCSS('font-size', '12px');
+  const viewCall = app.getByRole('button', { name: 'View call', exact: true });
+  await expect(viewCall).toHaveText('View call ↓');
+  expect((await viewCall.boundingBox())!.height).toBeLessThanOrEqual(25);
+  await expect(viewCall).toHaveCSS('font-size', '12px');
 
   const scale = app.getByRole('group', { name: 'Vertical scale' });
   const display = app.getByRole('group', { name: 'River display' });

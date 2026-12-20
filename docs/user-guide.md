@@ -64,7 +64,7 @@ A **Latest call** panel above the chart shows the newest call's input and its ch
 
 While **Follow latest** is on, each new call becomes the pinned call, and the River shows the most recent calls that fit at about 4 pixels per call (the whole session when it fits); **Fit all** shows the whole session. The tab starts with the **Visible calls** scale, so recent calls fill the chart's height; choose **Session scale** to compare with the whole session, and the tab remembers your choice. The tab uses smaller text and controls than the standalone viewer, to match bb.
 
-Pinning another call stops following, and the panel then shows the pinned call. While following, **Clear selection** and Escape clear only a selected item; the newest call stays pinned; select **Follow latest** to resume. **Follow latest** is highlighted while it is on, with a green dot when the view is up to date and an amber dot while it updates. Selecting it again stops following without changing the pinned call. When you edit a message or clear the thread's context, the plugin looks up the session for that thread again.
+Pinning another call stops following, and the panel then shows the pinned call. While following, Escape and the wide view’s **Clear selection** clear only a selected item. The newest call stays pinned. Closing the pinned call stops following. Select **Follow latest** to resume. **Follow latest** is highlighted while it is on, with a green dot when the view is up to date and an amber dot while it updates. Selecting it again stops following without changing the pinned call. When you edit a message or clear the thread's context, the plugin looks up the session for that thread again.
 
 Analyses include session previews and travel through the bb server to your client. The download service receives no session content. Standalone theme controls and view links do not apply to the embedded tab. The [plugin README](../integrations/bb/README.md) describes platform validation and remote-access limitations. It also lists the limits on analysis size, the size of each piece sent through bb and how long a transfer stays open.
 
@@ -78,7 +78,9 @@ Your choice is saved in this browser for future visits. It does not change the s
 
 When the view is 760 pixels wide or less, the session summary shows model calls, average calls per user turn, peak context and cost in a compact row that can wrap, and the Latest call panel in bb shows its lists one above the other. At 540 pixels or less (510 pixels in bb, whose controls are smaller), such as in a narrow bb side panel or on a phone, zoom controls and **Fit all** are under **Zoom**. The call field stays on the toolbar between the previous and next call buttons. The vertical scale and display controls wrap above the chart when they need more room. Wider views show the navigation controls on one row and the vertical scale and display controls on another.
 
-When the River panel is narrow, chart help becomes **?**, **Copy view link** becomes **Copy link**, and **Clear selection** becomes **Clear**. Composition opens in **List**, which shows every item, unless you choose **Treemap**. Context lifespans shows each item's label on its own line, up to two lines, above its bar, and its search, item type, sort and scope controls are under **Filter and sort**, which shows how many filters are active. Escape or a click elsewhere closes these menus.
+In a single column (viewer width up to 1050 pixels), the River and Composition header shows **View call ↓** for a pinned call and **View item ↓** for a selected item. Each button scrolls to its detail heading and moves keyboard focus there without changing the selection or **Follow latest**. In two columns, **Clear selection** replaces these buttons.
+
+When the River panel is narrow, chart help becomes **?**, **Copy view link** becomes **Copy link**, and **Clear selection**, if present, becomes **Clear**. Composition opens in **List**, which shows every item, unless you choose **Treemap**. Context lifespans shows each item's label on its own line, up to two lines, above its bar, and its search, item type, sort and scope controls are under **Filter and sort**, which shows how many filters are active. Escape or a click elsewhere closes these menus.
 
 ## The session summary
 
@@ -112,7 +114,7 @@ Each band is a context item, drawn at its estimated size at every model call it 
 
 **Selecting.** Click empty chart space or a call label to pin that call's details; the selected item stays selected. In **Items** view, click a band to select its item and pin the call under the pointer. Focus a band and press Enter or Space to select its item and pin its first appearance instead. **Go to first appearance** in the item details pins the first call that included the item, which is not necessarily the call that created it. Selecting never pans or zooms. Only the selected band is outlined; other bands keep their normal opacity. Hovering a band shows a preview of the item.
 
-In a narrow view, use **Item details** in the River header to go to the selected item's inspector. In the context item’s **Content preview**, select **Show more** to load up to 8 KiB of its recorded text. For longer items, **Load more** adds the next page. Each request reads the selected item from the saved session. Content missing from the session stays unavailable.
+In the context item’s **Content preview**, select **Show more** to load up to 8 KiB of its recorded text. For longer items, **Load more** adds the next page. Each request reads the selected item from the saved session. Content missing from the session stays unavailable.
 
 **Reported input.** Where the provider recorded each call's input, a dashed **Reported input** line shows it, and hatched **Unreconciled input** fills the gap between the stacked estimates and that line. Both appear in either display mode and either scale. The line breaks where a call has no comparable figure, and at each compaction. Estimates above the reported input are never shrunk to fit. The gap is an approximate difference, not missing items, and it does not change item counts, lifetimes, token-turns, Composition or costs.
 
@@ -197,7 +199,7 @@ Panning and zooming update the current history entry; other navigation can add e
 
 ## Escape and preferences
 
-Escape closes the innermost open thing first: a disclosure or popover, then a Cache & cost event breakdown, then the **Cache & cost** track (focus returns to its toggle). After that, each press clears the selected item, then the pinned call, then returns to Fit all. **Clear selection** clears the item and the pin at once.
+Escape closes the innermost open thing first: a disclosure or popover, then a Cache & cost event breakdown, then the **Cache & cost** track (focus returns to its toggle). After that, each press clears the selected item, then the pinned call, then returns to Fit all. Use **×** on either detail panel to close just that panel. In the wide view, **Clear selection** clears the item and the pin at once. In bb, Escape and **Clear selection** leave the latest call pinned while **Follow latest** is on.
 
 Your River and Cache & cost choices are remembered across sessions and reloads, in one small entry in the browser's local storage that holds only settings, never session names, content or selections. To go back to the River's defaults, choose **Session scale** and **Item types**. If the browser blocks storage, everything still works for the current visit.
 

@@ -1,3 +1,4 @@
+import { captureHeader, checkClearStyle } from './river-header';
 import { checkTurnLayout } from './turn-layout';
 import { emptyCompactionDetails } from '../../src/lib/compaction-details';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -2181,6 +2182,9 @@ test('the Context River header uses short labels and wraps the actions only when
   await mockApi(page, sessionScenario('longSession'));
   await page.goto('/');
   await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
+  await page.locator('.ribbon-hit').first().press('Enter');
+  await page.locator('.call-target').first().press('Enter');
   const copy = page.getByRole('button', { name: 'Copy view link' });
   // Read every position at once: the summary above can still move the header after a resize.
   const tops = () =>
@@ -2190,7 +2194,7 @@ test('the Context River header uses short labels and wraps the actions only when
         '[aria-label="Chart help"]',
         '[aria-label="Copy view link"]',
         '.mobile-view-details',
-        '[aria-label^="Clear selected"]',
+        '.mobile-view-details + .mobile-view-details',
       ].map((selector) => document.querySelector(selector)!.getBoundingClientRect().top),
     );
   const header = page.locator('.river-panel .panel-head');
@@ -2203,10 +2207,10 @@ test('the Context River header uses short labels and wraps the actions only when
   ] as const) {
     await page.setViewportSize({ width, height: 900 });
     await expect(copy).toHaveText(label, { useInnerText: true });
-    const [title, help, copyTop, details, clear] = await tops();
+    const [title, help, copyTop, call, item] = await tops();
     expect(Math.abs(help - title)).toBeLessThan(10);
-    expect(Math.abs(details - copyTop)).toBeLessThan(10);
-    expect(Math.abs(clear - copyTop)).toBeLessThan(10);
+    expect(Math.abs(call - copyTop)).toBeLessThan(10);
+    expect(Math.abs(item - copyTop)).toBeLessThan(10);
     const layout = await header.evaluate((el) => {
       const [title, actions] = Array.from(el.children, (child) => child.getBoundingClientRect());
       return {
@@ -2622,7 +2626,9 @@ test('hover previews are measured and clamped at viewport edges', async ({ page 
   }
 });
 
-test('Item details takes the narrow workspace to the selected item', async ({ page }) => {
+test('River header navigates to each selection and clears both only when wide', async ({
+  page,
+}) => {
   test.skip(
     integrated,
     'This responsive navigation regression uses deterministic mocked API data.',
@@ -2632,14 +2638,57 @@ test('Item details takes the narrow workspace to the selected item', async ({ pa
   await page.goto('/');
   await assertLoaded(page);
 
-  const itemDetails = page.locator('.river-panel').getByRole('button', { name: 'Item details' });
-  await expect(itemDetails).toBeDisabled();
+  const header = page.locator('.river-panel .panel-head');
+  const itemDetails = header.getByRole('button', { name: 'View item', exact: true });
+  const callDetails = header.getByRole('button', { name: 'View call', exact: true });
+  const clear = header.getByRole('button', { name: 'Clear selected item and pinned call' });
+  await expect(clear).toHaveCount(0);
+  await expect(itemDetails).toHaveCount(0);
+  const pin = page.getByRole('button', { name: 'Pin model call 2', exact: true });
+  await pin.hover();
+  await expect(callDetails).toHaveCount(0);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
+  await page.getByRole('button', { name: 'Close pinned call' }).click();
+  await expect(callDetails).toHaveCount(0);
   await itemDetails.click();
   const selected = page.locator('#selected-item-summary');
   await expect(selected).toBeFocused();
   await expect(selected).toBeInViewport();
+  await pin.press('Enter');
+  await page.getByRole('button', { name: 'Item types', exact: true }).click();
+  await callDetails.click();
+  const pinned = page.locator('#pinned-call-summary');
+  await expect(pinned).toBeFocused();
+  await expect(pinned).toBeInViewport();
+  await expect(pinned).toHaveText('Pinned call 2');
+  await page.getByRole('tab', { name: 'Composition' }).click();
+  await itemDetails.press('Enter');
+  await expect(selected).toBeFocused();
+  await expect(selected).toContainText('bash: npm test');
+  await expect(pinned).toHaveText('Pinned call 2');
+  await page.getByRole('button', { name: 'Close context item' }).click();
+  await expect(itemDetails).toHaveCount(0);
+  await expect(callDetails).toBeVisible();
+  await page.getByRole('tab', { name: 'River', exact: true }).click();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const theme of ['light', 'dark'] as const) {
+    await selectTheme(page, theme);
+    await page.getByRole('button', { name: 'Items', exact: true }).click();
+    await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
+    await expect(callDetails).toHaveCount(0);
+    await expect(itemDetails).toHaveCount(0);
+    const enabled = await checkClearStyle(clear, true);
+    await captureHeader(header, `standalone-${theme}-enabled`);
+    await clear.click();
+    await expect(pinned).toHaveCount(0);
+    await expect(selected).toHaveCount(0);
+    const disabled = await checkClearStyle(clear, false);
+    expect(enabled.color).not.toBe(disabled.color);
+    expect(enabled.borderColor).not.toBe(disabled.borderColor);
+    await captureHeader(header, `standalone-${theme}-disabled`);
+    await pin.press('Enter');
+  }
 });
 
 test('Composition View details reveals the selected item summary', async ({ page }) => {

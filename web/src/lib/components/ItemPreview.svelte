@@ -136,7 +136,7 @@
     background: transparent;
     border: 1px solid transparent;
   }
-  .preview-toggle:hover {
+  .preview-toggle:enabled:hover {
     text-decoration: underline;
     background: var(--plot);
   }
