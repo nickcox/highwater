@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.0 – 2026-12-20
+
+- The session summary shows average model calls per user turn. The redesigned **Session details** groups usage and metadata separately and shows the average, median, P90 and maximum for calls, cost and elapsed time per user turn where available. Select a maximum to jump to that turn’s first call.
+
+- `highwater report` shows how much of the direct cost across top-level sessions comes from the most expensive 10% of fully priced user turns. It reports subagent spending separately.
+
+- Session cache-read share now covers OpenCode and more Pi providers. Codex and Copilot summaries no longer count missing reads as zero. **Partial** indicates that the calculation excludes some calls.
+
+- Fixed double counting of repeated Codex usage records.
+
+- **Model call** shows the measured cache-read share and links to the previous call after a significant drop. The River no longer draws input splits or share changes based on missing cache reads.
+
+- The River limits the final turn highlight to its calls, with a minimum width of 12 pixels. Adjacent bands in **Items** view are easier to distinguish in both themes.
+
+- The shorter bb context tooltip marks partial token estimates in the heading.
+
 ## 1.0.0 – 2026-12-12
 
 - The viewer shows one session cost. Select **About session cost** to see how Highwater combined recorded charges and estimates.
