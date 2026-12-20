@@ -100,7 +100,7 @@ Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliat
 
 ## The Context River
 
-Each band is a context item, drawn at its estimated size at every model call it was present for. Calls run left to right. In **Items** view, bands that are next to each other at any call never share a colour while one of the ten colours is free. New items in a live session don't change the colours already shown, and an item that takes the place of an earlier one keeps that item's colour and place in the stack: a new version (see **Versions**), the Unrecorded request context measured again after a compaction or a change of model, and an attachment Claude Code sends again after a compaction.
+Each band is a context item, drawn at its estimated size at every model call it was present for. Calls run left to right. In **Items** view, Highwater chooses a colour that no neighbouring band uses at any call whenever one of the ten colours is free. It favours colours that look distinct in both themes. Appending new items to the stack keeps existing colours, and an item that takes the place of an earlier one keeps that item's colour and place in the stack: a new version (see **Versions**), the Unrecorded request context measured again after a compaction or a change of model, and an attachment Claude Code sends again after a compaction.
 
 **Moving around.** Moving the pointer over the chart moves a crosshair to the nearest call. The toolbar shows the visible call range and has **Previous call** and **Next call** buttons, a **Call number** field, zoom controls and **Fit all**. Drag across an area to zoom to it, scroll sideways or Shift-drag to pan, and pinch or use a modifier key with the scroll wheel to zoom.
 

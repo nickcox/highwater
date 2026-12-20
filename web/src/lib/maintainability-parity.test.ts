@@ -22,14 +22,14 @@ const scenarios: SessionScenario[] = [
 // If a digest changes on purpose, explain which indexed value or projection changed in the commit.
 const scenarioDigests: Record<SessionScenario, string> = {
   empty: '87a1fcd0f12826eda9a0d4ffcc3358c01becd3e7a3d0321b9a2eab3cecc29f46',
-  singleCall: '8a046ccb1d6a091399b7700fab1b7115cbd8097a852e3a7679d86313701625b6',
-  longSession: '983cb7007c0224368bdf04c18581a2318bf63191d40994e450cf7413ea0b975d',
-  partialGeometry: '082f08fdcd398d29eb1e36005a1724944f3d3428f80fecf76b10070048c6a22b',
-  unavailableGeometry: 'ecdc8f7566968565893636a8953c7d8d45535d4a8c5e774efe52f8470513e9fc',
-  terminalCompaction: '916557456392d1ac44d28f6d7fd5fc3594954f78c5bc6dd9ca7198324e47c377',
-  terminalSummaryOnly: 'e07d02b42ac0b245115f89b13d3840a247d42696a0792a7e801b4028c9dd45a3',
-  labelStress: '5394664d86e6d7a8802120d24a8f43cf581b15b4ab358853cb46463ba2ad331f',
-  multipleToolsMissingMetadata: '45293844e02dce35f4d3ee9c26d433576d2a09102ed3d44c40caa375712a255e',
+  singleCall: '39e58699b7aabba923db3d09b459d7ead967e59436e53f8d4d0659bda708bd71',
+  longSession: '579b610ff2c8946ac71192db9d4726786565d0ea64db70d2fa0aaebbe9e2b5ae',
+  partialGeometry: '7aa1848298bf71d1d326c8a18db2f217a794385af71b44e1137af88fe3bc544a',
+  unavailableGeometry: 'cd8546f7e5f66b79131704c61b87decac661e29f6f39923eea80d4d5af8f19e0',
+  terminalCompaction: '70f23b410bb65e9963d628c5a6fa522c93c7dbf229975bf13ba5fc75b8e16f0d',
+  terminalSummaryOnly: '60313c2b2c5f925bb0dba44758e3cd283d983e36deb1b652d00aec7ed0c075ce',
+  labelStress: 'eb9e547ad78315d4dbe8eb6bd6e994a7690ef9e3625c5ce48978f1f68aabd265',
+  multipleToolsMissingMetadata: '5109abedc12be7ee50c749533936895d7865442d8c8a0977ab68332955331c85',
 };
 
 const fixtures = [
@@ -41,12 +41,12 @@ const fixtures = [
   {
     name: 'composition220',
     input: compositionScenario(220),
-    expected: 'fb971e8b8c233f719b301889308283f5883b534e20f4fd029956c22f8ec051ca',
+    expected: 'c07a0536cfa65105065ee1026927747dde3c4e41d9bd6a8beb55d7c256a1ed24',
   },
   {
     name: 'composition220Zero',
     input: compositionScenario(220, true),
-    expected: 'a99912e46c3426d63b6ea8ad2feaff214cd026a3873249da89c7a747a179128a',
+    expected: '3e79a25e5f4c856bb548306b55ea25032721569da6ee5ca0a0a51ec0e497319b',
   },
 ];
 

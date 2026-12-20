@@ -1900,7 +1900,14 @@
                 />
               {/if}
             {/each}
+            <!-- A plot-coloured edge keeps the outline visible against bright or dark neighbours. -->
             {#if hoveredRibbon && hoveredRibbon !== selectedRibbon}
+              <path
+                class="emphasis-edge"
+                d={hoveredRibbon.path}
+                stroke-width="3.5"
+                vector-effect="non-scaling-stroke"
+              />
               <path
                 class="ribbon-emphasis hovered"
                 vector-effect="non-scaling-stroke"
@@ -1909,6 +1916,12 @@
               />
             {/if}
             {#if selectedRibbon}
+              <path
+                class="emphasis-edge"
+                d={selectedRibbon.path}
+                stroke-width="4.5"
+                vector-effect="non-scaling-stroke"
+              />
               <path
                 class="ribbon-emphasis selected"
                 vector-effect="non-scaling-stroke"
@@ -2388,6 +2401,10 @@
   }
   .ribbon-group.unknown .ribbon {
     fill-opacity: 0.92;
+  }
+  .emphasis-edge {
+    fill: none;
+    stroke: var(--plot);
   }
   .ribbon-emphasis {
     fill-opacity: 1;

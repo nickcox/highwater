@@ -4,6 +4,7 @@ import {
   contrastRatio,
   itemColor,
   itemTypeColor,
+  oklab,
   textColorOn,
 } from './colors';
 import { ITEM_COLOR_SLOT_COUNT, paletteList, palettes } from '../theme/palettes';
@@ -67,25 +68,53 @@ describe('palette-aware chart colours', () => {
     expect([...indexed.itemColorSlotById]).toEqual(before);
     expect(itemColor(indexed, 'missing', palettes.light)).toBe(palettes.light.items[0]);
   });
-  it('retains the reviewed Dark category hues and item ordering', () => {
+  it('retains the reviewed Dark category hues and both item palettes in slot order', () => {
     expect(palettes.dark.itemTypes.userMessage).toBe('#7eafe3');
     expect(palettes.dark.itemTypes.toolResult).toBe('#dab66c');
     expect(palettes.dark.items).toEqual([
-      '#8cacc9',
-      '#83b8ac',
-      '#c59b89',
-      '#c5b080',
-      '#b29fbd',
-      '#bbb17d',
-      '#80afbd',
-      '#a1acbc',
-      '#bf9bad',
-      '#96b799',
+      '#6297e6',
+      '#52c2a4',
+      '#eb8966',
+      '#f1c65d',
+      '#b19bea',
+      '#a6c760',
+      '#49b6d4',
+      '#a3abba',
+      '#e48fbf',
+      '#cbab8e',
+    ]);
+    expect(palettes.light.items).toEqual([
+      '#2666b0',
+      '#118267',
+      '#c25325',
+      '#a67700',
+      '#8754b9',
+      '#697706',
+      '#148ca8',
+      '#69758a',
+      '#bd4e89',
+      '#926646',
     ]);
   });
 });
 
 describe('assignItemColorSlots', () => {
+  it('separates adjacent colours in both themes without alternating a few slots', () => {
+    const stack = Array.from(
+      { length: 220 },
+      (_, i) => `composition-item-${String(i).padStart(3, '0')}`,
+    );
+    const slots = slotsFor([stack]);
+    expect(slotsFor([stack])).toEqual(slots);
+    expect(new Set(slots.values()).size).toBe(ITEM_COLOR_SLOT_COUNT);
+    for (const palette of paletteList) {
+      const labs = stack.map((id) => oklab(palette.items[slots.get(id)!]));
+      for (let i = 1; i < labs.length; i++) {
+        const distance = Math.hypot(...labs[i].map((value, k) => value - labs[i - 1][k]));
+        expect(distance).toBeGreaterThanOrEqual(0.14);
+      }
+    }
+  });
   it('avoids neighbouring slots while a free one remains', () => {
     const stack = Array.from({ length: 40 }, (_, index) => `item-${index}`);
     const calls = [stack, stack.filter((_, index) => index % 2 === 0)];
@@ -120,10 +149,16 @@ describe('assignItemColorSlots', () => {
     expect(slotsFor(calls)).toEqual(before);
   });
   it('uses the least used neighbour slot when every slot is taken', () => {
-    const others = Array.from({ length: 11 }, (_, index) => `other-${index}`);
-    const slots = slotsFor([others, ...others.map((id) => [id, 'item'])]);
+    // Each pair meets in its own call, forcing the first ten items into distinct slots.
+    const others = Array.from(
+      { length: ITEM_COLOR_SLOT_COUNT + 1 },
+      (_, index) => `other-${index}`,
+    );
+    const pairs = others.flatMap((id, i) => others.slice(0, i).map((other) => [other, id]));
+    const slots = slotsFor([...pairs, ...others.map((id) => [id, 'item'])]);
     const uses = new Map<number, number>();
     for (const id of others) uses.set(slots.get(id)!, (uses.get(slots.get(id)!) ?? 0) + 1);
+    expect(uses.size).toBe(ITEM_COLOR_SLOT_COUNT);
     const fewest = Math.min(
       ...Array.from({ length: ITEM_COLOR_SLOT_COUNT }, (_, slot) => uses.get(slot) ?? 0),
     );
