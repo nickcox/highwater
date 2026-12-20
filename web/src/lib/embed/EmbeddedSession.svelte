@@ -81,7 +81,7 @@
   function savePreferences(next: PresentationPreferences): void {
     writePresentationPreferences(next, undefined, preferencesKey);
   }
-  function pin(): void {
+  function stopFollowing(): void {
     following = false;
     followRequest += 1;
   }
@@ -123,7 +123,7 @@
       title={following
         ? 'Following new calls. Select to stop following.'
         : 'Select to follow new calls.'}
-      onclick={() => (following ? pin() : followLatest())}
+      onclick={() => (following ? stopFollowing() : followLatest())}
     >
       Follow latest
     </button>
@@ -159,7 +159,7 @@
       bind:presentation
       keyboardScope="root"
       onPreferencesChange={savePreferences}
-      onPin={pin}
+      onStopFollowing={stopFollowing}
       {sections}
       {following}
       {density}

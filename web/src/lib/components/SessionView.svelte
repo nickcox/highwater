@@ -43,7 +43,7 @@
     copyDisabled = false,
     keyboardScope = 'window',
     keyboardOwner,
-    onPin = () => {},
+    onStopFollowing = () => {},
     sections = STANDARD_SECTIONS,
     following = false,
     density = 'standard',
@@ -60,7 +60,7 @@
     copyDisabled?: boolean;
     keyboardScope?: 'window' | 'root';
     keyboardOwner?: HTMLElement;
-    onPin?: () => void;
+    onStopFollowing?: () => void;
     /** The order of the view's sections; the order is fixed for the life of the view. */
     sections?: readonly SectionId[];
     following?: boolean;
@@ -339,7 +339,7 @@
 
   function unpinCall(): void {
     callOverviewReturnSession = null;
-    onPin();
+    onStopFollowing();
     interaction = { ...interaction, pinnedCallIndex: null };
   }
 
@@ -390,7 +390,7 @@
   }
 
   function pinCall(index: number): void {
-    onPin();
+    onStopFollowing();
     interaction = { ...interaction, pinnedCallIndex: index };
     compositionEndpointNotice = '';
   }
@@ -508,7 +508,7 @@
       selectItem(null);
       return;
     }
-    onPin();
+    onStopFollowing();
     interaction = resetInteraction();
     compositionEndpointNotice = '';
     navigationCommand = null;
@@ -598,7 +598,7 @@
 
   function emptyClick(index: number): void {
     if (navigationCommand?.kind === 'reveal-item') navigationCommand = null;
-    onPin();
+    onStopFollowing();
     interaction = { ...interaction, pinnedCallIndex: index };
   }
 
@@ -615,7 +615,7 @@
     if (interaction.selectedItemId !== null || (interaction.pinnedCallIndex !== null && !keepPin)) {
       const pinned = interaction.pinnedCallIndex;
       interaction = escapeInteraction(interaction);
-      if (interaction.pinnedCallIndex !== pinned) onPin();
+      if (interaction.pinnedCallIndex !== pinned) onStopFollowing();
       if (
         navigationCommand?.kind === 'reveal-item' &&
         interaction.selectedItemId !== navigationCommand.itemId
@@ -851,6 +851,7 @@
                       {navigationCommand}
                       isVisible={visualizationView === 'river'}
                       onViewportChange={updateViewport}
+                      onNavigateAway={following ? onStopFollowing : undefined}
                       onNavigationSettled={navigationSettled}
                       onSelectionVisibility={updateSelectionVisibility}
                       onHoverCall={hoverCall}

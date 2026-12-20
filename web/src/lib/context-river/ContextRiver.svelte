@@ -98,6 +98,7 @@
     navigationCommand = null,
     isVisible = true,
     onViewportChange = () => {},
+    onNavigateAway,
     onNavigationSettled = () => {},
     onSelectionVisibility = () => {},
     onHoverCall,
@@ -118,6 +119,7 @@
     navigationCommand?: RiverNavigationCommand | null;
     isVisible?: boolean;
     onViewportChange?: (status: RiverViewportStatus) => void;
+    onNavigateAway?: () => void;
     onNavigationSettled?: (id: number) => void;
     onSelectionVisibility?: (status: { itemId: string; visible: boolean } | null) => void;
     onHoverCall: (index: number | null) => void;
@@ -224,6 +226,7 @@
   let lastSelectionVisibilityKey = '';
   let lastColumns: ViewportCallPosition[] = [];
   let pendingAdjustment = $state<ViewportAdjustment | null>(null);
+  let pendingUserZoom: ViewportAdjustment | null = null;
   let dragSelection = $state.raw<{ startClientX: number; currentClientX: number } | null>(null);
   let gestureState = emptyGestureState();
   let clickSuppressionTimer: number | null = null;
@@ -249,6 +252,7 @@
   };
 
   function visibilityChanged(): void {
+    pendingUserZoom = null;
     if (!isVisible) {
       groupFocus.cancel();
       economicsInspectFocus.cancel();
@@ -632,6 +636,12 @@
     if (!host) return;
     if (groupBreakdownReturnElement && !groupBreakdownReturnElement.isConnected)
       groupBreakdownReturnElement = null;
+    const settlingUserZoom =
+      pendingUserZoom !== null &&
+      pendingUserZoom === pendingAdjustment &&
+      positionSignature === lastPositionSignature &&
+      observedWidth === lastObservedWidth;
+    pendingUserZoom = null;
     applyPendingAdjustment();
     if (navigationCommand && navigationCommand.id !== lastCommandId) {
       if (canExecuteNavigation()) {
@@ -664,7 +674,7 @@
     lastPositionSignature = positionSignature;
     lastObservedWidth = observedWidth;
     lastColumns = viewportColumns;
-    publishViewport();
+    publishViewport(settlingUserZoom);
     if (economicsEventBreakdown && economicsBreakdownElement) {
       const nextStyle = positionEconomicsBreakdown();
       if (nextStyle !== economicsBreakdownStyle) economicsBreakdownStyle = nextStyle;
@@ -678,8 +688,11 @@
     if (scrollFrame !== null) return;
     scrollFrame = requestAnimationFrame(() => {
       scrollFrame = null;
+      // Our own scroll writes synchronise this value immediately, before the browser
+      // sends its scroll event. Only a further movement is a native pan.
+      const nativePan = host.scrollLeft !== selectionViewportScrollLeft;
       syncScaleViewportMetrics();
-      publishViewport();
+      publishViewport(nativePan);
       refreshEconomicsOverlay();
     });
   }
@@ -697,7 +710,8 @@
             : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
               ? event.deltaY * Math.max(1, host.clientHeight)
               : event.deltaY;
-        zoomAt(event.clientX, Math.exp(-deltaPixels * wheelZoomSensitivity));
+        if (deltaPixels !== 0)
+          userZoom(() => zoomAt(event.clientX, Math.exp(-deltaPixels * wheelZoomSensitivity)));
       },
       onPointerMove: handleGesturePointerMove,
       onPointerUp: handleGesturePointerUp,
@@ -803,9 +817,33 @@
     };
   }
 
-  function publishViewport(): void {
+  // A zoom that changes spacing needs a render before we can check the range.
+  // Remember its specific adjustment so a replacement anchor cannot stop following.
+  function userZoom(zoom: () => void): void {
+    if (!onNavigateAway) return zoom();
+    const before = host.scrollLeft;
+    const adjustment = pendingAdjustment;
+    zoom();
+    if (pendingAdjustment !== adjustment) pendingUserZoom = pendingAdjustment;
+    else if (before !== host.scrollLeft) publishViewport(true);
+  }
+
+  function publishViewport(userNavigation = false): void {
     if (!host) return;
     const status = currentStatus();
+    if (
+      userNavigation &&
+      onNavigateAway &&
+      isVisible &&
+      host.clientWidth > 0 &&
+      Math.abs(host.clientWidth - observedWidth) <= 0.5 &&
+      !pendingAdjustment &&
+      !pendingRangeResize &&
+      callCount > 0 &&
+      status.lastVisibleCallIndex !== indexed.analysis.modelCalls[callCount - 1].index
+    ) {
+      onNavigateAway();
+    }
     const key = JSON.stringify(status);
     if (key !== lastPublishedStatus) {
       lastPublishedStatus = key;
@@ -823,10 +861,11 @@
     }
   }
 
-  function setScrollLeft(value: number): void {
+  function setScrollLeft(value: number, userPan = false): void {
+    const before = host.scrollLeft;
     host.scrollLeft = clampScrollLeft(value, measuredScrollWidth(), measuredClientWidth());
     syncScaleViewportMetrics();
-    publishViewport();
+    publishViewport(userPan && before !== host.scrollLeft);
   }
 
   function applyPendingAdjustment(): void {
@@ -983,7 +1022,7 @@
       return;
     }
     if (command.kind === 'zoom-in' || command.kind === 'zoom-out') {
-      zoomBy(command.kind === 'zoom-in' ? 'in' : 'out');
+      userZoom(() => zoomBy(command.kind === 'zoom-in' ? 'in' : 'out'));
       return;
     }
     if (command.kind === 'latest') {
@@ -1075,10 +1114,10 @@
           dragSelection = { startClientX: effect.startX, currentClientX: effect.currentX };
           break;
         case 'scroll':
-          setScrollLeft(effect.scrollLeft);
+          setScrollLeft(effect.scrollLeft, true);
           break;
         case 'zoom-range':
-          zoomToRange(effect.startX, effect.endX);
+          userZoom(() => zoomToRange(effect.startX, effect.endX));
           break;
         case 'pinch-zoom': {
           const rect = host.getBoundingClientRect();
@@ -1088,7 +1127,7 @@
           };
           const distanceRatio = effect.distance / effect.startDistance;
           const nextSpacing = effect.startSpacing * Math.pow(distanceRatio, pinchZoomExponent);
-          setCallSpacing(nextSpacing, anchor);
+          userZoom(() => setCallSpacing(nextSpacing, anchor));
           break;
         }
         case 'suppress-click':
@@ -2100,7 +2139,7 @@
       positionStyle={economicsBreakdownStyle}
       {canZoomIn}
       onClose={() => closeEconomicsBreakdown()}
-      onZoom={zoomEconomicsEvents}
+      onZoom={() => userZoom(zoomEconomicsEvents)}
       onInspect={inspectEconomicsEvent}
       onInspectCompaction={inspectCompaction}
     />

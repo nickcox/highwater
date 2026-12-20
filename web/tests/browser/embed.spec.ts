@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { test, expect, type Locator, type Page } from '@playwright/test';
 import { testAnalysis } from '../../src/lib/context-river/test-data';
 import { toWireAnalysis } from '../../src/lib/testing/wire-analysis';
-import { sessionScenario } from '../../src/lib/testing/session-scenarios';
+import { appendRepeatedCall, sessionScenario } from '../../src/lib/testing/session-scenarios';
 import type {} from '../embed-harness';
 
 const integrated = process.env.HIGHWATER_BROWSER_INTEGRATED === '1';
@@ -410,6 +410,175 @@ test('Follow latest moves to the newest calls after a replacement and can be res
   await expect(app.getByTestId('visible-call-range')).toHaveText(
     new RegExp(`^Showing (all|.*–${last})$`),
   );
+});
+
+test('zooming inside the latest turn stops following without changing the inspection', async ({
+  page,
+}) => {
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  const app = page.locator('#embed');
+  const follow = app.getByRole('button', { name: 'Follow latest' });
+  const range = app.getByTestId('visible-call-range');
+  await app.evaluate((el) => {
+    el.style.width = '900px';
+  });
+  const pin = app.locator('#pinned-call-summary');
+  const analysis = sessionScenario('longSession');
+  analysis.turns = [
+    {
+      firstCall: 1,
+      lastCall: 160,
+      prompt: 'Run the tests',
+      durationMs: 2000,
+      status: 'unfinished',
+      combinedCalls: false,
+    },
+  ];
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  await expect(pin).toHaveText('Pinned call 160');
+  await app.locator('.call-overview ol').getByRole('button', { name: 'retained tail' }).click();
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await app.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect(range).toHaveText(/Showing \d+–\d+$/);
+  await expect(range).not.toContainText('–160');
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  const inspected = await range.innerText();
+  async function append(index: number) {
+    appendRepeatedCall(analysis, index);
+    analysis.turns![0].lastCall = index;
+    await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+    await expect(app.getByRole('group', { name: 'Context River navigation' })).toContainText(
+      `/ ${index}`,
+    );
+  }
+  await append(161);
+  await expect(range).toHaveText(inspected);
+  await expect(pin).toHaveText('Pinned call 160');
+  await expect(app.locator('#selected-item-summary')).toContainText('retained tail');
+  await follow.click();
+  await expect(pin).toHaveText('Pinned call 161');
+  await append(162);
+  await expect(pin).toHaveText('Pinned call 162');
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('range zoom and drag pan stop only when the latest marker leaves the River', async ({
+  page,
+}) => {
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  const app = page.locator('#embed');
+  const follow = app.getByRole('button', { name: 'Follow latest' });
+  const range = app.getByTestId('visible-call-range');
+  const scroll = app.locator('.river-scroll');
+  const fit = app.getByRole('button', { name: 'Fit all calls' });
+  await app.evaluate((el) => {
+    el.style.width = '900px';
+  });
+  await page.evaluate(
+    (data) => window.highwaterHarness.replace(data),
+    toWireAnalysis(sessionScenario('longSession')),
+  );
+  await expect(range).toHaveText('Showing all');
+  async function drag(from: number, to: number, pan = false) {
+    await scroll.scrollIntoViewIfNeeded();
+    const box = (await scroll.boundingBox())!;
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + from * box.width, y);
+    if (pan) await page.keyboard.down('Shift');
+    await page.mouse.down();
+    await page.mouse.move(box.x + to * box.width, y, { steps: 5 });
+    await page.mouse.up();
+    if (pan) await page.keyboard.up('Shift');
+  }
+  await drag(0.55, 0.99);
+  await expect(range).toContainText('–160');
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await drag(0.3, 0.6, true);
+  await expect(range).not.toContainText('–160');
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  await drag(0.8, 0.2, true);
+  await expect(range).toContainText('–160');
+  await fit.click();
+  await expect(range).toHaveText('Showing all');
+  await app.evaluate((el) => {
+    el.style.width = '800px';
+  });
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  await follow.click();
+  await drag(0.15, 0.5);
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 160');
+});
+
+test('native sideways scrolling stops following, but replacement, resize and Fit all do not', async ({
+  page,
+}) => {
+  await open(page, ['summary', 'call', 'chart', 'details', 'lifespans'], 'compact');
+  const app = page.locator('#embed');
+  const follow = app.getByRole('button', { name: 'Follow latest' });
+  const range = app.getByTestId('visible-call-range');
+  const scroll = app.locator('.river-scroll');
+  const analysis = sessionScenario('longSession');
+  for (let i = 161; i <= 300; i++) appendRepeatedCall(analysis, i);
+  await app.evaluate((el) => {
+    el.style.width = '900px';
+  });
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  await expect(range).toContainText('–300');
+  await app.evaluate((el) => {
+    el.style.width = '800px';
+  });
+  await expect.poll(() => scroll.evaluate((el) => el.clientWidth)).toBeLessThan(800);
+  await app.getByRole('button', { name: 'Fit all calls' }).click();
+  await expect(range).toHaveText('Showing all');
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await app.getByRole('tab', { name: 'Composition' }).click();
+  appendRepeatedCall(analysis, 301);
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  await app.getByRole('tab', { name: 'River', exact: true }).click();
+  await expect(range).toContainText('–301');
+  await scroll.hover();
+  const beforePan = await range.innerText();
+  await page.mouse.wheel(-10, 0);
+  await expect
+    .poll(() => scroll.evaluate((el) => el.scrollWidth - el.clientWidth - el.scrollLeft))
+    .toBeGreaterThan(5);
+  await expect(range).not.toHaveText(beforePan);
+  await expect(range).toHaveText(/–301$/);
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await page.mouse.wheel(-150, 0);
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
+  await expect(range).not.toContainText('–301');
+  await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 301');
+  const inspected = await range.innerText();
+  appendRepeatedCall(analysis, 302);
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  await expect(app.getByRole('group', { name: 'Context River navigation' })).toContainText('/ 302');
+  await expect(range).toHaveText(inspected);
+  await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 301');
+  await follow.click();
+  await expect(range).toContainText('–302');
+  await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 302');
+  // The old viewport excludes the new end until the recent-calls command settles.
+  for (let i = 303; i <= 350; i++) appendRepeatedCall(analysis, i);
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  await expect(range).toContainText('–350');
+  await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 350');
+  await scroll.hover();
+  await page.mouse.wheel(100, 0);
+  await page.mouse.wheel(0, 40);
+  // Neither input changes the range, so wait for the River's scheduled scroll work.
+  await page.evaluate(
+    () =>
+      new Promise<void>((resolve) =>
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
+      ),
+  );
+  await expect(follow).toHaveAttribute('aria-pressed', 'true');
+  await page.keyboard.down('Control');
+  await page.mouse.wheel(0, -200);
+  await page.keyboard.up('Control');
+  await expect(follow).toHaveAttribute('aria-pressed', 'false');
 });
 
 test('two views keep their DOM lookups and focus independent', async ({ page }) => {

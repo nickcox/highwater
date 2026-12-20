@@ -44,7 +44,7 @@ function singleCallScenario(): SessionAnalysis {
   return analysis;
 }
 
-function appendRepeatedCall(analysis: SessionAnalysis, index: number): void {
+export function appendRepeatedCall(analysis: SessionAnalysis, index: number): void {
   const previousIndex = analysis.modelCalls[analysis.modelCalls.length - 1].index;
   const next = structuredClone(analysis.modelCalls[analysis.modelCalls.length - 1]);
   next.index = index;
