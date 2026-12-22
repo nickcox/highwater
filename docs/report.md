@@ -61,7 +61,9 @@ Cost is in USD: recorded charges where the agent logs them, otherwise API prices
 
 Failed attempts still count as calls in `turnsByStarter` but their placeholder amounts do not count towards cost. A fully priced turn has at least one call other than a failed attempt and a price for every such call. A priced retry qualifies. Failed attempts alone do not establish a zero cost.
 
-**Cost concentration and subagent cost** use the low end of price ranges, including subscription API equivalents, not necessarily charges. Shares are fractions in JSON. Missing prices do not count as zero: subagent cost uses priced calls even in partially priced turns, whereas concentration excludes the entire turn. With no priced calls in child sessions the child amount and share are unknown, unless there are no child sessions, when the amount is zero. A zero or unknown denominator gives no share.
+The **Child sessions** summary (`subagentCost` in JSON) counts only reported sessions with a parent reference Highwater recognises. Codex guardian reviews count, but thread relationships recorded only by bb do not. “None identified” does not mean no work was delegated.
+
+**Cost concentration and child session cost** use the low end of price ranges, including subscription API equivalents, not necessarily charges. Shares are fractions in JSON. Missing prices do not count as zero: child session cost includes priced calls even in partially priced turns, whereas concentration excludes the entire turn. If Highwater identifies children but none of their calls were priced, the child amount and share are unknown. If it identifies no children, the child amount is zero. A zero or unknown denominator gives no share.
 
 **Token-turns** are an item's tokens multiplied by the number of calls it was sent with. They add up to about the session's recorded input. See the [glossary](glossary.md).
 
@@ -93,7 +95,7 @@ Token totals are subtotals over calls that recorded each value. `null` means no 
 | `sessions[]` | One per session; see below. |
 | `costByContextSize[]`, `cacheRewrites` | Report-wide context bands and cache rewrite totals; see Input and context costs. |
 | `turnsByStarter` | Report-wide turns, calls and cost by starter; see Turn figures. |
-| `costConcentration` | `userTurns` counts user-started turns in sessions without a subagent parent. Of these, `fullyPricedTurns` meet the pricing rules above. Take the most expensive 10% by direct cost across this pool, rounding the count up (`topTurns`). `share` is `topUsd` divided by `fullyPricedUsd`, or null for fewer than ten fully priced turns or a zero total. |
+| `costConcentration` | `userTurns` counts user-started turns in sessions without a recognised parent reference. Of these, `fullyPricedTurns` meet the pricing rules above. Take the most expensive 10% by direct cost across this pool, rounding the count up (`topTurns`). `share` is `topUsd` divided by `fullyPricedUsd`, or null for fewer than ten fully priced turns or a zero total. |
 | `subagentCost` | `childSessions` counts reported child sessions, including descendants, once each. Forks are not children. `share` is `childUsd` divided by `totalUsd` for priced calls in all reported sessions. `childUnknownCalls` and `unknownCalls` count missing prices in children and overall. `failedAttemptCalls` counts excluded attempts overall. |
 | `acrossSessions[]` | Findings over all the sessions. |
 | `skipped[]` | Sessions that could not be read or analysed, with `ref` and `reason`. |

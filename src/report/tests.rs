@@ -1570,7 +1570,7 @@ fn report_text_explains_absent_user_turns_and_missing_prices() {
     let mut report = report_of(session);
     let text = report_text(&report);
     assert!(text.contains("Cost concentration: no user-started turns in top-level sessions."));
-    assert!(text.contains("Subagents: no child sessions. No calls were priced."));
+    assert!(text.contains("Child sessions: none identified. No calls were priced."));
     assert!(!text.contains("$0.00 of unknown"));
 
     let mut child = report_with_usage(&[]);
@@ -1583,7 +1583,7 @@ fn report_text_explains_absent_user_turns_and_missing_prices() {
     report.subagent_cost = super::statistics::subagent_cost(&report.sessions);
     let text = report_text(&report);
     assert!(text.contains("no fully priced turns among 30 user turns in top-level sessions."));
-    assert!(text.contains("Subagents (1 child session): no calls were priced in any session."));
+    assert!(text.contains("Child sessions (1): no calls were priced in any session."));
     assert!(!text.contains("unknown of unknown"));
     assert!(!text.contains("0 of 0 fully priced"));
 
@@ -1591,8 +1591,29 @@ fn report_text_explains_absent_user_turns_and_missing_prices() {
     report.sessions[0].cost.billed = Some(super::types::UsdRange { low: 2., high: 2. });
     report.subagent_cost = super::statistics::subagent_cost(&report.sessions);
     let text = report_text(&report);
-    assert!(text.contains("no child calls were priced. All priced calls total $2.00."));
-    assert!(text.contains("Unpriced calls: 30 in subagents, 31 overall."));
+    assert!(text
+        .contains("Child sessions (1): no child calls were priced. All priced calls total $2.00."));
+    assert!(text.contains(
+        "Unpriced calls: 30 in child sessions, 31 overall. Failed attempts excluded: 0."
+    ));
+}
+
+#[test]
+fn report_text_distinguishes_no_children_from_zero_priced_child_calls() {
+    let mut session = report_with_usage(&[]);
+    session.cost.billed = Some(super::types::UsdRange {
+        low: 10.,
+        high: 10.,
+    });
+    assert!(report_text(&report_of(session))
+        .contains("Child sessions: none identified. All priced calls total $10.00."));
+
+    let mut child = report_with_usage(&[]);
+    child.parent = Some(report_with_usage(&[]).reference);
+    child.cost.billed = Some(super::types::UsdRange { low: 0., high: 0. });
+    assert!(report_text(&report_of(child)).contains(
+        "Child sessions (1): $0.00 of $0.00 across all priced calls (share unavailable)."
+    ));
 }
 
 #[test]
@@ -1622,9 +1643,9 @@ fn report_serialises_cost_denominators_and_explains_small_samples() {
     assert!(text.contains("direct costs in top-level sessions"));
     assert!(text.contains("1 of 2 fully priced user turns (3 user turns total)"));
     assert!(text.contains("share needs at least 10 fully priced turns"));
-    assert!(text.contains(
-        "Subagents (1 child session): $300.00 of $300.00 across all priced calls (100.0%)"
-    ));
+    assert!(
+        text.contains("Child sessions (1): $300.00 of $300.00 across all priced calls (100.0%)")
+    );
     let json = serde_json::to_value(report).unwrap();
     assert_eq!(json["costConcentration"]["fullyPricedUsd"], 3.0);
     assert!(json["costConcentration"]["share"].is_null());

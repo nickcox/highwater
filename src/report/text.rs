@@ -85,21 +85,29 @@ pub(super) fn write(
                 plural(c.user_turns, "user turn")
             )?;
         }
-        let children = plural(s.child_sessions, "child session");
+        let children = s.child_sessions;
         match (s.child_sessions, s.child_usd, s.total_usd) {
-            (0, _, None) => writeln!(out, "Subagents: no child sessions. No calls were priced.")?,
+            (0, _, None) => writeln!(
+                out,
+                "Child sessions: none identified. No calls were priced."
+            )?,
+            (0, _, Some(total)) => writeln!(
+                out,
+                "Child sessions: none identified. All priced calls total {}.",
+                usd(total)
+            )?,
             (_, _, None) => writeln!(
                 out,
-                "Subagents ({children}): no calls were priced in any session."
+                "Child sessions ({children}): no calls were priced in any session."
             )?,
             (_, None, Some(total)) => writeln!(
                 out,
-                "Subagents ({children}): no child calls were priced. All priced calls total {}.",
+                "Child sessions ({children}): no child calls were priced. All priced calls total {}.",
                 usd(total)
             )?,
             (_, Some(child), Some(total)) => writeln!(
                 out,
-                "Subagents ({children}): {} of {} across all priced calls ({}).",
+                "Child sessions ({children}): {} of {} across all priced calls ({}).",
                 usd(child),
                 usd(total),
                 share(s.share)
@@ -108,7 +116,7 @@ pub(super) fn write(
         if s.unknown_calls + s.failed_attempt_calls > 0 {
             writeln!(
                 out,
-                "Unpriced calls: {} in subagents, {} overall. Failed attempts excluded: {}.",
+                "Unpriced calls: {} in child sessions, {} overall. Failed attempts excluded: {}.",
                 s.child_unknown_calls, s.unknown_calls, s.failed_attempt_calls
             )?;
         }
