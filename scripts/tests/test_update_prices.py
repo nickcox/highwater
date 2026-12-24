@@ -142,6 +142,268 @@ class BuildTest(unittest.TestCase):
             {"above": 300_000, "input": 10.0, "cacheRead": 1.0, "output": 45.0},
         ])
 
+    def test_dated_factors_scale_only_selected_text_fields_and_tiers(self):
+        path = "providers/lab/models/m.toml"
+        promo = V2_COST + """
+[[cost.multipliers]]
+when = { date = { lt = "2027-05-17" } }
+factor = { text = { input = { price = 0.5, cache = { read = 0.5 } }, output = 0.5 }, audio = 2 }
+[[cost.multipliers]]
+when = { date = { gte = "2027-05-18" } }
+factor = 0.8
+"""
+        self.models_dev.commit("2026-12-18T00:00:00Z", {path: promo},
+                               links={"providers/lab/models/alias.toml": "m.toml"})
+        timeline = self.model("lab", "alias")["prices"]
+        self.assertEqual([p["start"] for p in timeline],
+                         [None, "2027-05-17T00:00:00Z", "2027-05-18T00:00:00Z"])
+        self.assertEqual(timeline[0]["rates"], {
+            "input": 2.5, "output": 15, "cacheRead": 0.25, "cacheWrite": 6,
+            "tiers": [{"above": 272000, "input": 5, "output": 22.5, "cacheRead": 0.5}],
+        })
+        self.assertEqual(timeline[1]["rates"]["input"], 5)
+        self.assertEqual(timeline[2]["rates"]["cacheWrite"], 4.8)
+        self.assertEqual(timeline[2]["rates"]["tiers"][0]["output"], 36)
+        self.models_dev.commit("2027-01-01T00:00:00Z", {path: cost(3, 9)})
+        self.assertEqual([p["rates"]["input"] for p in self.model("lab", "alias")["prices"]], [2.5, 3])
+
+    def test_factor_for_selected_explicit_write_ttl_does_not_change_other_prices(self):
+        cost_table = prices.tomllib.loads(V2_COST + """
+[[cost.multipliers]]
+when = { date = { equals = "2027-01-01" } }
+factor = { text = { input = { cache = { explicit = { write = { "5m" = 0.5, "1h" = 2 } } } } } }
+""")["cost"]
+        for day, write in (("2026-12-31", 6), ("2027-01-01", 3), ("2027-01-02", 6)):
+            at = prices.parse_time(f"{day}T00:00:00Z")
+            rates = prices.rates_from_v2_cost(cost_table, at)
+            self.assertEqual((rates["input"], rates["cache_read"], rates["cache_write"]), (5, 0.5, write))
+
+    def test_late_precise_cutover_and_amendment_are_not_discounted_twice(self):
+        path = "providers/lab/models/m.toml"
+        self.models_dev.commit("2026-11-30T00:00:00Z", {path: cost(3, 9)})
+        self.models_dev.commit("2026-12-17T00:00:00Z", {path: V2_COST + """
+[[cost.multipliers]]
+when = { any = [{ date = { gt = "2026-12-02" } }, { date = { equals = "2026-12-02" }, utc_hours = { gte = "11:15" } }] }
+factor = { text = 0.25 }
+"""})
+        self.amend("manual.toml", """
+            [[amendment]]
+            provider = "lab"
+            model = "m"
+            valid_from = "2026-12-03T00:00:00Z"
+            valid_until = "2026-12-04T00:00:00Z"
+            input = 1.25
+            output = 7.5
+            source = "https://example.com"
+            basis = "documented"
+            """)
+        timeline = self.model("lab", "m")["prices"]
+        self.assertEqual([(p["start"], p["rates"]["input"]) for p in timeline], [
+            (None, 3), ("2026-12-02T11:15:00Z", 1.25), ("2026-12-03T00:00:00Z", 1.25),
+            ("2026-12-04T00:00:00Z", 1.25)])
+        self.assertEqual(timeline[1]["rates"]["cacheWrite"], 1.5)
+
+    def test_replacement_cancels_scheduled_change_before_applying_late_offer(self):
+        folder = "providers/lab/models/"
+        base = "schema = 2\n[cost.text.input]\nprice = 10\n[cost.text.output]\nprice = 30\n"
+
+        def scheduled(day, factor=2):
+            return base + f"[[cost.multipliers]]\nwhen = {{ date = {{ gte = '{day}' }} }}\nfactor = {factor}\n"
+
+        bounded = base + """
+[[cost.multipliers]]
+when = { all = [{ date = { gte = '2026-12-08' } }, { date = { lt = '2026-12-13' } }] }
+factor = 0.5
+"""
+        self.models_dev.commit("2026-12-01T00:00:00Z", {
+            folder + "bounded.toml": scheduled("2027-02-01"),
+            folder + "ongoing.toml": scheduled("2027-02-01"),
+            folder + "coincident.toml": scheduled("2026-12-15"),
+        }, links={folder + "alias.toml": "bounded.toml"})
+        original = self.models_dev.git("rev-parse", "--short=12", "HEAD").strip()
+        self.models_dev.commit("2026-12-15T00:00:00Z", {
+            folder + "bounded.toml": bounded,
+            folder + "ongoing.toml": scheduled("2026-12-08", 0.5),
+            folder + "coincident.toml": bounded,
+        })
+        replacement = self.models_dev.git("rev-parse", "--short=12", "HEAD").strip()
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        expected = [(None, 10, original), ("2026-12-08T00:00:00Z", 5, replacement),
+                    ("2026-12-13T00:00:00Z", 10, replacement)]
+        for model in ("bounded", "alias", "coincident", "ongoing"):
+            with self.subTest(model=model):
+                self.assertEqual([(p["start"], p["rates"]["input"], p["commit"])
+                                  for p in models[model]["prices"]],
+                                 expected[:2] if model == "ongoing" else expected)
+
+    def test_expired_offer_reported_late_survives_removal_of_the_rule(self):
+        path = "providers/lab/models/m.toml"
+        self.models_dev.commit("2026-12-07T00:00:00Z", {path: V2_COST})
+        self.models_dev.commit("2026-12-17T00:00:00Z", {path: V2_COST + """
+[[cost.multipliers]]
+when = { all = [
+  { any = [{ date = { gt = "2026-12-02" } }, { date = { equals = "2026-12-02" }, utc_hours = { gte = "04:00" } }] },
+  { any = [{ date = { lt = "2026-12-15" } }, { date = { equals = "2026-12-15" }, utc_hours = { lt = "21:59" } }] },
+] }
+factor = { text = 0.7 }
+"""})
+        self.models_dev.commit("2026-12-21T00:00:00Z", {path: V2_COST})
+        self.assertEqual([(p["start"], p["rates"]["input"]) for p in self.model("lab", "m")["prices"]],
+                         [(None, 5), ("2026-12-02T04:00:00Z", 3.5), ("2026-12-15T21:59:00Z", 5)])
+
+    def test_precise_end_inclusive_day_and_standard_non_batch_override(self):
+        cost_table = prices.tomllib.loads(V2_COST + """
+[[cost.multipliers]]
+when = { any = [{ date = { lt = "2027-01-04" } }, { date = { equals = "2027-01-04" }, utc_hours = { lt = "21:59" } }] }
+factor = { text = 0.95 }
+[[cost.text.input.overrides]]
+when = { date = { gte = "2027-01-12" }, not = { batch = { equals = true } } }
+cache = { write = 7 }
+[[cost.text.output.overrides]]
+when = { date = { lte = "2027-01-11" } }
+price = 20
+""")["cost"]
+
+        def at(stamp):
+            return prices.rates_from_v2_cost(cost_table, prices.parse_time(stamp))
+
+        self.assertEqual(at("2027-01-04T21:58:59.999Z")["input"], 4.75)
+        self.assertEqual(at("2027-01-04T21:59:00Z")["input"], 5)
+        self.assertEqual(at("2027-01-04T22:00:00Z")["input"], 5)
+        self.assertEqual(at("2027-01-11T23:59:59Z")["output"], 20)
+        self.assertEqual(at("2027-01-12T00:00:00Z")["output"], 30)
+        self.assertEqual(at("2027-01-12T00:00:00Z")["cache_write"], 7)
+
+    def test_recurring_and_conditional_dates_are_reported_not_applied(self):
+        self.models_dev.commit("2026-01-01T00:00:00Z", {"providers/lab/models/m.toml": V2_COST + """
+[[cost.multipliers]]
+when = { all = [{ utc_hours = { gte = "01:00" } }, { utc_hours = { lt = "15:00" } }] }
+factor = 2
+[[cost.text.output.overrides]]
+when = { date = { lt = "2027-01-01" }, service_tier = { equals = "fast" } }
+price = 99
+"""})
+        warnings = set()
+        model = prices.build(self.models_dev.root, self.data, warnings)["providers"]["lab"]["m"]
+        self.assertEqual(len(warnings), 2)
+        self.assertTrue(all("lab/m" in w for w in warnings))
+        self.assertTrue(any("utc_hours" in w for w in warnings))
+        self.assertEqual([p["rates"]["output"] for p in model["prices"]], [30])
+
+    def test_nested_overrides_merge_before_selecting_write_price(self):
+        text = V2_COST.replace("explicit = { write = { \"5m\" = 6, \"1h\" = 10 } }",
+                               "write = { \"5m\" = 6, \"1h\" = 10 }") + """
+[[cost.text.input.overrides]]
+when = { date = { gte = "2026-12-08" } }
+cache = { write = { "1h" = 20 }, explicit = { write = 99 } }
+[[cost.text.input.overrides]]
+when = { context = { gt = 272000 } }
+cache = { write = { "1h" = 40 }, explicit = { write = 100 } }
+[[cost.text.input.overrides]]
+when = { context = { gt = 300000 } }
+cache = { write = { "5m" = 8 } }
+[[cost.multipliers]]
+when = { date = { gte = "2026-12-10" } }
+factor = { text = { input = { cache = { write = { "5m" = 0.5, "1h" = 2 } } } } }
+"""
+        self.models_dev.commit("2026-12-01T00:00:00Z", {"providers/lab/models/m.toml": text})
+        timeline = self.model("lab", "m")["prices"]
+        self.assertEqual([p["start"] for p in timeline], [None, "2026-12-10T00:00:00Z"])
+        for period, (short, long) in zip(timeline, [(6, 8), (3, 4)]):
+            rates = period["rates"]
+            self.assertEqual(rates["cacheWrite"], short)
+            self.assertNotIn("cacheWrite", rates["tiers"][0])
+            self.assertEqual(rates["tiers"][1]["cacheWrite"], long)
+
+    def test_late_rule_changes_only_affected_prices_until_commit(self):
+        folder = "providers/lab/models/"
+        original = V2_COST.replace("price = 30", "price = 25").replace("price = 45", "price = 35")
+        self.models_dev.commit("2026-12-01T00:00:00Z", {folder + name: original
+                                                       for name in ("audio.toml", "input.toml")})
+        dated = V2_COST + """
+[[cost.multipliers]]
+when = { date = { gte = "2026-12-08" } }
+factor = { audio = 0.5 }
+"""
+        self.models_dev.commit("2026-12-15T00:00:00Z", {
+            folder + "audio.toml": dated,
+            folder + "input.toml": dated.replace("audio = 0.5", "text = { input = { price = 0.5 } }"),
+        })
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        self.assertEqual([p["start"] for p in models["audio"]["prices"]], [None, "2026-12-15T00:00:00Z"])
+        inputs = models["input"]["prices"]
+        self.assertEqual([p["start"] for p in inputs], [None, "2026-12-08T00:00:00Z", "2026-12-15T00:00:00Z"])
+        self.assertEqual([(r["input"], r["output"], r["tiers"][0]["input"], r["tiers"][0]["output"])
+                          for r in (p["rates"] for p in inputs)],
+                         [(5, 25, 10, 35), (2.5, 25, 5, 35), (2.5, 30, 5, 45)])
+
+    def test_late_standard_cache_prices_do_not_change_long_prompt_fallback(self):
+        path = "providers/lab/models/m.toml"
+        base = """schema = 2
+[cost.text.input]
+price = 5
+[cost.text.output]
+price = 30
+"""
+        long = """[[cost.text.input.overrides]]
+when = { context = { gt = 200000 } }
+price = 10
+"""
+        inherited = "providers/lab/models/inherited.toml"
+        self.models_dev.commit("2026-12-01T00:00:00Z", {path: base + long, inherited: base + long})
+        dated = """[[cost.text.input.overrides]]
+when = { date = { gte = "2026-12-08" } }
+cache = { read = 1, write = 6 }
+"""
+        self.models_dev.commit("2026-12-15T00:00:00Z", {
+            path: base + dated + long + "cache = { read = 2, write = 12 }\n",
+            inherited: base + dated.replace(", write = 6", "") + long.replace("10", "12"),
+        })
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        periods = models["m"]["prices"]
+        self.assertEqual([p["start"] for p in periods], [None, "2026-12-08T00:00:00Z", "2026-12-15T00:00:00Z"])
+        for period, short, large in zip(periods, [(5, 5), (1, 6), (1, 6)], [(10, 10), (10, 10), (2, 12)]):
+            rates = period["rates"]
+            for row, expected in ((rates, short), (rates | rates["tiers"][0], large)):
+                self.assertEqual((row.get("cacheRead", row["input"]), row.get("cacheWrite", row["input"])),
+                                 expected)
+        self.assertNotIn("cacheWrite", periods[0]["rates"]["tiers"][0])
+        # When the tier inherits the dated read, the write still uses tier input.
+        self.assertEqual(models["inherited"]["prices"][1]["rates"], {
+            "input": 5, "output": 30, "cacheRead": 1, "tiers": [{"above": 200000, "input": 10}],
+        })
+
+    def test_manual_window_only_corrects_matching_existing_multiplier(self):
+        self.amend("manual.toml", """
+            [[promotion]]
+            provider = "lab"
+            models = ["m", "other", "absent", "replaced"]
+            listed_until = "2026-12-31T00:00:00Z"
+            valid_from = "2026-12-21T04:00:00Z"
+            valid_until = "2026-12-31T04:00:00Z"
+            source = "https://example.com"
+            """)
+        folder = "providers/lab/models/"
+        self.models_dev.commit("2026-12-01T00:00:00Z", {folder + name: V2_COST
+                                                       for name in ("m.toml", "replaced.toml")})
+        promo = V2_COST + """
+[[cost.multipliers]]
+when = { date = { lt = "2026-12-31" } }
+factor = 0.5
+"""
+        self.models_dev.commit("2026-12-22T00:00:00Z", {
+            folder + "m.toml": promo, folder + "replaced.toml": promo,
+            folder + "other.toml": promo.replace("2026-12-31", "2027-01-01"),
+        })
+        self.models_dev.commit("2026-12-25T00:00:00Z", {folder + "replaced.toml": cost(9, 12)})
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        self.assertNotIn("absent", models)
+        self.assertEqual([p["start"] for p in models["other"]["prices"]], [None, "2027-01-01T00:00:00Z"])
+        self.assertEqual([p["start"] for p in models["m"]["prices"]],
+                         [None, "2026-12-21T04:00:00Z", "2026-12-31T04:00:00Z"])
+        self.assertEqual([p["rates"]["input"] for p in models["replaced"]["prices"]], [5, 2.5, 9])
+        self.assertEqual(models["m"]["prices"][1]["rates"]["tiers"][0]["cacheRead"], 0.5)
+
     def test_schema_migration_with_equal_rates_does_not_start_a_new_period(self):
         path = "providers/lab/models/m.toml"
         self.models_dev.commit("2026-01-01T00:00:00Z", {path: cost(5, 30, textwrap.dedent("""\
@@ -256,6 +518,99 @@ class BuildTest(unittest.TestCase):
                           for interval in self.model("lab", "alias")["prices"]],
                          [(None, 1.0), ("2026-02-01T00:00:00Z", 3.0)])
 
+    def test_retarget_file_transitions_and_comments_keep_prior_alias_periods(self):
+        folder = "providers/lab/models/"
+        alias = folder + "alias.toml"
+        self.models_dev.commit("2026-01-01T00:00:00Z", {
+            folder + "a.toml": cost(1, 2), folder + "b.toml": cost(3, 4),
+            folder + "extended.toml": '[extends]\nfrom = "lab/alias"\n',
+        }, links={alias: "a.toml"})
+        self.models_dev.commit("2026-02-01T00:00:00Z", {folder + "a.toml": cost(2, 2)})
+        self.models_dev.commit("2026-03-01T00:00:00Z", {}, links={alias: "b.toml"})
+        (self.models_dev.root / alias).unlink()
+        self.models_dev.commit("2026-04-01T00:00:00Z", {alias: cost(4, 4)})
+        self.models_dev.commit("2026-05-01T00:00:00Z", {alias: "# comment\n" + cost(4, 4),
+                                                        folder + "b.toml": cost(9, 9)})
+        self.models_dev.commit("2026-06-01T00:00:00Z", {}, links={alias: "a.toml"})
+        self.amend("manual.toml", """
+            [[amendment]]
+            provider = "lab"
+            model = "a"
+            valid_from = "2026-02-15T00:00:00Z"
+            valid_until = "2026-05-15T00:00:00Z"
+            input = 8
+            output = 9
+            source = "https://example.com"
+            basis = "documented"
+            """)
+        built = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        self.assertEqual([(p["start"], p["rates"]["input"]) for p in built["alias"]["prices"]], [
+            (None, 1), ("2026-02-01T00:00:00Z", 2), ("2026-02-15T00:00:00Z", 8),
+            ("2026-03-01T00:00:00Z", 3), ("2026-04-01T00:00:00Z", 4), ("2026-06-01T00:00:00Z", 2)])
+        self.assertEqual([p["rates"]["input"] for p in built["extended"]["prices"]], [1, 2, 3, 4, 2])
+
+    def test_missing_targets_cycles_and_unpriced_labs(self):
+        folder = "providers/lab/models/"
+        alias = folder + "alias.toml"
+        self.models_dev.commit("2026-01-01T00:00:00Z", {
+            alias: cost(1, 2), folder + "empty.toml": 'name = "empty"',
+            "providers/cloud/models/m.toml": 'base_model = "lab/empty"\n' + cost(2, 3),
+        })
+        self.models_dev.commit("2026-02-01T00:00:00Z", {}, links={alias: "later.toml"})
+        self.models_dev.commit("2026-03-01T00:00:00Z", {folder + "later.toml": cost(5, 6)})
+        self.models_dev.commit("2026-04-01T00:00:00Z", {}, links={folder + "later.toml": "alias.toml"})
+        built = prices.build(self.models_dev.root, self.data)["providers"]
+        self.assertEqual([p["rates"] and p["rates"]["input"] for p in built["lab"]["alias"]["prices"]],
+                         [1, None, 5, None])
+        self.assertNotIn("labEquivalent", built["cloud"]["m"])
+
+    def test_initial_broken_links_retain_gaps_but_placeholders_allow_fallback(self):
+        folder = "providers/lab/models/"
+        self.models_dev.commit("2026-12-01T00:00:00Z", {
+            folder + "target.toml": cost(1, 2), folder + "placeholder.toml": 'name = "pending"',
+        }, links={folder + "missing.toml": "absent.toml", folder + "cycle.toml": "cycle.toml",
+                  folder + "pending.toml": "placeholder.toml", folder + "broken.toml": "absent.toml"})
+        self.models_dev.commit("2026-12-15T00:00:00Z", {folder + "placeholder.toml": cost(1, 2)},
+                               links={folder + name: "target.toml" for name in ("missing.toml", "cycle.toml")})
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        for model in ("missing", "cycle"):
+            periods = models[model]["prices"]
+            self.assertEqual([p["start"] for p in periods], [None, "2026-12-15T00:00:00Z"])
+            self.assertIsNone(periods[0]["rates"])
+            self.assertIn("commit", periods[0])
+            self.assertEqual(periods[1]["rates"]["input"], 1)
+        self.assertNotIn("broken", models)
+        for model in ("pending", "placeholder"):
+            self.assertEqual(len(models[model]["prices"]), 1)
+            self.assertEqual(models[model]["prices"][0]["rates"]["input"], 1)
+
+    def test_intermediate_alias_does_not_exist_before_its_creation(self):
+        folder = "providers/lab/models/"
+        self.models_dev.commit("2026-12-01T00:00:00Z", {
+            folder + "outer.toml": cost(1, 2), folder + "target.toml": cost(10, 20),
+        })
+        self.models_dev.commit("2026-12-08T00:00:00Z", {}, links={folder + "outer.toml": "inner.toml"})
+        self.models_dev.commit("2026-12-15T00:00:00Z", {}, links={folder + "inner.toml": "target.toml"})
+        self.amend("manual.toml", """
+            [[amendment]]
+            provider = "lab"
+            model = "target"
+            valid_from = "2026-12-05T00:00:00Z"
+            valid_until = "2026-12-12T00:00:00Z"
+            input = 9
+            output = 18
+            basis = "documented"
+            source = "https://example.com"
+            """)
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        self.assertEqual([(p["start"], p["rates"] and p["rates"]["input"]) for p in models["outer"]["prices"]],
+                         [(None, 1), ("2026-12-08T00:00:00Z", None), ("2026-12-15T00:00:00Z", 10)])
+        self.assertEqual(models["inner"], models["target"])
+        table = prices.Table(prices.read_history(self.models_dev.root), [])
+        at = prices.parse_time("2026-12-10T00:00:00Z")
+        self.assertIsNone(table._recorded(("lab", "outer"), at, frozenset()))
+        self.assertEqual(table._recorded(("lab", "inner"), at, frozenset()).rates["input"], 10)
+
     def test_alias_can_point_into_another_providers_folder(self):
         self.models_dev.commit("2026-01-01T00:00:00Z",
                                {"providers/china/models/m.toml": cost(1, 2)},
@@ -287,6 +642,85 @@ class BuildTest(unittest.TestCase):
         self.models_dev.commit("2026-02-01T00:00:00Z", {path: None})
         self.assertEqual(self.model("lab", "retired")["prices"][0]["rates"]["input"], 1.0)
 
+    def test_inferred_standard_rate_does_not_displace_observations_or_fill_gaps(self):
+        self.check_first_dated_offer()
+
+    def test_placeholder_does_not_block_first_dated_offer(self):
+        self.models_dev.commit("2026-12-01T00:00:00Z", {
+            f"providers/lab/models/{model}.toml": 'name = "pending"' for model in ("observed", "bounded", "plain")
+        })
+        self.check_first_dated_offer()
+
+    def check_first_dated_offer(self):
+        promo = V2_COST.replace("price = 5\n", "price = 10\n") + """
+[[cost.multipliers]]
+when = { date = { gte = "2026-12-08" } }
+factor = 0.5
+"""
+        self.models_dev.commit("2026-12-15T00:00:00Z", {
+            f"providers/lab/models/{model}.toml": promo for model in ("observed", "bounded", "plain")
+        }, links={"providers/lab/models/alias.toml": "plain.toml"})
+        self.amend("manual.toml", "".join(textwrap.dedent(f"""
+            [[amendment]]
+            provider = "lab"
+            model = "{model}"
+            valid_from = "2026-12-01T00:00:00Z"
+            {condition}
+            input = 2
+            output = 3
+            source = "https://example.com"
+            basis = "firstObserved"
+            """) for model, condition in [("observed", "until_listed = true"),
+                                           ("bounded", 'valid_until = "2026-12-04T00:00:00Z"')]))
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+
+        def timeline(name):
+            return [(p["start"], p["rates"] and p["rates"]["input"]) for p in models[name]["prices"]]
+
+        effective = ("2026-12-08T00:00:00Z", 5)
+        self.assertEqual(timeline("plain"), [(None, 10), effective])
+        self.assertEqual(timeline("alias"), timeline("plain"))
+        self.assertEqual(timeline("observed"), [(None, 2), effective])
+        self.assertEqual(timeline("bounded"), [(None, 2), ("2026-12-04T00:00:00Z", None), effective])
+
+    def test_late_offer_preserves_prior_price_gaps_and_broken_links(self):
+        folder = "providers/lab/models/"
+        self.models_dev.commit("2026-12-01T00:00:00Z", {folder + "gap.toml": cost(1, 2)},
+                               links={folder + "broken.toml": "absent.toml"})
+        self.models_dev.commit("2026-12-04T00:00:00Z", {folder + "gap.toml": 'name = "unpriced"'})
+        (self.models_dev.root / folder / "broken.toml").unlink()
+        promo = V2_COST + """
+[[cost.multipliers]]
+when = { date = { gte = "2026-12-08" } }
+factor = 0.5
+"""
+        self.models_dev.commit("2026-12-15T00:00:00Z", {folder + "gap.toml": promo, folder + "broken.toml": promo})
+        models = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        for model in ("gap", "broken"):
+            periods = models[model]["prices"]
+            self.assertIsNone(periods[-2]["rates"])
+            self.assertEqual(periods[-1]["start"], "2026-12-15T00:00:00Z")
+
+    def test_bounded_price_expires_even_if_a_listing_arrives_later(self):
+        self.models_dev.commit("2026-03-01T00:00:00Z", {"providers/lab/models/later.toml": cost(5, 6)})
+        self.amend("manual.toml", "".join(textwrap.dedent(f"""
+            [[amendment]]
+            provider = "lab"
+            model = "{model}"
+            valid_from = "2026-01-01T00:00:00Z"
+            valid_until = "2026-02-01T00:00:00Z"
+            input = 1
+            output = 2
+            source = "https://example.com"
+            basis = "documented"
+            """) for model in ("absent", "later")))
+        lab = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
+        self.assertEqual(lab["absent"]["prices"][1], {
+            "start": "2026-02-01T00:00:00Z", "rates": None,
+            "basis": "documented", "source": "https://example.com"})
+        self.assertEqual(lab["later"]["prices"][:2], lab["absent"]["prices"])
+        self.assertEqual(lab["later"]["prices"][2]["start"], "2026-03-01T00:00:00Z")
+
     def test_dated_amendment_applies_for_its_period(self):
         self.models_dev.commit("2026-01-01T00:00:00Z", {"providers/openai/models/m.toml": cost(5, 30)})
         self.models_dev.commit("2026-08-25T04:37:24Z", {"providers/openai/models/m.toml": cost(4, 20)})
@@ -314,6 +748,7 @@ class BuildTest(unittest.TestCase):
         path = "providers/lab/models/m.toml"
         self.models_dev.commit("2026-01-01T00:00:00Z", {path: cost(1, 2)})
         self.models_dev.commit("2026-03-01T00:00:00Z", {path: cost(7, 8)})
+        self.models_dev.commit("2026-04-01T00:00:00Z", {path: cost(1, 2)})
         self.amend("manual.toml", """
             [[amendment]]
             provider = "lab"
@@ -327,7 +762,8 @@ class BuildTest(unittest.TestCase):
             """)
         self.assertEqual([(interval["start"], interval["rates"]["input"])
                           for interval in self.model("lab", "m")["prices"]],
-                         [(None, 1.0), ("2026-02-01T00:00:00Z", 1.5), ("2026-03-01T00:00:00Z", 7.0)])
+                         [(None, 1.0), ("2026-02-01T00:00:00Z", 1.5),
+                          ("2026-03-01T00:00:00Z", 7.0), ("2026-04-01T00:00:00Z", 1.0)])
 
     def test_until_listed_amendment_adds_a_model_until_models_dev_lists_it(self):
         self.models_dev.commit("2026-03-01T00:00:00Z", {"providers/lab/models/new.toml": cost(2, 3)})
@@ -354,7 +790,7 @@ class BuildTest(unittest.TestCase):
         built = prices.build(self.models_dev.root, self.data)["providers"]["lab"]
         self.assertEqual([(interval["start"], interval["rates"]["input"])
                           for interval in built["new"]["prices"]],
-                         [(None, 2.0), ("2026-01-15T00:00:00Z", 1.0), ("2026-03-01T00:00:00Z", 2.0)])
+                         [(None, 1.0), ("2026-03-01T00:00:00Z", 2.0)])
         self.assertEqual(built["unlisted"]["prices"][0]["rates"]["input"], 9.0)
 
     def test_until_listed_ignores_a_listing_without_a_price(self):

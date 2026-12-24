@@ -13,7 +13,7 @@ The cost a harness records is often missing or misleading on its own:
 - **Pi records an API-equivalent cost for subscriptions without saying so**, because it prices its `openai-codex` (ChatGPT plan) provider at OpenAI's API rates.
 - **Claude Code records no cost per call.**
 
-So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 5.2 MB uncompressed (652 KB with gzip). Prices are updated by hand. Time-of-day pricing is not modelled; no supported harness's sessions use a provider that has it.
+So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 5.2 MB uncompressed (652 KB with gzip). Prices are updated by hand. Recurring time-of-day pricing is not modelled.
 
 ## Files
 
@@ -27,10 +27,22 @@ So each call is classified by its billing mode first (`billing-modes.toml`), the
 
 ## Sources
 
-- **[models.dev](https://github.com/anomalyco/models.dev)** (MIT, copyright 2025 models.dev) is the base price list. `build` replays the git history of every `providers/*/models/*.toml` file on its default branch (`dev`). Each price starts at the time its commit reached that branch, which usually lags the provider's real change by days.
+- **[models.dev](https://github.com/anomalyco/models.dev)** (MIT, copyright 2025 models.dev) is the base price list. `build` replays the git history of every `providers/*/models/*.toml` file on its default branch (`dev`). Unless the listing gives an effective date, each price starts at the time its commit reached that branch, which usually lags the provider's real change by days.
 - **[wakamex/model-prices](https://github.com/wakamex/model-prices)** (MIT, copyright 2026 wakamex) records cited corrections where models.dev was late or wrong, and prices read from providers' pricing pages. `import-amendments` converts its `data/corrections.toml`, `data/research_corrections.toml` and `data/observed.json`; its compiled snapshot is not used.
 
-The importer reads both models.dev TOML formats at each commit. Schema 1 uses flat `cost` fields. Schema 2 uses standard per-token prices from `cost.text.input` and `cost.text.output`, including input cache reads and one cache-write rate. When write rates are listed by cache lifetime (TTL), it uses the first listed TTL, as models.dev's v1 conversion does. It combines the input and output overrides that apply above a prompt token threshold. It does not import non-text or non-token prices, separate cache TTLs, other override conditions, or multipliers for batch, region or service tier. An unreadable or unusable price records a gap rather than carrying the previous price forward.
+The importer reads both models.dev TOML formats at each commit. Schema 1 uses flat `cost` fields. Schema 2 uses standard per-token prices from `cost.text.input` and `cost.text.output`, including input cache reads and one cache-write rate. When write rates are listed by cache lifetime (TTL), it uses the first listed TTL, as models.dev's v1 conversion does. It combines the input and output overrides that apply above a prompt token threshold. It does not import non-text or non-token prices, separate cache TTLs, usage tiers or special rates for batch, region or service tier. An unreadable or unusable price records a gap rather than carrying the previous price forward.
+
+### Dated rates and aliases
+
+For schema 2, the importer merges matching dated and context overrides in file order, including nested cache fields. It selects the first write lifetime after merging, preferring ordinary writes over explicit writes. For example, changing only a one-hour write does not change an earlier five-minute rate. It then scales the applicable fields by dated multipliers. A number applies to every price below it. For example, `text.input` includes input cache prices but `text.input.price` does not. This applies to standard and long prompts. Amendments supply final prices and are not multiplied again.
+
+Calendar dates use UTC. `lt` ends at midnight at the start of the day, `lte` includes the day, `gte` starts the day, `gt` starts the next day and `equals` covers one day. The importer also recognises a date plus a UTC minute expressed as all earlier days or the part of that day before the minute, or all later days or the part of that day from the minute. An `all` pair can combine a start and an exclusive end. An explicit exclusion of batch calls applies to standard calls.
+
+A later listing cancels scheduled changes from the old one. An explicit boundary published late can correct the last price period, but not earlier independent listings or aliases. Only the text fields that change at that boundary are corrected, separately for each prompt tier. Cache prices are compared as the runtime uses them: the tier rate, then the standard cache rate, then that prompt's input rate. Other changes take effect at the commit. If an offer predates the first file and that file lists the same standard rates, the offer starts at its stated boundary. An offer without a stated start normally applies from the commit that introduces it. For Verda Kimi, the source explicitly says it applies from the first listing, so `manual.toml` corrects the earlier period.
+
+`build` warns on stderr about unsupported time conditions in text prices, including recurring peak hours, weekdays and combinations with special service tiers. It ignores those rules, not the standard price. Warnings cover history as well as current listings. A caller can pass `diagnostics=set()` to `build` and retain that set to inspect distinct model and condition messages. These diagnostics do not appear in `prices.json`.
+
+An initial symlink inherits the target's history, including amendments, for calls to that alias. When following a chain of links, each intermediate link must already exist at the time of the call. A retarget, conversion to a regular file or conversion back to a link takes effect at its own commit. A missing or cyclic target has no price. An initial broken link keeps a `rates: null` period until a price becomes available. An ordinary placeholder before the first price allows first-price fallback, including through a link. It does not delay an offer with a documented start. An unpriced period after a real price remains a gap. Deleting a file does not erase its history. A lab equivalent must have a models.dev listing and a price history in the generated table.
 
 ## Updating
 
@@ -55,7 +67,9 @@ Last updated on 24 December 2026 using the 11 December models.dev snapshot `0ace
 
 ## Amendment format
 
-Each amendment is a `[[amendment]]` table in a file in `amendments/`:
+`manual.toml` can correct a promotion whose published UTC hours differ from a models.dev calendar date. A `[[promotion]]` names one `provider`, a list of exact `models`, the original exclusive `listed_until`, the corrected exclusive `valid_until` and a `source`. Include `valid_from` only if the precise start is known. This changes only an existing text multiplier with that end and no stated start. It does not add models, set prices, apply another discount or extend the rule beyond a replacement listing. The Tencent and SubQ entries correct one-off windows, not recurring peak hours.
+
+Each price amendment is a `[[amendment]]` table in a file in `amendments/`:
 
 ```toml
 [[amendment]]
@@ -78,7 +92,9 @@ An amendment without `valid_until` needs one of:
 - `replaces = { input = 5.0, output = 30.0 }`: the models.dev rates it corrects. It stops applying as soon as models.dev records different rates, so a later fix or price change in models.dev ends it without an edit here.
 - `until_listed = true`: it applies until models.dev first lists the model. This is used for prices read from a provider's page before models.dev added the model, including model-prices corrections with an empty `replaces` table.
 
-When several amendments cover the same time, `manual.toml` wins, then model-prices' `corrections.toml`, `research_corrections.toml` and `observed.json`, in that order. An amendment for a model that models.dev does not list adds that model. Amendments apply to one exact provider and model ID; a models.dev alias (a symlinked file) follows its target's prices and amendments until the alias has a price of its own.
+For a manual `replaces` correction, the listing must match at the start. Once that listing changes, the correction does not resume even if the old rates return. The Alibaba and Arcee corrections retain documented prices from model-prices before it stopped tracking those resold models. Other removed amendments are not carried forward.
+
+When several amendments cover the same time, `manual.toml` wins, then model-prices' `corrections.toml`, `research_corrections.toml` and `observed.json`, in that order. An amendment for a model that models.dev does not list adds that model. Amendments apply to one exact provider and model ID. A correction for an alias takes precedence over following the target.
 
 ## `prices.json`
 
@@ -103,7 +119,8 @@ When several amendments cover the same time, `manual.toml` wins, then model-pric
 ```
 
 - Each price applies from its `start` until the next one. The first has no start and also applies to earlier calls, because models.dev often adds a model after its launch.
-- `rates: null` means there is no usable price for the model from that time.
+- The first price is chosen **after** combining listings and amendments. An earlier observation therefore takes precedence over a later listing for calls before both. A standard rate inferred for the time before a dated offer is only a fallback. It does not end an `until_listed` observation or fill a gap after an amendment expires.
+- `rates: null` means there is no usable price for the model from that time. When a bounded amendment expires without a listing to resume, the gap retains the amendment's source. A later price does not fill that gap.
 - A price with `commit` comes from that models.dev commit. A price from an amendment has `basis` and `source` instead.
 - `labEquivalent` is the lab's own API entry for the model, from models.dev's `base_model`. It is used only for API-equivalent costs of subscription calls.
 - Rates are US dollars per million tokens. A tier applies when the whole prompt (uncached input, cache reads and cache writes) exceeds `above` tokens.

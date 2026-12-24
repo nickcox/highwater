@@ -1,3 +1,86 @@
 # Corrections to models.dev prices, maintained by hand. These take precedence over
 # imported-model-prices.toml. See data/prices/README.md for the format; every amendment
 # needs a `source`.
+
+# These corrections change the window of an existing dated multiplier, not
+# its factor or prices. The source comments are in models.dev e7dd6765520b
+# under providers/<provider>/models/<model>.toml.
+
+# Personal Token Plan, noon Beijing time on both days. Recurring peak rates
+# remain unsupported. The two older offers specify only dates for the start.
+[[promotion]]
+provider = "tencent-token-plan"
+models = [
+    "deepseek-v4-pro-0813", "deepseek-v4.1-flash-1017", "glm-5-3", "glm-5.3",
+    "glm-5.3-flash", "glm-5.4", "hy4-flash", "hy4", "kimi-k2.7-code",
+    "kimi-k3.1-pro", "kimi-k3", "minimax-m3.1-flash", "step-5",
+]
+listed_until = "2026-12-31T00:00:00Z"
+valid_from = "2026-12-21T04:00:00Z"
+valid_until = "2026-12-31T04:00:00Z"
+source = "https://cloud.tencent.com/document/product/1823/140042"
+
+[[promotion]]
+provider = "tencent-token-plan"
+models = ["deepseek-v4.1-flash-1214", "kimi-k2.8-preview"]
+listed_until = "2026-12-31T00:00:00Z"
+valid_until = "2026-12-31T04:00:00Z"
+source = "https://cloud.tencent.com/document/product/1823/140042"
+
+# Through 31 December, Beijing time, excluding batch.
+[[promotion]]
+provider = "tencent-tokenhub"
+models = ["hy4"]
+listed_until = "2027-01-01T00:00:00Z"
+valid_until = "2026-12-31T16:00:00Z"
+source = "https://staticintl.cloudcachetci.com/doc/pdf/product/pdf/1300_78935_en.pdf"
+
+# Through 27 December, Pacific standard time.
+[[promotion]]
+provider = "subq"
+models = ["subq-savant-1.5"]
+listed_until = "2026-12-28T00:00:00Z"
+valid_until = "2026-12-28T08:00:00Z"
+source = "https://docs.subq.ai/using-the-api/models/#subq-savant-15"
+
+# Verda's catalogue specifies an end but no start. models.dev c9aec3bafd71
+# documents that this offer applies from the first price (b4e03cd8b0aa).
+[[amendment]]
+provider = "verda"
+model = "kimi-k3-1-pro"
+valid_from = "2026-11-14T21:07:46Z"
+valid_until = "2027-01-04T21:59:00Z"
+replaces = { input = 2.0, output = 10.0, cache_read = 0.2 }
+input = 1.9
+output = 9.5
+cache_read = 0.19
+source = "https://api.verda.com/v1/inference/catalog?currency=usd"
+basis = "documented"
+note = "5% off all text prices. Correct only the original undiscounted listing, not the later dated multiplier."
+
+# From model-prices dd82c7704edb:data/corrections.toml. Upstream stopped
+# tracking resold models in f7d8ded9 (Alibaba) and 7b9bef0f (Arcee).
+[[amendment]]
+provider = "alibaba"
+model = "deepseek-v4-flash-0731"
+valid_from = "2026-08-16T16:00:00Z"
+valid_until = "2026-10-20T03:35:36Z"
+replaces = { input = 0.2, output = 0.4 }
+input = 0.44
+output = 1.32
+cache_read = 0.088
+source = "https://www.alibabacloud.com/help/en/model-studio/model-pricing"
+basis = "documented"
+note = "Singapore busy-hour rates from midnight Beijing time until models.dev d955efbd1b99. Cache hits at 20% per https://www.alibabacloud.com/help/en/model-studio/context-cache. No idle-hour adjustment."
+
+[[amendment]]
+provider = "arcee"
+model = "deepseek/deepseek-v4.1-flash"
+valid_from = "2026-11-01T19:51:43Z"
+replaces = { input = 0.22, output = 0.66, cache_read = 0.007 }
+input = 0.22
+output = 1.2
+cache_read = 0.007
+source = "https://docs.arcee.ai/get-started/pricing"
+basis = "documented"
+note = "Arcee listed $1.20 output at this check, after $0.66 at 06:28 UTC that day. No earlier effective date was published."

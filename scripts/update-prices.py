@@ -22,7 +22,8 @@ import argparse
 from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
+from decimal import Decimal
 import json
 import math
 import posixpath
@@ -115,41 +116,168 @@ def rates_from_cost(cost: Any) -> dict[str, Any] | None:
     return rates
 
 
-def rates_from_v2_cost(cost: Any) -> dict[str, Any] | None:
+def _has_time(value: Any) -> bool:
+    if isinstance(value, list):
+        return any(map(_has_time, value))
+    return isinstance(value, dict) and any(
+        key in {"date", "utc_hours", "utc_days", "holiday"} or _has_time(child)
+        for key, child in value.items())
+
+
+def _cutover(when: dict) -> tuple[datetime, datetime | None] | None:
+    """Recognise calendar days and a single UTC cutover, not recurring schedules."""
+    try:
+        if set(when) == {"date"} and isinstance(when["date"], dict) and len(when["date"]) == 1:
+            op, day = next(iter(when["date"].items()))
+            start = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=timezone.utc)
+            tomorrow = start + timedelta(days=1)
+            return {"lt": (EARLIEST, start), "lte": (EARLIEST, tomorrow),
+                    "gte": (start, None), "gt": (tomorrow, None),
+                    "equals": (start, tomorrow)}.get(op)
+        # All days after (before) D, or D itself from (until) HH:MM.
+        match when:
+            case {"any": [days, {"date": {"equals": day}, "utc_hours": hours} as partial]}:
+                if len(when) != 1 or not isinstance(hours, dict):
+                    return None
+                for op, hour in (("gt", "gte"), ("lt", "lt")):
+                    clock = hours.get(hour)
+                    if days == {"date": {op: day}} and partial == {
+                            "date": {"equals": day}, "utc_hours": {hour: clock}}:
+                        at = datetime.strptime(f"{day} {clock}", "%Y-%m-%d %H:%M")
+                        at = at.replace(tzinfo=timezone.utc)
+                        return (at, None) if op == "gt" else (EARLIEST, at)
+    except (ValueError, TypeError, OverflowError):
+        pass
+    return None
+
+
+def _window(when: dict) -> tuple[datetime, datetime | None] | None:
+    if when.get("not") == {"batch": {"equals": True}}:
+        when = {k: v for k, v in when.items() if k != "not"}
+    # A bounded promotion has one inclusive start and one exclusive end.
+    match when:
+        case {"all": [dict() as first, dict() as second]} if len(when) == 1:
+            lower, upper = _cutover(first), _cutover(second)
+            if (lower and upper and lower[1] is None and upper[0] == EARLIEST
+                    and upper[1] and lower[0] < upper[1]):
+                return lower[0], upper[1]
+            return None
+    return _cutover(when)
+
+
+@dataclass(frozen=True)
+class Promotion:
+    listed_until: datetime
+    start: datetime
+    end: datetime
+
+
+def load_promotions(path: Path) -> dict[tuple[str, str], Promotion]:
+    promotions = {}
+    if not path.exists():
+        return promotions
+    for item in tomllib.loads(path.read_text()).get("promotion", []):
+        for name in ("provider", "source", "listed_until", "valid_until"):
+            if not isinstance(item.get(name), str) or not item[name]:
+                raise PriceDataError(f"{path}: promotion needs `{name}`")
+        start = parse_time(item["valid_from"]) if "valid_from" in item else EARLIEST
+        window = Promotion(parse_time(item["listed_until"]), start, parse_time(item["valid_until"]))
+        models = item.get("models")
+        if start >= window.end or not isinstance(models, list) or not models:
+            raise PriceDataError(f"{path}: invalid promotion window or models")
+        for model in models:
+            key = item["provider"], model
+            if key in promotions:
+                raise PriceDataError(f"{path}: duplicate promotion for {key}")
+            promotions[key] = window
+    return promotions
+
+
+def rates_from_v2_cost(cost: Any, at: datetime = EARLIEST, *, boundaries: set[datetime] | None = None,
+                       unsupported: list[dict] | None = None, promotion: Promotion | None = None) -> dict[str, Any] | None:
     """Project standard per-million text token prices into the embedded format."""
     text = cost.get("text") if isinstance(cost, dict) else None
     if not isinstance(text, dict):
         return None
 
-    def fields(name: str, side: dict[str, Any]) -> dict[str, float]:
-        values = {name: side.get("price")}
-        cache = side.get("cache")
-        if name == "input" and isinstance(cache, dict):
-            values["cache_read"] = cache.get("read")
-            explicit = cache.get("explicit")
-            # Like models.dev's v1 output, use the first TTL and fall back to explicit writes.
-            writes = (cache.get("write"), explicit.get("write") if isinstance(explicit, dict) else None)
-            for write in writes:
-                if isinstance(write, dict):
-                    write = next(iter(write.values()), None)
-                if _number(write) is not None:
-                    values["cache_write"] = write
-                    break
-        return _values(values)
+    def active_at(when: dict, *, multiplier: bool = False) -> bool:
+        window = _window(when)
+        if multiplier and promotion and window == (EARLIEST, promotion.listed_until):
+            window = promotion.start, promotion.end
+        if not window:
+            if unsupported is not None:
+                unsupported.append(when)
+            return False
+        start, end = window
+        if boundaries is not None:
+            boundaries.update(t for t in window if t and t != EARLIEST)
+        return start <= at and (end is None or at < end)
 
-    base: dict[str, Any] = {}
-    changes: list[tuple[int, dict[str, float]]] = []
-    for name in ("input", "output"):
-        side = text.get(name)
+    for side in (text.get("input"), text.get("output")):
         if (not isinstance(side, dict) or side.get("unit", "token") != "token"
                 or _number(side.get("price")) is None):
             return None
-        base.update(fields(name, side))
+
+    multipliers = []
+    for rule in cost.get("multipliers") or []:
+        when = rule.get("when") if isinstance(rule, dict) else None
+        factor = rule.get("factor") if isinstance(rule, dict) else None
+        if isinstance(factor, dict) and "text" not in factor:
+            continue
+        if isinstance(when, dict) and _has_time(when) and active_at(when, multiplier=True):
+            multipliers.append(rule)
+
+    def scaled(value: Any, *path: str) -> float | None:
+        price = _number(value)
+        if price is None:
+            return None
+        for rule in multipliers:
+            factor = rule.get("factor")
+            # A number scales a whole subtree. Missing branches are unchanged.
+            for part in ("text", *path):
+                if not isinstance(factor, dict):
+                    break
+                factor = factor.get(part, 1)
+            if _number(factor) is not None:
+                price = float(Decimal(str(price)) * Decimal(str(factor)))
+            elif unsupported is not None:
+                unsupported.append(rule)
+        return price
+
+    def fields(name: str, side: dict, supplied: dict) -> dict[str, float]:
+        # Keep only fields explicitly supplied by the tier, but choose the
+        # supported write path from the complete, merged side.
+        values = {name: scaled(supplied.get("price"), name, "price")}
+        cache = side.get("cache")
+        changed = supplied.get("cache")
+        if name == "input" and isinstance(cache, dict) and isinstance(changed, dict):
+            values["cache_read"] = scaled(changed.get("read"), name, "cache", "read")
+            # Like models.dev's v1 output, use the first TTL and fall back to explicit writes.
+            for source, path in ((cache, ("write",)), (cache.get("explicit"), ("explicit", "write"))):
+                write = source.get("write") if isinstance(source, dict) else None
+                if isinstance(write, dict) and write:
+                    ttl, write = next(iter(write.items()))
+                    path = (*path, ttl)
+                if _number(write) is not None:
+                    selected = changed
+                    for part in path:
+                        selected = selected.get(part) if isinstance(selected, dict) else None
+                    values["cache_write"] = scaled(selected, name, "cache", *path)
+                    break
+        return _values(values)
+
+    changes = []
+    for name in ("input", "output"):
+        side = text[name]
         overrides = side.get("overrides")
         if not isinstance(overrides, list):
             continue
         for override in overrides:
             when = override.get("when") if isinstance(override, dict) else None
+            if isinstance(when, dict) and _has_time(when):
+                if active_at(when):
+                    changes.append((0, name, override))
+                continue
             if not isinstance(when, dict) or set(when) != {"context"}:
                 continue
             context = when["context"]
@@ -157,21 +285,27 @@ def rates_from_v2_cost(cost: Any) -> dict[str, Any] | None:
                 continue
             op, count = next(iter(context.items()))
             if op in {"gt", "gte"} and type(count) is int and count >= 0:
-                values = fields(name, override)
-                if values:
-                    changes.append((count + (op == "gt"), values))
+                changes.append((count + (op == "gt"), name, override))
 
-    # At each boundary, apply all matching overrides in their original order.
-    # The runtime selects only the greatest matching tier, so each tier must
-    # include any fields still overridden by earlier boundaries.
+    # Merge nested prices before selecting a write lifetime. Each tier must
+    # include earlier changes because the runtime selects just one tier.
     tiers = []
+    base: dict[str, Any] = {}
     previous = {}
-    for start in sorted({0, *(start for start, _ in changes)}):
-        active = {name: value for boundary, values in changes if boundary <= start
-                  for name, value in values.items()}
-        if start == 0:
-            base.update(active)
-        elif active != previous:
+    for start in sorted({0, *(boundary for boundary, _, _ in changes)}):
+        overrides = {"input": {}, "output": {}}
+        sides = dict(text)
+        for boundary, name, override in changes:
+            if boundary <= start:
+                sides[name] = _merge(sides[name], override)
+                overrides[name] = _merge(overrides[name], override)
+        active = {}
+        for name, supplied in overrides.items():
+            side = sides[name]
+            if start == 0:
+                base.update(fields(name, side, side))
+            active.update(fields(name, side, supplied))
+        if start and active != previous:
             tiers.append({"above": start - 1, **active})
         previous = active
     if tiers:
@@ -218,6 +352,43 @@ class Entry:
     start: datetime
     commit: str
     rates: dict[str, Any] | None
+    link: tuple[str, str] | None = None
+    fallback: Entry | None = None
+
+
+def _dated_change(previous: dict, before: dict, after: dict) -> dict:
+    """Apply only the fields that change at a late boundary, at each prompt size."""
+    if previous == before or previous == after:
+        return after
+
+    def rows(rates):
+        base = _values(rates)
+        result = {-1: base, **{tier["above"]: base | _values(tier) for tier in rates.get("tiers", [])}}
+        # The runtime first checks tier and standard cache prices, then uses
+        # this prompt's input price. Resolve each tier before filling the base.
+        for row in result.values():
+            row.setdefault("cache_read", row["input"])
+            row.setdefault("cache_write", row["input"])
+        return result
+
+    old, left, right = map(rows, (previous, before, after))
+    base = {}
+    tiers = []
+    last = None
+    for threshold in sorted(old.keys() | left.keys() | right.keys()):
+        current, start, end = (table[max(t for t in table if t <= threshold)]
+                               for table in (old, left, right))
+        row = {name: current[name] if start[name] == end[name] else end[name] for name in RATE_FIELDS}
+        if threshold == -1:
+            base = {k: v for k, v in row.items() if k in ("input", "output") or v != row["input"]}
+        elif row != last:
+            # Store a tier cache price only if omitting it would change the cost.
+            overrides = {k: v for k, v in row.items() if base.get(k, row["input"]) != v}
+            tiers.append({"above": threshold, **overrides})
+        last = row
+    if tiers:
+        base["tiers"] = tiers
+    return base
 
 
 @dataclass
@@ -225,17 +396,56 @@ class Listing:
     """One models.dev model file's price history."""
 
     entries: list[Entry] = field(default_factory=list)
-    link: tuple[str, str] | None = None
     canonical: str | None = None
     deprecated: bool = False
 
-    def add(self, start: datetime, commit: str, rates: dict[str, Any] | None) -> None:
-        if self.entries and self.entries[-1].rates == rates:
+    def _cancel_from(self, start: datetime) -> None:
+        while self.entries and self.entries[-1].start >= start:
+            self.entries.pop()
+
+    def add(self, start: datetime, commit: str, rates: dict[str, Any] | None,
+            link: tuple[str, str] | None = None) -> None:
+        self._cancel_from(start)
+        if self.entries and self.entries[-1].rates == rates and self.entries[-1].link == link:
             return
-        if self.entries and self.entries[-1].start == start:
-            self.entries[-1] = Entry(start, commit, rates)
-        else:
-            self.entries.append(Entry(start, commit, rates))
+        self.entries.append(Entry(start, commit, rates, link))
+
+    def add_v2(self, start: datetime, commit: str, cost: Any, warnings: list,
+               promotion: Promotion | None = None) -> None:
+        # Only earlier periods can limit how far a late offer applies. Discard
+        # the old schedule, including any change due at this commit, first.
+        self._cancel_from(start)
+        boundaries = set()
+        rates = rates_from_v2_cost(cost, start, boundaries=boundaries, unsupported=warnings,
+                                   promotion=promotion)
+        for at in sorted(boundaries | {start}):
+            after = rates if at == start else rates_from_v2_cost(cost, at, unsupported=warnings,
+                                                                 promotion=promotion)
+            fallback = None
+            if at in boundaries and at <= start:
+                before = rates_from_v2_cost(cost, at - timedelta(microseconds=1), promotion=promotion)
+                if before != after and before and after:
+                    # An offer can predate the first file listing its standard rates.
+                    # The standard price is a fallback, not evidence of a listing.
+                    # Ignore an initial placeholder, but not a link or a gap
+                    # following a real listing. Keep the placeholder in history.
+                    prior = self.entries
+                    if prior and prior[0].rates is None and prior[0].link is None:
+                        prior = prior[1:]
+                    if not prior:
+                        fallback = Entry(EARLIEST, commit, before)
+                    elif len(prior) == 1 and prior[0].rates == before and at <= prior[0].start:
+                        fallback = self.entries.pop()
+                    elif at < start:
+                        previous = self.entries[-1]
+                        if previous.rates is None or at <= previous.start:
+                            continue
+                        after = _dated_change(previous.rates, before, after)
+                elif at < start:
+                    continue
+            self.add(at, commit, after)
+            if fallback:
+                self.entries[-1].fallback = fallback
 
 
 def git(repo: Path, *args: str) -> str:
@@ -260,7 +470,7 @@ def _changes(repo: Path) -> Iterator[tuple[str, str, datetime, list[tuple[str, s
             continue
         status, _, path = line.partition("\t")
         parts = path.split("/")
-        if (status in {"A", "M", "D"} and path.endswith(".toml")
+        if (status in {"A", "M", "T", "D"} and path.endswith(".toml")
                 and len(parts) >= 4 and parts[0] == "providers" and parts[2] == "models"):
             files.append((status, path))
     if files:
@@ -321,7 +531,8 @@ def _omit(document: dict[str, Any], paths: list[str]) -> dict[str, Any]:
     return document
 
 
-def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
+def read_history(repo: Path, diagnostics: set[str] | None = None,
+                 promotions: dict[tuple[str, str], Promotion] | None = None) -> dict[tuple[str, str], Listing]:
     """Replay every models.dev model file change on main into price histories.
 
     Files written with `[extends]` (used by some providers, including GitHub Copilot,
@@ -336,8 +547,13 @@ def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
     listings: dict[tuple[str, str], Listing] = {}
     documents: dict[tuple[str, str], dict[str, Any]] = {}
     extends: dict[tuple[str, str], dict[str, Any]] = {}
+    links: dict[tuple[str, str], tuple[str, str]] = {}
 
     def resolved(key: tuple[str, str], seen: frozenset = frozenset()) -> dict[str, Any] | None:
+        if key in seen:
+            return None
+        if key in links:
+            return resolved(links[key], seen | {key})
         if key in extends:
             config = extends[key]["extends"]
             source = config.get("from", "")
@@ -359,11 +575,11 @@ def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
             listing = listings.setdefault(key, Listing())
             documents.pop(key, None)
             extends.pop(key, None)
+            links.pop(key, None)
             if status == "D":
                 continue
             blob = next(blobs)
             if blob is None:
-                listing.link = None
                 listing.add(committed_at, commit[:12], None)
                 continue
             target = _link_target(blob)
@@ -372,10 +588,13 @@ def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
                 # global models linking to its China ones.
                 linked = posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
                 parts = linked.split("/")
-                listing.link = (_key(linked) if len(parts) >= 4 and parts[0] == "providers"
-                                and parts[2] == "models" else None)
+                link = (_key(linked) if len(parts) >= 4 and parts[0] == "providers"
+                        and parts[2] == "models" else None)
+                if link:
+                    links[key] = link
+                listing.canonical = None
+                listing.add(committed_at, commit[:12], None, link)
                 continue
-            listing.link = None
             try:
                 document = tomllib.loads(blob.decode())
             except (tomllib.TOMLDecodeError, UnicodeDecodeError):
@@ -390,14 +609,25 @@ def read_history(repo: Path) -> dict[tuple[str, str], Listing]:
                 listing.canonical = base if isinstance(base, str) else None
             listing.deprecated = document.get("status") == "deprecated"
         # Re-resolve every file whose own content or extended file changed in this commit.
-        dependants = {key for key, document in extends.items()
-                      if tuple(document["extends"].get("from", "").split("/", 1)) in touched}
-        for key in sorted(touched | dependants):
+        if extends:
+            dependencies = {key: tuple(doc["extends"].get("from", "").split("/", 1))
+                            for key, doc in extends.items()}
+            dependencies.update(links)
+            while dependants := {key for key, target in dependencies.items() if target in touched} - touched:
+                touched.update(dependants)
+        for key in sorted(touched):
             if key in documents or key in extends:
                 document = resolved(key)
                 cost = document.get("cost") if document else None
-                parser = rates_from_v2_cost if document and document.get("schema") == 2 else rates_from_cost
-                listings[key].add(committed_at, commit[:12], parser(cost))
+                if document and document.get("schema") == 2:
+                    warnings = []
+                    listings[key].add_v2(committed_at, commit[:12], cost, warnings,
+                                         promotions.get(key) if promotions else None)
+                    if diagnostics is not None:
+                        for rule in warnings:
+                            diagnostics.add(f"{'/'.join(key)}: unsupported time condition {rule!r}")
+                else:
+                    listings[key].add(committed_at, commit[:12], rates_from_cost(cost))
     return listings
 
 
@@ -559,35 +789,33 @@ class Table:
         for amendment in sorted(amendments, key=lambda item: item.precedence):
             self.amendments.setdefault((amendment.provider, amendment.model), []).append(amendment)
 
-    def _listing_at(self, key: tuple[str, str], at: datetime) -> Entry | None:
+    def _listing_at(self, key: tuple[str, str], at: datetime, *, inherit: bool = False) -> Entry | None:
         listing = self.listings.get(key)
         if listing is None or not listing.entries:
             return None
         starts = [entry.start for entry in listing.entries]
-        # A call before a model's first recorded price uses that first price.
-        return listing.entries[max(bisect_right(starts, at) - 1, 0)]
+        index = bisect_right(starts, at) - 1
+        # Only the requested alias inherits its initial target's earlier history.
+        # A link reached through another alias must already exist at this time.
+        if index < 0:
+            return listing.entries[0] if inherit and listing.entries[0].link else None
+        return listing.entries[index]
 
-    def _listed_by(self, key: tuple[str, str], at: datetime) -> bool:
+    def _listed_by(self, key: tuple[str, str], at: datetime, seen: frozenset) -> bool:
         """Whether models.dev listed a price for the model at or before `at`."""
-        listing = self.listings.get(key)
-        return any(entry.rates is not None and entry.start <= at
-                   for entry in (listing.entries if listing else []))
-
-    def _target(self, key: tuple[str, str], at: datetime) -> tuple[str, str] | None:
-        """The file an alias follows at `at`, before the alias has a price of its own."""
-        listing = self.listings.get(key)
-        if listing is None or listing.link is None:
-            return None
-        if listing.entries and listing.entries[0].start <= at:
-            return None
-        return listing.link
+        for time in self.change_times(key):
+            if time <= at:
+                entry = self._recorded(key, time, seen)
+                if entry and entry.rates is not None:
+                    return True
+        return False
 
     def _recorded(self, key: tuple[str, str], at: datetime, seen: frozenset) -> Entry | None:
         """What models.dev alone listed for the model at `at`, following an alias."""
-        target = self._target(key, at)
-        if target is not None and target not in seen:
-            return self._recorded(target, at, seen | {key})
-        return self._listing_at(key, at)
+        entry = self._listing_at(key, at, inherit=not seen)
+        if entry and entry.link and entry.link not in seen:
+            return self._recorded(entry.link, at, seen | {key})
+        return entry
 
     def rated(self, key: tuple[str, str], at: datetime, seen: frozenset = frozenset()) -> Rated | None:
         for amendment in self.amendments.get(key, []):
@@ -599,32 +827,59 @@ class Table:
                         recorded.rates.get(name) != value
                         for name, value in amendment.replaces.items()):
                     continue
-            if amendment.until_listed and self._listed_by(key, at):
+                # A manual correction is evidence about one specific listing.
+                # Do not reapply it if a later listing happens to match again.
+                if amendment.file == "manual.toml" and any(
+                        self._recorded(key, time, seen) != recorded
+                        for time in self.change_times(key) if amendment.start <= time < at):
+                    continue
+            if amendment.until_listed and self._listed_by(key, at, seen):
                 continue
             return Rated(amendment.rates, amendment.basis, amendment.source)
-        target = self._target(key, at)
-        if target is not None and target not in seen:
-            return self.rated(target, at, seen | {key})
-        entry = self._listing_at(key, at)
+        entry = self._listing_at(key, at, inherit=not seen)
         if entry is None:
             return None
+        if entry.link and entry.link not in seen:
+            followed = self.rated(entry.link, at, seen | {key})
+            if followed is not None:
+                return followed
         return Rated(entry.rates, "modelsDevCommit", entry.commit)
 
     def change_times(self, key: tuple[str, str], seen: frozenset = frozenset()) -> set[datetime]:
         times = {entry.start for entry in self.listings.get(key, Listing()).entries}
         for amendment in self.amendments.get(key, []):
             times |= {amendment.start} | ({amendment.end} if amendment.end else set())
-        listing = self.listings.get(key)
-        if listing and listing.link and listing.link not in seen:
-            times |= self.change_times(listing.link, seen | {key})
+        for entry in self.listings.get(key, Listing()).entries:
+            if entry.link and entry.link not in seen:
+                times |= self.change_times(entry.link, seen | {key})
         return times
 
     def timeline(self, key: tuple[str, str]) -> list[dict[str, Any]]:
         intervals: list[dict[str, Any]] = []
-        for at in [EARLIEST, *sorted(self.change_times(key))]:
+        for at in sorted(self.change_times(key)):
             found = self.rated(key, at)
             if found is None:
+                if intervals and intervals[-1]["rates"] is not None:
+                    # No listing resumes when an amendment expires. Keep its
+                    # provenance for the explicit gap required by schema 1.
+                    intervals.append({**intervals[-1], "start": format_time(at), "rates": None})
                 continue
+            if not intervals:
+                if found.rates is None:
+                    # An ordinary placeholder allows first-price fallback. A real
+                    # link to a missing or cyclic target records a known gap.
+                    entry = self._listing_at(key, at)
+                    if not entry or not entry.link:
+                        continue
+                    target = self._recorded(key, at, frozenset())
+                    if target and not target.link:
+                        continue  # The target exists but is itself a placeholder.
+                else:
+                    recorded = self._recorded(key, at, frozenset())
+                    if recorded and recorded.fallback and recorded.start == at:
+                        fallback = recorded.fallback
+                        intervals.append({"start": None, "rates": output_rates(fallback.rates),
+                                          "commit": fallback.commit})
             interval = {"start": None if at is EARLIEST else format_time(at),
                         "rates": output_rates(found.rates)}
             # Most intervals come from a models.dev commit, so that basis is implied by
@@ -637,15 +892,12 @@ class Table:
             if intervals and {**intervals[-1], "start": None} == {**interval, "start": None}:
                 continue
             intervals.append(interval)
-        # A file without a price before its first one adds nothing: a call before a
-        # model's first price uses that first price. A model never priced is left out.
-        while intervals and intervals[0]["rates"] is None:
-            intervals.pop(0)
-        if intervals:
-            intervals[0]["start"] = None
+        if not any(period["rates"] is not None for period in intervals):
+            return []
+        intervals[0]["start"] = None
         return intervals
 
-    def lab_equivalent(self, key: tuple[str, str]) -> str | None:
+    def lab_equivalent(self, key: tuple[str, str], priced: set[tuple[str, str]]) -> str | None:
         """The lab's own API entry for a model, from its models.dev canonical ID."""
         listing = self.listings.get(key)
         canonical = listing.canonical if listing else None
@@ -655,14 +907,14 @@ class Table:
         provider = LAB_PROVIDERS.get(lab, lab)
         if (provider, model) == key:
             return None
-        if self.listings.get((provider, model), Listing()).entries:
+        if (provider, model) in priced:
             return f"{provider}/{model}"
         # The lab's own provider may list the model under another ID, such as a dated one.
         serving = sorted(
             (other.deprecated, other_key[1])
             for other_key, other in self.listings.items()
             if other_key[0] == provider and other_key != key
-            and other.canonical == canonical and other.entries
+            and other.canonical == canonical and other_key in priced
         )
         return f"{provider}/{serving[0][1]}" if serving else None
 
@@ -690,19 +942,22 @@ def load_billing_modes(path: Path) -> list[dict[str, Any]]:
     return modes
 
 
-def build(models_dev: Path, data: Path) -> dict[str, Any]:
-    listings = read_history(models_dev)
+def build(models_dev: Path, data: Path, diagnostics: set[str] | None = None) -> dict[str, Any]:
+    promotions = load_promotions(data / "amendments" / "manual.toml")
+    listings = read_history(models_dev, diagnostics, promotions)
     amendments = [amendment for path in sorted((data / "amendments").glob("*.toml"))
                   for amendment in load_amendments(path)]
     table = Table(listings, amendments)
     keys = sorted({*listings, *table.amendments})
     providers: dict[str, dict[str, Any]] = {}
-    for key in keys:
-        prices = table.timeline(key)
-        if not prices:
-            continue
+    timelines = {key: prices for key in keys if (prices := table.timeline(key))}
+    # Keep the existing requirement for a lab listing of its own, not just an
+    # alias or an amendment. Never link to an ID omitted from this build.
+    priced = {key for key in timelines if key in listings
+              and any(not entry.link for entry in listings[key].entries)}
+    for key, prices in timelines.items():
         model: dict[str, Any] = {"prices": prices}
-        equivalent = table.lab_equivalent(key)
+        equivalent = table.lab_equivalent(key, priced)
         if equivalent:
             model["labEquivalent"] = equivalent
         providers.setdefault(key[0], {})[key[1]] = model
@@ -806,7 +1061,10 @@ def main(argv: list[str] | None = None) -> int:
             load_amendments(output)
             print(f"wrote {len(amendments)} amendments to {output}")
             return 0
-        table = build(args.models_dev, args.data)
+        diagnostics = set()
+        table = build(args.models_dev, args.data, diagnostics)
+        for warning in sorted(diagnostics):
+            print(f"warning: {warning}", file=sys.stderr)
         text = serialize(table)
         output = args.data / "prices.json"
         previous = output.read_text() if output.exists() else None
