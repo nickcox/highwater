@@ -64,6 +64,20 @@ fn transitions_borrow_shared_ids_in_context_order() {
 // When fixture output changes on purpose, update the digest and say why in the commit message.
 #[test]
 fn fixture_outputs_match_pinned_digest() {
+    assert_eq!(
+        fixture_digest(),
+        "cf53a548714c34d40e0fcbbce4b553f41ae0fb0555f8ae78ae7afd24c70982c7"
+    );
+}
+
+#[test]
+#[ignore = "only run by scripts/refresh_prices.py in a staged project"]
+fn export_fixture_digest() {
+    let path = std::env::var_os("HIGHWATER_DIGEST_FILE").expect("digest destination");
+    std::fs::write(path, fixture_digest()).expect("export parity digest");
+}
+
+fn fixture_digest() -> String {
     let mut digest = blake3::Hasher::new();
     for fixture in [
         "aborted-assistant",
@@ -172,8 +186,5 @@ fn fixture_outputs_match_pinned_digest() {
             digest.update(json.as_bytes());
         }
     }
-    assert_eq!(
-        digest.finalize().to_hex().as_str(),
-        "cf53a548714c34d40e0fcbbce4b553f41ae0fb0555f8ae78ae7afd24c70982c7"
-    );
+    digest.finalize().to_hex().to_string()
 }

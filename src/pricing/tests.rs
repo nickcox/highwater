@@ -27,6 +27,10 @@ const TABLE: &str = r#"{
   "free-model":{"prices":[{"start":null,"rates":{"input":0.0,"output":0.0,"cacheRead":0.0,"cacheWrite":0.0},"commit":"c4"}]}
  },
  "anthropic":{
+  "claude-opus-4-20250514":{"prices":[
+   {"start":null,"rates":{"input":15.0,"output":75.0},"commit":"c5"},
+   {"start":"2025-06-05T20:08:05Z","rates":{"input":15.0,"output":75.0,"cacheRead":1.5,"cacheWrite":18.75},"commit":"c6"}
+  ]},
   "claude":{"prices":[{"start":null,"rates":{"input":3.0,"output":15.0,"cacheRead":0.3,"cacheWrite":3.75},"basis":"firstObserved","source":"https://example.com/page"}]}
  }
 }
@@ -199,15 +203,17 @@ fn cost_falls_back_to_input_rate_and_doubles_it_for_one_hour_writes() {
 
 #[test]
 fn one_hour_input_price_matches_assessment_without_a_listed_short_write_rate() {
-    let table = embedded();
+    // An earlier observation can fill the missing short rate in the embedded history.
+    let example = table();
     let usage = ReportedUsage {
         cache_write: Some(1_000_000),
         cache_write_1h: Some(1_000_000),
         ..usage(0, 0, 0, None)
     };
-    for (date, short_write_rate) in [
-        ("2025-06-01T00:00:00Z", 15.0),
-        ("2025-06-24T00:00:00Z", 18.75),
+    for (table, date, short_write_rate) in [
+        (&example, "2025-06-01T00:00:00Z", 15.0),
+        (&example, "2025-06-24T00:00:00Z", 18.75),
+        (embedded(), "2025-06-24T00:00:00Z", 18.75),
     ] {
         let call = call(
             Harness::Pi,
