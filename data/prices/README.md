@@ -13,7 +13,7 @@ The cost a harness records is often missing or misleading on its own:
 - **Pi records an API-equivalent cost for subscriptions without saying so**, because it prices its `openai-codex` (ChatGPT plan) provider at OpenAI's API rates.
 - **Claude Code records no cost per call.**
 
-So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 5.2 MB uncompressed (652 KB with gzip). Prices are updated by hand. Recurring time-of-day pricing is not modelled.
+So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 5.2 MB uncompressed (652 KB with gzip). The [nightly workflow](../../docs/development.md#nightly-model-prices) proposes price changes for human review. Recurring time-of-day pricing is not modelled.
 
 ## Files
 
