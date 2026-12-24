@@ -1,0 +1,48 @@
+name: Dependency report
+
+on:
+  schedule:
+    - cron: '23 4 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  cargo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Compare Cargo.lock with crates.io
+        run: |
+          echo '### Cargo (compatible updates and newer releases outside constraints)' >> "$GITHUB_STEP_SUMMARY"
+          cargo update --dry-run --verbose 2>&1 | tee /dev/stderr | sed 's/^/    /' >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+  npm:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [web, integrations/bb]
+    defaults:
+      run:
+        working-directory: ${{ matrix.project }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - run: npm ci --include=dev --ignore-scripts --no-audit --no-fund
+      - name: Compare installed packages with npm
+        shell: bash
+        run: |
+          echo '### ${{ matrix.project }} (including build, test and transitive dependencies)' >> "$GITHUB_STEP_SUMMARY"
+          node "$GITHUB_WORKSPACE/scripts/npm-dependency-report.mjs" | tee -a "$GITHUB_STEP_SUMMARY"

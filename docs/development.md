@@ -4,7 +4,7 @@
 
 Rust **1.97 or newer**, Node **24 LTS (24.15.0 or later)** or **26+**, npm, Bash, Python 3, curl and rsync.
 
-`Cargo.toml` declares the Rust minimum, and CI tests it with 1.97.0. The pinned `tiktoken` 5.9.1 uses `u64::isolate_lowest_one`, which became stable in Rust 1.97. A dependency change must keep this minimum, or raise it and test the new one; the Rust edition alone does not guarantee it.
+`Cargo.toml` declares the Rust minimum, and CI tests it with 1.97.0. The pinned `tiktoken` 5.9.2 uses `u64::isolate_lowest_one`, which became stable in Rust 1.97. A dependency change must keep this minimum, or raise it and test the new one; the Rust edition alone does not guarantee it.
 
 With Nix, `nix develop` opens a shell with Rust, Node 24, Python 3, curl and rsync, and `nix build` builds the package from `flake.nix`. On Linux it also runs the Rust tests; on macOS, Nix builds without a sandbox by default, so the tests would add nothing to `cargo test` there.
 
@@ -40,7 +40,7 @@ The checks install npm dependencies with `scripts/npm-install.sh`, which runs `n
 
 **Contract check.** `check-contract.sh` runs a test-only Rust exporter that uses the production parser, analyser and serialiser, then passes its 138 fresh outputs to the frontend's production `indexAnalysis` validator. The cases cover every tokenisation policy, profile IDs, exposure and economics coverage, summaries at the end of a session, per-call timing and its sources, the largest safe numbers, and totals that exceed them. Controlled estimates go through the same production stages without needing huge test inputs, and invalid inputs must be rejected in Rust before they are exported. The temporary export folder is always removed, and the contract tests fail, rather than skip, when the exports are missing. They have their own Vitest config, so the normal frontend tests never depend on generated files.
 
-**TypeScript.** The web project uses TypeScript 6 because `svelte-check` 4.7.9 only supports TypeScript 5 and 6. The BB plugin uses TypeScript 7.
+**TypeScript.** Both projects use TypeScript 7. The web project needs `@sveltejs/ts-content-mapper` in `tsconfig.json` so TypeScript checks `.svelte` files. TypeScript 7 support in `svelte-check` 4.8.2 is experimental.
 
 **Formatting.** Prettier is configured in `web/.prettierrc.json` for Svelte and TypeScript source, tests and the root TypeScript configs, leaving out the generated `web/dist/`. Run `npm --prefix web run format` to apply it and `npm --prefix web run format:check` to check it.
 
@@ -52,6 +52,22 @@ The full check runs `python3 scripts/browser-smoke.py all` once per build profil
 - `scripts/browser-smoke-opencode-integrated.sh` generates a separate SQLite database and Pi session, and checks mixed discovery, filtering, OpenCode coverage and cost labels, view links, Composition, refresh after a WAL write, and the narrow layout.
 - `scripts/browser-smoke-claude-code-integrated.sh` copies `fixtures/claude-code/projects` to a temporary folder. It checks the Claude Code filter, subagent labels, the coverage notice, the River, Composition, a `304` response, a live append and the narrow layout. It checks that the header explains the API estimate, Session details does not repeat the cost and the session table shows the same amount.
 - `scripts/browser-smoke-vscode-copilot-integrated.sh` copies `fixtures/vscode-copilot/User` to a temporary folder, builds its trace database from `fixtures/vscode-copilot/traces.sql`, and checks the VS Code Copilot Chat catalogue and filter, calls with and without trace records (timing, recorded cost, coverage note), a Claude call's cache policy and a `304`.
+
+## Dependency updates
+
+[Dependency report](../.github/workflows/dependencies.yml) runs on Mondays at 04:23 UTC and on request from the Actions tab. Read the run summary for Cargo updates and the installed, wanted and latest npm versions by parent package. The jobs have read-only repository access. They report available updates without failing the build or opening PRs. A failed job means the report may be incomplete.
+
+To reproduce the report, run `cargo update --dry-run --verbose` at the root. In a disposable checkout, run `npm ci --include=dev --ignore-scripts` in each npm project, then `node ../scripts/npm-dependency-report.mjs` from `web` or `node ../../scripts/npm-dependency-report.mjs` from `integrations/bb`. A parent's wanted version may conflict with another parent's requirement or belong to a bundled dependency. Use `npm explain <package>` or `cargo tree -i <crate>` before changing a constraint.
+
+`npm outdated --all` can silently omit packages even when registry requests fail. The report rejects HTTP errors in npm's fetch log and independently checks each direct dependency, including development tools, against the public npm registry's `latest` tag. It fails if an expected update is missing. A tag change between requests can also cause a failure, so retry before investigating. Transitive coverage depends on npm's output and log format. A transitive version resolution failure (`ETARGET`) without an HTTP error can still go unnoticed. Uninstalled optional packages are not reported.
+
+Current exceptions:
+
+- Keep `@types/node` on 24 in both projects to check against the oldest supported Node major.
+- Keep Hono on 4.13.28 while `@get-bb/plugin-sdk` 0.6.329 requires `^4.11.9` and `bb-app` 0.52.0 requires `^4.13.23`. The latter also pins its own `better-sqlite3` 13.0.3 and npm 11.21.2. `npm audit` reported 4 high and 20 moderate findings in the development dependency tree, including indirect findings. The underlying advisories affect npm's bundled `tar` and `promzard` (high) and `glob`, `minimatch` and `postcss-selector-parser` (moderate). When updating `bb-app`, run `npm audit --json` and `npm audit --omit=dev` in `integrations/bb`. Check the affected paths under `node_modules/npm/node_modules/` and confirm the production audit still reports no findings. Update the toolchain rather than overriding its bundled packages.
+- `cortexkit-tokens` 0.2.1 requires exactly `unicode-normalization` 0.1.24, `unicode-properties` 0.1.3 and `unicode-script` 0.5.7. Axum pins `matchit` 0.8.4. Review tokeniser profile versions, vocabulary files and the notice generator's licence revision when updating tokenisers.
+
+After updates, rebuild the embed and regenerate the release notices as described under Releases. With both npm projects installed, run `python3 integrations/bb/scripts/generate-bb-notices.py` and then `scripts/check.sh --full`. The full check verifies the bb notices after installing the plugin dependencies. Include the rebuilt `web/dist/` and embed in the change.
 
 ## Colour schemes
 

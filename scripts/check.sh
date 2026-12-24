@@ -34,6 +34,7 @@ frontend_checks() {
   step scripts/check-embed.sh
   step python3 scripts/generate-third-party-notices.py --check
   step python3 -m unittest discover -s scripts/tests
+  step node --test scripts/npm-dependency-report.test.mjs
   step npm --prefix web run format:check
   step npm --prefix web run check
   step npm --prefix web run test
