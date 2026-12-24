@@ -26,14 +26,14 @@ getrandom = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
-rusqlite = { version = "0.43", features = ["bundled", "limits", "hooks", "backup"] }
+rusqlite = { version = "0.44", features = ["bundled", "limits", "hooks", "backup"] }
 clap = { version = "4", features = ["derive", "env"] }
 chrono = { version = "0.4", features = ["serde"] }
 rust-embed = "8"
 mime_guess = "2"
 blake3 = "1"
 percent-encoding = "2"
-tiktoken = { version = "=5.9.1", default-features = false, features = ["vocab-openai"] }
+tiktoken = { version = "=5.9.2", default-features = false, features = ["vocab-openai"] }
 regex = "1"
 rustc-hash = "2"
 unicode-normalization = "0.1"
@@ -41,7 +41,7 @@ unicode-general-category = "1.1.0"
 ruzstd = "0.9.1"
 # Gemini estimates use the Gemma 4 vocabulary. Only that family is enabled; the crate always
 # includes o200k as well.
-cortexkit-tokens = { version = "=0.2.0", default-features = false, features = ["gemma"] }
+cortexkit-tokens = { version = "=0.2.1", default-features = false, features = ["gemma"] }
 
 [target.'cfg(windows)'.dependencies]
 same-file = "1"

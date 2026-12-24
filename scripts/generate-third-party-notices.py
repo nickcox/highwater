@@ -18,7 +18,7 @@ RELEASE_TARGETS = (
     'aarch64-apple-darwin',
     'x86_64-pc-windows-msvc',
 )
-CORTEXKIT_REVISION = '8911156e90513d09bc85f58500d97fb4f5c518dc'
+CORTEXKIT_REVISION = 'e36fa565524e713f5c04b8fd5cb64c5f213291cf'
 LOCAL_NOTICES = (
     ('Claude tokenizer code and vocabularies from ctok',
      'https://github.com/sanderland/ctok/tree/8c43ffd3c7be467622a540f025516e49ef78d8b1/ctok',
@@ -55,7 +55,7 @@ OBJC2_NOTICE_CRATES = {'objc2-core-foundation', 'objc2-core-services'}
 # virtual runtime modules. A write-free build leaves the committed web and embed files alone.
 WEB_MODULE_IDS = r"""
 import { build, normalizePath } from 'vite';
-const result = await build({ logLevel: 'silent', build: { write: false } });
+const result = await build({ configFile: process.argv[1], logLevel: 'silent', build: { write: false } });
 const moduleIds = [result].flat().flatMap(({ output }) =>
   output.flatMap((chunk) => Object.keys(chunk.modules ?? {})),
 );
@@ -114,11 +114,11 @@ def licence_files(directory, excluded=()):
     )
 
 
-def web_packages():
+def web_packages(*config):
     web = ROOT / 'web'
     lock = json.loads((web / 'package-lock.json').read_text(encoding='utf-8'))['packages']
     paths = json.loads(subprocess.check_output(
-        ['node', '--input-type=module', '-e', WEB_MODULE_IDS], cwd=web, encoding='utf-8'))
+        ['node', '--input-type=module', '-e', WEB_MODULE_IDS, *config], cwd=web, encoding='utf-8'))
     if not paths:
         raise SystemExit('No npm dependencies found in the production web build')
     packages = defaultdict(set)

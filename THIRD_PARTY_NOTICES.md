@@ -62,7 +62,7 @@ SOFTWARE.
 
 ### CortexKit tokenizer code
 
-Source: <https://github.com/cortexkit/commons/blob/8911156e90513d09bc85f58500d97fb4f5c518dc/LICENSE>
+Source: <https://github.com/cortexkit/commons/blob/e36fa565524e713f5c04b8fd5cb64c5f213291cf/LICENSE>
 
 ```text
 MIT License
@@ -435,22 +435,6 @@ The SQLite amalgamation compiled by `libsqlite3-sys` is in the public domain. Se
 
 Packages contributing modules to the production browser build, including Vite’s runtime helpers. Upstream notice files may also describe components outside that build.
 
-### clsx 2.1.1
-
-`license`
-
-```text
-MIT License
-
-Copyright (c) Luke Edwards <luke.edwards05@gmail.com> (lukeed.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-```
-
 ### d3-array 3.2.5
 
 `LICENSE`
@@ -611,7 +595,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### rolldown 1.4.0
+### rolldown 1.5.1
 
 `LICENSE`
 
@@ -643,7 +627,7 @@ end of terms and conditions
 The licenses of externally maintained libraries from which parts of the Software is derived are listed [here](https://github.com/rolldown/rolldown/blob/main/THIRD-PARTY-LICENSE).
 ```
 
-### svelte 5.60.2
+### svelte 5.63.0
 
 `LICENSE.md`
 
@@ -657,7 +641,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### vite 8.4.2
+### vite 8.4.5
 
 `LICENSE.md`
 
@@ -1357,36 +1341,6 @@ Repository: https://github.com/Rich-Harris/estree-walker
 
 ---------------------------------------
 
-## etag
-License: MIT
-By: Douglas Christopher Wilson, David Björklund
-Repository: https://github.com/jshttp/etag
-
-> (The MIT License)
-> 
-> Copyright (c) 2014-2016 Douglas Christopher Wilson
-> 
-> Permission is hereby granted, free of charge, to any person obtaining
-> a copy of this software and associated documentation files (the
-> 'Software'), to deal in the Software without restriction, including
-> without limitation the rights to use, copy, modify, merge, publish,
-> distribute, sublicense, and/or sell copies of the Software, and to
-> permit persons to whom the Software is furnished to do so, subject to
-> the following conditions:
-> 
-> The above copyright notice and this permission notice shall be
-> included in all copies or substantial portions of the Software.
-> 
-> THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
-> EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-> MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
-> IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
-> CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-> TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
-> SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
----------------------------------------
-
 ## finalhandler
 License: MIT
 By: Douglas Christopher Wilson
@@ -1852,7 +1806,7 @@ Repository: https://github.com/lodash/lodash
 ## magic-string
 License: MIT
 By: Rich Harris
-Repository: https://github.com/Rich-Harris/magic-string
+Repository: https://github.com/made-in-common/magic-string
 
 > Copyright 2018 Rich Harris
 > 
@@ -3517,7 +3471,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### arrayvec 0.7.9, atomic-waker 1.1.2, bitflags 2.13.2, cfg-if 1.0.5, core-foundation-sys 0.8.7, errno 0.3.15, form_urlencoded 1.2.3, hashbrown 0.17.2, heck 0.5.0, httparse 1.10.1, log 0.4.35, mime 0.3.18, num-traits 0.2.19, once_cell 1.21.4, percent-encoding 2.3.2, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, signal-hook-registry 1.4.9, smallvec 1.16.6, socket2 0.6.5, unicase 2.10.0, unicode-normalization 0.1.24, unicode-properties 0.1.3
+### arrayvec 0.7.9, atomic-waker 1.1.2, bitflags 2.13.2, cfg-if 1.0.5, core-foundation-sys 0.8.7, errno 0.3.15, form_urlencoded 1.2.3, hashbrown 0.17.2, heck 0.5.0, httparse 1.10.1, log 0.4.35, mime 0.3.18, num-traits 0.2.19, percent-encoding 2.3.2, regex 1.13.2, regex-automata 0.4.19, regex-syntax 0.8.12, signal-hook-registry 1.4.9, smallvec 1.16.7, socket2 0.6.7, unicase 2.10.0, unicode-normalization 0.1.24, unicode-properties 0.1.3
 
 ```text
                               Apache License
@@ -3773,7 +3727,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### atomic-waker 1.1.2, itoa 1.0.19, once_cell 1.21.4, pin-project-lite 0.2.19, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.4, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_path_to_error 0.1.20, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, unicode-ident 1.0.27, zmij 1.0.23
+### atomic-waker 1.1.2, itoa 1.0.19, pin-project-lite 0.2.19, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.5, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_path_to_error 0.1.20, syn 2.0.119, syn 3.0.10, thiserror 2.0.24, thiserror-impl 2.0.24, unicode-ident 1.0.27, zmij 1.0.23
 
 ```text
 Permission is hereby granted, free of charge, to any
@@ -4449,7 +4403,7 @@ express Statement of Purpose.
     this CC0 or use of the Work.
 ```
 
-### block-buffer 0.12.2
+### block-buffer 0.12.3
 
 ```text
 Copyright (c) 2018-2025 The RustCrypto Project Developers
@@ -4479,7 +4433,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### block-buffer 0.12.2, const-oid 0.10.3, cpufeatures 0.3.2, crypto-common 0.2.2, digest 0.11.3, hybrid-array 0.4.16, sha2 0.11.3
+### block-buffer 0.12.3, const-oid 0.10.3, cpufeatures 0.3.2, crypto-common 0.2.2, digest 0.11.3, hybrid-array 0.4.16, sha2 0.11.3
 
 ```text
                               Apache License
@@ -4715,7 +4669,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### cfg-if 1.0.5, socket2 0.6.5
+### cfg-if 1.0.5, socket2 0.6.7
 
 ```text
 Copyright (c) 2014 Alex Crichton
@@ -4745,7 +4699,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### chrono 0.4.45
+### chrono 0.4.46
 
 ```text
 Rust-chrono is dual-licensed under The MIT License [1] and
@@ -5038,7 +4992,7 @@ TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### constant_time_eq 0.6.2, itoa 1.0.19, libc 0.2.191, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.4, ryu 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_path_to_error 0.1.20, serde_urlencoded 0.7.1, syn 2.0.119, syn 3.0.10, thiserror 2.0.21, thiserror-impl 2.0.21, unicode-ident 1.0.27, utf8parse 0.2.2
+### constant_time_eq 0.6.2, itoa 1.0.19, libc 0.2.192, proc-macro2 1.0.107, quote 1.0.47, rustc-hash 2.1.5, ryu 1.0.23, serde 1.0.230, serde_core 1.0.230, serde_derive 1.0.230, serde_json 1.0.157, serde_path_to_error 0.1.20, serde_urlencoded 0.7.1, syn 2.0.119, syn 3.0.10, thiserror 2.0.24, thiserror-impl 2.0.24, unicode-ident 1.0.27, utf8parse 0.2.2
 
 ```text
                               Apache License
@@ -5249,7 +5203,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### cortexkit-tokens 0.2.0
+### cortexkit-tokens 0.2.1
 
 ```text
 # Third-party code and data
@@ -5330,13 +5284,17 @@ revenue, must prominently display "Kimi K2" in its user interface.
 
 ## Updating
 
+`licenses/components.json` lists the same parts for the notices of programs that
+use this crate. Change it together with the tables above. `licenses/` holds copies
+of `LICENSE-oh-my-pi` and `data/LICENSE.*`; a test fails if they differ.
+
 To update from upstream, copy the module again, reapply the marked changes,
 and run the tests. If any family's counts change, bump that family's
 `Family::revision` and update its pin in `src/lib.rs`, so callers can
 invalidate stored counts made under the old revision.
 ```
 
-### cortexkit-tokens 0.2.0
+### cortexkit-tokens 0.2.1
 
 ```text
 MIT License
@@ -5364,7 +5322,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### cortexkit-tokens 0.2.0, objc2-core-foundation 0.3.2, objc2-core-services 0.3.2, tiktoken 5.9.1, tinyvec 1.13.3
+### cortexkit-tokens 0.2.1, objc2-core-foundation 0.3.2, objc2-core-services 0.3.2, tiktoken 5.9.2, tinyvec 1.13.3
 
 ```text
 
@@ -5571,7 +5529,7 @@ SOFTWARE.
    limitations under the License.
 ```
 
-### cortexkit-tokens 0.2.0, tiktoken-vocab-openai 1.0.0
+### cortexkit-tokens 0.2.1, tiktoken-vocab-openai 1.0.0
 
 ```text
 MIT License
@@ -6852,7 +6810,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### httpdate 1.0.3
+### httpdate 1.0.4
 
 ```text
 Apache License
@@ -7058,7 +7016,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 ```
 
-### httpdate 1.0.3
+### httpdate 1.0.4
 
 ```text
 Copyright (c) 2016 Pyfisch
@@ -7414,7 +7372,7 @@ TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF
 THIS SOFTWARE.
 ```
 
-### libc 0.2.191
+### libc 0.2.192
 
 ```text
 Copyright (c) The Rust Project Developers
@@ -7444,7 +7402,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### libsqlite3-sys 0.40.0, rusqlite 0.43.0
+### libsqlite3-sys 0.41.0, rusqlite 0.44.0
 
 ```text
 Copyright (c) 2014 The rusqlite developers
@@ -7578,7 +7536,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### mio 1.2.5
+### mio 1.2.6
 
 ```text
 Copyright (c) 2014 Carl Lerche and other MIO contributors
@@ -7602,7 +7560,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### notify 9.0.0
+### notify 9.0.1
 
 ```text
 Creative Commons CC0 1.0 Universal
@@ -8426,7 +8384,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### smallvec 1.16.6
+### smallvec 1.16.7
 
 ```text
 Copyright (c) 2018 The Servo Project Developers
@@ -8484,7 +8442,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tiktoken 5.9.1
+### tiktoken 5.9.2
 
 ```text
 # Third-Party Licenses
@@ -8609,7 +8567,7 @@ relying on a vocabulary in a product.
   revenue must prominently display "MiniMax M2" in their user interface.
 ```
 
-### tiktoken 5.9.1
+### tiktoken 5.9.2
 
 ```text
 MIT License
@@ -8635,7 +8593,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
-### tiktoken 5.9.1
+### tiktoken 5.9.2
 
 ```text
 tiktoken
@@ -8686,7 +8644,7 @@ The above copyright notice and this permission notice shall be included in all c
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 ```
 
-### tokio 1.54.1
+### tokio 1.55.0
 
 ```text
 MIT License
@@ -8769,7 +8727,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### tracing 0.1.44, tracing-core 0.1.36
+### tracing 0.1.45, tracing-core 0.1.37
 
 ```text
 Copyright (c) 2019 Tokio Contributors
@@ -8799,7 +8757,7 @@ IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
 DEALINGS IN THE SOFTWARE.
 ```
 
-### tracing-core 0.1.36
+### tracing-core 0.1.37
 
 ```text
 The MIT License (MIT)

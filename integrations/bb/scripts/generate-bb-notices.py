@@ -1,43 +1,52 @@
 #!/usr/bin/env python3
-"""Collect installed runtime dependency licences for the bb package and embedded view."""
+"""Collect licences for the bb runtime dependencies, host bundle and embedded view."""
+import argparse
 import json
+import runpy
 from pathlib import Path
 
 plugin = Path(__file__).resolve().parents[1]
 root = plugin.parents[1]
-packages = {}
-def add(directory):
-    package = json.loads((directory / 'package.json').read_text())
-    packages[(package['name'], package['version'])] = directory
-    return package
+notices = runpy.run_path(str(root / 'scripts/generate-third-party-notices.py'))
+parser = argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--check', action='store_true', help='Fail instead of writing stale notices')
+args = parser.parse_args()
 
-lock = json.loads((plugin / 'package-lock.json').read_text())
-for name, metadata in lock['packages'].items():
-    if name and not metadata.get('dev') and not metadata.get('devOptional'):
-        add(plugin / name)
+packages = notices['web_packages']('vite.embed.config.ts')
+lock = json.loads((plugin / 'package-lock.json').read_text(encoding='utf-8'))['packages']
+# dist/host.js.map also lists these development packages in the self-contained host.
+# The app loads clsx, tooltip and other UI helpers from bb's runtime, not the embed.
+host = {'@get-bb/plugin-sdk', 'cross-spawn', 'isexe', 'path-key', 'shebang-command',
+        'shebang-regex', 'which'}
+paths = {path for path, metadata in lock.items()
+         if path and not metadata.get('dev') and not metadata.get('devOptional')}
+paths.update(f'node_modules/{name}' for name in host)
+for path in paths:
+    directory = plugin / path
+    package = json.loads((directory / 'package.json').read_text(encoding='utf-8'))
+    name, version = package['name'], package['version']
+    if lock[path]['version'] != version or not path.endswith(f'node_modules/{name}'):
+        raise SystemExit(f'Installed package does not match integrations/bb/package-lock.json: {path}')
+    packages[f'{name} {version}'].add(directory)
 
-web_modules = root / 'web/node_modules'
-visited = set()
-def web_dependency(name):
-    if name in visited:
-        return
-    visited.add(name)
-    package = add(web_modules / name)
-    for dependency in package.get('dependencies', {}):
-        web_dependency(dependency)
+output = ['# Third-party notices\n\nLicence texts for production npm dependencies, the host bundle and the embedded view. Regenerate with `python3 integrations/bb/scripts/generate-bb-notices.py` after installing both packages.\n']
+for name, directories in sorted(packages.items()):
+    texts = {}
+    for directory in sorted(directories):
+        files = notices['licence_files'](directory)
+        if not files:
+            raise SystemExit(f'Missing licence text: {name}')
+        for file in files:
+            texts[notices['licence_text'](file)] = None
+    output.append(f'\n## {name}\n')
+    for text in texts:
+        output.append('\n' + notices['block'](text))
 
-for name in ['d3-array', 'd3-hierarchy', 'd3-scale', 'd3-shape']:
-    web_dependency(name)
-# The embedded Svelte runtime uses these; its compiler dependencies are not shipped.
-for name in ['svelte', 'esm-env', 'clsx']:
-    add(web_modules / name)
-
-output = ['# Third-party notices\n\nLicence texts for production npm dependencies and the embedded view libraries. Regenerate with `python3 integrations/bb/scripts/generate-bb-notices.py` after installing both packages.\n']
-for (name, version), directory in sorted(packages.items()):
-    files = [f for f in directory.iterdir() if f.is_file() and f.name.lower().split('.')[0] in ('license', 'licence', 'copying')]
-    if not files:
-        raise ValueError(f'Missing licence text: {name}')
-    text = files[0].read_text().strip()
-    output.append(f'\n## {name} {version}\n\n```text\n{text}\n```\n')
-(plugin / 'THIRD_PARTY_NOTICES.md').write_text(''.join(output))
+path = plugin / 'THIRD_PARTY_NOTICES.md'
+content = ''.join(output)
+if args.check:
+    if path.read_text(encoding='utf-8') != content:
+        raise SystemExit(f'{path.name} is stale. Run python3 integrations/bb/scripts/generate-bb-notices.py')
+else:
+    path.write_text(content, encoding='utf-8')
 print(f'Collected {len(packages)} dependency notices.')

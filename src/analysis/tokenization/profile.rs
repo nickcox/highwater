@@ -1,13 +1,13 @@
 use crate::domain::ModelTarget;
 
-const TIKTOKEN_VERSION: &str = "tiktoken-5.9.1";
+const TIKTOKEN_VERSION: &str = "tiktoken-5.9.2";
 // Anthropic publishes no tokenizer for Claude 3 or later. Claude estimates come from the port
 // of ctok in `claude/`, a reconstruction of each tokenizer generation from count_tokens
 // measurements, at the ctok commit named here.
 const CTOK_VERSION: &str = "ctok-8c43ffd+highwater-port-v1";
 // Google publishes no Gemini tokenizer. Gemini 3 and 4 estimates use the Gemma 4 vocabulary,
 // as packed by cortexkit-tokens; its family revision is the number after `gemini-`.
-const CORTEXKIT_GEMINI_VERSION: &str = "cortexkit-tokens-0.2.0+gemini-1";
+const CORTEXKIT_GEMINI_VERSION: &str = "cortexkit-tokens-0.2.1+gemini-1";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum TokenizationPolicy {

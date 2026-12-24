@@ -723,7 +723,7 @@ fn invalid_prompt_data(error: &StorageError) -> bool {
         ) => true,
         // SQLite's JSON functions report malformed input as plain SQLITE_ERROR.
         StorageError::Database(rusqlite::Error::SqliteFailure(code, Some(message))) => {
-            code.extended_code == rusqlite::ffi::SQLITE_ERROR && message == "malformed JSON"
+            code.extended_code.get() == rusqlite::ffi::SQLITE_ERROR && message == "malformed JSON"
         }
         _ => false,
     }

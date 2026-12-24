@@ -32,7 +32,7 @@ Anthropic publishes no tokeniser for Claude 3 or later. Highwater counts Claude 
 
 ### Gemini models
 
-Google publishes no Gemini tokeniser. Highwater counts Gemini 3 and Gemini 4 models with the Gemma 4 vocabulary, as packed by [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) 0.2.0 (MIT; the vocabulary is Apache-2.0).
+Google publishes no Gemini tokeniser. Highwater counts Gemini 3 and Gemini 4 models with the Gemma 4 vocabulary, as packed by [cortexkit-tokens](https://crates.io/crates/cortexkit-tokens) 0.2.1 (MIT; the vocabulary is Apache-2.0).
 
 | Topic | Rule |
 | --- | --- |

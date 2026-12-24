@@ -11,6 +11,7 @@ fi
 cargo build --locked
 cargo build --release --locked
 scripts/npm-install.sh integrations/bb
+python3 integrations/bb/scripts/generate-bb-notices.py --check
 npm --prefix integrations/bb run format:check
 npm --prefix integrations/bb run check
 npm --prefix integrations/bb test
