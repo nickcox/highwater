@@ -13,7 +13,7 @@ The cost a harness records is often missing or misleading on its own:
 - **Pi records an API-equivalent cost for subscriptions without saying so**, because it prices its `openai-codex` (ChatGPT plan) provider at OpenAI's API rates.
 - **Claude Code records no cost per call.**
 
-So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 4 MB uncompressed (424 KB with gzip). Prices are updated by hand. Time-of-day pricing is not modelled; no supported harness's sessions use a provider that has it.
+So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 5.2 MB uncompressed (652 KB with gzip). Prices are updated by hand. Time-of-day pricing is not modelled; no supported harness's sessions use a provider that has it.
 
 ## Files
 
@@ -27,7 +27,7 @@ So each call is classified by its billing mode first (`billing-modes.toml`), the
 
 ## Sources
 
-- **[models.dev](https://github.com/sst/models.dev)** (MIT, copyright 2025 models.dev) is the base price list. `build` replays the git history of every `providers/*/models/*.toml` file on its main branch. Each price starts at the time its commit reached main, which usually lags the provider's real change by days.
+- **[models.dev](https://github.com/anomalyco/models.dev)** (MIT, copyright 2025 models.dev) is the base price list. `build` replays the git history of every `providers/*/models/*.toml` file on its default branch (`dev`). Each price starts at the time its commit reached that branch, which usually lags the provider's real change by days.
 - **[wakamex/model-prices](https://github.com/wakamex/model-prices)** (MIT, copyright 2026 wakamex) records cited corrections where models.dev was late or wrong, and prices read from providers' pricing pages. `import-amendments` converts its `data/corrections.toml`, `data/research_corrections.toml` and `data/observed.json`; its compiled snapshot is not used.
 
 The importer reads both models.dev TOML formats at each commit. Schema 1 uses flat `cost` fields. Schema 2 uses standard per-token prices from `cost.text.input` and `cost.text.output`, including input cache reads and one cache-write rate. When write rates are listed by cache lifetime (TTL), it uses the first listed TTL, as models.dev's v1 conversion does. It combines the input and output overrides that apply above a prompt token threshold. It does not import non-text or non-token prices, separate cache TTLs, other override conditions, or multipliers for batch, region or service tier. An unreadable or unusable price records a gap rather than carrying the previous price forward.
@@ -51,7 +51,7 @@ Start with the committed `prices.json` unchanged. Before writing, `build` compar
 
 `build --check` runs the same comparison and fails if `prices.json` does not match its inputs. It never writes the file.
 
-Last updated on 9 December 2026 from models.dev `07f5eb44f95d` and model-prices `dd82c7704edb`.
+Last updated on 24 December 2026 using the 11 December models.dev snapshot `0ace32995e9e` and model-prices `dd82c7704edb`.
 
 ## Amendment format
 
@@ -110,6 +110,6 @@ When several amendments cover the same time, `manual.toml` wins, then model-pric
 
 ## Known limitations
 
-- **Reseller dates.** model-prices only corrects lab APIs. A reseller's price change, such as GitHub Copilot's move to token billing, starts when models.dev recorded it. Copilot's change took effect on 1 June 2026, but models.dev's commit reached main at 21:10 UTC that day, so earlier Copilot calls that day are priced at the old $0 listing. A manual amendment can correct this for a specific model.
+- **Reseller dates.** model-prices only corrects lab APIs. A reseller's price change, such as GitHub Copilot's move to token billing, starts when models.dev recorded it. Copilot's change took effect on 1 June 2026, but models.dev recorded the change at 21:10 UTC that day, so earlier Copilot calls that day are priced at the old $0 listing. A manual amendment can correct this for a specific model.
 - **Modes.** Only standard rates are kept. No supported harness records whether a call used a fast, flex or priority mode.
 - **Coverage.** A model that models.dev never listed with a price, such as OpenCode's `openai/gpt-5.5-fast`, has no entry and its cost stays unknown.
