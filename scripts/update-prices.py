@@ -28,6 +28,7 @@ import json
 import math
 import posixpath
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tomllib
@@ -60,11 +61,31 @@ class PriceDataError(Exception):
     pass
 
 
+class InvalidInput(PriceDataError):
+    """A fixed diagnostic that is safe to include in the refresh report."""
+
+
+class ModelDataError(PriceDataError):
+    def __init__(self, key, commit):
+        super().__init__('invalid model price')
+        self.key = key
+        self.commit = commit
+
+
+# Check the offset before fromisoformat can carry excess minutes into hours.
+TIMESTAMP = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)",
+    re.ASCII,
+)
+
+
 def parse_time(value: str) -> datetime:
-    parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
-    if parsed.tzinfo is None:
-        raise PriceDataError(f"time without a time zone: {value}")
-    return parsed.astimezone(timezone.utc)
+    if not isinstance(value, str) or not TIMESTAMP.fullmatch(value):
+        raise InvalidInput("expected a timestamp with Z or a signed HH:MM offset (00:00 to 23:59)")
+    try:
+        return datetime.fromisoformat(value).astimezone(timezone.utc)
+    except (ValueError, OverflowError) as error:
+        raise InvalidInput("invalid date or time") from error
 
 
 def format_time(value: datetime) -> str:
@@ -74,6 +95,14 @@ def format_time(value: datetime) -> str:
 # ---------------------------------------------------------------------------
 # Rates
 # ---------------------------------------------------------------------------
+
+
+def price_float(literal: str) -> float:
+    """Keep normal float parsing, but never turn a non-zero literal into a free rate."""
+    value = float(literal)
+    if value == 0 and any(c in '123456789' for c in literal.lower().partition('e')[0]):
+        raise InvalidInput('non-zero price or factor rounded to zero')
+    return value
 
 
 def _number(value: Any) -> float | None:
@@ -176,7 +205,7 @@ def load_promotions(path: Path) -> dict[tuple[str, str], Promotion]:
     promotions = {}
     if not path.exists():
         return promotions
-    for item in tomllib.loads(path.read_text()).get("promotion", []):
+    for item in tomllib.loads(path.read_text(), parse_float=price_float).get("promotion", []):
         for name in ("provider", "source", "listed_until", "valid_until"):
             if not isinstance(item.get(name), str) or not item[name]:
                 raise PriceDataError(f"{path}: promotion needs `{name}`")
@@ -239,7 +268,10 @@ def rates_from_v2_cost(cost: Any, at: datetime = EARLIEST, *, boundaries: set[da
                     break
                 factor = factor.get(part, 1)
             if _number(factor) is not None:
-                price = float(Decimal(str(price)) * Decimal(str(factor)))
+                product = Decimal(str(price)) * Decimal(str(factor))
+                price = float(product)
+                if not math.isfinite(price) or (product and price == 0):
+                    raise OverflowError('scaled price out of range')
             elif unsupported is not None:
                 unsupported.append(rule)
         return price
@@ -454,30 +486,38 @@ def git(repo: Path, *args: str) -> str:
     ).stdout
 
 
-def _changes(repo: Path) -> Iterator[tuple[str, str, datetime, list[tuple[str, str]]]]:
-    """Yield (commit, committed_at, [(status, path)]) for model file changes on main."""
+def _changes(repo: Path) -> Iterator[tuple[str, datetime, list[tuple[str, str, str]]]]:
+    """Yield each first-parent change with its new Git mode, object ID and path."""
     log = git(
         repo, "log", "--reverse", "--first-parent", "--diff-merges=first-parent",
-        "--no-renames", "--name-status", "--format=%x00%H %cI", "--", "providers",
+        "--no-renames", "--raw", "--no-abbrev", "-z", "--format=%H %cI", "--", "providers",
     )
     commit, committed_at, files = "", EARLIEST, []
-    for line in log.splitlines():
-        if line.startswith("\0"):
+    records = iter(log.split("\0"))
+    for record in records:
+        record = record.lstrip("\n")
+        if not record:
+            continue
+        if not record.startswith(":"):
             if files:
                 yield commit, committed_at, files
-            commit, stamp = line[1:].split(" ", 1)
+            commit, stamp = record.split(" ", 1)
             committed_at, files = parse_time(stamp), []
             continue
-        status, _, path = line.partition("\t")
+        # With renames off, each raw header has exactly one NUL-delimited path.
+        _, mode, _, oid, _ = record.split()
+        path = next(records)
         parts = path.split("/")
-        if (status in {"A", "M", "T", "D"} and path.endswith(".toml")
-                and len(parts) >= 4 and parts[0] == "providers" and parts[2] == "models"):
-            files.append((status, path))
+        if (path.endswith(".toml") and len(parts) >= 4
+                and parts[0] == "providers" and parts[2] == "models"):
+            if not path.isprintable() or mode not in {"000000", "100644", "100755", "120000"}:
+                raise InvalidInput('unsafe model path or Git mode')
+            files.append((mode, oid, path))
     if files:
         yield commit, committed_at, files
 
 
-def _read_blobs(repo: Path, specs: list[str]) -> list[bytes | None]:
+def _read_blobs(repo: Path, specs: list[str]) -> list[bytes]:
     process = subprocess.run(
         ["git", "-C", str(repo), "cat-file", "--batch"],
         input="".join(f"{spec}\n" for spec in specs).encode(),
@@ -488,21 +528,24 @@ def _read_blobs(repo: Path, specs: list[str]) -> list[bytes | None]:
         end = output.index(b"\n", offset)
         header = output[offset:end].split()
         offset = end + 1
-        if len(header) < 3 or header[1] != b"blob":
-            blobs.append(None)
-            continue
+        if len(header) != 3 or header[1] != b"blob":
+            raise PriceDataError('missing model blob')
         size = int(header[2])
         blobs.append(output[offset:offset + size])
         offset += size + 1
     return blobs
 
 
-def _link_target(blob: bytes) -> str | None:
-    """A symlinked model file's blob is just the relative path of its target."""
-    text = blob.decode(errors="replace").strip()
-    if "\n" in text or "=" in text or not text.endswith(".toml"):
+def _link_target(path: str, blob: bytes) -> tuple[str, str] | None:
+    """Resolve only a Git symlink's relative path, never a filesystem path."""
+    target = blob.decode(errors='surrogateescape')
+    if not target.isprintable() or not target.endswith('.toml') or posixpath.isabs(target):
         return None
-    return text
+    linked = posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
+    parts = linked.split('/')
+    if len(parts) < 4 or parts[0] != 'providers' or parts[2] != 'models' or parts[-1] == '.toml':
+        return None
+    return _key(linked)
 
 
 def _key(path: str) -> tuple[str, str]:
@@ -532,8 +575,9 @@ def _omit(document: dict[str, Any], paths: list[str]) -> dict[str, Any]:
 
 
 def read_history(repo: Path, diagnostics: set[str] | None = None,
-                 promotions: dict[tuple[str, str], Promotion] | None = None) -> dict[tuple[str, str], Listing]:
-    """Replay every models.dev model file change on main into price histories.
+                 promotions: dict[tuple[str, str], Promotion] | None = None, *,
+                 validate=None) -> dict[tuple[str, str], Listing]:
+    """Replay every models.dev model file change on the first-parent history.
 
     Files written with `[extends]` (used by some providers, including GitHub Copilot,
     from late May to early June 2026) take the extended file's fields at the same
@@ -541,8 +585,7 @@ def read_history(repo: Path, diagnostics: set[str] | None = None,
     """
     changes = list(_changes(repo))
     blobs = iter(_read_blobs(repo, [
-        f"{commit}:{path}" for commit, _, files in changes for status, path in files
-        if status != "D"
+        oid for _, _, files in changes for mode, oid, _ in files if mode != "000000"
     ]))
     listings: dict[tuple[str, str], Listing] = {}
     documents: dict[tuple[str, str], dict[str, Any]] = {}
@@ -567,37 +610,42 @@ def read_history(repo: Path, diagnostics: set[str] | None = None,
             return _omit(_merge(base, overrides), config.get("omit") or [])
         return documents.get(key)
 
+    def check(document, key, commit, blob=None):
+        if validate:
+            try:
+                validate(document, blob)
+            except (ValueError, KeyError, TypeError, AttributeError, OverflowError) as error:
+                raise ModelDataError(key, commit) from error
+
     for commit, committed_at, files in changes:
         touched: set[tuple[str, str]] = set()
-        for status, path in files:
+        for mode, _, path in files:
             key = _key(path)
             touched.add(key)
             listing = listings.setdefault(key, Listing())
             documents.pop(key, None)
             extends.pop(key, None)
             links.pop(key, None)
-            if status == "D":
+            if mode == "000000":  # deleted
                 continue
             blob = next(blobs)
-            if blob is None:
-                listing.add(committed_at, commit[:12], None)
-                continue
-            target = _link_target(blob)
-            if target is not None:
-                # A link can point into another provider's folder, such as StepFun's
-                # global models linking to its China ones.
-                linked = posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
-                parts = linked.split("/")
-                link = (_key(linked) if len(parts) >= 4 and parts[0] == "providers"
-                        and parts[2] == "models" else None)
+            if mode == "120000":
+                link = _link_target(path, blob)
+                if validate and not link:
+                    raise ModelDataError(key, commit) from InvalidInput('invalid model symlink target')
                 if link:
                     links[key] = link
                 listing.canonical = None
                 listing.add(committed_at, commit[:12], None, link)
                 continue
             try:
-                document = tomllib.loads(blob.decode())
+                document = tomllib.loads(blob.decode(), parse_float=price_float)
+            except InvalidInput as error:
+                raise ModelDataError(key, commit) from error
             except (tomllib.TOMLDecodeError, UnicodeDecodeError):
+                document = None
+            check(document, key, commit, blob)
+            if document is None:
                 listing.add(committed_at, commit[:12], None)
                 continue
             if isinstance(document.get("extends"), dict):
@@ -618,11 +666,17 @@ def read_history(repo: Path, diagnostics: set[str] | None = None,
         for key in sorted(touched):
             if key in documents or key in extends:
                 document = resolved(key)
+                # A child can inherit its schema, including on a later parent change.
+                if key in extends and document is not None:
+                    check(document, key, commit)
                 cost = document.get("cost") if document else None
                 if document and document.get("schema") == 2:
                     warnings = []
-                    listings[key].add_v2(committed_at, commit[:12], cost, warnings,
-                                         promotions.get(key) if promotions else None)
+                    try:
+                        listings[key].add_v2(committed_at, commit[:12], cost, warnings,
+                                             promotions.get(key) if promotions else None)
+                    except OverflowError as error:
+                        raise ModelDataError(key, commit) from error
                     if diagnostics is not None:
                         for rule in warnings:
                             diagnostics.add(f"{'/'.join(key)}: unsupported time condition {rule!r}")
@@ -655,7 +709,7 @@ class Amendment:
 
 
 def load_amendments(path: Path) -> list[Amendment]:
-    document = tomllib.loads(path.read_text())
+    document = tomllib.loads(path.read_text(), parse_float=price_float)
     found = []
     for index, item in enumerate(document.get("amendment", [])):
         where = f"{path.name} amendment {index + 1}"
@@ -712,18 +766,35 @@ def write_amendments(amendments: list[dict[str, Any]], header: str) -> str:
 def convert_model_prices(repo: Path) -> tuple[list[dict[str, Any]], str]:
     """Convert model-prices' correction and observation files into amendments."""
     commit = git(repo, "rev-parse", "HEAD").strip()
-    data = repo / "data"
+    return convert_files(repo / "data", commit), commit
+
+
+def convert_files(data: Path, commit: str, *, validate=None) -> list[dict[str, Any]]:
     converted: list[dict[str, Any]] = []
 
     def common(item: dict[str, Any], origin: str) -> dict[str, Any]:
+        def timestamp(field):
+            try:
+                return parse_time(item.get(field))
+            except InvalidInput as error:
+                # The next observation's valid_from also ends the preceding one.
+                label = 'observed.json valid_from' if origin.endswith('/observed.json') else f'correction {field}'
+                raise InvalidInput(f'invalid {label}: {error}') from error
+
+        if validate:
+            validate(item)
         rates = {name: float(item[name]) for name in RATE_FIELDS
                  if _number(item.get(name)) is not None}
         if "input" not in rates or "output" not in rates:
             return {}
         result: dict[str, Any] = {"provider": item["provider"], "model": item["model"]}
-        result["valid_from"] = format_time(parse_time(item["valid_from"]))
-        if item.get("valid_until"):
-            result["valid_until"] = format_time(parse_time(item["valid_until"]))
+        start = timestamp("valid_from")
+        result["valid_from"] = format_time(start)
+        if "valid_until" in item:
+            end = timestamp("valid_until")
+            if end <= start:
+                raise InvalidInput('correction valid_until must follow valid_from')
+            result["valid_until"] = format_time(end)
         if item.get("replaces"):
             result["replaces"] = {name: float(value) for name, value in item["replaces"].items()
                                   if name in RATE_FIELDS}
@@ -744,15 +815,24 @@ def convert_model_prices(repo: Path) -> tuple[list[dict[str, Any]], str]:
         return result
 
     for name in ("corrections.toml", "research_corrections.toml"):
-        for item in tomllib.loads((data / name).read_text()).get("correction", []):
+        document = tomllib.loads((data / name).read_text(), parse_float=price_float)
+        if validate and not isinstance(document.get("correction"), list):
+            raise PriceDataError('invalid correction list')
+        for item in document.get("correction", []):
             amendment = common(item, f"model-prices@{commit[:12]}:data/{name}")
             if amendment:
                 converted.append(amendment)
 
-    observed = json.loads((data / "observed.json").read_text())["providers"]
+    observed = json.loads((data / "observed.json").read_text(), parse_float=price_float)["providers"]
     for provider, models in sorted(observed.items()):
         for model, entries in sorted(models.items()):
+            if validate and (not isinstance(entries, list) or not entries):
+                raise PriceDataError('invalid observations')
             for position, entry in enumerate(entries):
+                if validate and 'valid_until' in entry:
+                    raise InvalidInput('unexpected valid_until: observations end at the next valid_from')
+                if validate and {'provider', 'model', 'valid_until', 'replaces'} & entry['rates'].keys():
+                    raise PriceDataError('invalid observed rates')
                 item = {"provider": provider, "model": model, **entry["rates"],
                         "valid_from": entry["valid_from"], "source": entry["source"],
                         "basis": "firstObserved"}
@@ -767,7 +847,7 @@ def convert_model_prices(repo: Path) -> tuple[list[dict[str, Any]], str]:
                                      "until_listed": True,
                                      **{key: amendment[key] for key in ("source", "basis", "origin")}}
                     converted.append(amendment)
-    return converted, commit
+    return converted
 
 
 # ---------------------------------------------------------------------------
@@ -942,9 +1022,11 @@ def load_billing_modes(path: Path) -> list[dict[str, Any]]:
     return modes
 
 
-def build(models_dev: Path, data: Path, diagnostics: set[str] | None = None) -> dict[str, Any]:
+def build(models_dev: Path, data: Path, diagnostics: set[str] | None = None, *, validate=None) -> dict[str, Any]:
     promotions = load_promotions(data / "amendments" / "manual.toml")
-    listings = read_history(models_dev, diagnostics, promotions)
+    listings = read_history(models_dev, diagnostics, promotions, validate=validate)
+    if validate and not listings:
+        raise PriceDataError('missing models.dev history')
     amendments = [amendment for path in sorted((data / "amendments").glob("*.toml"))
                   for amendment in load_amendments(path)]
     table = Table(listings, amendments)
@@ -995,7 +1077,7 @@ def serialize(table: dict[str, Any]) -> str:
     return "\n".join(lines) + "\n"
 
 
-def report_price_losses(before: dict[str, Any], after: dict[str, Any]) -> int:
+def report_price_losses(before: dict[str, Any], after: dict[str, Any], *, quiet=False) -> int:
     """Count IDs that lose a price at any time, even if a later period restores it."""
     groups: Counter[tuple[str, str]] = Counter()
     total = 0
@@ -1021,6 +1103,8 @@ def report_price_losses(before: dict[str, Any], after: dict[str, Any]) -> int:
             if commits:
                 total += 1
                 groups.update((provider, commit) for commit in commits)
+    if quiet:
+        return total
     print(f"Price refresh: {total:,} previously priced provider/model IDs lost rates")
     for (provider, commit), count in sorted(groups.items()):
         print(f"  {provider} / {commit}: {count:,}")
