@@ -91,6 +91,25 @@ fn validate(result: &ReplayResult) {
 }
 
 #[test]
+fn bb_messages_are_not_user_turns() {
+    let fixture = Fixture::new(false);
+    fixture.user(
+        "first",
+        10,
+        json!({"type":"text","text":"[bb system]\nNotice"}),
+    );
+    fixture.assistant("a", "first", 20, false);
+    let session = fixture.replay().unwrap().session;
+    assert_eq!(session.context_items[0].metadata["turnStarter"], "bbSystem");
+    assert_eq!(session.turns[0].starter.as_deref(), Some("bbSystem"));
+    super::assert_no_typed_prompts(
+        &fixture.path,
+        "ses_example",
+        crate::opencode::storage::Generation::Legacy,
+    );
+}
+
+#[test]
 fn turns_link_the_parent_prompt_and_summarise_its_calls() {
     let fixture = Fixture::new(false);
     for sql in [

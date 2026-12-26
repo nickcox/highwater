@@ -228,6 +228,25 @@ fn native_sequence_and_inline_payloads_are_preserved_without_private_tables() {
 }
 
 #[test]
+fn bb_messages_are_not_user_turns() {
+    let fixture = ModernFixture::new();
+    fixture.update(
+        "msg_user",
+        json!({"text":"[bb system]\nNotice","skills":[{"text":"Attached instructions"}],"time":{"created":90}}),
+    );
+    let session = fixture.replay().unwrap().session;
+    let user = session
+        .context_items
+        .iter()
+        .find(|item| item.metadata["sourceMessageId"] == "msg_user")
+        .unwrap();
+    assert_eq!(user.metadata["turnStarter"], "bbSystem");
+    assert_eq!(user.metadata["sentBy"], "harness");
+    assert_eq!(session.turns[0].starter.as_deref(), Some("bbSystem"));
+    super::assert_no_typed_prompts(&fixture.path, "ses_modern", Generation::Modern);
+}
+
+#[test]
 fn native_turn_ends_at_idle_and_uses_sequence_for_ownership() {
     let f = ModernFixture::new();
     f.record("msg_unanswered", 10, "user", json!({"text":"Next request"}));

@@ -601,6 +601,54 @@ fn legacy_opencode_report_keeps_automatic_compaction_with_its_request() {
     assert_eq!(user_turns(&analysis), [1, 1, 2, 2]);
 }
 
+fn assert_opencode_bb_turn(analysis: &Analysis, user_calls: usize, elapsed_ms: f64) {
+    let turns = report_turns(analysis);
+    let stats = serde_json::to_value(&analysis.user_turn_stats).unwrap();
+    assert_eq!(stats["calls"]["average"], user_calls as f64, "{stats}");
+    assert_eq!(stats["calls"]["count"], 1);
+    let cost: f64 = analysis.model_calls[..user_calls]
+        .iter()
+        .map(|call| call.cost_assessment.amount.unwrap())
+        .sum();
+    assert_eq!(stats["costUsd"]["average"], cost, "{stats}");
+    assert_eq!(stats["elapsedMs"]["average"], elapsed_ms, "{stats}");
+    assert_eq!(turns.len(), 2);
+    assert_eq!(
+        (turns[0].first_call, turns[0].last_call, turns[0].starter),
+        (1, user_calls, "user")
+    );
+    assert_eq!(
+        (turns[1].first_call, turns[1].last_call, turns[1].starter),
+        (user_calls + 1, 4, "bbSystem")
+    );
+    assert_eq!(analysis.turns[1].starter.as_deref(), Some("bbSystem"));
+    assert_eq!(user_turns(analysis), [1, 1, 1, 1]);
+}
+
+#[test]
+fn modern_opencode_bb_prompt_compacted_before_the_reply() {
+    let directory = tempfile::tempdir().unwrap();
+    let database = directory.path().join("opencode.db");
+    let writer = rusqlite::Connection::open(&database).unwrap();
+    for sql in [
+        include_str!("../../fixtures/opencode/modern-schema.sql"),
+        include_str!("../../fixtures/opencode/modern.sql"),
+        r#"INSERT INTO session_message VALUES
+        ('bb','ses_modern','user',8,100,100,'{"text":"[bb system]","time":{"created":100}}'),
+        ('compact','ses_modern','compaction',9,101,102,'{"status":"completed","reason":"auto","summary":"Summary","recent":"Notice","time":{"created":101}}'),
+        ('reply','ses_modern','assistant',10,103,105,'{"model":{"providerID":"openai","id":"gpt-4.1"},"finish":"stop","time":{"created":103,"completed":105},"content":[]}');"#,
+    ] {
+        writer.execute_batch(sql).unwrap();
+    }
+    let locator = crate::source::SessionLocator::OpenCode {
+        database,
+        native_id: "ses_modern".into(),
+    };
+    let (_, analysis) = analyse(&locator, CONFIG).unwrap();
+    assert_opencode_bb_turn(&analysis, 3, 5.0);
+    assert!(analysis.turns[1].prompt_item_id.is_none());
+}
+
 #[test]
 fn modern_opencode_report_counts_prompt_compacted_before_the_first_reply() {
     let directory = tempfile::tempdir().unwrap();
@@ -675,6 +723,15 @@ fn legacy_opencode_report_counts_linked_queued_prompt_at_its_own_turn() {
         .metadata
         .insert("sentBy".into(), "harness".into());
     assert_eq!(user_turns(&analysis), [1, 1, 1, 1]);
+
+    writer
+        .execute(
+            "UPDATE part SET data=json_set(data,'$.text','[bb system]') WHERE id='prt_queued'",
+            [],
+        )
+        .unwrap();
+    let (_, analysis) = analyse(&locator, CONFIG).unwrap();
+    assert_opencode_bb_turn(&analysis, 2, 25.0);
 }
 
 #[test]

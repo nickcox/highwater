@@ -14,15 +14,11 @@ pub(super) fn turns(messages: &[MessageRecord], session: &NormalizedSession) -> 
     let mut turns = Vec::new();
     let mut active = None::<(&MessageRecord, TurnRange)>;
     let mut finish = |(prompt, range): (&MessageRecord, TurnRange), allow_unfinished| {
+        let item = items.get(prompt.id.as_str()).copied();
         let preview = prompt.data["text"]
             .as_str()
             .and_then(crate::domain::label::user_message_line);
-        if let Some(mut turn) = range.finish(
-            prompt,
-            preview,
-            items.get(prompt.id.as_str()).copied(),
-            allow_unfinished,
-        ) {
+        if let Some(mut turn) = range.finish(prompt, preview, item, allow_unfinished) {
             turn.combined_calls = session.model_calls[turn.first_call - 1..turn.last_call]
                 .iter()
                 .any(|call| call.stop_reason.as_deref() == Some("compaction-aggregate"));
@@ -324,6 +320,11 @@ fn user(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
             TokenizationPayload::UserMessage(MessageContent { parts }),
             None,
         );
+        if let Some(starter) = crate::domain::prompt::bb_message_starter(value) {
+            let metadata = &mut state.session.context_items[index].metadata;
+            metadata.insert("sentBy".into(), "harness".into());
+            metadata.insert("turnStarter".into(), starter.into());
+        }
         state.admit(index);
     }
     Ok(())

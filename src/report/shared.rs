@@ -161,10 +161,11 @@ pub(super) fn report_turns(analysis: &Analysis) -> Vec<ReportTurn<'_>> {
             } else {
                 at_start.iter().rev().copied().find(|item| is_user(item))
             };
-            // Both OpenCode readers record turns from user prompts, even when
-            // compaction leaves the original prompt with no item to link.
-            let user_started =
-                user.is_some() || (opencode && recorded.is_some() && linked.is_none());
+            // Compaction can remove the OpenCode prompt before the first reply.
+            let user_started = match recorded {
+                Some(turn) if opencode && linked.is_none() => turn.starter.is_none(),
+                _ => user.is_some(),
+            };
             let starter = if compaction {
                 "compaction"
             } else if user_started {

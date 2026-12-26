@@ -83,6 +83,15 @@ impl Fixture {
     }
 }
 
+fn assert_no_typed_prompts(path: &Path, id: &str, generation: super::storage::Generation) {
+    let figures = load_figures_with_prompt_times(path, id).unwrap();
+    assert!(figures.prompts.unwrap().is_empty());
+    let db = Connection::open(path).unwrap();
+    let tx = db.unchecked_transaction().unwrap();
+    let text = super::storage::typed_prompt_text(&tx, generation, id, 4096).unwrap();
+    assert!(text.is_empty());
+}
+
 #[test]
 fn legacy_search_checks_message_role_before_decoding_parts() {
     let f = Fixture::new(false);

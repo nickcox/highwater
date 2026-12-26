@@ -395,7 +395,7 @@ impl TurnRange {
         };
         Some(RecordedTurn {
             prompt_is_typed: false,
-            starter: None,
+            starter: item.and_then(|item| item.metadata.get("turnStarter").cloned()),
             first_call: self.first_call,
             last_call: self.last_call,
             // Keep the preview even if no call included the original prompt item.
@@ -460,7 +460,11 @@ fn legacy_turns(messages: &[MessageRecord], session: &NormalizedSession) -> Vec<
         .context_items
         .iter()
         .filter(|item| {
-            item.kind == ContextItemKind::UserMessage && !item.metadata.contains_key("sentBy")
+            item.kind == ContextItemKind::UserMessage
+                && !matches!(
+                    item.metadata.get("turnStarter").map(String::as_str),
+                    Some("injectedContext" | "compaction")
+                )
         })
         .map(|item| (item.metadata["sourceMessageId"].as_str(), item))
         .collect();
@@ -668,8 +672,12 @@ fn user(state: &mut State, message: &MessageRecord) -> Result<(), ReplayError> {
             TokenizationPayload::UserMessage(MessageContent { parts }),
             None,
         );
-        if !user_written {
-            let metadata = &mut state.session.context_items[index].metadata;
+        let item = &mut state.session.context_items[index];
+        if user_written {
+            item.metadata
+                .extend(crate::domain::prompt::bb_harness_metadata(&item.payload));
+        } else {
+            let metadata = &mut item.metadata;
             metadata.insert("sentBy".into(), "harness".into());
             metadata.insert("turnStarter".into(), starter.into());
         }
