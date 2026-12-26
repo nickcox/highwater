@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.0 – 2026-12-26
 
 - **Home** shows cost, tokens, cost per prompt and cache-read share across sessions. Compare days, weeks or months, group by project, agent, model or provider, and select an interval to see which sessions contributed. You can define your own project groups and copy a link to a view.
 
@@ -10,7 +10,19 @@
 
 - Highwater now counts and labels Pi's cache warming requests. Call, token and cost totals go up for affected Pi sessions, including on Home. Prompt counts stay the same.
 
+- Codex goal continuations are labelled as context added by the agent, not as messages from the user.
+
 - Highwater can analyse a session file while the agent is still writing to it. The bb plugin keeps the last figures visible if a refresh fails and retries temporary failures.
+
+- In narrow windows, the River header has **View call** and **View item** buttons that scroll to the details of the pinned call or selected item.
+
+- In bb, moving the River so that the latest call is out of view stops **Follow latest**.
+
+- Long lists of related items in **Context item** are collapsed until you expand them.
+
+- Prices now include GPT-6.3 Astra and changes on set dates, such as the end of a promotion.
+
+- `highwater report` now labels spending by subagents as **Child sessions**. It says when it could not identify any.
 
 ## 1.1.0 – 2026-12-20
 
