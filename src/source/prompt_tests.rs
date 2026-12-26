@@ -102,6 +102,25 @@ fn codex_keeps_the_first_accepted_representation_and_repeated_submissions() {
 }
 
 #[test]
+fn codex_leaves_out_injected_context_with_a_tag_attribute() {
+    let log = [
+        r#"<codex_internal_context source="goal">\nContinue the goal.\n</codex_internal_context>"#,
+        "Typed by the user",
+        r#"<config source="prod"> Why does this fail?"#,
+    ]
+    .map(|text| {
+        json!({
+            "type":"response_item",
+            "payload":{"type":"message", "role":"user",
+                "content":[{"type":"input_text", "text":text.replace("\\n", "\n")}]}
+        })
+        .to_string()
+    })
+    .join("\n");
+    assert_eq!(times(FileReader::Codex, &log), [None, None]);
+}
+
+#[test]
 fn copilot_counts_queued_and_steering_events_without_another_call() {
     let log = include_str!("../../fixtures/typed-prompts/copilot/session-state/typed/events.jsonl");
     let log = format!(

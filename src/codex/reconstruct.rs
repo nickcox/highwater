@@ -1293,7 +1293,12 @@ pub(super) fn harness_label(role: &str, first_line: Option<&str>) -> Option<Stri
     let tag = line
         .strip_prefix('<')
         .and_then(|rest| rest.split_once('>'))
-        .map(|(tag, _)| tag)
+        // Goal continuations carry an attribute: `<codex_internal_context source="goal">`.
+        // A person's prompt can open with any other tag that has one.
+        .map(|(tag, _)| match tag.split_once(' ') {
+            Some((name @ "codex_internal_context", _)) => name,
+            _ => tag,
+        })
         .filter(|tag| {
             !tag.is_empty()
                 && !tag.starts_with('/')
