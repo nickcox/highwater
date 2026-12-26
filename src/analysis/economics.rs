@@ -55,6 +55,15 @@ impl Policy {
         }
     }
 
+    fn usage_only(target: &ModelTarget) -> Option<Self> {
+        match (target.provider.as_deref(), target.api.as_deref()) {
+            (Some("github-copilot"), Some("anthropic-messages")) => {
+                Some(Self::GithubCopilotMessages)
+            }
+            _ => Self::identify(target),
+        }
+    }
+
     fn id(self) -> &'static str {
         match self {
             Self::AnthropicMessages => "anthropic-messages-cache-v1",
@@ -172,18 +181,9 @@ pub(crate) fn derive_usage_only(
     calls: &[NormalizedModelCall],
     source: Harness,
 ) -> (Vec<CallEconomics>, EconomicsSummary) {
-    let prompt = match source {
-        Harness::Codex | Harness::Copilot | Harness::VsCodeCopilot => CachePrompt::Inclusive,
-        _ => CachePrompt::Policy,
-    };
+    let prompt = CachePrompt::for_harness(source);
     derive_calls(calls, CostBasis::Unknown, prompt, |call| {
-        let policy = match (call.target.provider.as_deref(), call.target.api.as_deref()) {
-            (Some("github-copilot"), Some("anthropic-messages")) => {
-                Some(Policy::GithubCopilotMessages)
-            }
-            _ => Policy::identify(&call.target),
-        };
-        let mut derived = derive_with(call, policy);
+        let mut derived = derive_with(call, Policy::usage_only(&call.target));
         if derived.policy_id.is_none() {
             return derived;
         }
@@ -238,6 +238,45 @@ fn pi_completions_prompt(call: &NormalizedModelCall) -> Option<u64> {
     Some(prompt)
 }
 
+impl CachePrompt {
+    pub(super) fn for_harness(source: Harness) -> Self {
+        match source {
+            Harness::Codex | Harness::Copilot | Harness::VsCodeCopilot => Self::Inclusive,
+            Harness::Pi => Self::Pi,
+            Harness::OpenCode => Self::OpenCodeRecorded,
+            _ => Self::Policy,
+        }
+    }
+
+    fn input(&self, call: &NormalizedModelCall, policy_input: Option<u64>) -> Option<u64> {
+        match self {
+            Self::Inclusive if super::reached_a_model(call) => {
+                call.reported_usage.cache_share_input
+            }
+            Self::OpenCodeRecorded if super::reached_a_model(call) => {
+                call.reported_usage.prompt().total()
+            }
+            Self::Policy => policy_input,
+            Self::Pi => policy_input.or_else(|| pi_completions_prompt(call)),
+            _ => None,
+        }
+    }
+}
+
+/// Session summary denominator without constructing per-call economics or explanations.
+pub(crate) fn cache_input(call: &NormalizedModelCall, source: Harness) -> Option<u64> {
+    let prompt = CachePrompt::for_harness(source);
+    let policy = match prompt {
+        CachePrompt::Policy => Policy::usage_only(&call.target),
+        CachePrompt::Pi => Policy::identify(&call.target),
+        _ => None,
+    };
+    let policy_input = policy
+        .and_then(|policy| policy_usage(policy, &call.reported_usage))
+        .and_then(|(input, _)| input);
+    prompt.input(call, policy_input)
+}
+
 fn derive_calls(
     calls: &[NormalizedModelCall],
     cost_basis: CostBasis,
@@ -262,21 +301,7 @@ fn derive_calls(
             policy_ids.insert(policy_id.to_owned());
         }
 
-        let prompt = match cache_prompt {
-            CachePrompt::Inclusive if super::reached_a_model(call) => {
-                call.reported_usage.cache_share_input
-            }
-            CachePrompt::OpenCodeRecorded if super::reached_a_model(call) => {
-                call.reported_usage.prompt().total()
-            }
-            CachePrompt::Policy | CachePrompt::Pi
-                if derived.usage_completeness == EconomicsCompleteness::Complete =>
-            {
-                derived.prompt_tokens
-            }
-            CachePrompt::Pi => pi_completions_prompt(call),
-            _ => None,
-        };
+        let prompt = cache_prompt.input(call, derived.prompt_tokens);
         // Codex, Copilot app and CLI, and VS Code Copilot can default missing reads to zero.
         // Require explicit counters for the same prompt as the per-call ratio.
         derived.cache_read_measured = derived.cache_read_ratio.is_some()
@@ -349,30 +374,23 @@ fn derive_call(call: &NormalizedModelCall) -> CallEconomics {
     derive_with(call, Policy::identify(&call.target))
 }
 
-fn derive_with(call: &NormalizedModelCall, policy: Option<Policy>) -> CallEconomics {
-    let Some(policy) = policy else {
-        return CallEconomics::unsupported();
-    };
-
-    let usage = &call.reported_usage;
+fn policy_usage(
+    policy: Policy,
+    usage: &ReportedUsage,
+) -> Option<(Option<u64>, EconomicsCompleteness)> {
     if matches!(
         policy,
         Policy::OpenAiCompletions | Policy::OpenAiResponses | Policy::OpenAiCodexResponses
     ) && usage.cache_write.is_some_and(|write| write > 0)
     {
-        let mut unsupported = CallEconomics::unsupported();
-        unsupported
-            .explanation_codes
-            .push("unexpectedCacheWriteBucket".into());
-        return unsupported;
+        return None;
     }
     let prompt_fields = policy.prompt_fields(usage);
     let prompt_known = prompt_fields[..policy.prompt_field_count()]
         .iter()
         .filter(|value| value.is_some())
         .count();
-    let mut explanation_codes = Vec::new();
-    let (prompt_tokens, usage_completeness) = match prompt_known {
+    Some(match prompt_known {
         0 => (None, EconomicsCompleteness::Missing),
         known if known < policy.prompt_field_count() => (None, EconomicsCompleteness::Partial),
         _ => match checked_sum_u64(
@@ -386,7 +404,22 @@ fn derive_with(call: &NormalizedModelCall, policy: Option<Policy>) -> CallEconom
             }
             _ => (None, EconomicsCompleteness::Partial),
         },
+    })
+}
+
+fn derive_with(call: &NormalizedModelCall, policy: Option<Policy>) -> CallEconomics {
+    let Some(policy) = policy else {
+        return CallEconomics::unsupported();
     };
+    let usage = &call.reported_usage;
+    let Some((prompt_tokens, usage_completeness)) = policy_usage(policy, usage) else {
+        let mut unsupported = CallEconomics::unsupported();
+        unsupported
+            .explanation_codes
+            .push("unexpectedCacheWriteBucket".into());
+        return unsupported;
+    };
+    let mut explanation_codes = Vec::new();
     if usage_completeness == EconomicsCompleteness::Partial {
         explanation_codes.push("providerUsageIncomplete".into());
     } else if usage_completeness == EconomicsCompleteness::Missing {

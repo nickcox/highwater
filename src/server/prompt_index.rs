@@ -1,11 +1,15 @@
 //! The figures worker writes the index. HTTP requests only read it.
 
-use super::{session_cache::CachePaths, SessionFile};
+use super::{
+    session_cache::{CachePaths, Identity},
+    totals::{distinct_sessions, TotalKey},
+    SessionFile,
+};
 use crate::source::SessionLocator;
 use rusqlite::{params, Connection, Transaction};
 use serde::Serialize;
 use std::{
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     path::Path,
     sync::{Arc, RwLock},
 };
@@ -40,21 +44,41 @@ pub(super) enum Backend {
 }
 
 pub(super) type Index = Arc<RwLock<Backend>>;
-pub(super) type CurrentSessions<'a> = HashMap<String, HashSet<&'a str>>;
+// OpenCode entries are scoped to their database. Files share a source key,
+// so a reference alone cannot establish which copy supplied a stored prompt.
+pub(super) type CurrentSessions<'a> = HashMap<String, HashMap<&'a str, Option<Identity>>>;
+
+pub(super) fn file_indices(sessions: &[SessionFile]) -> impl Iterator<Item = usize> + '_ {
+    let files = sessions
+        .iter()
+        .enumerate()
+        .filter(|(_, s)| matches!(s.locator, SessionLocator::File(_)));
+    distinct_sessions(files).filter_map(|(i, conflict)| (!conflict).then_some(i))
+}
 
 pub(super) fn current_sessions(sessions: &[SessionFile]) -> CurrentSessions<'_> {
-    let mut databases: HashMap<Option<&Path>, HashSet<&str>> = HashMap::new();
+    let mut databases: HashMap<&Path, HashMap<&str, Option<Identity>>> = HashMap::new();
     for session in sessions.iter().filter(|session| eligible(session)) {
-        let database = match &session.locator {
-            SessionLocator::File(_) => None,
-            SessionLocator::OpenCode { database, .. } => Some(database.as_path()),
-        };
-        databases.entry(database).or_default().insert(&session.id);
+        if let SessionLocator::OpenCode { database, .. } = &session.locator {
+            databases
+                .entry(database)
+                .or_default()
+                .insert(&session.id, None);
+        }
     }
-    databases
+    let mut current: CurrentSessions = databases
         .into_iter()
-        .map(|(path, references)| (path.map_or_else(String::new, database_key), references))
-        .collect()
+        .map(|(path, refs)| (database_key(path), refs))
+        .collect();
+    let files = file_indices(sessions)
+        .filter_map(|i| {
+            let session = &sessions[i];
+            let identity = TotalKey::of(session)?.prompt_identity()?;
+            Some((session.id.as_str(), Some(identity)))
+        })
+        .collect();
+    current.insert(String::new(), files);
+    current
 }
 
 pub(super) fn database_key(database: &Path) -> String {
@@ -107,15 +131,15 @@ pub(super) fn remove(tx: &Transaction<'_>, rowid: i64) -> rusqlite::Result<()> {
 
 #[derive(Default, Serialize)]
 pub(super) struct SearchResponse {
-    indexed: usize,
-    total: usize,
-    results: Vec<SearchResult>,
-    truncated: bool,
+    pub(super) indexed: usize,
+    pub(super) total: usize,
+    pub(super) results: Vec<SearchResult>,
+    pub(super) truncated: bool,
 }
 
 #[derive(Serialize)]
-struct SearchResult {
-    id: String,
+pub(super) struct SearchResult {
+    pub(super) id: String,
     score: f64,
     snippet: String,
 }
@@ -153,7 +177,7 @@ pub(super) fn search(
     let backend = index.read().expect("prompt index backend").clone();
     let current = current_sessions(sessions);
     let mut response = SearchResponse {
-        total: current.values().map(HashSet::len).sum(),
+        total: current.values().map(HashMap::len).sum(),
         ..SearchResponse::default()
     };
     let mut read = |db: &mut Connection| -> rusqlite::Result<()> {
@@ -190,8 +214,9 @@ fn read_matches(
     expression: &str,
     response: &mut SearchResponse,
 ) -> rusqlite::Result<()> {
-    let mut indexed =
-        tx.prepare("SELECT source, reference FROM prompt_entries WHERE prompts_version = ?1")?;
+    let mut indexed = tx.prepare(
+        "SELECT source, reference, identity FROM prompt_entries WHERE prompts_version = ?1",
+    )?;
     let mut rows = indexed.query([RULES_VERSION])?;
     while let Some(row) = rows.next()? {
         if is_current(row, current)? {
@@ -199,8 +224,12 @@ fn read_matches(
         }
     }
 
+    // Home can request indexing progress without searching prompt text.
+    if expression.is_empty() {
+        return Ok(());
+    }
     let mut matches = tx.prepare(
-        "SELECT source, prompts.reference, rank, snippet(prompts, 1, '', '', '…', 14)
+        "SELECT source, prompts.reference, identity, rank, snippet(prompts, 1, '', '', '…', 14)
          FROM prompts JOIN prompt_entries ON prompt_entries.rowid = prompts.rowid
          WHERE prompts MATCH ?1 AND prompts_version = ?2 ORDER BY rank",
     )?;
@@ -213,8 +242,8 @@ fn read_matches(
             }
             response.results.push(SearchResult {
                 id: row.get(1)?,
-                score: row.get(2)?,
-                snippet: row.get(3)?,
+                score: row.get(3)?,
+                snippet: row.get(4)?,
             });
         }
     }
@@ -225,9 +254,13 @@ fn is_current(row: &rusqlite::Row<'_>, current: &CurrentSessions<'_>) -> rusqlit
     let (Ok(source), Ok(reference)) = (row.get_ref(0)?.as_str(), row.get_ref(1)?.as_str()) else {
         return Ok(false);
     };
-    Ok(current
-        .get(source)
-        .is_some_and(|references| references.contains(reference)))
+    Ok(
+        match current.get(source).and_then(|refs| refs.get(reference)) {
+            None => false,
+            Some(None) => true,
+            Some(Some(identity)) => row.get_ref(2)?.as_blob().ok() == Some(identity.as_slice()),
+        },
+    )
 }
 
 #[cfg(test)]
@@ -246,7 +279,10 @@ mod tests {
         for count in [199, 200, 201] {
             let current = HashMap::from([(
                 String::new(),
-                references[..count].iter().map(String::as_str).collect(),
+                references[..count]
+                    .iter()
+                    .map(|id| (id.as_str(), Some([0; 32])))
+                    .collect(),
             )]);
             let mut response = SearchResponse::default();
             read_matches(&tx, &current, "orchard", &mut response).unwrap();

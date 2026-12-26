@@ -142,9 +142,9 @@ pub(super) fn text(value: &Value, key: &str) -> Option<String> {
 
 impl State {
     fn apply(&mut self, line: usize, record: &Value) {
-        self.prompt_records
-            .extend(self.prompt_reader.record(record));
         let at = timestamp_ms(record);
+        self.prompt_records
+            .extend(self.prompt_reader.record(record, at));
         if let Some(turn) = self.pending_turn.as_mut() {
             turn.latest_at_ms = at.or(turn.latest_at_ms);
         }
@@ -1429,6 +1429,7 @@ fn reported_usage(usage: &Value) -> ReportedUsage {
     });
     ReportedUsage {
         cache_share_input,
+        combined_rounds: false,
         placeholder: None,
         input,
         input_total: None,

@@ -1,6 +1,6 @@
 use super::{
     opencode_prompts::PromptBatch,
-    totals::{SessionTotals, TotalKey},
+    totals::{daily, SessionTotals, TotalKey},
     AppError, OpenCodeListing, SessionFile,
 };
 use crate::source::SessionLocator;
@@ -29,6 +29,9 @@ pub(super) struct CatalogSnapshot {
     pub(super) figures_enabled: bool,
     pub(super) sessions: Arc<[SessionFile]>,
     pub(super) complete: bool,
+    pub(super) statistics_scan: Option<u64>,
+    pub(super) statistics_rescan: u64,
+    pub(super) statistics: Option<Arc<daily::Snapshot>>,
     total_keys: Arc<HashMap<SessionLocator, TotalKey>>,
     /// An entry means the worker checked this stamp; its missing figures were not found.
     totals: Arc<HashMap<TotalKey, SessionTotals>>,
@@ -44,6 +47,12 @@ pub(super) enum DisplayFigures<'a> {
 }
 
 impl CatalogSnapshot {
+    fn invalidate_statistics(&mut self) {
+        // Reject late publications even when the same calendar subsequently returns.
+        self.statistics_scan = self.statistics_scan.map(|scan| scan + 1);
+        self.statistics = None;
+    }
+
     pub(super) fn total_key(&self, locator: &SessionLocator) -> Option<&TotalKey> {
         self.total_keys.get(locator)
     }
@@ -114,6 +123,9 @@ impl SessionCatalog {
                 prompt_revision: 0,
                 figures_enabled,
                 complete,
+                statistics_scan: None,
+                statistics_rescan: 0,
+                statistics: None,
                 total_keys: Arc::new(total_keys(&sessions)),
                 totals: Arc::default(),
                 previous_totals: Arc::default(),
@@ -130,6 +142,67 @@ impl SessionCatalog {
             .read()
             .map(|snapshot| snapshot.clone())
             .map_err(|_| AppError::Message("session catalogue is unavailable".into()))
+    }
+
+    /// Activate once, then poll without waiting for source reads. Calendar checks
+    /// involve system files, so keep them off the async executor.
+    pub(super) async fn statistics(&self) -> Result<CatalogSnapshot, AppError> {
+        let current = self.snapshot()?;
+        if !current.figures_enabled {
+            return Ok(current);
+        }
+        drop(current);
+        let calendar = tokio::task::spawn_blocking(daily::local)
+            .await
+            .ok()
+            .flatten();
+        let mut snapshot = self
+            .snapshot
+            .write()
+            .map_err(|_| AppError::Message("session catalogue is unavailable".into()))?;
+        snapshot.statistics_scan.get_or_insert(0);
+        if snapshot
+            .statistics
+            .as_ref()
+            .is_some_and(|s| Some(&s.calendar) != calendar.as_ref())
+        {
+            snapshot.invalidate_statistics();
+        }
+        if calendar.is_none() {
+            return Err(AppError::Message(
+                "local reporting calendar is unavailable".into(),
+            ));
+        }
+        if snapshot.statistics.is_none() {
+            self.sessions_changed.notify_one();
+        }
+        Ok(snapshot.clone())
+    }
+
+    pub(super) fn publish_statistics(&self, scan: u64, result: Option<Arc<daily::Snapshot>>) {
+        if let Ok(mut snapshot) = self.snapshot.write() {
+            if snapshot.statistics_scan != Some(scan) {
+                return;
+            }
+            let Some(mut result) = result else {
+                snapshot.invalidate_statistics();
+                return;
+            };
+            if snapshot
+                .statistics
+                .as_ref()
+                .is_none_or(|old| old.revision < result.revision)
+            {
+                if let Some(old) = &snapshot.statistics {
+                    daily::Snapshot::keep_earlier(&mut result, old);
+                    // A new revision would make pages reload for nothing.
+                    if old.shows_the_same(&result) {
+                        return;
+                    }
+                }
+                snapshot.statistics = Some(result);
+            }
+        }
     }
 
     #[cfg(test)]
@@ -150,7 +223,8 @@ impl SessionCatalog {
             .snapshot
             .write()
             .map_err(|_| AppError::Message("session catalogue is unavailable".into()))?;
-        if snapshot.complete != complete {
+        let completeness_changed = snapshot.complete != complete;
+        if completeness_changed {
             snapshot.complete = complete;
             self.sessions_changed.notify_one();
         }
@@ -169,7 +243,20 @@ impl SessionCatalog {
                 session.carry_first_prompt(previous);
             }
         }
-        if snapshot.sessions.as_ref() == sessions.as_slice() {
+        let changed = snapshot.sessions.as_ref() != sessions.as_slice();
+        if snapshot.statistics_scan.is_some() {
+            if changed || completeness_changed {
+                // Reject publications for the old listing.
+                snapshot.statistics_scan = snapshot.statistics_scan.map(|scan| scan + 1);
+                self.sessions_changed.notify_one();
+            } else {
+                // A retained listing can hide database changes. The worker also
+                // checks sidecars and retries interrupted pruning after a scan.
+                snapshot.statistics_rescan += 1;
+                self.sessions_changed.notify_one();
+            }
+        }
+        if !changed {
             return Ok(false);
         }
         snapshot.revision = snapshot
@@ -179,6 +266,22 @@ impl SessionCatalog {
         snapshot.prompt_revision = snapshot.revision;
         let keys = total_keys(&sessions);
         let old_keys = Arc::clone(&snapshot.total_keys);
+        if let Some(published) = &snapshot.statistics {
+            let relisted = published.relisted(&snapshot.sessions, &sessions, |old, new| {
+                let was = old_keys.get(old.source_locator());
+                let is = keys.get(new.source_locator());
+                if was == is && old.parent_reference.is_some() == new.parent_reference.is_some() {
+                    daily::Listed::Unchanged
+                } else if old.parent_reference == new.parent_reference
+                    && is.zip(was).is_some_and(|(is, was)| is.supersedes(was))
+                {
+                    daily::Listed::Newer
+                } else {
+                    daily::Listed::Replaced
+                }
+            });
+            snapshot.statistics = Some(Arc::new(relisted));
+        }
         let previous = Arc::make_mut(&mut snapshot.previous_totals);
         previous.retain(|locator, _| {
             keys.get(locator)

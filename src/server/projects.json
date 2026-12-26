@@ -1,0 +1,12 @@
+{
+  "common": {
+    "mappings": [
+      {"path": "~/Documents/Codex/*/*", "project": null},
+      {"path": "~/.copilot/chats/*/*", "project": null},
+      {"path": "~/.bb/plugins/environment-personal-workspace/host-data/workspaces/*", "project": null}
+    ]
+  },
+  "macos": {"mappings": [{"path": "/private/var/folders/*/*/T/*", "project": null}]},
+  "linux": {"mappings": [{"path": "/tmp/*", "project": null}]},
+  "windows": {"mappings": [{"path": "~/AppData/Local/Temp/*", "project": null}]}
+}

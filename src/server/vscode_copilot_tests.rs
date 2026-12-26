@@ -157,6 +157,7 @@ async fn a_session_is_analysed_with_a_coverage_notice() {
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     let app = router(AppState {
+        projects: Arc::default(),
         source_locations: Arc::default(),
         prompt_index: None,
         catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),

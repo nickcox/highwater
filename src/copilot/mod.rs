@@ -16,7 +16,7 @@ use crate::source::read_text;
 use serde_json::Value;
 use std::{fs, path::Path};
 
-fn prompt_record(data: &Value) -> PromptRecord {
+fn prompt_record(data: &Value, at: Option<i64>) -> PromptRecord {
     let source = data["source"].as_str().unwrap_or_default();
     if data["isAutopilotContinuation"].as_bool() == Some(true)
         || source.starts_with("skill-")
@@ -24,7 +24,7 @@ fn prompt_record(data: &Value) -> PromptRecord {
     {
         PromptRecord::Excluded(PromptExclusion::Harness)
     } else {
-        PromptRecord::message(data["content"].as_str().unwrap_or_default())
+        PromptRecord::message(data["content"].as_str().unwrap_or_default(), at)
     }
 }
 

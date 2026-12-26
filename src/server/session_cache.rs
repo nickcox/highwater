@@ -15,6 +15,8 @@ use std::{
     time::Duration,
 };
 
+mod daily;
+
 const SCHEMA_VERSION: u32 = 2;
 const APPLICATION_ID: u32 = u32::from_be_bytes(*b"HWTR");
 const BUSY_TIMEOUT: Duration = Duration::from_secs(3);
@@ -416,7 +418,7 @@ impl Cache {
         })
     }
 
-    fn read(&self, query: impl FnOnce(&Connection) -> Result<Rows>) -> Result<Rows> {
+    fn read<T: Default>(&self, query: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         if let Some(writer) = &self.writer {
             return query(&writer.blocking_lock());
         }
@@ -426,7 +428,7 @@ impl Cache {
             .expect("disk cache")
             .read_only(|db| query(db))
             .unwrap_or_default()
-            .unwrap_or_else(|| Ok(Rows::new()))
+            .unwrap_or_else(|| Ok(T::default()))
     }
 
     fn read_rows(&self, db: &Connection) -> Result<Rows> {
@@ -605,7 +607,7 @@ impl Cache {
                     let source = row.get_ref(2)?.as_str()?;
                     if !prompts
                         .get(source)
-                        .is_some_and(|entries| entries.contains(reference))
+                        .is_some_and(|entries| entries.contains_key(reference))
                     {
                         deleted
                             .entry(reference.to_owned())

@@ -121,6 +121,61 @@ impl DatabaseFixture {
         self.writer.execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; PRAGMA wal_checkpoint(TRUNCATE);").expect("WAL fixture");
     }
 }
+#[test]
+fn statistics_follow_database_revisions_and_keep_partial_results() {
+    let db = DatabaseFixture::new();
+    let scanner = scanner(&db.sources());
+    let snapshot = || {
+        SessionCatalog::new("test".into(), scan(&scanner), true)
+            .snapshot()
+            .unwrap()
+    };
+    let read = |snapshot: &catalog::CatalogSnapshot| {
+        let mut rows = totals::statistics(snapshot, &scanner);
+        let (_, result) = rows.next().unwrap();
+        assert!(rows.next().is_none());
+        result
+    };
+    let legacy = snapshot();
+    let (figures, daily) = read(&legacy).unwrap();
+    assert_eq!(figures.calls.unwrap().count, 2);
+    let calls = daily.calls.unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].totals.calls, 2);
+    assert_eq!(calls[0].totals.cache.sums, Some((180, 20)));
+    assert_eq!(daily.prompts.unwrap()[&None], 1);
+
+    db.edit();
+    assert_eq!(read(&legacy).unwrap_err(), totals::StatisticsError::Changed);
+
+    db.add_modern();
+    let (modern, daily) = read(&snapshot()).unwrap();
+    assert_eq!(modern.calls.as_ref().unwrap().count, 3);
+    assert_eq!(
+        daily.prompts.unwrap()[&chrono::DateTime::from_timestamp_millis(90)
+            .map(|t| t.with_timezone(&chrono::Local).date_naive())],
+        1
+    );
+    // SQLite extracts the first key, while the figures parser accepts the last.
+    db.writer
+        .execute_batch(
+            r#"UPDATE session_message SET data='{"text":1,"text":"Question"}' WHERE id='msg_user'"#,
+        )
+        .unwrap();
+    let (figures, partial) = read(&snapshot()).unwrap();
+    assert_eq!(figures, modern);
+    assert!(partial.prompts.is_none());
+    assert_eq!(
+        partial
+            .calls
+            .unwrap()
+            .iter()
+            .map(|c| c.totals.calls)
+            .sum::<u64>(),
+        3
+    );
+}
+
 fn config() -> AnalysisConfig {
     AnalysisConfig {
         tokenization: TokenizationPolicy::Heuristic,
@@ -148,6 +203,7 @@ fn app_state(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> AppSta
     let (shutdown, _) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     AppState {
+        projects: Arc::default(),
         source_locations: Arc::default(),
         prompt_index: None,
         catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),
@@ -403,6 +459,7 @@ async fn background_prompts_survive_commits_and_fill_new_sessions() {
     let (shutdown, stop) = watch::channel(false);
     let (controls, _) = mpsc::channel(32);
     let app = router(AppState {
+        projects: Arc::default(),
         source_locations: Arc::default(),
         prompt_index: None,
         catalog: Arc::clone(&catalog),

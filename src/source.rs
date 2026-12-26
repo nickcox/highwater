@@ -187,6 +187,23 @@ pub(crate) fn load(
     }
 }
 
+/// Preserve the reader's distinction between absent and unreadable traces.
+pub(crate) fn load_file_for_statistics(
+    locator: &FileLocator,
+) -> Result<(NormalizedSession, bool), LoadError> {
+    if locator.reader == FileReader::VsCodeCopilot {
+        let loaded = crate::vscode_copilot::load_for_figures(&locator.path)
+            .map_err(LoadError::VsCodeCopilot)?;
+        return Ok((
+            loaded.session,
+            loaded
+                .limitations
+                .contains(&Limitation::TraceRecordsUnreadable),
+        ));
+    }
+    load_file_for_figures(locator).map(|session| (session, false))
+}
+
 pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedSession, LoadError> {
     match locator.reader {
         FileReader::Pi => {
@@ -319,6 +336,9 @@ pub(crate) fn analyze_reconstructed(
     add_reconstruction(&mut analysis, reconstructed.limitations);
     Ok(analysis)
 }
+
+#[cfg(test)]
+mod prompt_tests;
 
 #[cfg(test)]
 mod tests {

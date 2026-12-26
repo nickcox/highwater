@@ -21,6 +21,7 @@ fn cli(home: &Path) -> Command {
         ("CODEX_HOME", home),
         ("COPILOT_HOME", home),
     ]);
+    command.env_remove("HIGHWATER_PROJECTS_FILE");
     command.env_remove("HIGHWATER_SESSION_CACHE");
     command
 }

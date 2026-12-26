@@ -650,7 +650,7 @@ pub(crate) fn discover_typed_prompts(
         if !listed || !requested(id) {
             return Ok(None);
         }
-        match typed_prompt_text(tx, generation, id) {
+        match typed_prompt_text(tx, generation, id, MAX_SNAPSHOT_BYTES) {
             Ok(text) => Ok(Some(text)),
             Err(error) if invalid_prompt_data(&error) => Ok(Some(String::new())),
             Err(error) => Err(error),
@@ -663,25 +663,67 @@ pub(crate) fn discover_typed_prompts(
         .collect())
 }
 
-fn typed_prompt_text(
+pub(super) fn typed_prompt_text(
     tx: &Transaction<'_>,
     generation: Generation,
     id: &str,
+    max_bytes: usize,
 ) -> Result<String, StorageError> {
+    let mut text = String::new();
+    visit_typed_prompts(
+        tx,
+        generation,
+        id,
+        PromptBudget::Search(max_bytes),
+        |message, _| {
+            crate::domain::prompt::append_prompt(&mut text, message);
+        },
+    )?;
+    Ok(text)
+}
+
+enum PromptBudget {
+    // Search limits text and separators. Figures count every string read from SQLite.
+    Search(usize),
+    Figures(usize),
+}
+
+fn visit_typed_prompts(
+    tx: &Transaction<'_>,
+    generation: Generation,
+    id: &str,
+    budget: PromptBudget,
+    mut visit: impl FnMut(&str, Option<i64>),
+) -> Result<(), StorageError> {
     use crate::domain::prompt::{append_prompt, bb_message_starter};
 
+    let max_bytes = match budget {
+        PromptBudget::Search(limit) | PromptBudget::Figures(limit) => limit,
+    };
     let sql = match generation {
         Generation::Legacy => {
-            "SELECT m.id, json_extract(p.data, '$.text')
+            // Keep the indexed predicates outside CASE. SQLite can reorder them,
+            // so use lazy CASE evaluation to guard JSON decoding in either join order.
+            "SELECT m.id, json_extract(p.data, '$.text'),
+                    CASE WHEN json_type(m.data, '$.time.created') = 'integer'
+                         THEN json_extract(m.data, '$.time.created') END
              FROM message m JOIN part p ON p.message_id = m.id
-             WHERE m.session_id = ?1 AND json_extract(m.data, '$.role') = 'user'
-               AND json_extract(p.data, '$.type') = 'text'
-               AND json_type(p.data, '$.synthetic') IS NOT 'true'
-               AND json_type(p.data, '$.ignored') IS NOT 'true'
+             WHERE m.session_id = ?1 AND p.session_id = ?1
+               AND CASE
+                     WHEN m.session_id = ?1 AND p.session_id = ?1 AND p.message_id = m.id
+                     THEN CASE WHEN json_extract(m.data, '$.role') = 'user'
+                               THEN json_extract(p.data, '$.type') = 'text'
+                                AND json_type(p.data, '$.synthetic') IS NOT 'true'
+                                AND json_type(p.data, '$.ignored') IS NOT 'true'
+                          END
+                   END
              ORDER BY m.time_created, m.id, p.id"
         }
         Generation::Modern => {
-            "SELECT id, json_extract(data, '$.text') FROM session_message
+            "SELECT id, json_extract(data, '$.text'),
+                    CASE WHEN json_type(data, '$.time.created') = 'integer'
+                         THEN json_extract(data, '$.time.created') END
+             FROM session_message
              WHERE session_id = ?1 AND type = 'user' ORDER BY seq, id"
         }
     };
@@ -689,28 +731,43 @@ fn typed_prompt_text(
     let mut rows = query.query([id])?;
     let mut message_id = String::new();
     let mut message = String::new();
-    let mut text = String::new();
+    let mut recorded_at_ms = None;
     let mut bytes = 0;
-    let mut finish_message = |message: &str| {
+    let mut finish_message = |message: &str, at| {
         if !message.trim().is_empty() && bb_message_starter(message).is_none() {
-            append_prompt(&mut text, message);
+            visit(message, at);
         }
     };
     while let Some(row) = rows.next()? {
-        let next_id: String = row.get(0)?;
-        if message_id != next_id {
-            finish_message(&message);
-            message.clear();
-            message_id = next_id;
+        let value = row.get_ref(0)?;
+        let next_id = value.as_str().map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(0, value.data_type(), Box::new(error))
+        })?;
+        if matches!(budget, PromptBudget::Figures(_)) {
+            charge(&mut bytes, next_id.len(), max_bytes)?;
         }
-        let part: Option<String> = row.get(1)?;
+        if message_id != next_id {
+            finish_message(&message, recorded_at_ms);
+            recorded_at_ms = row
+                .get_ref(2)?
+                .as_i64()
+                .ok()
+                .filter(|time| time.unsigned_abs() <= MAX_SAFE_JSON_INTEGER);
+            message.clear();
+            next_id.clone_into(&mut message_id);
+        }
+        // Check the budget before copying potentially large inline text.
+        let value = row.get_ref(1)?;
+        let part = value.as_str_or_null().map_err(|error| {
+            rusqlite::Error::FromSqlConversionFailure(1, value.data_type(), Box::new(error))
+        })?;
         if let Some(part) = part {
-            charge(&mut bytes, part.len().saturating_add(1), MAX_SNAPSHOT_BYTES)?;
-            append_prompt(&mut message, &part);
+            charge(&mut bytes, part.len().saturating_add(1), max_bytes)?;
+            append_prompt(&mut message, part);
         }
     }
-    finish_message(&message);
-    Ok(text)
+    finish_message(&message, recorded_at_ms);
+    Ok(())
 }
 
 fn invalid_prompt_data(error: &StorageError) -> bool {
@@ -838,11 +895,40 @@ pub(super) fn discover_with_uncached_prompts(
     })
 }
 
-pub(crate) fn load_figures(
+type Figures = (Vec<NormalizedModelCall>, Option<i64>);
+type PromptTimes = Result<Vec<Option<i64>>, StorageError>;
+
+pub(crate) struct FiguresRead {
+    pub calls: Vec<NormalizedModelCall>,
+    pub activity: Option<i64>,
+    pub prompts: PromptTimes,
+    /// Ordinary figures reject this revision. Only statistics can use the calls.
+    pub recovered_user_time: bool,
+}
+
+pub(crate) fn load_figures(path: &Path, native_id: &str) -> Result<Figures, StorageError> {
+    load_figures_with_selection(
+        path,
+        native_id,
+        SessionSelection::ById,
+        false,
+        MAX_SNAPSHOT_BYTES,
+    )
+    .map(|read| (read.calls, read.activity))
+}
+
+/// A prompt extraction failure does not invalidate successfully read calls.
+pub(crate) fn load_figures_with_prompt_times(
     path: &Path,
     native_id: &str,
-) -> Result<(Vec<NormalizedModelCall>, Option<i64>), StorageError> {
-    load_figures_with_selection(path, native_id, SessionSelection::ById)
+) -> Result<FiguresRead, StorageError> {
+    load_figures_with_selection(
+        path,
+        native_id,
+        SessionSelection::ById,
+        true,
+        MAX_SNAPSHOT_BYTES,
+    )
 }
 
 #[cfg(test)]
@@ -850,29 +936,57 @@ pub(super) fn load_calls_with_unfiltered_selection(
     path: &Path,
     native_id: &str,
 ) -> Result<Vec<NormalizedModelCall>, StorageError> {
-    load_figures_with_selection(path, native_id, SessionSelection::All).map(|(calls, _)| calls)
+    load_figures_with_selection(
+        path,
+        native_id,
+        SessionSelection::All,
+        false,
+        MAX_SNAPSHOT_BYTES,
+    )
+    .map(|read| read.calls)
+}
+
+#[cfg(test)]
+pub(super) fn load_figures_with_budget(
+    path: &Path,
+    native_id: &str,
+    max_bytes: usize,
+) -> Result<(Figures, PromptTimes), StorageError> {
+    load_figures_with_selection(path, native_id, SessionSelection::ById, true, max_bytes)
+        .map(|read| ((read.calls, read.activity), read.prompts))
 }
 
 fn load_figures_with_selection(
     path: &Path,
     native_id: &str,
     selection: SessionSelection,
-) -> Result<(Vec<NormalizedModelCall>, Option<i64>), StorageError> {
-    let limits = (MAX_ROWS, MAX_SNAPSHOT_BYTES);
+    include_prompts: bool,
+    max_bytes: usize,
+) -> Result<FiguresRead, StorageError> {
+    let limits = (MAX_ROWS, max_bytes);
     let mut connection = open(path, None)?;
     let tx = connection.transaction()?;
     let mut bytes = 0;
-    let (session, generation, mixed) = select_session(
-        &tx,
-        native_id,
-        selection,
-        None,
-        &mut bytes,
-        MAX_SNAPSHOT_BYTES,
-    )?;
+    let (session, generation, mixed) =
+        select_session(&tx, native_id, selection, None, &mut bytes, max_bytes)?;
+    let child = session.parent_id.is_some();
+    let read_prompts = |figure_bytes| {
+        let mut times = Vec::new();
+        if include_prompts && !child {
+            visit_typed_prompts(
+                &tx,
+                generation,
+                native_id,
+                PromptBudget::Figures(max_bytes - figure_bytes),
+                |_, at| times.push(at),
+            )?;
+        }
+        Ok(times)
+    };
+    let mut recovered_user_time = false;
     let mut replay = replay::State::new(session, generation, mixed, false)
         .map_err(|_| StorageError::InvalidRecords)?;
-    if generation == Generation::Modern {
+    let prompts = if generation == Generation::Modern {
         let (mut steps, step_count) = if mixed {
             modern::legacy_step_tokens(&tx, native_id, None, limits, None, &mut bytes)?
         } else {
@@ -882,24 +996,49 @@ fn load_figures_with_selection(
             &tx,
             native_id,
             None,
-            (MAX_ROWS - step_count, MAX_SNAPSHOT_BYTES),
+            (MAX_ROWS - step_count, max_bytes),
             None,
             &mut bytes,
             |mut message| {
                 modern::attach_step_tokens(&mut message, &mut steps);
+                if include_prompts && message.native_kind.as_deref() == Some("user") {
+                    recovered_user_time |= omit_invalid_prompt_time(&mut message.data);
+                }
                 replay
                     .modern_message(&message)
                     .map_err(|_| StorageError::InvalidRecords)
             },
         )?;
+        read_prompts(bytes)
     } else {
         let messages = legacy_messages(&tx, native_id, None, limits, None, &mut bytes)?;
+        let prompts = read_prompts(bytes);
         drop(tx);
         replay
             .legacy_messages(&messages)
             .map_err(|_| StorageError::InvalidRecords)?;
-    }
-    Ok(replay.into_figures())
+        prompts
+    };
+    let (calls, activity) = replay.into_figures();
+    Ok(FiguresRead {
+        calls,
+        activity,
+        prompts,
+        recovered_user_time,
+    })
+}
+
+// Modern replay validates all native times. Only the opt-in figures read treats
+// an invalid user creation time as missing. Keep other fields for validation.
+fn omit_invalid_prompt_time(data: &mut Value) -> bool {
+    let Some(time) = data.get_mut("time") else {
+        return false;
+    };
+    let Some(fields) = time.as_object_mut() else {
+        *time = Value::Object(Default::default());
+        return true;
+    };
+    replay::instant(fields.get("created")).is_none() && fields.remove("created").is_some()
 }
 
 pub(crate) fn load_session(

@@ -476,6 +476,8 @@ fn a_request_without_rounds_uses_its_markdown_response() {
     assert_eq!(session.model_calls.len(), 2);
     assert!(loaded.limitations.contains(&Limitation::UnrecordedRounds));
     let combined = &session.model_calls[1].reported_usage;
+    assert!(!session.model_calls[0].reported_usage.combined_rounds);
+    assert!(combined.combined_rounds);
     assert_eq!(combined.input_total, Some(900));
     assert_eq!(combined.output, None, "the output covers every call");
     assert_eq!(

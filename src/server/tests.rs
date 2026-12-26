@@ -252,7 +252,7 @@ fn test_state(
     )
 }
 
-fn test_state_with_executor(
+pub(super) fn test_state_with_executor(
     sessions: Vec<SessionFile>,
     config: AnalysisConfig,
     analysis_cache: Arc<Mutex<AnalysisCache>>,
@@ -268,6 +268,7 @@ fn test_state_with_executor(
     let (shutdown, _shutdown_receiver) = watch::channel(false);
     let (controls, _control_receiver) = mpsc::channel(1);
     AppState {
+        projects: Arc::default(),
         source_locations: Arc::default(),
         prompt_index: None,
         catalog,

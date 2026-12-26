@@ -227,7 +227,7 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
                 }
             }
             Some("user.message") if !prompts.has_own_or_task() => {
-                prompts.observe(super::prompt_record(&record["data"]));
+                prompts.observe(super::prompt_record(&record["data"], None));
             }
             Some("assistant.turn_start") => in_turn = true,
             Some("assistant.turn_end" | "abort") => in_turn = false,

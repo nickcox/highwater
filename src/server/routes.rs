@@ -19,6 +19,11 @@ use serde::{Deserialize, Serialize};
 
 pub(super) fn router(state: AppState) -> Router {
     Router::new()
+        .route(
+            "/api/statistics",
+            axum::routing::post(super::home::handle)
+                .layer(axum::extract::DefaultBodyLimit::max(16384)),
+        )
         .route("/api/sessions", get(sessions))
         .route("/api/source-locations", get(source_locations))
         .route("/api/sessions/search", get(search_sessions))

@@ -45,8 +45,10 @@ cortexkit-tokens = { version = "=0.2.1", default-features = false, features = ["
 
 [target.'cfg(windows)'.dependencies]
 same-file = "1"
+windows-sys = { version = "0.61", features = ["Win32_System_Time"] }
 
 [dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
 tempfile = "3"
 tower = { version = "0.5", features = ["util"] }
 

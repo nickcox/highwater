@@ -111,7 +111,7 @@ fn nonempty<'a>(value: &'a Value, key: &str) -> Result<&'a str, ReplayError> {
     Ok(value)
 }
 
-fn instant(value: Option<&Value>) -> Option<i64> {
+pub(super) fn instant(value: Option<&Value>) -> Option<i64> {
     value
         .and_then(Value::as_i64)
         .filter(|value| value.unsigned_abs() <= MAX_SAFE_JSON_INTEGER)

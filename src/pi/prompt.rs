@@ -30,20 +30,22 @@ pub(crate) fn record(
             .collect::<Vec<_>>()
             .join("\n")
     });
+    let recorded = timestamp(value);
+    let recorded_at_ms = recorded.map(|at| at.timestamp_millis());
     let prompt = if text.trim_start().starts_with("<skill ") {
         typed_skill(&text).map_or(PromptRecord::Excluded(PromptExclusion::Harness), |text| {
             PromptRecord::Typed {
                 text,
                 kind: PromptKind::Skill,
+                recorded_at_ms,
             }
         })
     } else {
-        PromptRecord::message(&text)
+        PromptRecord::message(&text, recorded_at_ms)
     };
     Some(match prompt {
         PromptRecord::Typed { text, .. }
-            if forked_at
-                .is_some_and(|at| timestamp(value).is_some_and(|recorded| recorded < at)) =>
+            if forked_at.is_some_and(|at| recorded.is_some_and(|recorded| recorded < at)) =>
         {
             PromptRecord::Inherited(text)
         }

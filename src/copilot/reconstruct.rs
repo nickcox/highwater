@@ -467,7 +467,7 @@ impl State {
     /// `transformedContent` is what the model received, including the date and attached context,
     /// not what the user typed.
     fn apply_user(&mut self, line: usize, data: &Value, at: Option<i64>) {
-        let prompt = super::prompt_record(data);
+        let prompt = super::prompt_record(data, at);
         let injected = matches!(prompt, PromptRecord::Excluded(PromptExclusion::Harness));
         self.prompt_records.push(prompt);
         if !self.track_context {
@@ -1158,6 +1158,7 @@ fn reported_usage(usage: &Value, api: Option<&str>) -> ReportedUsage {
     });
     ReportedUsage {
         cache_share_input,
+        combined_rounds: false,
         placeholder: None,
         input,
         input_total: None,

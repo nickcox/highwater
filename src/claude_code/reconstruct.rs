@@ -1115,6 +1115,7 @@ fn reported_usage(usage: Option<&Value>) -> Result<ReportedUsage, SourceError> {
     };
     let output = counter(field(&["output_tokens"]), "usage.output_tokens")?;
     Ok(ReportedUsage {
+        combined_rounds: false,
         placeholder: None,
         cache_share_input: None,
         input: counter(field(&["input_tokens"]), "usage.input_tokens")?,

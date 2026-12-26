@@ -1,0 +1,537 @@
+//! Stateless Home queries. All indices, borrowed names and daily rows belong to one snapshot.
+mod list;
+mod output;
+#[cfg(test)]
+mod tests;
+
+use super::{
+    catalog::CatalogSnapshot,
+    events::LiveAvailability,
+    projects, prompt_index,
+    totals::{self, StatisticsError},
+    AppState, SessionFile, DEGRADED_SCAN_DEADLINE,
+};
+use crate::{
+    domain::Harness,
+    statistics_query::{self as q, Dimension, Filters, Grain, Metric, Period, Selection, Session},
+};
+use axum::{
+    extract::{rejection::JsonRejection, State},
+    http::{header, StatusCode},
+    response::{IntoResponse, Response},
+    Json,
+};
+use chrono::NaiveDate as Date;
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::collections::{BTreeSet, HashSet};
+
+type Result<T> = std::result::Result<T, &'static str>;
+
+// Serde otherwise accepts positional arrays for structs, including [] as defaults.
+fn object<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
+    input: D,
+) -> std::result::Result<T, D::Error> {
+    let raw = <&serde_json::value::RawValue>::deserialize(input)?;
+    if !raw.get().starts_with('{') {
+        return Err(serde::de::Error::custom("expected object"));
+    }
+    serde_json::from_str(raw.get()).map_err(serde::de::Error::custom)
+}
+
+#[derive(Deserialize)]
+#[serde(transparent)]
+pub(super) struct Body(#[serde(deserialize_with = "object")] Request);
+
+#[derive(Deserialize, Default)]
+#[serde(default, deny_unknown_fields, rename_all = "camelCase")]
+struct Request {
+    revision: Option<String>,
+    list_revision: Option<String>,
+    status_only: bool,
+    period: Option<String>,
+    from: Option<Date>,
+    to: Option<Date>,
+    grain: Grain,
+    metric: Metric,
+    group: Dimension,
+    interval: Option<Date>,
+    undated: bool,
+    project: Option<String>,
+    agent: Option<String>,
+    model: Option<String>,
+    provider: Option<String>,
+    #[serde(deserialize_with = "object")]
+    chart: Page,
+    #[serde(deserialize_with = "object")]
+    groups: Page,
+    #[serde(deserialize_with = "object")]
+    sessions: Page,
+    choices: Dimension,
+    #[serde(deserialize_with = "object")]
+    options: Page,
+    #[serde(deserialize_with = "object")]
+    list: list::Controls,
+}
+
+#[derive(Deserialize, Copy, Clone)]
+#[serde(default, deny_unknown_fields)]
+struct Page {
+    offset: usize,
+    limit: usize,
+}
+impl Default for Page {
+    fn default() -> Self {
+        Self {
+            offset: 0,
+            limit: 50,
+        }
+    }
+}
+impl Page {
+    fn check(self, total: usize) -> Result<()> {
+        if self.offset != 0 && self.offset >= total {
+            Err("invalidPage")
+        } else {
+            Ok(())
+        }
+    }
+    fn slice<T>(self, items: &[T]) -> Result<&[T]> {
+        self.check(items.len())?;
+        Ok(&items[self.offset..items.len().min(self.offset + self.limit)])
+    }
+}
+
+impl Request {
+    fn period(&self) -> Result<Period> {
+        match (self.period.as_deref(), self.from, self.to) {
+            (None | Some("90d"), None, None) => Ok(Period::Last90),
+            (Some("7d"), None, None) => Ok(Period::Last7),
+            (Some("30d"), None, None) => Ok(Period::Last30),
+            (Some("all"), None, None) => Ok(Period::All),
+            (None | Some("fixed"), Some(a), Some(b)) if a <= b => Ok(Period::Fixed(a, b)),
+            _ => Err("invalidRange"),
+        }
+    }
+    fn validate(&self) -> Result<()> {
+        self.period()?;
+        if self.interval.is_some() && self.undated {
+            return Err("invalidInterval");
+        }
+        for p in [
+            self.chart,
+            self.groups,
+            self.sessions,
+            self.options,
+            self.list.models,
+        ] {
+            if p.limit > 128 || p.offset > u32::MAX as usize {
+                return Err("invalidPage");
+            }
+        }
+        if self.list.catalogue && (self.model.is_some() || self.provider.is_some()) {
+            return Err("invalidRequest");
+        }
+        self.list.validate()
+    }
+}
+
+pub(super) async fn handle(
+    State(state): State<AppState>,
+    body: std::result::Result<Json<Body>, JsonRejection>,
+) -> Response {
+    let response = match serve(state, body).await {
+        Ok(v) => v,
+        Err(code) => {
+            let status = match code {
+                "staleRevision" | "pendingReference" | "unknownReference"
+                | "ambiguousReference" => StatusCode::CONFLICT,
+                "unavailable" => StatusCode::SERVICE_UNAVAILABLE,
+                "tooLarge" => StatusCode::PAYLOAD_TOO_LARGE,
+                _ => StatusCode::BAD_REQUEST,
+            };
+            (status, Json(json!({"error":code}))).into_response()
+        }
+    };
+    ([(header::CACHE_CONTROL, "private, no-store")], response).into_response()
+}
+
+async fn serve(
+    state: AppState,
+    body: std::result::Result<Json<Body>, JsonRejection>,
+) -> Result<Response> {
+    let Json(Body(request)) = body.map_err(|e| {
+        if e.status() == StatusCode::PAYLOAD_TOO_LARGE {
+            "tooLarge"
+        } else {
+            "invalidRequest"
+        }
+    })?;
+    request.validate()?;
+    if state.live_state.borrow().availability == LiveAvailability::Degraded {
+        tokio::time::timeout(DEGRADED_SCAN_DEADLINE, state.coordinator.ensure_fresh())
+            .await
+            .map_err(|_| "unavailable")?
+            .map_err(|_| "unavailable")?;
+    }
+    // Queue before taking the snapshot so waiting tabs don't retain old publications.
+    static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
+    let permit = SLOTS.acquire().await.map_err(|_| "unavailable")?;
+    let snapshot = state
+        .catalog
+        .statistics()
+        .await
+        .map_err(|_| "unavailable")?;
+    // Like daily_batch, use a fresh thread: chrono::Local can otherwise use
+    // thread-local rules from before the publication's calendar changed.
+    let (send, receive) = tokio::sync::oneshot::channel();
+    std::thread::Builder::new()
+        .spawn(move || {
+            let _permit = permit;
+            let _ = send.send(response(&state, &snapshot, &request));
+        })
+        .map_err(|_| "unavailable")?;
+    receive.await.map_err(|_| "unavailable")?
+}
+
+fn response(state: &AppState, snapshot: &CatalogSnapshot, request: &Request) -> Result<Response> {
+    let today = chrono::Local::now().date_naive();
+    let response = Json(query(state, snapshot, request, today)?).into_response();
+    if let Some(d) = &snapshot.statistics {
+        if totals::daily::local().as_ref() != Some(&d.calendar)
+            || chrono::Local::now().date_naive() != today
+        {
+            return Err("staleRevision");
+        }
+    }
+    Ok(response)
+}
+
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Progress {
+    total: usize,
+    checked: usize,
+    conflicts: usize,
+    changed: usize,
+    unavailable: usize,
+    missing_calls: usize,
+    missing_prompts: usize,
+    unreadable_traces: usize,
+}
+struct Entry<'a> {
+    last_activity: Option<chrono::DateTime<chrono::Utc>>,
+    file: &'a SessionFile,
+    session: Session<'a>,
+    status: &'static str,
+    trace: bool,
+}
+
+fn entries<'a>(
+    state: &'a AppState,
+    s: &'a CatalogSnapshot,
+    progress: &mut Progress,
+    status_only: bool,
+) -> Vec<Entry<'a>> {
+    type Read<'d> = std::result::Result<&'d crate::statistics::Daily, StatisticsError>;
+    let mut entries = Vec::new();
+    let mut visit = |i: usize, result: Option<Read<'a>>| {
+        let earlier = s.statistics.as_ref().and_then(|d| d.earlier(i));
+        // A session shown with earlier figures is still waiting for a read.
+        let result = result.filter(|_| earlier.is_none());
+        progress.total += 1;
+        progress.checked += usize::from(result.is_some());
+        let status = match result {
+            None => "pending",
+            Some(Err(StatisticsError::Conflict)) => {
+                progress.conflicts += 1;
+                return;
+            }
+            Some(Err(StatisticsError::Changed)) => {
+                progress.changed += 1;
+                "changed"
+            }
+            Some(Err(StatisticsError::Unavailable)) => {
+                progress.unavailable += 1;
+                "unavailable"
+            }
+            Some(Ok(d)) => {
+                progress.missing_calls += usize::from(d.calls.is_none());
+                progress.missing_prompts += usize::from(d.prompts.is_none());
+                match (d.calls.is_some(), d.prompts.is_some()) {
+                    (true, true) => "ready",
+                    (true, false) => "callsOnly",
+                    (false, true) => "promptsOnly",
+                    (false, false) => {
+                        progress.unavailable += 1;
+                        "unavailable"
+                    }
+                }
+            }
+        };
+        let trace = s
+            .statistics
+            .as_ref()
+            .is_some_and(|d| d.unreadable_traces.contains(&i));
+        progress.unreadable_traces += usize::from(trace);
+        if status_only || s.statistics.is_none() {
+            return;
+        }
+        let file = &s.sessions[i];
+        let project = state
+            .projects
+            .resolve(file.harness, file.working_directory.as_deref());
+        // The catalogue can display earlier figures while a file grows. Home
+        // must not use that earlier activity time to sort a new revision.
+        let last_activity = file.last_activity_at.or_else(|| {
+            let key = s.total_key(file.source_locator())?;
+            chrono::DateTime::from_timestamp_millis(s.exact_figures(key)?.last_activity_ms?)
+        });
+        entries.push(Entry {
+            file,
+            last_activity,
+            status,
+            trace,
+            session: Session {
+                key: &file.id,
+                project,
+                agent: file.harness,
+                is_child: file.parent_reference.is_some(),
+                daily: earlier.or_else(|| result.and_then(|r| r.ok())),
+            },
+        });
+    };
+    if let Some(daily) = &s.statistics {
+        for (i, result) in daily.rows() {
+            visit(i, result)
+        }
+    } else {
+        for (i, conflict) in totals::selections(s) {
+            visit(i, conflict.then_some(Err(StatisticsError::Conflict)))
+        }
+    }
+    entries
+}
+
+fn reference(dim: Dimension, name: Option<&str>) -> String {
+    let prefix = match dim {
+        Dimension::Project => return projects::reference(name),
+        Dimension::Agent => "a",
+        Dimension::Model => "m",
+        Dimension::Provider => "p",
+    };
+    format!("{prefix}{}", projects::reference(name))
+}
+
+struct Choices<'a>(Vec<(String, Option<&'a str>)>);
+impl<'a> Choices<'a> {
+    fn new(entries: &[Entry<'a>], dim: Dimension) -> Self {
+        let mut names = BTreeSet::new();
+        for e in entries {
+            match dim {
+                Dimension::Project => {
+                    names.insert(e.session.project);
+                }
+                Dimension::Agent => {
+                    names.insert(Some(e.session.agent.as_str()));
+                }
+                Dimension::Model | Dimension::Provider => {
+                    if let Some(calls) = e.session.daily.and_then(|d| d.calls.as_ref()) {
+                        for c in calls {
+                            if c.totals.calls != 0 {
+                                names.insert(if dim == Dimension::Model {
+                                    c.model.as_deref()
+                                } else {
+                                    c.provider.as_deref()
+                                });
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Self(
+            names
+                .into_iter()
+                .map(|name| (reference(dim, name), name))
+                .collect(),
+        )
+    }
+    fn resolve(&self, id: &str, pending: bool) -> Result<Option<&'a str>> {
+        let groups = self.0.iter().map(|(key, name)| (key.as_str(), *name));
+        projects::lookup(id, groups).ok_or_else(|| {
+            if self.0.iter().any(|(key, _)| key == id) {
+                "ambiguousReference"
+            } else if pending {
+                "pendingReference"
+            } else {
+                "unknownReference"
+            }
+        })
+    }
+}
+
+fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Result<Value> {
+    let daily = s.statistics.as_deref();
+    let mut progress = Progress::default();
+    let entries = entries(state, s, &mut progress, r.status_only);
+    let pending = !s.complete || daily.is_none() || progress.checked < progress.total;
+    let status = if !s.figures_enabled {
+        "disabled"
+    } else if daily.is_none() {
+        "pending"
+    } else if pending {
+        "loading"
+    } else {
+        "complete"
+    };
+    let mut revision = blake3::Hasher::new();
+    revision.update(
+        format!(
+            "{}:{}:{}:{:?}:{:?}:{}:{}",
+            s.generation,
+            s.revision,
+            s.prompt_revision,
+            s.statistics_scan,
+            daily.map(|d| d.revision),
+            today,
+            s.complete
+        )
+        .as_bytes(),
+    );
+    if let Some(d) = daily {
+        revision.update(d.calendar.metadata.as_bytes());
+    }
+    let mut result = json!({
+        "status": status,
+        "generation": s.generation,
+        "catalogRevision": s.revision.to_string(),
+        "promptRevision": s.prompt_revision.to_string(),
+        "catalogComplete": s.complete,
+        "progress": progress,
+        "zone": daily.map(|d| &d.calendar.zone),
+        "today": today,
+    });
+    let mut list_revision = revision.clone();
+    let revision = revision.finalize().to_hex().to_string();
+    if r.revision.as_ref().is_some_and(|old| *old != revision) {
+        return Err("staleRevision");
+    }
+    let hits = search(state, s, r, &mut result, &mut list_revision)?;
+    let list_revision = list_revision.finalize().to_hex().to_string();
+    if r.list_revision
+        .as_ref()
+        .is_some_and(|old| *old != list_revision)
+    {
+        return Err("staleRevision");
+    }
+    result["listRevision"] = json!(list_revision);
+    result["revision"] = json!(revision);
+    if r.status_only || !s.figures_enabled || daily.is_none() {
+        return Ok(result);
+    }
+    let choices = Choices::new(&entries, r.choices);
+    let resolve = |dim, id: &Option<String>| {
+        id.as_ref()
+            .map(|id| {
+                if dim == r.choices {
+                    choices.resolve(id, pending)
+                } else {
+                    Choices::new(&entries, dim).resolve(id, pending)
+                }
+            })
+            .transpose()
+    };
+    let filters = Filters {
+        project: resolve(Dimension::Project, &r.project)?,
+        agent: resolve(Dimension::Agent, &r.agent)?
+            .map(|name| {
+                Harness::ALL
+                    .into_iter()
+                    .find(|h| Some(h.as_str()) == name)
+                    .ok_or("unknownReference")
+            })
+            .transpose()?,
+        model: resolve(Dimension::Model, &r.model)?,
+        provider: resolve(Dimension::Provider, &r.provider)?,
+    };
+    let items: Vec<_> = r
+        .options
+        .slice(&choices.0)?
+        .iter()
+        .map(|(id, name)| json!({"ref":id,"name":name}))
+        .collect();
+    result["options"] = json!({"total":choices.0.len(),"items":items});
+    let selection = match (r.interval, r.undated) {
+        (Some(d), _) => Selection::Interval(d),
+        (_, true) => Selection::Undated,
+        _ => Selection::Range,
+    };
+    let query = q::Query {
+        period: r.period()?,
+        grain: r.grain,
+        selection,
+        filters,
+        group: r.group,
+        metric: r.metric,
+    };
+    let sessions = entries
+        .iter()
+        .map(|e| Session { ..e.session })
+        .collect::<Vec<_>>();
+    let report = query
+        .run(&sessions, today, r.chart.offset, r.chart.limit)
+        .map_err(|e| match e {
+            q::Error::InvalidSelection if pending && matches!(query.period, Period::All) => {
+                "pendingReference"
+            }
+            q::Error::InvalidSelection => "invalidInterval",
+            q::Error::InvalidRange => "invalidRange",
+            _ => "unavailable",
+        })?;
+    output::report(r, &report, &mut result)?;
+    result["sessions"] = list::page(r, &entries, &query.filters, &report.rows, &hits, today)
+        .map_err(|code| {
+            if pending && code == "unknownReference" {
+                "pendingReference"
+            } else {
+                code
+            }
+        })?;
+    Ok(result)
+}
+
+fn search(
+    state: &AppState,
+    s: &CatalogSnapshot,
+    r: &Request,
+    result: &mut Value,
+    revision: &mut blake3::Hasher,
+) -> Result<HashSet<String>> {
+    let mut hits = HashSet::new();
+    let Some(index) = state.prompt_index.as_ref().filter(|_| s.figures_enabled) else {
+        result["index"] = json!({"status":"disabled"});
+        return Ok(hits);
+    };
+    let expression = if r.list.text.trim().is_empty() {
+        String::new()
+    } else {
+        prompt_index::expression(&r.list.text).ok_or("invalidSearch")?
+    };
+    match prompt_index::search(index, &s.sessions, &expression) {
+        Ok(Some(response)) => {
+            result["index"] = json!({
+                "status":"enabled", "indexed":response.indexed,
+                "total":response.total, "truncated":response.truncated,
+            });
+            for hit in response.results {
+                revision.update(&(hit.id.len() as u64).to_le_bytes());
+                revision.update(hit.id.as_bytes());
+                hits.insert(hit.id);
+            }
+        }
+        _ => result["index"] = json!({"status":"unavailable"}),
+    }
+    revision.update(result["index"].to_string().as_bytes());
+    Ok(hits)
+}

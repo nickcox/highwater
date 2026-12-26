@@ -12,6 +12,8 @@ mod report;
 mod server;
 mod session_totals;
 mod source;
+mod statistics;
+mod statistics_query;
 mod vscode_copilot;
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};

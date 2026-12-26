@@ -1,7 +1,8 @@
 use super::storage::{
     discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts,
-    load_calls_with_unfiltered_selection, load_figures, load_session, load_with_budget,
-    load_with_unfiltered_selection, SessionMetadata, SessionSnapshot, StorageError,
+    load_calls_with_unfiltered_selection, load_figures, load_figures_with_prompt_times,
+    load_session, load_with_budget, load_with_unfiltered_selection, SessionMetadata,
+    SessionSnapshot, StorageError,
 };
 use rusqlite::{params, Connection};
 use serde_json::{json, Value};
@@ -80,6 +81,206 @@ impl Fixture {
             .execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0;")
             .expect("WAL fixture");
     }
+}
+
+#[test]
+fn legacy_search_checks_message_role_before_decoding_parts() {
+    let f = Fixture::new(false);
+    let id = "ses_synthetic";
+    f.writer
+        .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
+        .unwrap();
+    f.writer
+        .execute_batch("INSERT INTO part VALUES ('bad','msg_assistant','ses_synthetic',10,10,'{')")
+        .unwrap();
+    let search = || {
+        super::storage::discover_typed_prompts(
+            &f.path,
+            Arc::new(AtomicBool::new(false)),
+            |session| session == id,
+        )
+        .unwrap()
+    };
+    assert_eq!(search()[id], "Synthetic question");
+    f.writer.execute_batch("ANALYZE").unwrap();
+    assert_eq!(search()[id], "Synthetic question");
+    assert!(matches!(
+        load_figures(&f.path, id),
+        Err(StorageError::InvalidRecords)
+    ));
+
+    // The same malformed part must still invalidate the search text if it belongs to the user.
+    f.writer
+        .execute("UPDATE part SET message_id='msg_user' WHERE id='bad'", [])
+        .unwrap();
+    assert_eq!(search()[id], "");
+}
+
+#[test]
+fn legacy_prompt_queries_do_not_parse_parts_from_other_sessions() {
+    let f = Fixture::new(false);
+    let id = "ses_example";
+    f.session("other", None, 100);
+    f.message(id, "user", 10, json!({"role":"user","time":{"created":42}}));
+    f.part(
+        id,
+        "user",
+        "good",
+        10,
+        json!({"type":"text","text":"Question"}),
+    );
+    f.message(
+        id,
+        "reply",
+        20,
+        json!({"role":"assistant","parentID":"user","providerID":"test","modelID":"m"}),
+    );
+    f.message("other", "other_user", 10, json!({"role":"user"}));
+    f.writer
+        .execute_batch("INSERT INTO part VALUES ('bad','other_user','other',10,10,'{'); ANALYZE;")
+        .unwrap();
+
+    let search = || {
+        super::storage::discover_typed_prompts(
+            &f.path,
+            Arc::new(AtomicBool::new(false)),
+            |session| session == id,
+        )
+        .unwrap()
+    };
+    assert_eq!(search()[id], "Question");
+    assert_eq!(load_figures(&f.path, id).unwrap().0.len(), 1);
+    let read = load_figures_with_prompt_times(&f.path, id).unwrap();
+    assert_eq!(read.calls.len(), 1);
+    assert_eq!(read.prompts.unwrap(), [Some(42)]);
+    assert!(matches!(
+        load_figures_with_prompt_times(&f.path, "other"),
+        Err(StorageError::InvalidRecords)
+    ));
+
+    // Even a matching message ID cannot make another session's text searchable.
+    f.writer.execute_batch(r#"UPDATE part SET message_id='user', data='{"type":"text","text":"Foreign"}' WHERE id='bad'"#).unwrap();
+    assert_eq!(search()[id], "Question");
+    assert!(matches!(
+        load_figures_with_prompt_times(&f.path, id),
+        Err(StorageError::InvalidRecords)
+    ));
+}
+
+fn assert_combined_budget(path: &Path, id: &str, prompt_bytes: usize, expected_time: i64) {
+    let figure_bytes = load_session(path, id, None).unwrap().source_bytes;
+    let read = |budget| super::storage::load_figures_with_budget(path, id, budget);
+    let limit = figure_bytes + prompt_bytes;
+    let ((calls, _), times) = read(limit).unwrap();
+    assert_eq!(times.unwrap(), [Some(expected_time)]);
+    assert!(!calls.is_empty());
+    let ((retained, _), times) = read(limit - 1).unwrap();
+    assert_eq!(retained.len(), calls.len());
+    assert!(matches!(times, Err(StorageError::BudgetExceeded)));
+    assert!(matches!(
+        read(figure_bytes - 1),
+        Err(StorageError::BudgetExceeded)
+    ));
+}
+
+#[test]
+fn legacy_prompt_parts_share_the_figures_byte_budget() {
+    let f = Fixture::new(false);
+    f.writer
+        .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
+        .unwrap();
+    f.part(
+        "ses_synthetic",
+        "msg_user",
+        "second",
+        11,
+        json!({"type":"text","text":"More"}),
+    );
+    // Only the combined read charges the message ID for each returned part.
+    let text_bytes = "Synthetic question".len() + "More".len() + 2;
+    let bytes = 2 * "msg_user".len() + text_bytes;
+    assert_combined_budget(&f.path, "ses_synthetic", bytes, 10);
+
+    let tx = f.writer.unchecked_transaction().unwrap();
+    let search = |limit| {
+        super::storage::typed_prompt_text(
+            &tx,
+            super::storage::Generation::Legacy,
+            "ses_synthetic",
+            limit,
+        )
+    };
+    assert_eq!(search(text_bytes).unwrap(), "Synthetic question\nMore");
+    assert!(matches!(
+        search(text_bytes - 1),
+        Err(StorageError::BudgetExceeded)
+    ));
+}
+
+#[test]
+fn legacy_prompt_times_group_parts_and_ignore_storage_times() {
+    let f = Fixture::new(false);
+    let id = "ses_example";
+    let times = || {
+        load_figures_with_prompt_times(&f.path, id)
+            .unwrap()
+            .prompts
+            .unwrap()
+    };
+    assert!(times().is_empty());
+    assert!(matches!(
+        load_figures_with_prompt_times(&f.path, "missing"),
+        Err(StorageError::NotFound)
+    ));
+    for (name, time) in [
+        ("a", json!(123)),
+        ("b", json!(null)),
+        ("c", json!(true)),
+        ("d", json!(1.5)),
+    ] {
+        f.message(id, name, 20, json!({"role":"user","time":{"created":time}}));
+        f.part(
+            id,
+            name,
+            &format!("{name}1"),
+            30,
+            json!({"type":"text","text":"Same"}),
+        );
+        f.part(
+            id,
+            name,
+            &format!("{name}2"),
+            40,
+            json!({"type":"text","text":"line\n".repeat(20_000)}),
+        );
+    }
+    f.message(id, "auto", 50, json!({"role":"user"}));
+    f.part(
+        id,
+        "auto",
+        "p1",
+        51,
+        json!({"type":"text","synthetic":true,"text":"Injected"}),
+    );
+    f.part(
+        id,
+        "auto",
+        "p2",
+        52,
+        json!({"type":"text","ignored":true,"text":"Ignored"}),
+    );
+    f.part(
+        id,
+        "auto",
+        "p3",
+        53,
+        json!({"type":"text","text":"[bb system]\nRelay"}),
+    );
+    assert_eq!(times(), [Some(123), None, None, None]);
+    f.writer
+        .execute("UPDATE session SET parent_id='parent'", [])
+        .unwrap();
+    assert!(times().is_empty());
 }
 
 #[test]

@@ -72,6 +72,122 @@ fn validate(result: &ReplayResult) {
 }
 
 #[test]
+fn inline_prompt_text_shares_the_figures_byte_budget() {
+    let f = ModernFixture::new();
+    let bytes = "msg_user".len() + "Synthetic modern question".len() + 1;
+    assert_combined_budget(&f.path, "ses_modern", bytes, 90);
+}
+
+#[test]
+fn modern_prompt_times_use_inline_messages_even_when_figures_discard_large_text() {
+    let f = ModernFixture::new();
+    let large = "first\nsecond\n".repeat(10_000);
+    f.update("msg_user", json!({"text":large,"time":{"created":123}}));
+    f.record(
+        "relay",
+        8,
+        "user",
+        json!({"text":format!("[bb system]\n{large}")}),
+    );
+    f.record(
+        "missing",
+        9,
+        "user",
+        json!({"text":large,"skills":[{"text":"Injected"}],"files":[{"mime":"text/plain"}]}),
+    );
+    assert_eq!(
+        load_figures_with_prompt_times(&f.path, "ses_modern")
+            .unwrap()
+            .prompts
+            .unwrap(),
+        [Some(123), None]
+    );
+    for invalid in [json!(null), json!("invalid"), json!(true), json!(i64::MAX)] {
+        f.update("missing", json!({"text":large,"time":{"created":invalid}}));
+        let read = load_figures_with_prompt_times(&f.path, "ses_modern").unwrap();
+        assert!(read.recovered_user_time);
+        assert_eq!(read.calls.len(), 3);
+        assert_eq!(read.prompts.unwrap(), [Some(123), None]);
+        assert!(load_figures(&f.path, "ses_modern").is_err());
+    }
+}
+
+#[test]
+fn prompt_extraction_errors_are_not_empty_results_or_lost_calls() {
+    let f = ModernFixture::new();
+    // SQLite extracts the first duplicate key, while replay decodes the last.
+    f.writer
+        .execute(
+            r#"UPDATE session_message SET data='{"text":1,"text":"Question"}' WHERE id='msg_user'"#,
+            [],
+        )
+        .unwrap();
+    let read = load_figures_with_prompt_times(&f.path, "ses_modern").unwrap();
+    assert!(read.prompts.is_err());
+    assert_eq!(read.calls.len(), 3);
+    assert_eq!(load_figures(&f.path, "ses_modern").unwrap().0.len(), 3);
+}
+
+#[test]
+fn mixed_prompt_times_follow_the_selected_session_layout() {
+    let f = Fixture::new(false);
+    f.writer
+        .execute_batch(include_str!("../../../fixtures/opencode/modern-schema.sql"))
+        .unwrap();
+    f.writer
+        .execute_batch(include_str!("../../../fixtures/opencode/modern.sql"))
+        .unwrap();
+    let id = "ses_modern";
+    f.session(id, None, 101);
+    f.message(
+        id,
+        "legacy",
+        10,
+        json!({"role":"user","time":{"created":42}}),
+    );
+    f.part(
+        id,
+        "legacy",
+        "p",
+        11,
+        json!({"type":"text","text":"Legacy"}),
+    );
+    let read = || {
+        let read = load_figures_with_prompt_times(&f.path, id).unwrap();
+        (read.calls.len(), read.prompts.unwrap())
+    };
+    assert_eq!(read(), (0, vec![Some(42)]));
+    f.writer
+        .execute("UPDATE session_v2 SET time_updated=102", [])
+        .unwrap();
+    assert_eq!(read(), (3, vec![Some(90)]));
+}
+
+#[test]
+fn prompt_times_and_calls_see_the_same_commit() {
+    let f = ModernFixture::new();
+    f.writer.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
+    f.update("msg_user", json!({"text":"Question","time":{"created":20}}));
+    std::thread::scope(|scope| {
+        let path = f.path.clone();
+        let writer = scope.spawn(move || {
+            let db = Connection::open(path).unwrap();
+            for version in (1..=20).cycle().take(300) {
+                db.execute("UPDATE session_message SET data=json_set(data,'$.time.created',?1) WHERE id IN ('msg_user','msg_tool')", [version]).unwrap();
+            }
+        });
+        for _ in 0..30 {
+            let read = load_figures_with_prompt_times(&f.path, "ses_modern").unwrap();
+            assert_eq!(
+                read.prompts.unwrap(),
+                [read.calls[0].timestamps.started_at_ms]
+            );
+        }
+        writer.join().unwrap();
+    });
+}
+
+#[test]
 fn large_prompts_have_the_same_figures_and_validation() {
     let f = ModernFixture::new();
     let large = "quoted \"text\"\n".repeat(10_000);
@@ -681,6 +797,13 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
         .expect("legacy charge");
     assert_eq!(assert_same_discovery(&f.path).len(), 1);
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(3));
+    let times = || {
+        load_figures_with_prompt_times(&f.path, "ses_modern")
+            .unwrap()
+            .prompts
+            .unwrap()
+    };
+    assert_eq!(times(), [Some(90)]);
     assert_eq!(
         assert_same_snapshot(&f.path, "ses_modern").generation,
         Generation::Modern
@@ -708,6 +831,7 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
     let snapshot = assert_same_snapshot(&f.path, "ses_modern");
     assert_eq!(snapshot.generation, Generation::Modern);
     assert!(snapshot.messages.is_empty());
+    assert!(times().is_empty());
     assert!(assert_same_discovery(&f.path).is_empty());
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(0));
     f.writer

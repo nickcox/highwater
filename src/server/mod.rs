@@ -9,6 +9,7 @@ mod codex_tests;
 mod copilot_tests;
 mod error;
 mod events;
+mod home;
 mod item_content;
 mod local_origin;
 mod opencode_prompts;
@@ -16,6 +17,7 @@ mod opencode_prompts;
 mod opencode_tests;
 #[cfg(test)]
 mod pi_source_tests;
+mod projects;
 mod prompt_index;
 mod routes;
 mod scan;
@@ -135,6 +137,9 @@ pub(crate) struct ServeArgs {
     /// Use this SQLite file to cache session figures and store typed prompts for search.
     #[arg(long, env = "HIGHWATER_SESSION_CACHE")]
     pub session_cache: Option<PathBuf>,
+    /// Read project mappings from this file instead of HIGHWATER_PROJECTS_FILE or the platform default.
+    #[arg(long)]
+    pub projects_file: Option<PathBuf>,
     /// Compute session figures without using a cache file.
     #[arg(long, env = "HIGHWATER_NO_SESSION_CACHE", value_parser = clap::builder::FalseyValueParser::new())]
     pub no_session_cache: bool,
@@ -148,6 +153,7 @@ type ScanOperation =
 
 #[derive(Clone)]
 pub(crate) struct AppState {
+    projects: Arc<projects::Projects>,
     catalog: Arc<SessionCatalog>,
     source_locations: Arc<[sources::SearchLocation]>,
     prompt_index: Option<prompt_index::Index>,
@@ -639,6 +645,7 @@ async fn run_with_watcher(
         ))
     });
     let state = AppState {
+        projects: Arc::new(projects::Projects::load(args.projects_file)),
         catalog,
         source_locations: sources.searched.into(),
         prompt_index,

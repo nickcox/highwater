@@ -152,7 +152,7 @@ pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
                 .any(|marker| line.contains(marker))
         {
             if let Ok(value) = serde_json::from_str::<Value>(line) {
-                if let Some(prompt) = prompt_reader.record(&value) {
+                if let Some(prompt) = prompt_reader.record(&value, None) {
                     prompts.observe(prompt);
                 }
             }

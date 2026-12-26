@@ -682,6 +682,7 @@ fn parse_usage(value: Option<&Value>) -> Result<ReportedUsage, SourceError> {
     let cost = usage.get("cost");
     let output = parse_safe_u64(usage.get("output"), "usage.output")?;
     Ok(ReportedUsage {
+        combined_rounds: false,
         placeholder: None,
         cache_share_input: None,
         input: parse_safe_u64(usage.get("input"), "usage.input")?,

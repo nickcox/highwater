@@ -135,7 +135,14 @@ pub(super) fn user_prompt(request: &Value) -> Option<PromptRecord> {
     request
         .pointer("/message/text")
         .and_then(Value::as_str)
-        .map(PromptRecord::message)
+        .map(|text| {
+            PromptRecord::message(
+                text,
+                request["timestamp"]
+                    .as_i64()
+                    .filter(|time| time.unsigned_abs() <= crate::domain::MAX_SAFE_JSON_INTEGER),
+            )
+        })
 }
 
 fn text(value: Option<&Value>) -> Option<String> {
@@ -407,6 +414,7 @@ impl<'t> State<'t> {
                 ..ReportedCost::default()
             };
             let usage = ReportedUsage {
+                combined_rounds: round.combined,
                 cost,
                 input_total: if position == last {
                     prompt_tokens

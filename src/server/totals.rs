@@ -11,11 +11,12 @@ use super::{
 use crate::{
     api::CostTotals,
     discovery::FileStamp,
-    domain::prompt::{append_prompt, typed_prompts},
+    domain::prompt::{append_prompt, typed_prompt_times, typed_prompts},
     domain::{Harness, NormalizedModelCall, NormalizedSession},
     pi,
     session_totals::SessionCalls,
     source::{FileLocator, FileReader, SessionLocator},
+    statistics::{calculate_with_cost, Daily},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -30,6 +31,9 @@ use std::{
     time::{Duration, Instant},
 };
 use tokio::sync::{mpsc, watch};
+
+mod calendar;
+pub(super) mod daily;
 
 const BATCH: Duration = Duration::from_millis(250);
 const QUIET: Duration = Duration::from_secs(2);
@@ -101,14 +105,48 @@ impl TotalKey {
         cached: Option<&SessionTotals>,
         after_read: impl FnOnce(),
     ) -> ReadResult {
+        self.read_for(
+            Purpose::Figures {
+                index_prompts,
+                cached,
+            },
+            after_read,
+        )
+    }
+
+    fn read_for(&self, purpose: Purpose<'_>, after_read: impl FnOnce()) -> ReadResult {
         let file = match &self.locator {
             SessionLocator::OpenCode {
                 database,
                 native_id,
             } => {
+                if let Purpose::Statistics(session, _) = purpose {
+                    let loaded = crate::opencode::storage::load_figures_with_prompt_times(
+                        database, native_id,
+                    )
+                    .ok();
+                    let Some(loaded) = loaded else {
+                        return ReadResult::Current(statistics_read(
+                            session,
+                            None,
+                            None::<Vec<Option<i64>>>,
+                        ));
+                    };
+                    let mut read = statistics_read(
+                        session,
+                        Some((&loaded.calls, loaded.activity)),
+                        loaded.prompts.ok(),
+                    );
+                    if loaded.recovered_user_time {
+                        read.figures = call_figures(None);
+                    }
+                    return ReadResult::Current(read);
+                }
                 let loaded = crate::opencode::storage::load_figures(database, native_id).ok();
                 return ReadResult::Current(Read {
                     prompts: None,
+                    daily: None,
+                    unreadable_traces: false,
                     figures: call_figures(
                         loaded
                             .as_ref()
@@ -124,21 +162,60 @@ impl TotalKey {
                 Some(stamp.byte_size) == self.size && stamp.modified_nanos == self.modified
             })
         };
-        if !matches() {
-            return ReadResult::Changed(self.read_snapshot(file));
-        }
-        let loaded = crate::source::load_file_for_figures(file).ok();
-        let prompts = index_prompts.then(|| file_prompt_text(loaded.as_ref()));
-        let figures = cached
-            .cloned()
-            .unwrap_or_else(|| file_figures(loaded.as_ref()));
+        let identity = match purpose {
+            Purpose::Statistics(..) => match self.file_revision() {
+                FileRevision::Current(identity) => Some(identity),
+                FileRevision::Changed => return ReadResult::Changed(None),
+                FileRevision::Unavailable => return ReadResult::Unavailable,
+            },
+            Purpose::Figures { .. } if !matches() => {
+                return ReadResult::Changed(self.read_snapshot(file))
+            }
+            Purpose::Figures { .. } => None,
+        };
+        let (loaded, unreadable_traces) = match purpose {
+            Purpose::Statistics(..) => crate::source::load_file_for_statistics(file)
+                .map_or((None, false), |(s, unreadable)| (Some(s), unreadable)),
+            Purpose::Figures { .. } => (crate::source::load_file_for_figures(file).ok(), false),
+        };
+        let read = match purpose {
+            Purpose::Statistics(session, index_prompts) => {
+                let mut read = statistics_read(
+                    session,
+                    loaded
+                        .as_ref()
+                        .map(|s| (s.model_calls.as_slice(), s.last_activity_ms)),
+                    loaded.as_ref().map(typed_prompt_times),
+                );
+                read.unreadable_traces = unreadable_traces;
+                read.prompts = index_prompts.then(|| file_prompt_text(loaded.as_ref()));
+                read
+            }
+            Purpose::Figures {
+                index_prompts,
+                cached,
+            } => Read {
+                figures: cached
+                    .cloned()
+                    .unwrap_or_else(|| file_figures(loaded.as_ref())),
+                prompts: index_prompts.then(|| file_prompt_text(loaded.as_ref())),
+                daily: None,
+                unreadable_traces: false,
+            },
+        };
         drop(loaded);
         after_read();
-        if matches() {
-            ReadResult::Current(Read { figures, prompts })
-        } else {
-            drop(prompts);
-            ReadResult::Changed(self.read_snapshot(file))
+        match identity {
+            Some(before) => match self.file_revision() {
+                FileRevision::Unavailable => ReadResult::Unavailable,
+                FileRevision::Current(after) if before == after => ReadResult::Current(read),
+                _ => ReadResult::Changed(None),
+            },
+            None if !matches() => {
+                drop(read);
+                ReadResult::Changed(self.read_snapshot(file))
+            }
+            _ => ReadResult::Current(read),
         }
     }
 
@@ -234,17 +311,36 @@ fn call_figures(loaded: Option<(&[NormalizedModelCall], Harness, Option<i64>)>) 
     }
 }
 
+enum FileRevision {
+    Current(Identity),
+    Changed,
+    Unavailable,
+}
+
 impl TotalKey {
-    fn cache_identity(&self) -> Option<Identity> {
-        let SessionLocator::File(file) = &self.locator else {
-            return None;
+    fn file_revision(&self) -> FileRevision {
+        let (SessionLocator::File(file), Some(size), Some(modified)) =
+            (&self.locator, self.size, self.modified)
+        else {
+            return FileRevision::Unavailable;
         };
-        let identity = file_identity(&file.path, file.reader).ok()?;
-        (Some(identity.byte_size) == self.size && Some(identity.modified_nanos) == self.modified)
-            .then(|| *identity.digest().as_bytes())
+        let Ok(identity) = file_identity(&file.path, file.reader) else {
+            return FileRevision::Unavailable;
+        };
+        if identity.byte_size != size || identity.modified_nanos != modified {
+            return FileRevision::Changed;
+        }
+        FileRevision::Current(*identity.digest().as_bytes())
     }
 
-    fn prompt_identity(&self) -> Option<Identity> {
+    fn cache_identity(&self) -> Option<Identity> {
+        match self.file_revision() {
+            FileRevision::Current(identity) => Some(identity),
+            _ => None,
+        }
+    }
+
+    pub(super) fn prompt_identity(&self) -> Option<Identity> {
         let SessionLocator::File(file) = &self.locator else {
             return None;
         };
@@ -260,13 +356,129 @@ impl TotalKey {
     }
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum StatisticsError {
+    Conflict,
+    Unavailable,
+    Changed,
+}
+
+/// Report a conflict once per ambiguous reference and count each locator once.
+pub(super) fn selections(snapshot: &CatalogSnapshot) -> impl Iterator<Item = (usize, bool)> + '_ {
+    let sessions = if snapshot.figures_enabled {
+        snapshot.sessions.as_ref()
+    } else {
+        &[]
+    };
+    distinct_sessions(sessions.iter().enumerate())
+}
+
+pub(super) fn distinct_sessions<'a>(
+    sessions: impl Iterator<Item = (usize, &'a SessionFile)> + Clone + 'a,
+) -> impl Iterator<Item = (usize, bool)> + 'a {
+    let mut references = HashMap::new();
+    for (_, session) in sessions.clone() {
+        let locator = session.source_locator();
+        let first = references.entry(&session.id).or_insert(Some(locator));
+        if *first != Some(locator) {
+            *first = None;
+        }
+    }
+    let mut seen = HashSet::new();
+    sessions.filter_map(move |(index, session)| {
+        let locator = session.source_locator();
+        let unique = references.remove(&session.id)?;
+        if unique.is_none() {
+            return Some((index, true));
+        }
+        if !seen.insert(locator) {
+            return None;
+        }
+        Some((index, false))
+    })
+}
+
+fn check_database(
+    scanner: Option<&MixedScanner>,
+    session: &SessionFile,
+) -> Result<(), StatisticsError> {
+    if let Some((path, _, listing)) = session.opencode_listing() {
+        let current = scanner
+            .and_then(|s| s.database_revision(path))
+            .ok_or(StatisticsError::Unavailable)?;
+        if current != (listing.instance, listing.revision) {
+            // Another instance is a replaced database, whose earlier figures must go.
+            return Err(if current.0 == listing.instance {
+                StatisticsError::Changed
+            } else {
+                StatisticsError::Unavailable
+            });
+        }
+    }
+    Ok(())
+}
+
+fn session_statistics(
+    snapshot: &CatalogSnapshot,
+    scanner: Option<&MixedScanner>,
+    session: &SessionFile,
+    index_prompts: bool,
+) -> Result<Read, StatisticsError> {
+    let key = snapshot
+        .total_key(session.source_locator())
+        .ok_or(StatisticsError::Unavailable)?;
+    check_database(scanner, session)?;
+    let read = key.read_for(Purpose::Statistics(session, index_prompts), || {});
+    check_database(scanner, session)?;
+    match read {
+        ReadResult::Current(read) => Ok(read),
+        ReadResult::Changed(_) => Err(StatisticsError::Changed),
+        _ => Err(StatisticsError::Unavailable),
+    }
+}
+
+enum Purpose<'a> {
+    Figures {
+        index_prompts: bool,
+        cached: Option<&'a SessionTotals>,
+    },
+    Statistics(&'a SessionFile, bool),
+}
+
+fn statistics_read(
+    session: &SessionFile,
+    loaded: Option<(&[NormalizedModelCall], Option<i64>)>,
+    prompts: Option<impl IntoIterator<Item = Option<i64>>>,
+) -> Read {
+    let calls = loaded.map(|(calls, _)| calls);
+    let (daily, cost) = calculate_with_cost(
+        session.harness,
+        session.parent_reference.is_some(),
+        calls,
+        prompts,
+    );
+    Read {
+        figures: SessionTotals {
+            cost: cost.map(|summary| SessionTotal::Estimate { summary }),
+            calls: calls.map(SessionCalls::of),
+            last_activity_ms: loaded.and_then(|(_, at)| at),
+        },
+        prompts: None,
+        daily: Some(daily),
+        unreadable_traces: false,
+    }
+}
+
 struct Read {
     figures: SessionTotals,
+    daily: Option<Daily>,
+    unreadable_traces: bool,
     prompts: Option<String>,
 }
 
 enum ReadResult {
     Current(Read),
+    Unavailable,
     Changed(Option<SessionTotals>),
 }
 
@@ -290,8 +502,17 @@ struct IndexedDatabase {
     next_read: Instant,
 }
 
+fn quiet_wait(session: &SessionFile) -> Option<Duration> {
+    let age = (chrono::Utc::now() - session.modified_at?)
+        .to_std()
+        .unwrap_or_default();
+    QUIET.checked_sub(age).filter(|wait| !wait.is_zero())
+}
+
 #[derive(Default)]
 struct Worker {
+    daily: daily::Refresh,
+    ordinary_turn: bool,
     cache: Option<Cache>,
     sessions: Option<Arc<[SessionFile]>>,
     pruned: bool,
@@ -304,6 +525,8 @@ struct Worker {
     shared_index_stamp: Option<[Option<FileStamp>; 2]>,
     // Include missing figures so a log with no checkpoint is read only once per stamp.
     checked: HashMap<SessionLocator, Checked>,
+    // Indices into self.sessions with an unambiguous file reference.
+    prompt_files: HashSet<usize>,
     indexed_files: HashMap<String, Identity>,
     indexed_databases: HashMap<PathBuf, IndexedDatabase>,
 }
@@ -361,6 +584,9 @@ impl Worker {
         if changed {
             self.all_checked = false;
             self.sessions = Some(snapshot.sessions.clone());
+            if self.index.is_some() || self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
+                self.prompt_files = prompt_index::file_indices(&snapshot.sessions).collect();
+            }
             self.checked
                 .retain(|locator, _| snapshot.total_key(locator).is_some());
             self.identities
@@ -421,8 +647,12 @@ impl Worker {
                 Default::default()
             };
             self.cache_operation(|cache| cache.prune(&references, &prompts));
-            self.indexed_files
-                .retain(|reference, _| references.contains(reference.as_str()));
+            // A conflict can prune a prompt row even when both catalogue entries remain.
+            self.indexed_files.retain(|reference, _| {
+                prompts
+                    .get("")
+                    .is_some_and(|files| files.contains_key(reference.as_str()))
+            });
         }
         let rows = if let Some(rows) = elected {
             Some(rows)
@@ -582,6 +812,7 @@ impl Worker {
         &mut self,
         snapshot: &CatalogSnapshot,
         stop: &watch::Receiver<bool>,
+        scanner: Option<&MixedScanner>,
         mut request_scan: impl FnMut(),
     ) -> (Batch, bool, Option<Duration>) {
         let hits = self.refresh(snapshot);
@@ -589,20 +820,49 @@ impl Worker {
             // Publish every hit before starting any full loads.
             return (hits, true, None);
         }
+        let ordinary = std::mem::take(&mut self.ordinary_turn)
+            && !self.all_checked
+            && self.daily.has_work(snapshot);
+        if !ordinary && snapshot.statistics_scan.is_some() && !*stop.borrow() {
+            let now = tokio::time::Instant::now();
+            let batch = std::thread::scope(|scope| {
+                scope
+                    .spawn(|| self.daily_batch(snapshot, scanner, stop, now, calendar::local()))
+                    .join()
+                    .expect("statistics worker")
+            });
+            if let Some(batch) = batch {
+                self.ordinary_turn = true;
+                return (batch, true, None);
+            }
+        }
         let lock_retry = self
             .refresh_at
-            .map(|at| at.saturating_duration_since(Instant::now()));
+            .map(|at| at.saturating_duration_since(Instant::now()))
+            .into_iter()
+            .chain(self.daily.wait())
+            .min();
         if self.all_checked {
             return (Vec::new(), false, lock_retry);
         }
+        // The daily queue also supplies figures for new revisions. Only
+        // independent jobs, such as missing prompt entries, need a turn here.
+        let shared = ordinary.then(|| self.daily.shared_reads(snapshot));
         let mut jobs = Vec::new();
-        let mut quiet_wait: Option<Duration> = None;
-        for session in snapshot.sessions.iter() {
+        let mut quiet = None;
+        for (index, session) in snapshot.sessions.iter().enumerate() {
             let Some(key) = snapshot.total_key(session.source_locator()) else {
                 continue;
             };
+            if shared.as_ref().is_some_and(|rows| rows.contains(&index))
+                && snapshot.exact_figures(key).is_none()
+            {
+                continue;
+            }
             let identity = self.identities.get(key).copied().flatten();
-            let prompt_identity = if self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
+            let prompt_identity = if self.prompt_files.contains(&index)
+                && self.cache.as_ref().is_some_and(Cache::indexes_prompts)
+            {
                 key.prompt_identity()
                     .filter(|identity| self.indexed_files.get(&session.id) != Some(identity))
             } else {
@@ -619,11 +879,8 @@ impl Worker {
                         continue;
                     };
                     cached = Some(figures.clone());
-                } else if let Some(wait) = session.modified_at.and_then(|modified| {
-                    let age = (chrono::Utc::now() - modified).to_std().unwrap_or_default();
-                    QUIET.checked_sub(age).filter(|wait| !wait.is_zero())
-                }) {
-                    quiet_wait = Some(quiet_wait.map_or(wait, |prior| prior.min(wait)));
+                } else if let Some(wait) = quiet_wait(session) {
+                    quiet = earliest(quiet, wait);
                     continue;
                 }
             }
@@ -639,11 +896,14 @@ impl Worker {
             ));
         }
         if jobs.is_empty() || *stop.borrow() {
-            self.all_checked = quiet_wait.is_none();
+            if ordinary && quiet.is_none() {
+                self.daily.independent_jobs_done = true;
+            }
+            self.all_checked = !ordinary && quiet.is_none();
             return (
                 Vec::new(),
-                false,
-                quiet_wait.into_iter().chain(lock_retry).min(),
+                ordinary,
+                quiet.into_iter().chain(lock_retry).min(),
             );
         }
         // The table lists the most recently changed sessions first, so they are read first.
@@ -663,7 +923,10 @@ impl Worker {
         let mut rows = Vec::new();
         let mut raced = false;
         for (job, read) in reads {
-            let ReadResult::Current(Read { figures, prompts }) = read else {
+            let ReadResult::Current(Read {
+                figures, prompts, ..
+            }) = read
+            else {
                 if let ReadResult::Changed(Some(figures)) = read {
                     totals.push((job.key.clone(), figures, false));
                 }
@@ -768,6 +1031,9 @@ pub(super) async fn run(
     mut shutdown: watch::Receiver<bool>,
     storage: Storage,
 ) {
+    if !catalog.snapshot().is_ok_and(|s| s.figures_enabled) {
+        return;
+    }
     let Storage {
         location,
         index,
@@ -802,14 +1068,15 @@ pub(super) async fn run(
                     worker.use_memory_index();
                 }
             }
-            let (totals, more, mut retry) = worker.next(&snapshot, &stop, || {
-                if let Some((sender, signals)) = &refresh {
-                    if sender.try_send(WatchHint::Filesystem).is_err() {
-                        signals.overflow.store(true, Ordering::Release);
-                        signals.wake.notify_one();
+            let (totals, more, mut retry) =
+                worker.next(&snapshot, &stop, scanner.as_deref(), || {
+                    if let Some((sender, signals)) = &refresh {
+                        if sender.try_send(WatchHint::Filesystem).is_err() {
+                            signals.overflow.store(true, Ordering::Release);
+                            signals.wake.notify_one();
+                        }
                     }
-                }
-            });
+                });
             // Publish warm figure hits before starting an OpenCode read.
             if totals.is_empty() && !*stop.borrow() {
                 if let Some(scanner) = scanner {
@@ -836,6 +1103,9 @@ pub(super) async fn run(
         if *shutdown.borrow() {
             break;
         }
+        if let Some((scan, result)) = worker.daily.publication.take() {
+            catalog.publish_statistics(scan, result);
+        }
         let index_changed = std::mem::take(&mut worker.index_changed);
         if let Ok(Some(revision)) = catalog.install_worker_batch(totals, index_changed) {
             super::publish_revision(&live, revision);
@@ -851,6 +1121,11 @@ pub(super) async fn run(
         }
     }
 }
+
+#[cfg(test)]
+mod statistics_tests;
+#[cfg(test)]
+pub(super) use statistics_tests::statistics;
 
 #[cfg(test)]
 mod tests {
@@ -1018,8 +1293,9 @@ mod tests {
         let snapshot = catalog.snapshot().unwrap();
         assert_eq!(snapshot.figures(&quiet_key), Some(&previous));
         let (_, stop) = watch::channel(false);
-        let (batch, _, _) =
-            worker.next(&snapshot, &stop, || panic!("stable file requested a scan"));
+        let (batch, _, _) = worker.next(&snapshot, &stop, None, || {
+            panic!("stable file requested a scan")
+        });
         assert!(catalog
             .install_worker_batch(batch, false)
             .unwrap()

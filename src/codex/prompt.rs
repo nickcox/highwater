@@ -37,7 +37,7 @@ impl Reader {
         true
     }
 
-    pub(super) fn record(&mut self, value: &Value) -> Option<PromptRecord> {
+    pub(super) fn record(&mut self, value: &Value, at: Option<i64>) -> Option<PromptRecord> {
         let payload = &value["payload"];
         let kind = payload["type"].as_str();
         let event = match value["type"].as_str()? {
@@ -68,7 +68,7 @@ impl Reader {
         } else {
             super::reconstruct::prompt_text(payload)
         };
-        let mut record = PromptRecord::message(&text);
+        let mut record = PromptRecord::message(&text, at);
         if matches!(record, PromptRecord::Typed { .. }) {
             if super::reconstruct::harness_label(
                 "user",

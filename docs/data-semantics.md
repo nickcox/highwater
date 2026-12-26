@@ -61,7 +61,7 @@ The HTTP API is internal to Highwater and its bb plugin and may change between r
 { "indexed": 412, "total": 1880, "truncated": false, "results": [{ "id": "pi-…", "score": -7.2, "snippet": "…word…" }] }
 ```
 
-- `total` counts catalogue sessions eligible for indexing, excluding OpenCode child sessions.
+- `total` counts catalogue sessions eligible for indexing, excluding OpenCode child sessions and file references shared by different files. Repeated listings of one file count once. File entries must match the current path, size and modification time before they can count as indexed or match a search. OpenCode entries remain specific to their database.
 - `indexed` counts eligible sessions with a current index entry, including sessions with no typed text and sessions whose prompt read failed. A failed read can add an empty entry. If a whole OpenCode database read fails, only sessions without an existing entry get an empty one.
 - `results` contains at most 200 entries in ascending BM25 score order. Each `id` is a catalogue reference. `snippet` contains plain text with U+E000 and U+E001 around matches and `…` where text was cut.
 - `truncated` is true only if more than 200 eligible sessions match. Narrowing the query can reveal matches beyond the cap.
@@ -235,7 +235,7 @@ Each catalogue row can include `lastActivityAt`, a UTC timestamp from recorded c
 
 The session list's `figures` object has `enabled`, `checked` and `total`. `total` is the number of catalogue rows, including child sessions. When enabled, `checked` counts sessions checked for the current source revision, even if no figures were found, sessions still showing figures from a previous read, and sessions with no readable source stamp. When disabled, `checked` is zero. The picker uses this to show progress and to hide figure columns and filters when figures are off.
 
-While a session file is still being written, the catalogue can show figures from its latest complete read. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed.
+While a session file is still being written, the catalogue can show figures from its latest complete read. Highwater updates them once the file has not changed for 2 seconds and does not cache figures from reads during which the file changed. [Home statistics](home-api.md) keep them in the same way.
 
 The figures cache reuses earlier results for file sessions, including results with unavailable figures. A row must match the canonical session path, reader, size and nanosecond modification time. The file fingerprint also covers the VS Code Copilot Chat trace database and its write-ahead log, or Copilot app and CLI’s `workspace.yaml`, where applicable. Its cache version must also match the figures output version, the analysis output version, the running Highwater package version and the hash of its bundled price data. A changed identity or figures version makes Highwater compute the figures again. OpenCode figures are computed on each start.
 

@@ -808,6 +808,19 @@ impl MixedScanner {
             .after_first_row = Some(Box::new(hook));
     }
 
+    /// Check a statistics read against the same connection that observed the listing.
+    pub(super) fn database_revision(&self, path: &Path) -> Option<(u64, u64)> {
+        let mut state = self.state.lock().ok()?;
+        let tracker = state
+            .databases
+            .iter_mut()
+            .find(|source| source.path == path)?
+            .tracker
+            .as_mut()?;
+        let revision = tracker.observe(path).ok()?;
+        Some((tracker.instance(), revision))
+    }
+
     /// The callback runs while holding the scanner lock, so no scan can start
     /// until it returns.
     pub(super) fn at_database_instance<T>(

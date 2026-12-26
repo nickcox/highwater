@@ -3,7 +3,7 @@ use serde_json::Value;
 
 pub(super) struct Reader {
     parent_task: bool,
-    pending_command: Option<(String, bool)>,
+    pending_command: Option<(PromptRecord, bool)>,
     // Queue attachments can occur between a command and its next user record.
     pending_attachments: Vec<(PromptRecord, bool)>,
 }
@@ -49,7 +49,11 @@ impl Reader {
             _ => return,
         };
         let trimmed = text.trim_start();
-        let mut prompt = PromptRecord::message(&text);
+        let recorded_at_ms = value["timestamp"]
+            .as_str()
+            .and_then(|time| chrono::DateTime::parse_from_rfc3339(time).ok())
+            .map(|time| time.timestamp_millis());
+        let mut prompt = PromptRecord::message(&text, recorded_at_ms);
         if matches!(prompt, PromptRecord::Typed { .. }) {
             prompt = if value["isMeta"] == true
                 || value["isCompactSummary"] == true
@@ -61,7 +65,14 @@ impl Reader {
             {
                 match typed_command(trimmed) {
                     Some(text) if kind == PromptKind::Message => {
-                        self.pending_command = Some((text, inherited));
+                        self.pending_command = Some((
+                            PromptRecord::Typed {
+                                text,
+                                kind: PromptKind::Command,
+                                recorded_at_ms,
+                            },
+                            inherited,
+                        ));
                         return;
                     }
                     _ => PromptRecord::Excluded(PromptExclusion::Harness),
@@ -69,7 +80,11 @@ impl Reader {
             } else if trimmed.starts_with('<') {
                 PromptRecord::Excluded(PromptExclusion::Harness)
             } else {
-                PromptRecord::Typed { text, kind }
+                PromptRecord::Typed {
+                    text,
+                    kind,
+                    recorded_at_ms,
+                }
             };
         }
         self.emit_or_buffer(prompt, inherited, emit);
@@ -84,12 +99,9 @@ impl Reader {
         expansion_history: Option<bool>,
         emit: &mut impl FnMut(PromptRecord),
     ) {
-        if let Some((text, inherited)) = self.pending_command.take() {
+        if let Some((command, inherited)) = self.pending_command.take() {
             let prompt = if expansion_history == Some(inherited) {
-                PromptRecord::Typed {
-                    text,
-                    kind: PromptKind::Command,
-                }
+                command
             } else {
                 PromptRecord::Excluded(PromptExclusion::Harness)
             };

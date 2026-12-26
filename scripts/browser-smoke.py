@@ -65,7 +65,9 @@ def run(args, **kwargs):
 
 def start_server(stack, command, log):
     output = stack.enter_context(log.open('w'))
-    server = stack.enter_context(subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT))
+    env = {**os.environ, 'XDG_CONFIG_HOME': str(log.parent), 'APPDATA': str(log.parent)}
+    env.pop('HIGHWATER_PROJECTS_FILE', None)
+    server = stack.enter_context(subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT))
     stack.callback(server.kill)
     deadline = time.monotonic() + 20
     while server.poll() is None and time.monotonic() < deadline:

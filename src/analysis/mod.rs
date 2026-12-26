@@ -2,6 +2,7 @@
 mod contract;
 mod diagnostics;
 mod economics;
+pub(crate) use economics::cache_input;
 mod metrics;
 #[cfg(test)]
 mod metrics_tests;
@@ -264,11 +265,7 @@ fn derive_calls(
     let (call_economics, economics_summary) = if session.source.kind.uses_usage_only_economics() {
         economics::derive_usage_only(&session.model_calls, session.source.kind)
     } else {
-        let cache_prompt = match session.source.kind {
-            Harness::Pi => economics::CachePrompt::Pi,
-            Harness::OpenCode => economics::CachePrompt::OpenCodeRecorded,
-            _ => economics::CachePrompt::Policy,
-        };
+        let cache_prompt = economics::CachePrompt::for_harness(session.source.kind);
         economics::derive_with_cost_basis(
             &session.model_calls,
             session.source.cost_basis,

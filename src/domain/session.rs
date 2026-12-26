@@ -170,6 +170,8 @@ pub(crate) enum OutputReasoningRelationship {
 
 #[derive(Debug, Clone, Default)]
 pub(crate) struct ReportedUsage {
+    /// VS Code saved one request's usage without its individual model rounds.
+    pub combined_rounds: bool,
     /// Raw default-zero counters from an unsuccessful attempt, not measurements.
     /// Qualified accounting fields below remain absent when this is present.
     pub placeholder: Option<PlaceholderUsage>,

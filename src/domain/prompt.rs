@@ -21,7 +21,11 @@ pub(crate) enum PromptExclusion {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum PromptRecord {
-    Typed { text: String, kind: PromptKind },
+    Typed {
+        text: String,
+        kind: PromptKind,
+        recorded_at_ms: Option<i64>,
+    },
     ParentTask(String),
     Bb(String),
     Inherited(String),
@@ -29,7 +33,7 @@ pub(crate) enum PromptRecord {
 }
 
 impl PromptRecord {
-    pub(crate) fn message(text: &str) -> Self {
+    pub(crate) fn message(text: &str, recorded_at_ms: Option<i64>) -> Self {
         if let Some(line) = first_nonempty_line(text).filter(|line| bb_starter(line).is_some()) {
             Self::Bb(line.to_owned())
         } else if text.trim().is_empty() {
@@ -38,6 +42,7 @@ impl PromptRecord {
             Self::Typed {
                 text: text.to_owned(),
                 kind: PromptKind::Message,
+                recorded_at_ms,
             }
         }
     }
@@ -152,6 +157,19 @@ impl CataloguePrompt {
     }
 }
 
+/// One entry per accepted prompt, including those without a recorded time.
+pub(crate) fn typed_prompt_times(
+    session: &NormalizedSession,
+) -> impl Iterator<Item = Option<i64>> + '_ {
+    session
+        .prompt_records
+        .iter()
+        .filter_map(|record| match record {
+            PromptRecord::Typed { recorded_at_ms, .. } => Some(*recorded_at_ms),
+            _ => None,
+        })
+}
+
 /// Parent tasks have provenance on the session but were not typed into this session.
 pub(crate) fn typed_prompts(session: &NormalizedSession) -> impl Iterator<Item = &str> {
     session
@@ -193,13 +211,13 @@ mod tests {
     #[test]
     fn turn_prompt_trims_joins_a_tag_and_caps_unicode_text() {
         let tail = "猫".repeat(650);
-        let prompt = PromptRecord::message(&format!(" \r\n[tag]\n\n First line\n{tail}  "));
+        let prompt = PromptRecord::message(&format!(" \r\n[tag]\n\n First line\n{tail}  "), None);
         let preview = prompt.turn_prompt().unwrap();
         assert!(preview.starts_with("[tag] First line\n"));
         assert!(preview.ends_with('…'));
         assert_eq!(preview.chars().count(), TURN_PROMPT_LIMIT);
         assert_eq!(
-            PromptRecord::message(" \n First\nSecond  ")
+            PromptRecord::message(" \n First\nSecond  ", None)
                 .turn_prompt()
                 .as_deref(),
             Some("First\nSecond")
