@@ -180,6 +180,7 @@ fn synthetic_opencode_refresh() {
     assert_eq!(f.count(), 0);
     eprintln!("opencode={n} initial={initial:?} unchanged={unchanged:?} commit={committed:?} reread={n} persisted=0");
     drop(writer);
+    scanner.release_database_for_replacement(&path);
     fs::rename(&path, path.with_extension("old")).unwrap();
     let replacement = modern(&path, 1);
     catalog.install(refresh(), true).unwrap();
@@ -189,7 +190,12 @@ fn synthetic_opencode_refresh() {
         .all(|(index, row)| row.is_none() && waiting.earlier(index).is_none()));
     assert_eq!(finish(&mut worker, &catalog, &scanner).rows.len(), 1);
     drop(replacement);
-    fs::remove_file(path).unwrap();
+    scanner.release_database_for_replacement(&path);
+    // The identity handle can delay deletion on Windows. Move the file out of
+    // the watched path first so the next scan sees a missing database.
+    let removed = path.with_extension("removed");
+    fs::rename(&path, &removed).unwrap();
+    fs::remove_file(removed).unwrap();
     catalog.install(refresh(), true).unwrap();
     assert!(finish(&mut worker, &catalog, &scanner).rows.is_empty());
 }
@@ -206,6 +212,7 @@ fn a_database_replaced_before_the_next_listing_removes_its_figures() {
     let mut worker = f.worker();
     finish(&mut worker, &catalog, &scanner);
     drop(writer);
+    scanner.release_database_for_replacement(&path);
     fs::rename(&path, path.with_extension("old")).unwrap();
     let _replacement = modern(&path, 1);
     // A partial scan retains the listing, so the worker is first to see the new file.

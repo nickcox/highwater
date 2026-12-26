@@ -574,6 +574,13 @@ impl CatalogTracker {
         Ok(self.revision)
     }
 
+    #[cfg(test)]
+    pub(crate) fn release_for_replacement(&mut self) {
+        // SQLite on Windows denies delete sharing. Keep the old file identity so
+        // observe must detect the replacement before it can query the new database.
+        self.connection = Connection::open_in_memory().unwrap();
+    }
+
     pub(crate) fn mark_missing(&mut self) {
         self.missing = true;
     }

@@ -676,9 +676,6 @@ pub(super) fn discover_cached(
             {
                 continue;
             }
-            let metadata = entry
-                .metadata()
-                .map_err(|error| ScanError::Transient(error.to_string()))?;
             let before = fs::symlink_metadata(&candidate)
                 .map_err(|error| ScanError::Transient(error.to_string()))?;
             if !before.file_type().is_file() {
@@ -693,9 +690,11 @@ pub(super) fn discover_cached(
                     "session entry escaped the watched root".into(),
                 ));
             }
-            let after = fs::symlink_metadata(&candidate)
+            // Windows directory entries can still show the size before an append.
+            // Use the same fresh metadata for the listing and the worker's revision.
+            let metadata = fs::symlink_metadata(&candidate)
                 .map_err(|error| ScanError::Transient(error.to_string()))?;
-            if !after.file_type().is_file() {
+            if !metadata.file_type().is_file() {
                 return Err(ScanError::Transient(
                     "session entry changed type during discovery".into(),
                 ));
@@ -710,7 +709,7 @@ pub(super) fn discover_cached(
                 .to_owned();
             let file = PiFile {
                 path: canonical.clone(),
-                stamp: crate::discovery::FileStamp::of(&after),
+                stamp: crate::discovery::FileStamp::of(&metadata),
             };
             let listing = cache
                 .listing(&file, |file| {

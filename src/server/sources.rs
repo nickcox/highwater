@@ -782,6 +782,13 @@ impl MixedScanner {
     }
 
     #[cfg(test)]
+    pub(super) fn release_database_for_replacement(&self, path: &Path) {
+        let mut state = self.state.lock().unwrap();
+        let source = state.databases.iter_mut().find(|s| s.path == path).unwrap();
+        source.tracker.as_mut().unwrap().release_for_replacement();
+    }
+
+    #[cfg(test)]
     pub(super) fn database_discovery_attempts(&self) -> Vec<usize> {
         self.state
             .lock()

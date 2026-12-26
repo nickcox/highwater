@@ -342,7 +342,9 @@ async fn worker_detects_trace_only_changes_without_a_catalogue_scan() {
     };
     let first = publication(0).await;
     assert!(first.unreadable_traces.is_empty());
-    tokio::time::advance(SIDECAR_INTERVAL * 2).await;
+    // The paused clock moves only while the worker is idle, so its checks have finished. A commit
+    // during a check can be missed: SQLite updates the WAL file before readers see the commit.
+    tokio::time::sleep(SIDECAR_INTERVAL * 2 + Duration::from_millis(1)).await;
     assert!(Arc::ptr_eq(
         &first,
         &catalog.snapshot().unwrap().statistics.unwrap()
@@ -587,8 +589,14 @@ async fn repeated_edits_allow_ordinary_and_pending_reads_then_wake_after_quiet()
         use std::io::Write;
         let mut file = fs::OpenOptions::new().append(true).open(&path).unwrap();
         writeln!(file,r#"{{"type":"message","id":"edit{edit}","parentId":"b","message":{{"role":"user","content":[{{"type":"text","text":"again"}}]}}}}"#).unwrap();
+        // Windows may finalise the modification time only when the writer closes.
+        drop(file);
         let mut sessions = scan(&scanner);
         sessions.sort_by_key(|s| s.id != busy);
+        assert!(matches!(
+            TotalKey::of(&sessions[0]).unwrap().file_revision(),
+            FileRevision::Current(_)
+        ));
         sessions[0].modified_at = Some(chrono::Utc::now());
         catalog.install(sessions, true).unwrap();
         assert!(step(&mut worker, &catalog, &scanner));

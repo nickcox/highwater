@@ -544,7 +544,9 @@ fn batches_search_cap_and_stale_pages() {
     let root = &f.sources.pi_roots[0];
     fs::remove_file(root.join("1.jsonl")).unwrap();
     fs::write(root.join("0.jsonl"), dated().replace("example", "session0")).unwrap();
-    File::open(root.join("0.jsonl"))
+    File::options()
+        .write(true)
+        .open(root.join("0.jsonl"))
         .unwrap()
         .set_modified(std::time::SystemTime::now() - Duration::from_secs(60))
         .unwrap();

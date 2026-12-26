@@ -575,11 +575,31 @@ fn a_file_truncated_or_replaced_during_a_read_is_read_again() {
 
 #[test]
 fn a_file_rewritten_while_partly_read_never_yields_a_mixture() {
+    check_rewrite(300_000);
+    check_rewrite(200_000);
+}
+
+#[test]
+fn a_reader_that_stops_early_succeeds_when_the_file_is_unchanged() {
+    let (_directory, locator) = pi_session(PI_LOG);
+    let mut attempts = 0;
+    let (byte, _) = snapshot::read(&locator.path, |input, _| {
+        attempts += 1;
+        let mut byte = [0];
+        input.read_exact(&mut byte).map_err(FlightError::Io)?;
+        Ok(byte[0])
+    })
+    .expect("unchanged file");
+    assert_eq!((byte, attempts), (PI_LOG.as_bytes()[0], 1));
+}
+
+fn check_rewrite(new_size: usize) {
     let directory = tempfile::tempdir().expect("temporary folder");
     let path = directory.path().join("session.jsonl");
     let old = "a".repeat(200_000);
-    let new = "b".repeat(300_000);
+    let new = "b".repeat(new_size);
     fs::write(&path, &old).expect("session");
+    let modified = fs::metadata(&path).unwrap().modified().unwrap();
     let mut attempts = 0;
     let (text, stamp) = snapshot::read(&path, |input, _| {
         attempts += 1;
@@ -587,6 +607,12 @@ fn a_file_rewritten_while_partly_read_never_yields_a_mixture() {
         input.read_exact(&mut text).expect("first half");
         if attempts == 1 {
             fs::write(&path, &new).expect("rewrite");
+            fs::File::options()
+                .write(true)
+                .open(&path)
+                .unwrap()
+                .set_modified(modified)
+                .unwrap();
         }
         input.read_to_end(&mut text).expect("rest");
         Ok(text)
@@ -601,11 +627,18 @@ fn a_file_rewritten_while_partly_read_never_yields_a_mixture() {
 fn a_file_replaced_during_every_read_reports_that_it_changed() {
     let (_directory, locator) = pi_session(PI_LOG);
     let key = file_cache_key(&locator.path, locator.reader, config()).expect("key");
+    let modified = fs::metadata(&locator.path).unwrap().modified().unwrap();
     let mut opens = 0;
     let result = execute_analysis_observed(locator.clone(), config(), key, || {
         opens += 1;
-        let id = format!("session-{opens}");
+        let id = format!("copilot-economic{opens}");
         replace(&locator.path, &PI_LOG.replace("copilot-economics", &id));
+        fs::File::options()
+            .write(true)
+            .open(&locator.path)
+            .unwrap()
+            .set_modified(modified)
+            .unwrap();
     });
     assert!(matches!(result, Err(FlightError::SourceChanged)));
     assert_eq!(opens, 3);
