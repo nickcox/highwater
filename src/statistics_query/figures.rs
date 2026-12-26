@@ -59,7 +59,7 @@ impl Figures {
             }
             Metric::CacheShare => {
                 let (input, reads) = t.cache.sums?;
-                (input > 0).then(|| reads as f64 / input as f64)
+                (input > 0).then_some(reads as f64 / input as f64)
             }
         }
     }

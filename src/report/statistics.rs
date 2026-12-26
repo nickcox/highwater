@@ -145,7 +145,7 @@ pub(super) fn concentration(sessions: &[SessionReport]) -> Concentration {
         top_turns,
         top_usd: (n > 0).then_some(top),
         fully_priced_usd: (n > 0).then_some(total),
-        share: (n >= 10 && total > 0.0).then(|| top / total),
+        share: (n >= 10 && total > 0.0).then_some(top / total),
     }
 }
 
