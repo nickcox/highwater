@@ -791,10 +791,16 @@ test('a wide panel order keeps the details beside the chart and lifespans', asyn
     el.style.width = '1300px';
   });
   await expect(app.locator('#pinned-call-summary')).toBeVisible();
-  const box = async (selector: string) => (await app.locator(selector).boundingBox())!;
-  const [call, chart, details, lifespans] = await Promise.all(
-    ['.call-section', '.river-panel', '#inspector', '.lifespan-panel'].map(box),
-  );
+  await expect(app.locator('.call-section .lists.two-columns')).toBeVisible();
+  // The width observer changes the height of the call section. Measure all four panels in one layout.
+  const [call, chart, details, lifespans] = await app
+    .locator('.exploration-grid')
+    .evaluate((grid) =>
+      ['.call-section', '.river-panel', '#inspector', '.lifespan-panel'].map((selector) => {
+        const { x, y, width, height } = grid.querySelector(selector)!.getBoundingClientRect();
+        return { x, y, width, height };
+      }),
+    );
   expect(call.width).toBeGreaterThan(chart.width);
   expect(details.x).toBeGreaterThan(chart.x + chart.width - 1);
   expect(details.y).toBeCloseTo(chart.y, 0);
