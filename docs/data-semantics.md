@@ -93,7 +93,7 @@ Band heights and Composition use each item's local token estimate, not provider 
 ### Usage and missing values
 
 - Missing counters stay missing: they are never treated as zero or worked out from reasoning text.
-- When [Codex repeats an earlier measurement](sources/codex.md#reading-sessions) and the separate usage record and cumulative counts confirm it, the response still counts as a call. Its usage and price are missing. The repeated counts do not add reasoning to context or imply a context reset.
+- When [Codex repeats the previous running total](sources/codex.md#reading-sessions), the response still counts as a call. Its usage and price are missing. The repeated counts do not add reasoning to context or imply a context reset.
 - Failed or aborted Pi attempts with default-zero counters keep those zeros in `usage.placeholder`, not as measured usage or cost. Their other counters are unavailable, running totals carry the gap forward, and the reported-input line breaks at them.
 - Session totals (`reportedPromptTokens`, `reportedCompletionTokens`, `reportedReasoningTokens`, `reportedCostTotal`) add up the calls that recorded a value. `reportedUsageCoverage` and `reportedCostCoverage` count the calls that recorded one, the failed attempts, and the other calls with nothing recorded, and the summary shows this whenever some are missing.
 - The call inspector shows **Recorded output** (`usage.recordedOutput`) and, when present, **Recorded reasoning** (`usage.reasoning`) as the source recorded them, and `usage.outputReasoningRelationship` says whether one includes the other. The details are in the usage disclosure rather than a warning. `usage.output` and `reportedCompletionTokens` stay the normalised completion totals, with reasoning counted exactly once when that is known, and costs, running totals and output rates use them.
@@ -149,7 +149,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (22), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (23), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent). A file being appended to is analysed as it was when the read started, and a response read while the file changed has an ETag that is never repeated (see [Reading a file that is being written](architecture.md#reading-a-file-that-is-being-written)).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -186,6 +186,8 @@ Analysis output version 18 adds `max` and `maxFirstCall` to each `userTurnStats`
 Analysis output version 19 adds `economics.cacheReadMeasured` to each call. The flag is true when explicit reads and a consistent prompt support the per-call share. With zero input tokens, the share is undefined even when all token counts are recorded as zero. The inspector and the River check both calls before showing a change. In older exports without the flag, both accept validated positive shares from any reader, but accept a zero share only from Pi and Claude Code. Codex and both Copilot readers can default missing reads to zero. For these ambiguous zeros, the inspector shows **Unknown** and the River omits the input split. The public schema remains at version 1.
 
 Analysis output version 22 counts standalone Pi `usage` entries as model calls. The public schema remains at version 1.
+
+Analysis output version 23 excludes repeated Codex usage, marks failed Codex tool calls and excludes bb messages from OpenCode user turns. The public schema remains at version 1.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps cost for calls billed per token separate from cost for calls covered by a subscription. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 
