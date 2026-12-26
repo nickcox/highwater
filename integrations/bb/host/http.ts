@@ -11,8 +11,9 @@ export class HostFailure extends Error {
     public readonly httpStatus: number,
     public readonly code: string,
     message: string,
+    options?: ErrorOptions,
   ) {
-    super(message);
+    super(message, options);
     this.name = 'HostFailure';
   }
 }
@@ -44,6 +45,10 @@ export function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T
   });
 }
 
+/** The connection can fail before a stopping process is seen to have exited. */
+const connectionFailed = (cause: unknown) =>
+  new HostFailure(502, 'connectionFailed', 'The connection to Highwater failed.', { cause });
+
 export async function readBody(response: Response, limit: number): Promise<Buffer> {
   if (!response.body) return Buffer.alloc(0);
   const tooLarge = () =>
@@ -57,7 +62,9 @@ export async function readBody(response: Response, limit: number): Promise<Buffe
   let length = 0;
   try {
     while (true) {
-      const result = await reader.read();
+      const result = await reader.read().catch((cause: unknown) => {
+        throw connectionFailed(cause);
+      });
       if (result.done) break;
       length += result.value.byteLength;
       if (length > limit) {
@@ -104,6 +111,8 @@ export async function request<T>(
       headers: { ...options.headers, ...(etag ? { 'If-None-Match': etag } : {}) },
       signal,
       redirect: 'error',
+    }).catch((error: unknown) => {
+      throw signal.aborted ? error : connectionFailed(error);
     });
     signal.throwIfAborted();
     const result = await action(response, signal);

@@ -1,3 +1,4 @@
+import type { ThreadState } from '../state';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import {
@@ -160,13 +161,25 @@ describe('thread resolution states', () => {
   it.each(cases)('%s', async (_name, configure, expected) => {
     const host = setup();
     configure(host);
-    expect(await host.rpc()).toEqual(expected);
+    // Once the session is identified, a failure names it so the app can tell whose figures to keep.
+    const names = ['binaryMissing', 'startFailed'].includes((expected as ThreadState).state);
+    expect(await host.rpc()).toEqual(names ? { ...expected, session: 'native-session' } : expected);
     const response = await host.http();
+    if (names) expect(response.headers.get('x-highwater-session')).toBe('native-session');
     expect(response.status).toBe(409);
     expect(await response.json()).toEqual(expected);
     expect(
       host.driver.mock.calls.some(([call]) => ['summary', 'openAnalysis'].includes(call.method)),
     ).toBe(false);
+  });
+  it('answers for a session ID that is not well-formed text', async () => {
+    const host = setup();
+    host.harness.sdk.stub('threads.events.list', async () => [identity(10, 'bad\ud800')]);
+    host.driver.mockImplementation(async () => ({ state: 'missing' }));
+    expect(await host.rpc()).toEqual({ state: 'binaryMissing', session: 'bad\ufffd' });
+    const response = await host.http();
+    expect(response.status).toBe(409);
+    expect(response.headers.get('x-highwater-session')).toBe('bad%EF%BF%BD');
   });
   it('preserves catalogue failures instead of reporting sessionNotFound', async () => {
     const host = setup();
@@ -181,6 +194,7 @@ describe('thread resolution states', () => {
       httpStatus: 503,
       code: 'catalogueUnavailable',
       message: 'try later',
+      session: 'native-session',
     });
     const response = await host.http();
     expect(response.status).toBe(503);
@@ -432,8 +446,10 @@ describe('analysis HTTP route', () => {
     expect(await response.json()).toEqual({
       error: { code: 'SESSION_PARSE_FAILED', message: 'source session is invalid' },
     });
+    expect(response.headers.get('x-highwater-session')).toBe('native-session');
     expect(await host.rpc()).toEqual({
       state: 'error',
+      session: 'native-session',
       httpStatus: 422,
       code: 'SESSION_PARSE_FAILED',
       message: 'source session is invalid',
@@ -556,6 +572,7 @@ describe('summary, settings and signals', () => {
     const host = setup();
     expect(await host.rpc()).toEqual({
       state: 'ok',
+      session: 'native-session',
       etag: '"v1"',
       summary,
       usage: { usedTokens: 0, contextWindowTokens: 200_000 },
@@ -574,11 +591,17 @@ describe('summary, settings and signals', () => {
     );
     expect(await host.rpc('"v1"')).toEqual({
       state: 'notModified',
+      session: 'native-session',
       etag: '"v1"',
       usage: { usedTokens: 0, contextWindowTokens: 200_000 },
     });
     host.harness.sdk.stub('threads.context', async () => ({ usage: null }));
-    expect(await host.rpc('"v1"')).toEqual({ state: 'notModified', etag: '"v1"', usage: null });
+    expect(await host.rpc('"v1"')).toEqual({
+      state: 'notModified',
+      etag: '"v1"',
+      usage: null,
+      session: 'native-session',
+    });
   });
   it('rejects untrusted RPC fields and malformed IDs at the SDK boundary', async () => {
     const host = setup();

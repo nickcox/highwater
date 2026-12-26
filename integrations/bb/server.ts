@@ -1,11 +1,14 @@
 import type { BbPluginApi } from '@get-bb/plugin-sdk';
 import { z } from 'zod';
 import { hostContract, rpcContract, threadRequestSchema, type ThreadState } from './contract';
+import type { ThreadSummaryResult } from './state';
 import { readAnalysis } from './server/analysis';
 import { hostErrorState, resolveThread } from './server/resolve';
 import { threadItemContentSchema } from './state';
 
 export { rpcContract } from './contract';
+/** Replaces unpaired surrogates, which `encodeURIComponent` rejects. */
+const wellFormed = (text: string) => Buffer.from(text).toString();
 const responseHeaders = { 'cache-control': 'private, no-store', vary: 'If-None-Match' };
 
 export default function highwaterPlugin(bb: BbPluginApi): void {
@@ -28,9 +31,13 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
   const host = bb.hosts.experimental_client({ contract: hostContract });
   const lifecycle = new AbortController();
   bb.onDispose(() => lifecycle.abort());
-  const resolve = async (threadId: string, signal: AbortSignal) => {
+  const resolve = async (
+    threadId: string,
+    signal: AbortSignal,
+    identified?: (providerThreadId: string) => void,
+  ) => {
     const { binaryPath } = await settings.get();
-    return resolveThread(bb.sdk, host, threadId, binaryPath.trim() || null, signal);
+    return resolveThread(bb.sdk, host, threadId, binaryPath.trim() || null, signal, identified);
   };
   function failure(error: unknown): ThreadState & { state: 'error' } {
     bb.log.warn(
@@ -43,11 +50,21 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
       message: 'bb could not load this thread’s Highwater analysis. Retry the request.',
     };
   }
-  const jsonState = (state: ThreadState) =>
+  const jsonState = (state: ThreadState, session?: string) =>
     Response.json(
       state.state === 'error' ? { error: { code: state.code, message: state.message } } : state,
-      { status: state.state === 'error' ? state.httpStatus : 409, headers: responseHeaders },
+      {
+        status: state.state === 'error' ? state.httpStatus : 409,
+        headers: { ...responseHeaders, ...sessionHeader(session) },
+      },
     );
+  const sessionHeader = (session?: string): Record<string, string> =>
+    session === undefined ? {} : { 'x-highwater-session': encodeURIComponent(session) };
+  const forSession = <T extends ThreadSummaryResult>(result: T, session?: string): T =>
+    session !== undefined &&
+    ['ok', 'notModified', 'error', 'startFailed', 'binaryMissing'].includes(result.state)
+      ? { ...result, session }
+      : result;
 
   bb.http.route(
     'GET',
@@ -69,9 +86,14 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
           { status: 400, headers: responseHeaders },
         );
       const signal = AbortSignal.any([context.req.raw.signal, lifecycle.signal]);
+      let identified: string | undefined;
       try {
-        const session = await resolve(parsed.data.threadId, signal);
-        if (session.state !== 'resolved') return jsonState(session);
+        const session = await resolve(
+          parsed.data.threadId,
+          signal,
+          (id) => (identified = wellFormed(id)),
+        );
+        if (session.state !== 'resolved') return jsonState(session, identified);
         const result = await readAnalysis(
           host,
           session,
@@ -82,9 +104,10 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
           },
         );
         signal.throwIfAborted();
-        if (result.status === 'error') return jsonState(hostErrorState(result));
+        if (result.status === 'error') return jsonState(hostErrorState(result), identified);
         const headers = {
           ...responseHeaders,
+          ...sessionHeader(identified),
           etag: result.etag,
           'x-highwater-version': session.version,
         };
@@ -94,7 +117,7 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
         });
       } catch (error) {
         if (signal.aborted) return new Response(null, { status: 499, headers: responseHeaders });
-        return jsonState(failure(error));
+        return jsonState(failure(error), identified);
       }
     },
     { auth: 'local' },
@@ -155,27 +178,31 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
     },
     async threadSummary({ threadId, ifNoneMatch }, context) {
       const signal = AbortSignal.any([context.experimental_signal, lifecycle.signal]);
+      let identified: string | undefined;
       try {
-        const session = await resolve(threadId, signal);
-        if (session.state !== 'resolved') return session;
+        const session = await resolve(threadId, signal, (id) => (identified = wellFormed(id)));
+        if (session.state !== 'resolved') return forSession(session, identified);
         const result = await host.call(
           'summary',
           { ...session.target, ifNoneMatch },
           { hostId: session.hostId, signal },
         );
-        if (result.status === 'error') return hostErrorState(result);
+        if (result.status === 'error') return forSession(hostErrorState(result), identified);
         const { usage } = await bb.sdk.threads.context({ threadId, signal });
         const currentUsage = usage
           ? { usedTokens: usage.usedTokens, contextWindowTokens: usage.modelContextWindow }
           : null;
-        return result.status === 'notModified'
-          ? { state: 'notModified' as const, etag: result.etag, usage: currentUsage }
-          : {
-              state: 'ok' as const,
-              etag: result.etag,
-              summary: result.summary,
-              usage: currentUsage,
-            };
+        return forSession(
+          result.status === 'notModified'
+            ? { state: 'notModified' as const, etag: result.etag, usage: currentUsage }
+            : {
+                state: 'ok' as const,
+                etag: result.etag,
+                summary: result.summary,
+                usage: currentUsage,
+              },
+          identified,
+        );
       } catch (error) {
         if (signal.aborted)
           return {
@@ -184,7 +211,7 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
             code: 'requestCancelled',
             message: 'The request was cancelled.',
           };
-        return failure(error);
+        return forSession(failure(error), identified);
       }
     },
   });

@@ -46,7 +46,12 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
   const panel = experimental_useAppPanel();
   const { snapshot } = useThreadAnalysis(threadId, true, 'summary');
   const state = snapshot.summaryState;
-  const data = state ? null : snapshot.summary;
+  // A failed refresh keeps the last summary. States that end a session have already removed it.
+  const data = snapshot.summary;
+  const stale =
+    state && data
+      ? `May be out of date. The last update failed: ${stateMessage(state).detail}`
+      : undefined;
   const composition = data?.summary.latestComposition;
   const segments = useContextComposition(composition);
   if (state?.state === 'unsupportedAgent' || state?.state === 'noSession') return null;
@@ -66,17 +71,19 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
         compositionIncomplete={composition?.incomplete}
         usagePercent={percent}
         usageHeading={usageHeading}
+        stale={stale}
         onOpen={open}
       />
     );
-  const title = state
-    ? stateMessage(state).detail
-    : data
-      ? [
-          usageHeading,
-          ...(segments ? [`Bar: ${compositionHeading(composition?.incomplete)}`] : []),
-          summaryDetail(data),
-        ].join('\n')
+  const title = data
+    ? [
+        usageHeading,
+        ...(segments ? [`Bar: ${compositionHeading(composition?.incomplete)}`] : []),
+        summaryDetail(data),
+        ...(stale ? [stale] : []),
+      ].join('\n')
+    : state
+      ? stateMessage(state).detail
       : 'Loading Highwater context summary.';
   if (compact)
     return (

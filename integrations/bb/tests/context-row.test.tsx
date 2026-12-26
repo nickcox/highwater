@@ -311,3 +311,49 @@ describe('Context row and segment', () => {
     },
   );
 });
+
+it.each(['card', 'banner'] as const)(
+  'keeps the %s figures after a failed refresh and says they may be out of date',
+  async (kind) => {
+    const skip = skippableTimers();
+    let failing = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>().mockImplementation(async () =>
+        Response.json(
+          failing
+            ? {
+                ok: true,
+                result: {
+                  state: 'error',
+                  httpStatus: 409,
+                  code: 'SESSION_SOURCE_CHANGED',
+                  message: 'session changed while it was being analysed',
+                },
+              }
+            : ok(),
+        ),
+      ),
+    );
+    const threadId = `thr_row${++serial}`;
+    const slot = await mount(kind, threadId);
+    const figures = () =>
+      kind === 'card' ? slot.queryByText('62.4k / 200k') : slot.queryByText('31%');
+    await waitFor(() => expect(figures()).toBeTruthy());
+    const button = () => slot.getByRole('button');
+    const layout = () => button().querySelectorAll('*').length;
+    const before = layout();
+    const description = () => button().getAttribute('title') ?? button().getAttribute('aria-label');
+    expect(description()).not.toMatch(/out of date/);
+    failing = true;
+    await slot.behavior.emitRealtime('thread-advanced', { threadId, idle: false });
+    await skip();
+    await waitFor(() => expect(description()).toMatch(/out of date/));
+    expect(figures()).toBeTruthy();
+    expect(slot.queryByText('Analysis could not be updated')).toBeNull();
+    expect(layout()).toBe(before);
+    failing = false;
+    await skip();
+    await waitFor(() => expect(description()).not.toMatch(/out of date/));
+  },
+);

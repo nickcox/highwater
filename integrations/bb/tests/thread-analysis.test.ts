@@ -122,6 +122,21 @@ describe('per-thread analysis store', () => {
 });
 
 describe('analysis HTTP client', () => {
+  it('takes the session from the header of a result, a 304 and a failure', async () => {
+    const headers = { etag: '"v1"', 'x-highwater-session': 'native%20session' };
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({}, { headers }))
+      .mockResolvedValueOnce(new Response(null, { status: 304, headers }))
+      .mockResolvedValueOnce(
+        Response.json({ error: { code: 'busy', message: 'busy' } }, { status: 503, headers }),
+      );
+    const load = () =>
+      fetchThreadAnalysis('highwater', 'thr_test1', new AbortController().signal, null, fetcher);
+    await expect(load()).resolves.toMatchObject({ session: 'native session' });
+    await expect(load()).resolves.toMatchObject({ session: 'native session' });
+    await expect(load()).rejects.toMatchObject({ detail: { session: 'native session' } });
+  });
   it('uses only the plugin-scoped thread route, credentials, cancellation and a conditional tag', async () => {
     const signal = new AbortController().signal;
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(

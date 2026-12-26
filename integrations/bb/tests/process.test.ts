@@ -1,6 +1,7 @@
 import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readBody, request, type HostFailure } from '../host/http';
 import { HighwaterProcess } from '../host/process';
 import { pinnedRelease } from '../host/provision';
 import { binaries, claudeFixtures, tempDirectory, writePi, expectedVersion } from './helpers';
@@ -72,6 +73,40 @@ describe.each(binaries)('real process: %s', (binary) => {
     expect(updated.sessions.some((session) => session.fileName === 'probe-main.jsonl')).toBe(true);
   });
 });
+
+it('reports a process killed during a request as a temporary failure', async () => {
+  const { home, value } = await setup();
+  // Answers no request fully: odd paths get headers and part of a body first.
+  const path = await executable(
+    home,
+    `if (process.argv[2] === '--version') console.log('highwater ${expectedVersion}');
+     else {
+       const server = require('node:http').createServer((request, response) => {
+         if (request.url === '/1') response.write('{');
+       });
+       server.listen(0, '127.0.0.1', () =>
+         console.log('Listening on http://127.0.0.1:' + server.address().port));
+     }`,
+  );
+  const codes: string[] = [];
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const server = await value.get(path);
+    const result = request(server, `/${attempt % 2}`, null, 5000, (response) =>
+      readBody(response, 1024),
+    );
+    // Give the request time to reach the server, and for odd paths to receive the headers.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    process.kill(server.pid, 'SIGKILL');
+    codes.push(
+      await result.then(
+        () => 'ok',
+        (error: HostFailure) => error.code,
+      ),
+    );
+    await expect.poll(() => server.signal.aborted).toBe(true);
+  }
+  for (const code of codes) expect(['connectionFailed', 'processStopped']).toContain(code);
+}, 60_000);
 
 describe('process states', () => {
   it.each([

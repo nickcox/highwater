@@ -27,6 +27,7 @@ export async function resolveThread(
   threadId: string,
   binaryPath: string | null,
   signal: AbortSignal,
+  identified?: (providerThreadId: string) => void,
 ): Promise<ResolvedSession | ThreadState> {
   signal.throwIfAborted();
   const thread = await sdk.threads.get({ threadId, signal }).catch((error: unknown) => {
@@ -76,6 +77,7 @@ export async function resolveThread(
       throw new Error('bb returned a non-advancing thread event page.');
     beforeSeq = String(next);
   }
+  identified?.(providerThreadId);
   const environment = await sdk.environments
     .get({ environmentId: thread.environmentId, signal })
     .catch((error: unknown) => {

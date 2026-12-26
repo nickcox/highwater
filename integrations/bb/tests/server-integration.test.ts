@@ -169,7 +169,7 @@ for (const binaryPath of binaries) {
             });
           expect(
             await server.harness.behavior.callRpc('threadSummary', { threadId, ifNoneMatch: etag }),
-          ).toEqual({ state: 'notModified', etag, usage: null });
+          ).toEqual({ state: 'notModified', etag, usage: null, session: expect.any(String) });
         } finally {
           await server.harness.lifecycle.dispose();
           await host.experimental_dispose();

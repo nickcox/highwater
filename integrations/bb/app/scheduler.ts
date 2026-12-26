@@ -1,5 +1,6 @@
 export interface RefreshResult {
-  sessionNotFound?: boolean;
+  /** The cycle failed in a way that another attempt may fix. */
+  retry?: boolean;
 }
 
 /** Run one cycle at a time so signals received during work can queue another cycle. */
@@ -22,7 +23,7 @@ export class RefreshScheduler {
   start(): void {
     if (this.active) return;
     this.active = true;
-    this.request();
+    this.request({ retry: true });
   }
   stop(): void {
     this.active = false;
@@ -67,10 +68,10 @@ export class RefreshScheduler {
     try {
       const result = await this.cycle(controller.signal);
       if (generation !== this.generation || controller.signal.aborted) return;
-      if (result.sessionNotFound && this.retries < 3) {
+      if (result.retry && this.retries < 3) {
         this.retries++;
         this.pendingAt = Math.min(this.pendingAt ?? Infinity, this.now() + 1000);
-      } else if (!result.sessionNotFound) this.retries = 0;
+      } else if (!result.retry) this.retries = 0;
     } catch {
       // The consumer records an error. Failed cycles still obey the same rate limit.
     } finally {

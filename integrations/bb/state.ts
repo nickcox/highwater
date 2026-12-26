@@ -5,13 +5,18 @@ export const threadIdSchema = z
   .string()
   .regex(/^thr_[A-Za-z0-9]+$/)
   .max(160);
+/**
+ * The agent's ID for the session a response is about, where the server got that far. The app uses
+ * it to avoid keeping one session's figures for another.
+ */
+const session = z.string().optional();
 export const threadStateSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('unknownThread') }).strict(),
   z.object({ state: z.literal('unsupportedAgent'), providerId: z.string() }).strict(),
   z.object({ state: z.literal('noEnvironment') }).strict(),
   z.object({ state: z.literal('noSession') }).strict(),
-  z.object({ state: z.literal('binaryMissing') }).strict(),
-  z.object({ state: z.literal('startFailed'), message: z.string() }).strict(),
+  z.object({ state: z.literal('binaryMissing'), session }).strict(),
+  z.object({ state: z.literal('startFailed'), message: z.string(), session }).strict(),
   z.object({ state: z.literal('sessionNotFound'), providerThreadId: z.string() }).strict(),
   z
     .object({
@@ -19,6 +24,7 @@ export const threadStateSchema = z.discriminatedUnion('state', [
       httpStatus: z.number().int().min(400).max(599),
       code: z.string(),
       message: z.string(),
+      session,
     })
     .strict(),
 ]);
@@ -73,9 +79,12 @@ export const threadSummaryResultSchema = z.union([
       etag: z.string(),
       summary: summarySchema,
       usage: usageSchema,
+      session,
     })
     .strict(),
-  z.object({ state: z.literal('notModified'), etag: z.string(), usage: usageSchema }).strict(),
+  z
+    .object({ state: z.literal('notModified'), etag: z.string(), usage: usageSchema, session })
+    .strict(),
   threadStateSchema,
 ]);
 export type ThreadSummaryResult = z.infer<typeof threadSummaryResultSchema>;

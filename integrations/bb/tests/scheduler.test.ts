@@ -79,17 +79,17 @@ describe('shared refresh scheduling', () => {
     await vi.advanceTimersByTimeAsync(1);
     expect(starts).toEqual([0, 3200, 5200]);
   });
-  it('retries a missing session three times, subject to the rate limit, then stops', async () => {
-    const { scheduler, starts } = setup(async () => ({ sessionNotFound: true }));
+  it('retries three times, subject to the rate limit, then stops', async () => {
+    const { scheduler, starts } = setup(async () => ({ retry: true }));
     await vi.advanceTimersByTimeAsync(20_000);
     expect(starts).toEqual([0, 2000, 4000, 6000]);
     scheduler.request({ retry: true });
     await vi.advanceTimersByTimeAsync(20_000);
     expect(starts.slice(4)).toEqual([20000, 22000, 24000, 26000]);
   });
-  it('resets the missing-session retry budget after success', async () => {
+  it('resets the retry budget after success', async () => {
     let count = 0;
-    const { scheduler, starts } = setup(async () => ({ sessionNotFound: ++count !== 2 }));
+    const { scheduler, starts } = setup(async () => ({ retry: ++count !== 2 }));
     await vi.advanceTimersByTimeAsync(6000);
     expect(starts).toEqual([0, 2000]);
     scheduler.request();
@@ -111,7 +111,7 @@ describe('shared refresh scheduling', () => {
     expect(vi.getTimerCount()).toBe(0);
     scheduler.start();
     await vi.advanceTimersByTimeAsync(2000);
-    pending.resolve({ sessionNotFound: true });
+    pending.resolve({ retry: true });
     await vi.advanceTimersByTimeAsync(20_000);
     expect(starts).toEqual([0, 2000]);
   });

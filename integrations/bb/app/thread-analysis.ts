@@ -12,7 +12,12 @@ export type Interest = 'analysis' | 'summary';
 export interface ThreadSnapshot {
   cycle: number;
   revision: number;
-  analysis: { analysis: unknown; etag: string | null; version: string | null } | null;
+  analysis: {
+    analysis: unknown;
+    etag: string | null;
+    version: string | null;
+    session?: string;
+  } | null;
   state: ThreadState | null;
   loading: boolean;
   summary: ThreadSummaryData | null;
@@ -31,6 +36,36 @@ const initialSnapshot = (): ThreadSnapshot => ({
   summaryState: null,
   summaryLoading: false,
 });
+const SESSION_CHANGED: ThreadState = {
+  state: 'error',
+  httpStatus: 409,
+  code: 'sessionChanged',
+  message: 'The session changed while updating.',
+};
+/** Error codes for conditions that usually pass without anyone doing anything. */
+const TEMPORARY = new Set([
+  'SESSION_SOURCE_CHANGED',
+  'SESSION_SOURCE_UNAVAILABLE',
+  'SESSION_NOT_FOUND',
+  'sessionChanged',
+  'analysisTimeout',
+  'processStopped',
+  'connectionFailed',
+  'contextUnavailable',
+  'transferBusy',
+  'transferExpired',
+  'bbUnavailable',
+]);
+const temporary = (state: ThreadState) =>
+  state.state === 'sessionNotFound' || (state.state === 'error' && TEMPORARY.has(state.code));
+/** A failed refresh leaves earlier figures in place; any other state means they no longer apply. */
+const failed = (state: ThreadState) =>
+  state.state === 'error' || state.state === 'startFailed' || state.state === 'binaryMissing';
+function sessionOf(outcome: Outcome<object> | undefined): string | undefined {
+  if (!outcome) return;
+  const named: object = 'state' in outcome ? outcome.state : outcome.result;
+  return 'session' in named && typeof named.session === 'string' ? named.session : undefined;
+}
 function errorState(error: unknown): ThreadState {
   return error instanceof ThreadStateError
     ? error.detail
@@ -87,7 +122,11 @@ export class ThreadAnalysis {
       if (signal.aborted || epoch !== this.epoch) return {};
       const patch: Partial<ThreadSnapshot> = {};
       const resolution = [a, s].find(
-        (outcome) => outcome && 'state' in outcome && outcome.state.state !== 'error',
+        (outcome) => outcome && 'state' in outcome && !failed(outcome.state),
+      );
+      const sessions = new Set([a, s].map(sessionOf).filter((id) => id !== undefined));
+      let retry = [a, s].some(
+        (outcome) => outcome && 'state' in outcome && temporary(outcome.state),
       );
       if (resolution && 'state' in resolution) {
         Object.assign(patch, {
@@ -97,7 +136,27 @@ export class ThreadAnalysis {
           summaryState: resolution.state,
           revision: this.snapshot.revision + 1,
         });
+      } else if (sessions.size > 1) {
+        // Which session is current is unknown, so keep neither and ask again.
+        Object.assign(patch, {
+          analysis: null,
+          summary: null,
+          state: SESSION_CHANGED,
+          summaryState: SESSION_CHANGED,
+          revision: this.snapshot.revision + 1,
+        });
+        retry = true;
       } else {
+        // A failed refresh can be the first sign that the thread now has another session.
+        const current = <T extends { session?: string }>(figures: T | null): T | null =>
+          figures?.session !== undefined && sessions.size && !sessions.has(figures.session)
+            ? null
+            : figures;
+        const held = {
+          analysis: current(this.snapshot.analysis),
+          summary: current(this.snapshot.summary),
+        };
+        Object.assign(patch, held);
         if (a) {
           patch.revision = this.snapshot.revision + 1;
           if ('state' in a) patch.state = a.state;
@@ -106,13 +165,14 @@ export class ThreadAnalysis {
               analysis: a.result.analysis,
               etag: a.result.etag,
               version: a.result.version ?? null,
+              session: a.result.session,
             };
             patch.state = null;
-          } else if (this.snapshot.analysis) {
+          } else if (held.analysis) {
             patch.analysis = {
-              ...this.snapshot.analysis,
-              etag: a.result.etag ?? this.snapshot.analysis.etag,
-              version: a.result.version ?? this.snapshot.analysis.version,
+              ...held.analysis,
+              etag: a.result.etag ?? held.analysis.etag,
+              version: a.result.version ?? held.analysis.version,
             };
             patch.state = null;
           } else
@@ -123,13 +183,16 @@ export class ThreadAnalysis {
             );
         }
         if (s) {
-          if ('state' in s) patch.summaryState = s.state;
-          else if (s.result.state === 'ok') {
+          if ('state' in s) {
+            patch.summaryState = s.state;
+            if (s.state.state === 'error' && s.state.code === 'SESSION_NOT_FOUND')
+              patch.summary = null;
+          } else if (s.result.state === 'ok') {
             patch.summary = s.result;
             patch.summaryState = null;
-          } else if (s.result.state === 'notModified' && this.snapshot.summary) {
+          } else if (s.result.state === 'notModified' && held.summary) {
             patch.summary = {
-              ...this.snapshot.summary,
+              ...held.summary,
               etag: s.result.etag,
               usage: s.result.usage,
             };
@@ -141,33 +204,24 @@ export class ThreadAnalysis {
               ),
             );
         }
-        const nextAnalysis = patch.analysis ?? this.snapshot.analysis;
-        const nextSummary = patch.summary ?? this.snapshot.summary;
+        const nextAnalysis = patch.analysis ?? held.analysis;
+        const nextSummary = patch.summary === undefined ? held.summary : patch.summary;
         if (a && s && nextAnalysis && nextSummary && nextAnalysis.etag !== nextSummary.etag) {
           if ('result' in a && 'result' in s) {
-            const changed: ThreadState = {
-              state: 'error',
-              httpStatus: 409,
-              code: 'sessionChanged',
-              message: 'The session changed while updating. Refreshing again.',
-            };
             // Do not publish figures from two different analysis versions as one update.
-            patch.analysis = this.snapshot.analysis;
-            patch.summary = this.snapshot.summary;
-            patch.state = patch.summaryState = changed;
-            this.scheduler.request();
+            patch.analysis = held.analysis;
+            patch.summary = held.summary;
+            patch.state = patch.summaryState = SESSION_CHANGED;
+            retry = true;
           } else if ('state' in a) {
             // The tab labels its old analysis as stale; do not pair it with fresh row figures.
+            patch.summary = held.summary;
             patch.summaryState = a.state;
           }
         }
       }
       this.update({ ...patch, loading: false, summaryLoading: false });
-      return {
-        sessionNotFound:
-          this.snapshot.state?.state === 'sessionNotFound' ||
-          this.snapshot.summaryState?.state === 'sessionNotFound',
-      };
+      return { retry };
     });
   }
   private count(interest: Interest): number {
@@ -215,7 +269,7 @@ export class ThreadAnalysis {
     const firstInterest = this.count(interest) === 0;
     this.listeners.set(listener, interest);
     if (this.listeners.size === 1) this.scheduler.start();
-    else if (firstInterest) this.scheduler.request();
+    else if (firstInterest) this.scheduler.request({ retry: true });
     return () => {
       this.listeners.delete(listener);
       if (!this.count(interest)) {

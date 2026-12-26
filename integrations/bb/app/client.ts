@@ -41,12 +41,24 @@ export async function fetchThreadItemContent(
   );
 }
 export type ThreadAnalysisResult =
-  | { status: 'ok'; analysis: unknown; etag: string | null; version?: string | null }
-  | { status: 'notModified'; etag: string | null; version?: string | null };
+  | {
+      status: 'ok';
+      analysis: unknown;
+      etag: string | null;
+      version?: string | null;
+      session?: string;
+    }
+  | { status: 'notModified'; etag: string | null; version?: string | null; session?: string };
 const errorBody = z.object({ error: z.object({ code: z.string(), message: z.string() }) });
 const summaryEnvelope = z.object({ ok: z.literal(true), result: threadSummaryResultSchema });
-const failure = (httpStatus: number, code: string, message: string) =>
-  new ThreadStateError({ state: 'error', httpStatus, code, message });
+const failure = (httpStatus: number, code: string, message: string, session?: string) =>
+  new ThreadStateError({
+    state: 'error',
+    httpStatus,
+    code,
+    message,
+    ...(session === undefined ? {} : { session }),
+  });
 
 /** The public RPC wire route is used because useRpc in SDK 0.6.132 has no AbortSignal. */
 export async function fetchThreadSummary(
@@ -113,7 +125,11 @@ export async function fetchThreadAnalysis(
   );
   const nextEtag = response.headers.get('etag');
   const version = response.headers.get('x-highwater-version');
-  if (response.status === 304) return { status: 'notModified', etag: nextEtag ?? etag, version };
+  const named = response.headers.get('x-highwater-session');
+  const session = named === null ? undefined : decodeURIComponent(named);
+  const identity = session === undefined ? {} : { session };
+  if (response.status === 304)
+    return { status: 'notModified', etag: nextEtag ?? etag, version, ...identity };
   let body: unknown;
   try {
     body = await response.json();
@@ -122,20 +138,23 @@ export async function fetchThreadAnalysis(
       502,
       'invalidResponse',
       'bb returned an unreadable Highwater response. Retry the request.',
+      session,
     );
   }
-  if (response.status === 200) return { status: 'ok', analysis: body, etag: nextEtag, version };
+  if (response.status === 200)
+    return { status: 'ok', analysis: body, etag: nextEtag, version, ...identity };
   if (response.status === 409) {
     const state = threadStateSchema.safeParse(body);
     if (state.success) throw new ThreadStateError(state.data);
   }
   const error = errorBody.safeParse(body);
   if (error.success)
-    throw failure(response.status, error.data.error.code, error.data.error.message);
+    throw failure(response.status, error.data.error.code, error.data.error.message, session);
   throw failure(
     response.status >= 400 ? response.status : 502,
     'invalidResponse',
     'bb could not load this Highwater analysis. Retry the request.',
+    session,
   );
 }
 

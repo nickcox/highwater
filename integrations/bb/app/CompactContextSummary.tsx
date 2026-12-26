@@ -17,12 +17,15 @@ export function CompactContextSummary({
   compositionIncomplete,
   usagePercent,
   usageHeading,
+  stale,
   onOpen,
 }: {
   segments: ContextCompositionSegments;
   compositionIncomplete?: boolean;
   usagePercent: string | null;
   usageHeading: string;
+  /** Why the figures may be out of date. */
+  stale?: string;
   onOpen: () => void;
 }) {
   const pluginId = experimental_usePluginId();
@@ -35,11 +38,11 @@ export function CompactContextSummary({
             size="sm"
             className="h-auto shrink-0 gap-2 px-1 py-0.5 text-xs tabular-nums"
             onClick={onOpen}
-            aria-label={
+            aria-label={`${
               usagePercent
                 ? `Open Context tab, ${usagePercent} of the context window used`
                 : 'Open Context tab, usage unavailable'
-            }
+            }${stale ? ', may be out of date' : ''}`}
           >
             <Icon name="highwater/gauge" className="size-3.5 shrink-0" aria-hidden />
             <ContextCompositionBar segments={segments} />
@@ -82,6 +85,7 @@ export function CompactContextSummary({
                 </dl>
               </>
             )}
+            {stale && <p className="mt-2 text-muted-foreground">{stale}</p>}
           </Tooltip.Content>
         </Tooltip.Portal>
       </Tooltip.Root>
