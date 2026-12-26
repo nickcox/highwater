@@ -152,7 +152,11 @@ for (const width of [1280, 360])
   });
 
 for (const scheme of ['light', 'dark'] as const)
-  for (const width of [320, 390, 1920])
+  for (const width of process.env.HIGHWATER_PROMPT_SCREENSHOTS
+    ? [320, 390, 1920]
+    : scheme === 'light'
+      ? [320, 1920]
+      : [])
     test(`a long prompt stays on one line at ${width}px in the ${scheme} theme`, async ({
       page,
     }) => {

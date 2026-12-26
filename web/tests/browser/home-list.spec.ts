@@ -186,6 +186,7 @@ for (const width of [1280, 390])
       );
       await action();
       await request;
+      if (control === card) await expect(card).toHaveAttribute('aria-pressed', 'true');
       await expect(page.getByRole('region', { name: 'Breakdown' })).toHaveAttribute(
         'aria-busy',
         'true',
@@ -198,6 +199,11 @@ for (const width of [1280, 390])
       if (control !== undated) expect(await top()).toBe(before);
       release();
       await settleHome(page);
+      if (control === card)
+        await expect(page.getByRole('region', { name: /^Tokens/ })).toHaveAttribute(
+          'aria-busy',
+          'false',
+        );
       await expect(card).toContainText('305');
       await expect(control).toBeFocused();
       if (control !== undated) expect(await top()).toBe(before);

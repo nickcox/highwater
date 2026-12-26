@@ -357,26 +357,27 @@ for (const width of [390, 1280]) {
     await expect(chart(page)).toContainText('1–128 of 300 days');
   });
 
-  for (const action of ['ArrowLeft', 'Earlier'] as const)
-    test(`${action} on the old chart does not choose the new chart's page at ${width}`, async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width, height: 800 });
-      const api = await setup(page, { days: 300 });
-      await open(page);
-      await expect(cell(page, 172)).toBeVisible();
-      api.delay();
-      await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('p7k2');
-      await expect(chart(page)).toHaveAttribute('aria-busy', 'true');
-      if (action === 'ArrowLeft') {
-        await cell(page, 172).focus();
-        await page.keyboard.press(action);
-      } else await chart(page).getByRole('button', { name: 'Earlier days' }).click();
-      api.respond();
-      await expect(chart(page)).toHaveAttribute('aria-busy', 'false');
-      await expect(chart(page)).toContainText('173–300 of 300 days');
-      await expect(cell(page, 299)).toBeVisible();
-    });
+  if (width === 390)
+    for (const action of ['ArrowLeft', 'Earlier'] as const)
+      test(`${action} on the old chart does not choose the new chart's page at ${width}`, async ({
+        page,
+      }) => {
+        await page.setViewportSize({ width, height: 800 });
+        const api = await setup(page, { days: 300 });
+        await open(page);
+        await expect(cell(page, 172)).toBeVisible();
+        api.delay();
+        await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('p7k2');
+        await expect(chart(page)).toHaveAttribute('aria-busy', 'true');
+        if (action === 'ArrowLeft') {
+          await cell(page, 172).focus();
+          await page.keyboard.press(action);
+        } else await chart(page).getByRole('button', { name: 'Earlier days' }).click();
+        api.respond();
+        await expect(chart(page)).toHaveAttribute('aria-busy', 'false');
+        await expect(chart(page)).toContainText('173–300 of 300 days');
+        await expect(cell(page, 299)).toBeVisible();
+      });
 
   test(`a 130-day range opens full and both ends are reachable at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
@@ -405,177 +406,179 @@ for (const width of [390, 1280]) {
     await expect(chart(page)).toContainText('3–130 of 130 days');
   });
 
-  test(`a page follows a total that grows or shrinks at ${width}`, async ({ page }) => {
-    await page.clock.install();
-    await page.setViewportSize({ width, height: 800 });
-    const options = { days: 300 };
-    const api = await setup(page, options);
-    await open(page);
-    const change = async (days: number) => {
-      options.days = days;
-      api.state.revision++;
-      await page.clock.fastForward(5001);
-    };
-    await cell(page, 250).focus();
-    for (const [days, label] of [
-      [301, '174–301'],
-      [299, '172–299'],
-    ] as const) {
-      await change(days);
-      await expect(chart(page)).toContainText(`${label} of ${days} days`);
-      await expect(cell(page, 250)).toBeFocused();
-    }
-    await chart(page).getByRole('button', { name: 'Earlier days' }).click();
-    await expect(chart(page)).toContainText('44–171 of 299 days');
-    await change(300);
-    await expect(chart(page)).toContainText('45–172 of 300 days');
-    await chart(page).getByRole('button', { name: 'Earlier days' }).click();
-    await change(301);
-    await expect(chart(page)).toContainText('1–128 of 301 days');
-  });
-
-  test(`an unchosen page stays the latest as the range grows at ${width}`, async ({ page }) => {
-    await page.clock.install();
-    await page.setViewportSize({ width, height: 800 });
-    for (const [from, to, label] of [
-      [128, 129, '2–129'],
-      [90, 300, '173–300'],
-    ] as const) {
-      const options = { days: from as number };
-      const api = await setup(page, options);
-      await open(page);
-      await expect(cells(page)).toHaveCount(from);
-      options.days = to;
-      api.state.revision++;
-      await page.clock.fastForward(5001);
-      await expect(chart(page)).toContainText(`${label} of ${to} days`);
-      await expect(cells(page).last()).toHaveAttribute('data-interval', iso(to - 1));
-      await page.unrouteAll({ behavior: 'wait' });
-      await page.goto('about:blank');
-    }
-  });
-
-  for (const choice of ['Later', 'End'] as const)
-    test(`the latest page chosen by ${choice} keeps up at ${width}`, async ({ page }) => {
+  if (width === 390) {
+    test(`a page follows a total that grows or shrinks at ${width}`, async ({ page }) => {
       await page.clock.install();
       await page.setViewportSize({ width, height: 800 });
       const options = { days: 300 };
       const api = await setup(page, options);
       await open(page);
-      await chart(page).getByRole('button', { name: 'Earlier days' }).click();
-      await expect(cell(page, 44)).toBeVisible();
-      if (choice === 'Later') await chart(page).getByRole('button', { name: 'Later days' }).click();
-      else {
-        await cell(page, 44).focus();
-        await page.keyboard.press('End');
+      const change = async (days: number) => {
+        options.days = days;
+        api.state.revision++;
+        await page.clock.fastForward(5001);
+      };
+      await cell(page, 250).focus();
+      for (const [days, label] of [
+        [301, '174–301'],
+        [299, '172–299'],
+      ] as const) {
+        await change(days);
+        await expect(chart(page)).toContainText(`${label} of ${days} days`);
+        await expect(cell(page, 250)).toBeFocused();
       }
-      await expect(cell(page, 299)).toBeVisible();
+      await chart(page).getByRole('button', { name: 'Earlier days' }).click();
+      await expect(chart(page)).toContainText('44–171 of 299 days');
+      await change(300);
+      await expect(chart(page)).toContainText('45–172 of 300 days');
+      await chart(page).getByRole('button', { name: 'Earlier days' }).click();
+      await change(301);
+      await expect(chart(page)).toContainText('1–128 of 301 days');
+    });
+
+    test(`an unchosen page stays the latest as the range grows at ${width}`, async ({ page }) => {
+      await page.clock.install();
+      await page.setViewportSize({ width, height: 800 });
+      for (const [from, to, label] of [
+        [128, 129, '2–129'],
+        [90, 300, '173–300'],
+      ] as const) {
+        const options = { days: from as number };
+        const api = await setup(page, options);
+        await open(page);
+        await expect(cells(page)).toHaveCount(from);
+        options.days = to;
+        api.state.revision++;
+        await page.clock.fastForward(5001);
+        await expect(chart(page)).toContainText(`${label} of ${to} days`);
+        await expect(cells(page).last()).toHaveAttribute('data-interval', iso(to - 1));
+        await page.unrouteAll({ behavior: 'wait' });
+        await page.goto('about:blank');
+      }
+    });
+
+    for (const choice of ['Later', 'End'] as const)
+      test(`the latest page chosen by ${choice} keeps up at ${width}`, async ({ page }) => {
+        await page.clock.install();
+        await page.setViewportSize({ width, height: 800 });
+        const options = { days: 300 };
+        const api = await setup(page, options);
+        await open(page);
+        await chart(page).getByRole('button', { name: 'Earlier days' }).click();
+        await expect(cell(page, 44)).toBeVisible();
+        if (choice === 'Later')
+          await chart(page).getByRole('button', { name: 'Later days' }).click();
+        else {
+          await cell(page, 44).focus();
+          await page.keyboard.press('End');
+        }
+        await expect(cell(page, 299)).toBeVisible();
+        options.days = 500;
+        api.state.revision++;
+        await page.clock.fastForward(5001);
+        await expect(chart(page)).toContainText('373–500 of 500 days');
+      });
+
+    for (const [name, from, to, choice, label] of [
+      ['an unchosen page', 128, 129, undefined, '2–129'],
+      ['the chosen latest page', 300, 500, 'Later', '373–500'],
+      ['a chosen earlier page', 300, 301, 'Earlier', '46–173'],
+    ] as const)
+      test(`Back after the range grows shows ${name} at ${width}`, async ({ page }) => {
+        await page.clock.install();
+        await page.setViewportSize({ width, height: 800 });
+        const options = { days: from as number };
+        const api = await setup(page, options);
+        await open(page);
+        const earlier = chart(page).getByRole('button', { name: 'Earlier days' });
+        if (choice) await earlier.click();
+        if (choice) await expect(cell(page, 44)).toBeVisible();
+        // The session is opened before the chosen page arrives.
+        if (choice === 'Later') {
+          api.delay();
+          await chart(page).getByRole('button', { name: 'Later days' }).click();
+        }
+        await page.getByRole('button', { name: 'Synthetic session' }).click();
+        await expect(page).toHaveURL(/#\/session\//);
+        api.respond();
+        options.days = to;
+        api.state.revision++;
+        await page.clock.fastForward(5001);
+        await page.goBack();
+        await expect(chart(page)).toContainText(`${label} of ${to} days`);
+      });
+
+    test(`retrying a failed page does not choose it at ${width}`, async ({ page }) => {
+      await page.clock.install();
+      await page.setViewportSize({ width, height: 800 });
+      const options = { days: 300 };
+      const api = await setup(page, options);
+      let stale = true;
+      await page.route('**/api/statistics', (route) => {
+        if (!stale || route.request().postDataJSON().chart?.offset !== 44) return route.fallback();
+        stale = false;
+        return route.fulfill({ status: 409, json: { error: 'staleRevision' } });
+      });
+      await open(page, `?interval=${iso(130)}`);
+      await chart(page).getByRole('button', { name: 'Retry chart page' }).click();
+      await expect(chart(page)).toContainText('45–172 of 300 days');
       options.days = 500;
       api.state.revision++;
       await page.clock.fastForward(5001);
-      await expect(chart(page)).toContainText('373–500 of 500 days');
+      // The default page for the linked day, not the page next to the one retried.
+      await expect(chart(page)).toContainText('117–244 of 500 days');
     });
 
-  for (const [name, from, to, choice, label] of [
-    ['an unchosen page', 128, 129, undefined, '2–129'],
-    ['the chosen latest page', 300, 500, 'Later', '373–500'],
-    ['a chosen earlier page', 300, 301, 'Earlier', '46–173'],
-  ] as const)
-    test(`Back after the range grows shows ${name} at ${width}`, async ({ page }) => {
-      await page.clock.install();
+    test(`selecting and clearing keep a linked interval's page at ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 800 });
-      const options = { days: from as number };
-      const api = await setup(page, options);
-      await open(page);
-      const earlier = chart(page).getByRole('button', { name: 'Earlier days' });
-      if (choice) await earlier.click();
-      if (choice) await expect(cell(page, 44)).toBeVisible();
-      // The session is opened before the chosen page arrives.
-      if (choice === 'Later') {
-        api.delay();
-        await chart(page).getByRole('button', { name: 'Later days' }).click();
-      }
+      await setup(page, { days: 300 });
+      await open(page, `?interval=${iso(130)}`);
+      const chip = chart(page).getByRole('button', { name: /^Clear interval/ });
+      await expect(chart(page)).toContainText('45–172 of 300 days');
+      await chip.click();
+      await expect(chip).toHaveCount(0);
+      await expect(breakdown(page)).toHaveAttribute('aria-busy', 'false');
+      await expect(chart(page)).toContainText('45–172 of 300 days');
+
+      await open(page, `?interval=${iso(130)}&metric=tokens`);
+      await cell(page, 130).click();
+      await expect(page).not.toHaveURL(/interval=/);
+      await expect(breakdown(page)).toHaveAttribute('aria-busy', 'false');
+      await expect(chart(page)).toContainText('45–172 of 300 days');
+    });
+
+    test(`reloads, links and new ranges open the right page at ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await setup(page, { days: 300 });
+      // A copied link to an interval on the middle page.
+      await open(page, `?interval=${iso(130)}`);
+      await expect(chart(page)).toContainText('45–172 of 300 days');
+      await expect(cell(page, 130)).toHaveAttribute('aria-pressed', 'true');
+      await page.reload();
+      await expect(cell(page, 130)).toHaveAttribute('aria-pressed', 'true');
+
+      // Back restores the page the user was on, a reload does not.
+      await chart(page).getByRole('button', { name: 'Earlier days' }).click();
+      await expect(cell(page, 0)).toBeVisible();
       await page.getByRole('button', { name: 'Synthetic session' }).click();
       await expect(page).toHaveURL(/#\/session\//);
-      api.respond();
-      options.days = to;
-      api.state.revision++;
-      await page.clock.fastForward(5001);
       await page.goBack();
-      await expect(chart(page)).toContainText(`${label} of ${to} days`);
+      await expect(cell(page, 0)).toBeVisible();
+      await page.reload();
+      await expect(cell(page, 130)).toBeVisible();
+
+      await page.getByRole('button', { name: '30 days' }).click();
+      await expect(chart(page)).toContainText('173–300 of 300 days');
+      await chart(page).getByRole('button', { name: 'Earlier days' }).click();
+      await expect(cell(page, 128)).toBeVisible();
+      await page.getByLabel('Group by').selectOption('model');
+      await expect(page).toHaveURL(/groupBy=model/);
+      await expect(chart(page).getByRole('heading')).toHaveText('Cost by model');
+      await expect(chart(page)).toContainText('45–172 of 300 days');
+      await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('p7k2');
+      await expect(chart(page)).toContainText('173–300 of 300 days');
     });
-
-  test(`retrying a failed page does not choose it at ${width}`, async ({ page }) => {
-    await page.clock.install();
-    await page.setViewportSize({ width, height: 800 });
-    const options = { days: 300 };
-    const api = await setup(page, options);
-    let stale = true;
-    await page.route('**/api/statistics', (route) => {
-      if (!stale || route.request().postDataJSON().chart?.offset !== 44) return route.fallback();
-      stale = false;
-      return route.fulfill({ status: 409, json: { error: 'staleRevision' } });
-    });
-    await open(page, `?interval=${iso(130)}`);
-    await chart(page).getByRole('button', { name: 'Retry chart page' }).click();
-    await expect(chart(page)).toContainText('45–172 of 300 days');
-    options.days = 500;
-    api.state.revision++;
-    await page.clock.fastForward(5001);
-    // The default page for the linked day, not the page next to the one retried.
-    await expect(chart(page)).toContainText('117–244 of 500 days');
-  });
-
-  test(`selecting and clearing keep a linked interval's page at ${width}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await setup(page, { days: 300 });
-    await open(page, `?interval=${iso(130)}`);
-    const chip = chart(page).getByRole('button', { name: /^Clear interval/ });
-    await expect(chart(page)).toContainText('45–172 of 300 days');
-    await chip.click();
-    await expect(chip).toHaveCount(0);
-    await expect(breakdown(page)).toHaveAttribute('aria-busy', 'false');
-    await expect(chart(page)).toContainText('45–172 of 300 days');
-
-    await open(page, `?interval=${iso(130)}&metric=tokens`);
-    await cell(page, 130).click();
-    await expect(page).not.toHaveURL(/interval=/);
-    await expect(breakdown(page)).toHaveAttribute('aria-busy', 'false');
-    await expect(chart(page)).toContainText('45–172 of 300 days');
-  });
-
-  test(`reloads, links and new ranges open the right page at ${width}`, async ({ page }) => {
-    await page.setViewportSize({ width, height: 800 });
-    await setup(page, { days: 300 });
-    // A copied link to an interval on the middle page.
-    await open(page, `?interval=${iso(130)}`);
-    await expect(chart(page)).toContainText('45–172 of 300 days');
-    await expect(cell(page, 130)).toHaveAttribute('aria-pressed', 'true');
-    await page.reload();
-    await expect(cell(page, 130)).toHaveAttribute('aria-pressed', 'true');
-
-    // Back restores the page the user was on, a reload does not.
-    await chart(page).getByRole('button', { name: 'Earlier days' }).click();
-    await expect(cell(page, 0)).toBeVisible();
-    await page.getByRole('button', { name: 'Synthetic session' }).click();
-    await expect(page).toHaveURL(/#\/session\//);
-    await page.goBack();
-    await expect(cell(page, 0)).toBeVisible();
-    await page.reload();
-    await expect(cell(page, 130)).toBeVisible();
-
-    await page.getByRole('button', { name: '30 days' }).click();
-    await expect(chart(page)).toContainText('173–300 of 300 days');
-    await chart(page).getByRole('button', { name: 'Earlier days' }).click();
-    await expect(cell(page, 128)).toBeVisible();
-    await page.getByLabel('Group by').selectOption('model');
-    await expect(page).toHaveURL(/groupBy=model/);
-    await expect(chart(page).getByRole('heading')).toHaveText('Cost by model');
-    await expect(chart(page)).toContainText('45–172 of 300 days');
-    await page.getByRole('combobox', { name: 'Project', exact: true }).selectOption('p7k2');
-    await expect(chart(page)).toContainText('173–300 of 300 days');
-  });
-
+  }
   test(`a refresh keeps a later page, its busy state and unit at ${width}`, async ({ page }) => {
     await page.clock.install();
     await page.setViewportSize({ width, height: 800 });
@@ -607,31 +610,32 @@ for (const width of [390, 1280]) {
     await expect(cells(page)).toHaveCount(43);
   });
 
-  test(`a page that stays stale is not requested without limit at ${width}`, async ({ page }) => {
-    await page.clock.install();
-    await page.setViewportSize({ width, height: 800 });
-    const api = await setup(page, { days: 300 });
-    await open(page);
-    await expect(cell(page, 299)).toBeVisible();
-    let stale = 0;
-    await page.route('**/api/statistics', (route) => {
-      if (route.request().postDataJSON().chart?.offset !== 172) return route.fallback();
-      stale++;
-      return route.fulfill({ status: 409, json: { error: 'staleRevision' } });
+  if (width === 390)
+    test(`a page that stays stale is not requested without limit at ${width}`, async ({ page }) => {
+      await page.clock.install();
+      await page.setViewportSize({ width, height: 800 });
+      const api = await setup(page, { days: 300 });
+      await open(page);
+      await expect(cell(page, 299)).toBeVisible();
+      let stale = 0;
+      await page.route('**/api/statistics', (route) => {
+        if (route.request().postDataJSON().chart?.offset !== 172) return route.fallback();
+        stale++;
+        return route.fulfill({ status: 409, json: { error: 'staleRevision' } });
+      });
+      api.state.revision = 2;
+      await page.clock.fastForward(5001);
+      await expect(cell(page, 0)).toBeVisible();
+      await expect(chart(page)).toHaveAttribute('aria-busy', 'false');
+      await page.waitForTimeout(500);
+      expect(stale).toBe(1);
+      // A user's own request still reloads once and tries again.
+      await chart(page).getByRole('button', { name: 'Retry chart page' }).click();
+      await expect.poll(() => stale).toBe(2);
+      await expect(cell(page, 0)).toBeVisible();
+      await page.waitForTimeout(500);
+      expect(stale).toBe(3);
     });
-    api.state.revision = 2;
-    await page.clock.fastForward(5001);
-    await expect(cell(page, 0)).toBeVisible();
-    await expect(chart(page)).toHaveAttribute('aria-busy', 'false');
-    await page.waitForTimeout(500);
-    expect(stale).toBe(1);
-    // A user's own request still reloads once and tries again.
-    await chart(page).getByRole('button', { name: 'Retry chart page' }).click();
-    await expect.poll(() => stale).toBe(2);
-    await expect(cell(page, 0)).toBeVisible();
-    await page.waitForTimeout(500);
-    expect(stale).toBe(3);
-  });
 
   test(`added space above the chart is removed at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 400 });

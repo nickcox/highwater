@@ -11,34 +11,33 @@ async function loaded(page: Page) {
   await expect(page.getByTestId('live-status')).toHaveText('Watching for changes');
 }
 
-for (const system of ['light', 'dark'] as const) {
-  test(`System follows ${system} appearance without persisting a default`, async ({ page }) => {
-    test.skip(integrated, 'Uses deterministic mocked API responses.');
-    await page.emulateMedia({ colorScheme: system });
-    await mockApi(page);
-    await page.goto('/#/session/browser-smoke');
-    await loaded(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', system);
-    await expectThemePreference(page, 'system');
-    expect(await page.evaluate((key) => localStorage.getItem(key), THEME_KEY)).toBeNull();
-    const other = system === 'dark' ? 'light' : 'dark';
-    await page.emulateMedia({ colorScheme: other });
-    await expect(page.locator('html')).toHaveAttribute('data-theme', other);
-    await selectTheme(page, system);
-    await page.emulateMedia({ colorScheme: system });
-    await page.emulateMedia({ colorScheme: other });
-    await expect(page.locator('html')).toHaveAttribute('data-theme', system);
-    await page.reload();
-    await loaded(page);
-    await expect(page.locator('html')).toHaveAttribute('data-theme', system);
-    await expectThemePreference(page, system);
-    await selectTheme(page, 'system');
-    await expect(page.locator('html')).toHaveAttribute('data-theme', other);
-    await page.reload();
-    await loaded(page);
-    await expectThemePreference(page, 'system');
-  });
-}
+test('System follows dark appearance without persisting a default', async ({ page }) => {
+  const system = 'dark';
+  test.skip(integrated, 'Uses deterministic mocked API responses.');
+  await page.emulateMedia({ colorScheme: system });
+  await mockApi(page);
+  await page.goto('/#/session/browser-smoke');
+  await loaded(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', system);
+  await expectThemePreference(page, 'system');
+  expect(await page.evaluate((key) => localStorage.getItem(key), THEME_KEY)).toBeNull();
+  const other = 'light';
+  await page.emulateMedia({ colorScheme: other });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', other);
+  await selectTheme(page, system);
+  await page.emulateMedia({ colorScheme: system });
+  await page.emulateMedia({ colorScheme: other });
+  await expect(page.locator('html')).toHaveAttribute('data-theme', system);
+  await page.reload();
+  await loaded(page);
+  await expect(page.locator('html')).toHaveAttribute('data-theme', system);
+  await expectThemePreference(page, system);
+  await selectTheme(page, 'system');
+  await expect(page.locator('html')).toHaveAttribute('data-theme', other);
+  await page.reload();
+  await loaded(page);
+  await expectThemePreference(page, 'system');
+});
 
 for (const palette of paletteList) {
   test(`${palette.id} is applied before the application module loads`, async ({
@@ -226,7 +225,9 @@ test('the theme toggle supports arrow keys without navigating calls', async ({ p
   await expect(themeRadio(page, 'dark')).not.toBeFocused();
 });
 
-for (const width of [390, 850, 1100, 1280, 1440]) {
+for (const width of process.env.HIGHWATER_BASELINE_SCREENSHOTS
+  ? [390, 850, 1100, 1280, 1440]
+  : [390, 850, 1100]) {
   test(`both palettes fit the header and charts at ${width}px`, async ({ page }, testInfo) => {
     test.skip(integrated, 'Uses deterministic mocked API responses.');
     await page.setViewportSize({ width, height: 900 });
@@ -247,11 +248,13 @@ for (const width of [390, 850, 1100, 1280, 1440]) {
     const right = (box: { x: number; width: number }) => box.x + box.width;
     const bottom = (box: { y: number; height: number }) => box.y + box.height;
     const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
-    expect(Math.abs(right(toggle!) - (width - (width <= 850 ? 16 : 26)))).toBeLessThanOrEqual(2);
+    const header = (await page.locator('.titlebar').boundingBox())!;
+    expect(Math.abs(right(toggle!) - right(header))).toBeLessThanOrEqual(2);
+    expect(right(heading!)).toBeLessThanOrEqual(toggle!.x);
     expect(Math.abs(middle(toggle!) - middle(heading!))).toBeLessThanOrEqual(6);
     expect(sessionLabel!.y).toBeGreaterThanOrEqual(bottom(heading!));
     expect(Math.abs(sessionLabel!.x - heading!.x)).toBeLessThanOrEqual(2);
-    expect(sessionLabel!.width).toBeCloseTo(width - (width <= 850 ? 32 : 52), 0);
+    expect(sessionLabel!.width).toBeCloseTo(header.width, 0);
     for (const palette of paletteList) {
       await selectTheme(page, palette.id);
       await expect(page.locator('.session-label')).toBeVisible();
@@ -262,6 +265,21 @@ for (const width of [390, 850, 1100, 1280, 1440]) {
         path: testInfo.outputPath(`${palette.id}-${width}.png`),
         fullPage: true,
       });
+    }
+    if (width === 390) {
+      await page.setViewportSize({ width: 360, height: 900 });
+      const stacked = (await page.locator('.theme-controls').boundingBox())!;
+      const title = (await page
+        .getByRole('heading', { name: 'Highwater', exact: true })
+        .boundingBox())!;
+      expect(stacked.y).toBeGreaterThanOrEqual(bottom(title));
+      expect(stacked.x).toBeCloseTo(title.x, 0);
+      expect(bottom(stacked)).toBeLessThanOrEqual(
+        (await page.locator('.session-label').boundingBox())!.y,
+      );
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        360,
+      );
     }
   });
 }

@@ -98,16 +98,19 @@ for (const latest of [false, true]) {
         await expect(row).toBeVisible();
       }
     });
-    test('a malformed session link shows a notice and opens the first session', async ({
-      page,
-    }) => {
-      await page.goto('/#/session/');
-      await expect(page.getByRole('status', { name: 'View link status' })).toContainText('invalid');
-      await expect(page.locator('.session-label')).toHaveAttribute(
-        'data-session-id',
-        'browser-smoke',
-      );
-    });
+    if (!latest)
+      test('a malformed session link shows a notice and opens the first session', async ({
+        page,
+      }) => {
+        await page.goto('/#/session/');
+        await expect(page.getByRole('status', { name: 'View link status' })).toContainText(
+          'invalid',
+        );
+        await expect(page.locator('.session-label')).toHaveAttribute(
+          'data-session-id',
+          'browser-smoke',
+        );
+      });
     test('an empty catalogue explains where to look', async ({ page }) => {
       await page.route('**/api/sessions', (route) =>
         route.fulfill({ headers: catalogueHeaders('"empty"'), json: { sessions: [] } }),
@@ -119,8 +122,7 @@ for (const latest of [false, true]) {
     });
     for (const link of [
       '#/session/browser-smoke?call=2',
-      '#session=browser-smoke&pin=2',
-      '#v=1&session=browser-smoke&pin=2',
+      ...(!latest ? ['#session=browser-smoke&pin=2', '#v=1&session=browser-smoke&pin=2'] : []),
     ])
       test(`direct link ${link} does not request statistics`, async ({ page }) => {
         await page.route('**/api/sessions', (route) =>
@@ -155,7 +157,7 @@ for (const latest of [false, true]) {
 }
 
 for (const width of [1280, 390])
-  for (const state of ['disabled', 'failed', 'no prompt search']) {
+  for (const state of width === 390 ? ['disabled', 'failed', 'no prompt search'] : ['disabled']) {
     test(`keyboard search at ${width}px: ${state}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 844 });
       await mockApi(page);

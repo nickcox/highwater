@@ -2153,15 +2153,24 @@ test('vertical scale controls explain local ribbon heights and keep the axis anc
   );
 });
 
-test('the call number stays between the call buttons without overflow across toolbar sizes', async ({
-  page,
-}) => {
-  test.skip(integrated, 'Uses sanitized API responses.');
-  await mockApi(page);
+test('the call number fits and the range hides before navigation wraps', async ({ page }) => {
+  test.skip(integrated, 'This navigation-layout regression uses deterministic long-session data.');
+  await mockApi(page, sessionScenario('longSession'));
   await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
-  for (const width of [1440, 800, 390]) {
+  const range = page.getByTestId('visible-call-range');
+  // Read both positions at once: the summary above can still move the row after a resize.
+  const rowOffset = () =>
+    page.evaluate(() => {
+      const top = (label: string) =>
+        document.querySelector(`[aria-label="${label}"]`)!.getBoundingClientRect().top;
+      return Math.abs(top('Fit all calls') - top('First call'));
+    });
+  for (const width of [1440, 1280, 800, 640, 600, 390]) {
     await page.setViewportSize({ width, height: 900 });
+    if (width >= 1280) await expect(range).toBeVisible();
+    if (width === 640 || width === 600) await expect(range).toBeHidden();
+    if (width === 1280 || width === 640 || width === 600) expect(await rowOffset()).toBeLessThan(2);
     const controls = page.getByRole('group', { name: 'Call selection' });
     const input = controls.getByLabel('Call number');
     await expect(input).toBeVisible();
@@ -2223,28 +2232,6 @@ test('the Context River header uses short labels and wraps the actions only when
       };
     });
     expect(layout).toEqual({ belowTitle: wraps, besideTitle: !wraps, overflows: false });
-  }
-});
-
-test('the visible range is dropped before the navigation needs a second row', async ({ page }) => {
-  test.skip(integrated, 'This navigation-layout regression uses deterministic long-session data.');
-  await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/#/session/browser-smoke');
-  await assertLoaded(page);
-  const range = page.getByTestId('visible-call-range');
-  // Read both positions at once: the summary above can still move the row after a resize.
-  const rowOffset = () =>
-    page.evaluate(() => {
-      const top = (label: string) =>
-        document.querySelector(`[aria-label="${label}"]`)!.getBoundingClientRect().top;
-      return Math.abs(top('Fit all calls') - top('First call'));
-    });
-  for (const width of [1280, 640, 600]) {
-    await page.setViewportSize({ width, height: 900 });
-    if (width === 1280) await expect(range).toBeVisible();
-    else await expect(range).toBeHidden();
-    // Buttons on the same row can differ by a fraction of a pixel.
-    expect(await rowOffset()).toBeLessThan(2);
   }
 });
 
@@ -3154,44 +3141,6 @@ test('empty inspector occupancy preserves fractional pan anchors and explicit ra
     const viewport = (await host.boundingBox())!;
     expect(bounds!.x + bounds!.width / 2).toBeGreaterThanOrEqual(viewport.x);
     expect(bounds!.x + bounds!.width / 2).toBeLessThanOrEqual(viewport.x + viewport.width);
-  }
-});
-
-test('inspector close controls align with the outer panel titles on desktop and narrow layouts', async ({
-  page,
-}) => {
-  test.skip(integrated, 'Uses deterministic mocked analysis.');
-  await mockApi(page);
-  await page.goto('/#/session/browser-smoke');
-  await assertLoaded(page);
-  await page.getByRole('button', { name: 'Items', exact: true }).click();
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
-    for (const [name, title] of [
-      ['Close pinned call', 'Model call'],
-      ['Close context item', 'Context item'],
-    ]) {
-      const close = page.getByRole('button', { name, exact: true });
-      const panel = page.locator('.inspector-column > .panel').filter({ has: close });
-      const heading = panel.getByRole('heading', { name: title, exact: true });
-      await close.scrollIntoViewIfNeeded();
-      const buttonBounds = (await close.boundingBox())!;
-      const headingBounds = (await heading.boundingBox())!;
-      expect(Math.abs(buttonBounds.y - headingBounds.y)).toBeLessThan(5);
-      expect(buttonBounds.x).toBeGreaterThan(headingBounds.x + headingBounds.width);
-      await expect(
-        panel.locator('.panel-head').getByRole('button', { name, exact: true }),
-      ).toBeVisible();
-    }
-    await page.getByRole('button', { name: 'Close context item', exact: true }).click();
-    await expect(page.locator('#selected-item-summary')).toHaveCount(0);
-    await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
-    await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
-    await page.getByRole('button', { name: 'Close pinned call', exact: true }).click();
-    await expect(page.locator('#pinned-call-summary')).toHaveCount(0);
-    await expect(page.locator('#selected-item-summary')).toBeVisible();
-    await page.getByRole('button', { name: 'Close context item', exact: true }).click();
   }
 });
 

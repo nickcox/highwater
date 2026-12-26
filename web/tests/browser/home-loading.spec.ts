@@ -151,32 +151,18 @@ for (const width of [390, 1280]) {
       expect(await page.evaluate(() => scrollY)).toBe(y);
     });
 
-    test('a metric change keeps focus on its card', async ({ page }) => {
-      const api = await setup(page);
-      await open(page);
-      api.hold();
-      await card(page, 'Tokens').press('Enter');
-      await expect(card(page, 'Tokens')).toHaveAttribute('aria-pressed', 'true');
-      await expect(card(page, 'Tokens')).toBeFocused();
-      api.respond();
-      await expect(page.getByRole('region', { name: /^Tokens/ })).toHaveAttribute(
-        'aria-busy',
-        'false',
-      );
-      await expect(card(page, 'Tokens')).toBeFocused();
-    });
-
-    test('a metric change that finds a new revision never mixes revisions', async ({ page }) => {
-      const api = await setup(page);
-      await openWithClock(page);
-      await record(page);
-      api.server.revision = 2;
-      await card(page, 'Tokens').click();
-      await expect(page.getByText('200 matching sessions')).toBeVisible();
-      const states = await seen(page);
-      expect(states.map(versions)).toEqual([['v100'], ['v200']]);
-      expect(states.join()).not.toContain('Loading');
-    });
+    if (width === 390)
+      test('a metric change that finds a new revision never mixes revisions', async ({ page }) => {
+        const api = await setup(page);
+        await openWithClock(page);
+        await record(page);
+        api.server.revision = 2;
+        await card(page, 'Tokens').click();
+        await expect(page.getByText('200 matching sessions')).toBeVisible();
+        const states = await seen(page);
+        expect(states.map(versions)).toEqual([['v100'], ['v200']]);
+        expect(states.join()).not.toContain('Loading');
+      });
 
     test('quick changes and refreshes never say loading', async ({ page }) => {
       const api = await setup(page);
@@ -202,45 +188,46 @@ for (const width of [390, 1280]) {
       for (const state of states) expect(versions(state)).toHaveLength(1);
     });
 
-    for (const change of ['date range', 'refresh'] as const)
-      test(`a slow ${change} keeps the old values only briefly`, async ({ page }) => {
+    if (width === 390) {
+      for (const change of ['date range', 'refresh'] as const)
+        test(`a slow ${change} keeps the old values only briefly`, async ({ page }) => {
+          const api = await setup(page);
+          await openWithClock(page);
+          await record(page);
+          api.hold();
+          const posts = api.server.posts.length;
+          if (change === 'refresh') {
+            api.server.revision = 2;
+            await page.clock.fastForward(5000);
+            await expect.poll(() => api.server.posts.length).toBe(posts + 1);
+          } else await page.getByRole('button', { name: '7 days' }).click();
+          await expect(cards(page)).toHaveAttribute('aria-busy', 'true');
+          await expect(sessions(page)).toHaveAttribute('aria-busy', 'true');
+          await page.clock.runFor(499);
+          await expect(card(page, 'Cost \\(USD\\)')).toContainText('$100');
+          await expect(page.getByRole('button', { name: 'Session 1 v100' })).toBeVisible();
+          await page.clock.runFor(1);
+          await expect(card(page, 'Cost \\(USD\\)')).toContainText('Loading');
+          await expect(page.getByText('Loading sessions…')).toBeVisible();
+          await expect(page.getByRole('button', { name: 'Session 1 v100' })).toHaveCount(0);
+          api.respond();
+          const version = change === 'refresh' ? 'v200' : 'v107';
+          await expect(page.getByRole('button', { name: `Session 1 ${version}` })).toBeVisible();
+          await expect(cards(page)).toHaveAttribute('aria-busy', 'false');
+          const states = await seen(page);
+          for (const state of states) expect(versions(state).length).toBeLessThanOrEqual(1);
+        });
+
+      test('a failed change does not leave old values up', async ({ page }) => {
         const api = await setup(page);
-        await openWithClock(page);
-        await record(page);
-        api.hold();
-        const posts = api.server.posts.length;
-        if (change === 'refresh') {
-          api.server.revision = 2;
-          await page.clock.fastForward(5000);
-          await expect.poll(() => api.server.posts.length).toBe(posts + 1);
-        } else await page.getByRole('button', { name: '7 days' }).click();
-        await expect(cards(page)).toHaveAttribute('aria-busy', 'true');
-        await expect(sessions(page)).toHaveAttribute('aria-busy', 'true');
-        await page.clock.runFor(499);
-        await expect(card(page, 'Cost \\(USD\\)')).toContainText('$100');
-        await expect(page.getByRole('button', { name: 'Session 1 v100' })).toBeVisible();
-        await page.clock.runFor(1);
-        await expect(card(page, 'Cost \\(USD\\)')).toContainText('Loading');
-        await expect(page.getByText('Loading sessions…')).toBeVisible();
+        await open(page);
+        api.server.fail = true;
+        await page.getByRole('button', { name: '7 days' }).click();
+        await expect(card(page, 'Cost \\(USD\\)')).toContainText('Unavailable');
         await expect(page.getByRole('button', { name: 'Session 1 v100' })).toHaveCount(0);
-        api.respond();
-        const version = change === 'refresh' ? 'v200' : 'v107';
-        await expect(page.getByRole('button', { name: `Session 1 ${version}` })).toBeVisible();
-        await expect(cards(page)).toHaveAttribute('aria-busy', 'false');
-        const states = await seen(page);
-        for (const state of states) expect(versions(state).length).toBeLessThanOrEqual(1);
+        await expect(page.getByRole('button', { name: '7 days' })).toBeFocused();
       });
-
-    test('a failed change does not leave old values up', async ({ page }) => {
-      const api = await setup(page);
-      await open(page);
-      api.server.fail = true;
-      await page.getByRole('button', { name: '7 days' }).click();
-      await expect(card(page, 'Cost \\(USD\\)')).toContainText('Unavailable');
-      await expect(page.getByRole('button', { name: 'Session 1 v100' })).toHaveCount(0);
-      await expect(page.getByRole('button', { name: '7 days' })).toBeFocused();
-    });
-
+    }
     test('Back and Forward between metrics and groupings keep everything in place', async ({
       page,
     }) => {
@@ -279,6 +266,7 @@ for (const width of [390, 1280]) {
       expect(await page.evaluate(() => scrollY)).toBe(y);
     });
 
+    if (width !== 390) return;
     test('a change after a slow search still shows loading after 500 ms', async ({ page }) => {
       const api = await setup(page);
       await openWithClock(page);

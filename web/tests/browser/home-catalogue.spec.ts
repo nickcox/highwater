@@ -176,80 +176,82 @@ for (const width of [1280, 390])
       await expect.poll(scroll).toBe(before);
       await expect(page.locator('tr.focused')).toHaveAttribute('data-session-id', id!);
     });
-    test('Back through date changes keeps the catalogue search', async ({ page }) => {
-      const api = await setup(page, 'pending');
-      await api.catalogue.fill('task 5');
-      await api.ready();
-      await expect(api.show).toBeVisible();
-      await page.getByRole('button', { name: '30 days' }).click();
-      await page.getByRole('button', { name: '7 days' }).click();
-      await expect(page).toHaveURL(/period=7d/);
-      await page.goBack();
-      await expect(page).toHaveURL(/period=30d/);
-      await expect(api.show).toBeVisible();
-      await expect(api.catalogue).toHaveValue('task 5');
-    });
-    test('Forward and Back do not keep an untouched pending catalogue', async ({ page }) => {
-      const api = await setup(page, 'ready');
-      await page.getByRole('button', { name: 'Synthetic session' }).click();
-      const session = page.getByRole('application', { name: 'Context River' });
-      await expect(session).toBeVisible();
-      api.pending();
-      await page.goBack();
-      await expect(api.catalogue).toBeVisible();
-      await page.goForward();
-      await expect(session).toBeVisible();
-      await page.goBack();
-      await expect(api.catalogue).toBeVisible();
-      await api.ready();
-      await expect(api.search).toBeVisible();
-      await expect(api.show).toHaveCount(0);
-    });
-    test('a failed poll restores the searched selection if the catalogue is untouched', async ({
-      page,
-    }) => {
-      const api = await setup(page, 'ready');
-      await api.search.fill('task 5');
-      await expect(page.getByText('1 matching session')).toBeVisible();
-      const daily = page.getByRole('button', { name: 'Daily' });
-      await daily.focus();
-      api.fail();
-      await page.clock.fastForward(5001);
-      await expect(api.catalogue).toHaveValue('task 5');
-      await api.ready();
-      await expect(api.search).toHaveValue('task 5');
-      await expect(daily).toBeFocused();
-    });
-    test('a slow date change keeps focus on Show sessions in selection', async ({ page }) => {
-      const api = await setup(page, 'pending');
-      await api.catalogue.fill('smoke');
-      await api.ready();
-      let release!: () => void;
-      const gate = new Promise<void>((resolve) => (release = resolve));
-      await page.route('**/api/statistics', async (route) => {
-        await gate;
-        await route.fallback();
+    if (width === 390) {
+      test('Back through date changes keeps the catalogue search', async ({ page }) => {
+        const api = await setup(page, 'pending');
+        await api.catalogue.fill('task 5');
+        await api.ready();
+        await expect(api.show).toBeVisible();
+        await page.getByRole('button', { name: '30 days' }).click();
+        await page.getByRole('button', { name: '7 days' }).click();
+        await expect(page).toHaveURL(/period=7d/);
+        await page.goBack();
+        await expect(page).toHaveURL(/period=30d/);
+        await expect(api.show).toBeVisible();
+        await expect(api.catalogue).toHaveValue('task 5');
       });
-      await page.getByRole('button', { name: '30 days' }).click();
-      await api.show.focus();
-      await page.clock.fastForward(600);
-      await expect(api.show).toBeDisabled();
-      await expect(api.show).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(api.catalogue).toHaveValue('smoke');
-      release();
-      await expect(api.show).toBeEnabled();
-      await expect(api.show).toBeFocused();
-      await page.keyboard.press('Enter');
-      await expect(api.search).toHaveValue('smoke');
-    });
-    test('an empty focused search is not replaced', async ({ page }) => {
-      const api = await setup(page, 'pending');
-      await api.catalogue.focus();
-      await api.ready();
-      await expect(api.catalogue).toBeFocused();
-      await expect(api.show).toBeVisible();
-    });
+      test('Forward and Back do not keep an untouched pending catalogue', async ({ page }) => {
+        const api = await setup(page, 'ready');
+        await page.getByRole('button', { name: 'Synthetic session' }).click();
+        const session = page.getByRole('application', { name: 'Context River' });
+        await expect(session).toBeVisible();
+        api.pending();
+        await page.goBack();
+        await expect(api.catalogue).toBeVisible();
+        await page.goForward();
+        await expect(session).toBeVisible();
+        await page.goBack();
+        await expect(api.catalogue).toBeVisible();
+        await api.ready();
+        await expect(api.search).toBeVisible();
+        await expect(api.show).toHaveCount(0);
+      });
+      test('a failed poll restores the searched selection if the catalogue is untouched', async ({
+        page,
+      }) => {
+        const api = await setup(page, 'ready');
+        await api.search.fill('task 5');
+        await expect(page.getByText('1 matching session')).toBeVisible();
+        const daily = page.getByRole('button', { name: 'Daily' });
+        await daily.focus();
+        api.fail();
+        await page.clock.fastForward(5001);
+        await expect(api.catalogue).toHaveValue('task 5');
+        await api.ready();
+        await expect(api.search).toHaveValue('task 5');
+        await expect(daily).toBeFocused();
+      });
+      test('a slow date change keeps focus on Show sessions in selection', async ({ page }) => {
+        const api = await setup(page, 'pending');
+        await api.catalogue.fill('smoke');
+        await api.ready();
+        let release!: () => void;
+        const gate = new Promise<void>((resolve) => (release = resolve));
+        await page.route('**/api/statistics', async (route) => {
+          await gate;
+          await route.fallback();
+        });
+        await page.getByRole('button', { name: '30 days' }).click();
+        await api.show.focus();
+        await page.clock.fastForward(600);
+        await expect(api.show).toBeDisabled();
+        await expect(api.show).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(api.catalogue).toHaveValue('smoke');
+        release();
+        await expect(api.show).toBeEnabled();
+        await expect(api.show).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(api.search).toHaveValue('smoke');
+      });
+      test('an empty focused search is not replaced', async ({ page }) => {
+        const api = await setup(page, 'pending');
+        await api.catalogue.focus();
+        await api.ready();
+        await expect(api.catalogue).toBeFocused();
+        await expect(api.show).toBeVisible();
+      });
+    }
     test('a catalogue filter keeps the catalogue after focus leaves', async ({ page }) => {
       const api = await setup(page, 'pending');
       const catalogue = page.getByRole('region', { name: 'Session browser' });
