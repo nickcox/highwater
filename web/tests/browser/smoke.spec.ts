@@ -1520,6 +1520,9 @@ test('Session details trigger stays stationary when opening and closing at deskt
     await page.setViewportSize({ width, height: 1000 });
     await page.goto('/#/session/browser-smoke');
     await assertLoaded(page);
+    await expect(
+      page.locator(width === 390 ? '.compact-metrics' : '.primary-metrics'),
+    ).toBeVisible();
     const details = page.locator('#session-details');
     const trigger = page.locator('#session-details-summary');
     const before = (await trigger.boundingBox())!;
@@ -2299,6 +2302,7 @@ test('chart help opens within a narrow touch viewport without moving navigation'
     await touchPage.goto('/#/session/browser-smoke');
     await assertLoaded(touchPage);
 
+    await expect(touchPage.locator('.viewport-navigation.compact')).toBeVisible();
     const controls = touchPage.locator('.viewport-navigation .call-controls');
     const before = await controls.boundingBox();
     const trigger = touchPage.getByRole('button', { name: 'Chart help' });

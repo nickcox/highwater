@@ -285,6 +285,8 @@
   let disposed = false;
   onMount(() => {
     if (keyboardScope === 'window') window.addEventListener('keydown', handleWindowKey);
+    // Choose the initial layout before the first paint, not on the observer's next frame.
+    measureWidth(appRoot.clientWidth);
     const widthObserver =
       typeof ResizeObserver === 'undefined'
         ? null

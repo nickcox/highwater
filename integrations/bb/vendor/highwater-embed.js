@@ -13366,7 +13366,7 @@ function tP(e, t) {
 	});
 	let Te = !1;
 	bf(() => {
-		l() === "window" && window.addEventListener("keydown", Et);
+		l() === "window" && window.addEventListener("keydown", Et), j(E.clientWidth);
 		let e = typeof ResizeObserver > "u" ? null : new ResizeObserver(([e]) => {
 			let t = e.contentRect.width;
 			requestAnimationFrame(() => {
