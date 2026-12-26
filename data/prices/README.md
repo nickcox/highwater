@@ -46,7 +46,7 @@ An initial symlink inherits the target's history, including amendments, for call
 
 ## Updating
 
-Embedded inputs: models.dev `0ace32995e9e` and model-prices `dd82c7704edb`.
+Embedded inputs: models.dev `33d60d7edc22` and model-prices `5a0a7c9a9a3a`.
 
 Use a trusted checkout at the clean base commit, not a previous refresh branch. Prepare the [development dependencies](../../docs/development.md#requirements), including cached locked Rust dependencies and `scripts/npm-install.sh web`, before going offline. Use Python 3.12 or newer. Supply ordinary full SHA-1 clones with `.git` directories (no checkout needed), and independently record the full commit IDs from models.dev `dev` and model-prices. Neither clone's HEAD, configuration nor working files select the data. The command copies Git objects, checks their integrity and reads the pinned histories without fetching, running upstream code or using a local price catalogue.
 

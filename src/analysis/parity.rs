@@ -66,7 +66,7 @@ fn transitions_borrow_shared_ids_in_context_order() {
 fn fixture_outputs_match_pinned_digest() {
     assert_eq!(
         fixture_digest(),
-        "cf53a548714c34d40e0fcbbce4b553f41ae0fb0555f8ae78ae7afd24c70982c7"
+        "0dd5efa30840555114d28c9f42a00065c147505629e2f1693b05bebc8ea2d4c1"
     );
 }
 
