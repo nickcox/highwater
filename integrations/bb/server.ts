@@ -167,7 +167,10 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
   bb.rpc.register(rpcContract, {
     async threadLabels({ threadIds }) {
       const labels: Record<string, string> = {};
-      const ids = [...new Set(threadIds)];
+      // bb rejects the entire resolveMentions batch if any ID fails this pattern.
+      const ids = [...new Set(threadIds)].filter((id) =>
+        /^thr_[23456789abcdefghijkmnpqrstuvwxyz]{10}$/.test(id),
+      );
       for (let start = 0; start < ids.length; start += 100) {
         const resolved = await bb.sdk.threads.resolveMentions({
           threadIds: ids.slice(start, start + 100),

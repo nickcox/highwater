@@ -655,15 +655,55 @@ describe('summary, settings and signals', () => {
 it('batches thread labels and leaves unresolved IDs out', async () => {
   const resolveMentions = vi.fn(async ({ threadIds }: { threadIds: string[] }) =>
     threadIds
-      .filter((id) => id !== 'thr_missing')
+      .filter((id) => id !== 'thr_zzzzzzzzzz')
       .map((threadId) => ({ threadId, label: 'Worker', projectId: 'proj_test' })),
   );
   const host = setup({ sdk: { threads: { resolveMentions } } });
-  const ids = [...Array.from({ length: 205 }, (_, i) => `thr_worker${i}`), 'thr_missing'];
+  const ids = [
+    ...Array.from(
+      { length: 205 },
+      (_, i) => `thr_abcdef${(2222 + i).toString().replaceAll('0', 'a').replaceAll('1', 'b')}`,
+    ),
+    'thr_zzzzzzzzzz',
+  ];
   const result = await host.harness.behavior.callRpc('threadLabels', { threadIds: ids });
   expect(resolveMentions.mock.calls.map(([args]) => args.threadIds.length)).toEqual([100, 100, 6]);
   expect(Object.keys(result as Record<string, string>)).toHaveLength(205);
+});
+
+it.each(['thr_abc123', 'thr_abc-def', 'thr_abc_def', 'thr_abcdefghi0'])(
+  'loads valid titles alongside %s',
+  async (invalid) => {
+    const valid = 'thr_23456789ab';
+    const resolveMentions = vi.fn(async ({ threadIds }: { threadIds: string[] }) => {
+      if (threadIds.includes(invalid)) throw new Error('HTTP 400: invalid thread ID');
+      return [{ threadId: valid, label: 'Worker', projectId: 'proj_test' }];
+    });
+    const host = setup({ sdk: { threads: { resolveMentions } } });
+    await expect(
+      host.harness.behavior.callRpc('threadLabels', { threadIds: [invalid, valid] }),
+    ).resolves.toEqual({ [valid]: 'Worker' });
+    expect(resolveMentions).toHaveBeenCalledWith({ threadIds: [valid] });
+  },
+);
+
+it('does not ask bb for titles if every ID is invalid', async () => {
+  const resolveMentions = vi.fn(async () => []);
+  const host = setup({ sdk: { threads: { resolveMentions } } });
   await expect(
-    host.harness.behavior.callRpc('threadLabels', { threadIds: ['../bad'] }),
-  ).rejects.toThrow();
+    host.harness.behavior.callRpc('threadLabels', {
+      threadIds: ['thr_abc123', 'thr_abc-def', '../bad'],
+    }),
+  ).resolves.toEqual({});
+  expect(resolveMentions).not.toHaveBeenCalled();
+});
+
+it('reports failures when bb cannot resolve titles', async () => {
+  const resolveMentions = vi.fn(async () => {
+    throw new Error('bb unavailable');
+  });
+  const host = setup({ sdk: { threads: { resolveMentions } } });
+  await expect(
+    host.harness.behavior.callRpc('threadLabels', { threadIds: ['thr_23456789ab'] }),
+  ).rejects.toThrow('bb unavailable');
 });

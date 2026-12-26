@@ -1,7 +1,6 @@
 import { defineRpcContract } from '@get-bb/plugin-sdk';
 import { z } from 'zod';
 import {
-  threadIdSchema,
   itemContentInputSchema,
   itemContentPageSchema,
   summarySchema,
@@ -51,7 +50,7 @@ const analysisPiece = z.string().max(4 * Math.ceil(MAX_PIECE_BYTES / 3));
 
 export const rpcContract = defineRpcContract({
   threadLabels: {
-    input: z.object({ threadIds: z.array(threadIdSchema) }).strict(),
+    input: z.object({ threadIds: z.array(z.string()) }).strict(),
     output: z.record(z.string(), z.string()),
   },
   threadSummary: { input: threadRequestSchema, output: threadSummaryResultSchema },
