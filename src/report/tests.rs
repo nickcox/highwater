@@ -1040,6 +1040,17 @@ fn cache_misses_are_classed_by_the_pause_before_them() {
 }
 
 #[test]
+fn standalone_usage_input_is_not_fixed_overhead() {
+    let input = br#"{"type":"usage","id":"w","kind":"cache_warm","model":"one","usage":{"input":50000}}
+{"type":"usage","id":"x","parentId":"w","kind":"extension_check","model":"two","usage":{"input":50000}}"#;
+    let session = crate::pi::parse(&mut &input[..]).unwrap();
+    let analysis = crate::analysis::analyze(session, CONFIG).unwrap();
+    assert_eq!(analysis.context_items.len(), 2);
+    let costs = vec![ItemCost::default(); analysis.context_items.len()];
+    assert!(fixed_overhead(&analysis, &costs, &[]).parts.is_empty());
+}
+
+#[test]
 fn fixed_overhead_is_what_a_session_sends_before_any_work() {
     let (mut analysis, compaction, other) = fixture_sessions()
         .into_iter()
@@ -2343,6 +2354,82 @@ fn starter_totals_sum_sessions_before_rounding() {
     assert_eq!(json["user"]["calls"], 7);
     assert_eq!(json["user"]["usd"], 3.0001);
     assert!(json["heartbeat"]["usd"].is_null());
+}
+
+#[test]
+fn extension_usage_preserves_elapsed_time_and_the_break_between_turns() {
+    let input = br#"{"type":"message","id":"u","timestamp":"2026-09-15T00:00:00Z","message":{"role":"user","content":"One"}}
+{"type":"message","id":"a","parentId":"u","timestamp":"2026-09-15T00:00:01Z","message":{"role":"assistant","stopReason":"stop"}}
+{"type":"usage","id":"x","parentId":"a","timestamp":"2026-09-15T00:00:06Z","kind":"extension_check","usage":{"input":10}}
+{"type":"message","id":"v","parentId":"x","timestamp":"2026-09-15T00:09:59Z","message":{"role":"user","content":"Two"}}
+{"type":"message","id":"b","parentId":"v","timestamp":"2026-09-15T00:10:00Z","message":{"role":"assistant","stopReason":"stop"}}"#;
+    let session = crate::pi::parse(&mut &input[..]).unwrap();
+    let analysis = crate::analysis::analyze(session, CONFIG).unwrap();
+    let turns = turn_summaries(&analysis, &report_turns(&analysis));
+    assert_eq!(turns[1].break_seconds, Some(599));
+    let stats = serde_json::to_value(analysis.user_turn_stats).unwrap();
+    assert_eq!(stats["elapsedMs"]["count"], 2);
+}
+
+#[test]
+fn cache_warming_counts_towards_turn_cost_but_does_not_shorten_a_break() {
+    let sessions = fixture_sessions();
+    let (session, normalized, mut analysis) = sessions
+        .iter()
+        .find_map(|session| {
+            let (normalized, analysis) = analyse(session.source_locator(), CONFIG).ok()?;
+            (analysis.model_calls.len() >= 3).then_some((session, normalized, analysis))
+        })
+        .unwrap();
+    analysis.model_calls.truncate(3);
+    analysis.context_items.clear();
+    analysis.compactions.clear();
+    analysis.turns.clear();
+    for (i, call) in analysis.model_calls.iter_mut().enumerate() {
+        call.stop_reason = Some("stop".into());
+        call.usage.cache_write = Some(0);
+        call.usage.cache_write_1h = None;
+        call.timing.recorded_at_ms = Some([0, 590_000, 600_000][i]);
+        call.timing.started_at_ms = None;
+        call.cost_assessment.amount = Some([1.0, 0.01, 2.0][i]);
+        if i == 1 {
+            call.stop_reason = Some("cache-warm".into());
+            continue;
+        }
+        analysis.turns.push(
+            crate::domain::RecordedTurn {
+                first_call: i + 1,
+                last_call: i + 1,
+                prompt_is_typed: false,
+                prompt_item_id: None,
+                starter: Some("user".into()),
+                prompt: None,
+                duration_ms: Some(1000),
+                duration_estimated: true,
+                status: Some(crate::domain::TurnStatus::Completed),
+                combined_calls: false,
+            }
+            .into(),
+        );
+    }
+    let turns = turn_summaries(&analysis, &report_turns(&analysis));
+    assert_eq!(turns.len(), 2);
+    assert_eq!(turns[0].usd, Some(1.01));
+    assert_eq!(turns[1].break_seconds, Some(600));
+    let stats = serde_json::to_value(super::statistics::user_turn_stats(&analysis)).unwrap();
+    assert_eq!(stats["elapsedMs"]["count"], 2);
+    assert_eq!(stats["calls"]["average"], 1.5);
+    analysis.model_calls[2].reported_prompt_tokens = Some(100_000);
+    analysis.model_calls[2].usage.cache_write = Some(90_000);
+    let rewrites = super::figures::rewrites(&analysis);
+    assert_eq!(rewrites.calls, 1);
+    assert_eq!(rewrites.after_expiry, 0);
+    let report = session_report(session, &normalized, &analysis, &Thresholds::default(), 10);
+    let json = serde_json::to_value(report).unwrap();
+    assert_eq!(
+        json["cacheWarmingCalls"],
+        serde_json::json!({"calls":1,"usd":0.01})
+    );
 }
 
 #[test]

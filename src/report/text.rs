@@ -211,6 +211,14 @@ fn write_session(
     if session.user_turns > 0 {
         facts.push(plural(session.user_turns, "user turn"));
     }
+    let warming = session.cache_warming_calls;
+    if warming.calls > 0 {
+        let mut label = plural(warming.calls, "cache warming call");
+        if let Some(amount) = warming.usd {
+            label.push_str(&format!(" ({})", usd(amount)));
+        }
+        facts.push(label);
+    }
     if session.compactions > 0 {
         let calls = session.compaction_calls;
         facts.push(match calls.usd {

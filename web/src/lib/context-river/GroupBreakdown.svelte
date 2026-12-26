@@ -6,6 +6,7 @@
     memberLabels,
     memberCount,
     callIndex,
+    callUsage = '',
     onClose,
     onShowItems,
   }: {
@@ -14,6 +15,7 @@
     memberLabels: string[];
     memberCount: number;
     callIndex: number | null;
+    callUsage?: string;
     onClose: () => void;
     onShowItems: () => void;
   } = $props();
@@ -95,7 +97,9 @@
   </div>
   <p>
     {memberCount}
-    {memberCount === 1 ? 'member' : 'members'}{callIndex === null ? '' : ` at call ${callIndex}`}.
+    {memberCount === 1 ? 'member' : 'members'}{callIndex === null
+      ? ''
+      : ` at call ${callIndex}${callUsage}`}.
   </p>
   <ul>
     {#each memberLabels as label}<li>{label}</li>{/each}

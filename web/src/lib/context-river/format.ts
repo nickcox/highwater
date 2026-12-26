@@ -1,4 +1,10 @@
-import type { PresenceRange } from '../types';
+import type { ModelCall, PresenceRange } from '../types';
+
+export function usageLabel(call: ModelCall | null | undefined): string {
+  const reason = call?.stopReason;
+  if (reason === 'cache-warm') return ' · Cache warming';
+  return reason?.startsWith('usage:') ? ` · ${reason.slice(6)}` : '';
+}
 
 const compact = new Intl.NumberFormat(undefined, { notation: 'compact', maximumFractionDigits: 1 });
 const integer = new Intl.NumberFormat();

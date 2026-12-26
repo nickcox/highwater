@@ -676,6 +676,271 @@ fn suffixes(session: &NormalizedSession, index: usize) -> Vec<String> {
         .collect()
 }
 
+fn warm(id: &str, parent: &str) -> Value {
+    serde_json::json!({"type":"usage","id":id,"parentId":parent,"timestamp":"2026-09-15T00:05:00Z",
+        "kind":"cache_warm","provider":"anthropic","model":"claude-opus-5-6",
+        "usage":{"input":2,"cacheRead":30,"cacheWrite":0,"output":1,"cost":{"total":0.01}}})
+}
+
+#[test]
+fn warming_repeats_the_request_without_consuming_the_reply_or_tools() {
+    use serde_json::json;
+    let mut entries = vec![
+        timed_message(
+            "u",
+            None,
+            "00:00:00",
+            json!({"role":"user","content":"Read"}),
+        ),
+        timed_message(
+            "a",
+            Some("u"),
+            "00:00:02",
+            json!({"role":"assistant","stopReason":"toolUse","provider":"anthropic","api":"anthropic-messages","model":"claude-opus-5.6","responseModel":"claude-opus-5-6","content":[{"type":"toolCall","id":"t","name":"read","arguments":{}}]}),
+        ),
+        warm("w", "a"),
+    ];
+    let pending = parse_records(&entries);
+    assert_eq!(pending.turns[0].status, Some(TurnStatus::Unfinished));
+    assert_eq!(pending.turns[0].duration_ms, Some(2000));
+    assert_eq!(
+        pending.last_activity_ms,
+        pending.model_calls[0].timestamps.recorded_at_ms
+    );
+    entries.extend([
+        message_record(
+            "r",
+            Some("w"),
+            json!({"role":"toolResult","toolCallId":"t","toolName":"read","content":"ok"}),
+        ),
+        warm("w2", "r"),
+        timed_message(
+            "b",
+            Some("w2"),
+            "00:06:00",
+            json!({"role":"assistant","content":"Done","stopReason":"stop"}),
+        ),
+    ]);
+    let s = parse_records(&entries);
+    assert_eq!(s.turns[0].last_call, 4);
+    assert_eq!(s.turns[0].duration_ms, Some(360000));
+    assert_eq!(s.model_calls[0].tool_calls_after[0].id, "t");
+    for n in [2, 3] {
+        let call = &s.model_calls[n - 1];
+        assert_eq!(call.stop_reason.as_deref(), Some("cache-warm"));
+        assert_eq!(call.target.model.as_deref(), Some("claude-opus-5.6"));
+        assert_eq!(call.target.api.as_deref(), Some("anthropic-messages"));
+        assert_eq!(call.reported_usage.cost.total, Some(0.01));
+        assert!(call.tool_calls_after.is_empty());
+        assert_eq!(suffixes(&s, n), ["u"]);
+    }
+    assert_eq!(suffixes(&s, 4), ["u", "a", "r"]);
+    for id in ["a", "r"] {
+        let item = s
+            .context_items
+            .iter()
+            .find(|item| item.source_record_id.as_deref() == Some(id))
+            .unwrap();
+        assert_eq!(item.presence[0].start_call, 4);
+        if id == "a" {
+            assert_eq!(
+                item.source_record_id.as_deref(),
+                Some(s.model_calls[0].source_record_id.as_str())
+            );
+        } else {
+            assert_eq!(
+                item.source_tool_call_id.as_deref(),
+                Some(s.model_calls[0].tool_calls_after[0].id.as_str())
+            );
+        }
+    }
+}
+
+#[test]
+fn trailing_warmups_do_not_move_the_end_of_a_turn() {
+    use serde_json::json;
+    for count in [1, 3] {
+        let mut entries = vec![
+            timed_message("u", None, "00:00:00", json!({"role":"user","content":"Hi"})),
+            timed_message(
+                "a",
+                Some("u"),
+                "00:00:02",
+                json!({"role":"assistant","content":"Hello","stopReason":"stop","provider":"anthropic","api":"anthropic-messages","model":"other"}),
+            ),
+        ];
+        let mut parent = "a".to_owned();
+        for n in 0..count {
+            let id = format!("w{n}");
+            entries.push(warm(&id, &parent));
+            parent = id;
+        }
+        entries.extend([
+            timed_message(
+                "next",
+                Some(&parent),
+                "00:10:00",
+                json!({"role":"user","content":"Again"}),
+            ),
+            timed_message(
+                "b",
+                Some("next"),
+                "00:10:03",
+                json!({"role":"assistant","stopReason":"stop"}),
+            ),
+        ]);
+        let s = parse_records(&entries);
+        assert_eq!(s.turns.len(), 2);
+        assert_eq!(s.turns[0].last_call, 1);
+        assert_eq!(s.turns[0].duration_ms, Some(2000));
+        assert_eq!(s.turns[1].first_call, count + 2);
+        assert_eq!(
+            s.model_calls[1].target.model.as_deref(),
+            Some("claude-opus-5-6")
+        );
+        assert_eq!(s.model_calls[1].target.api, None);
+        assert_eq!(suffixes(&s, count + 1), ["u"]);
+        assert_eq!(suffixes(&s, count + 2), ["u", "a", "next"]);
+    }
+}
+
+#[test]
+fn appended_messages_do_not_change_the_request_pi_repeats() {
+    use serde_json::json;
+    let s = parse_records(&[
+        message_record("u", None, json!({"role":"user","content":"Hello"})),
+        message_record(
+            "a",
+            Some("u"),
+            json!({"role":"assistant","content":"Hi","stopReason":"stop","provider":"anthropic","api":"anthropic-messages","model":"claude-opus-5.6","responseModel":"claude-opus-5-6"}),
+        ),
+        message_record(
+            "cmd",
+            Some("a"),
+            json!({"role":"bashExecution","command":"pwd"}),
+        ),
+        json!({"type":"custom_message","id":"custom","parentId":"cmd","content":"Extra"}),
+        message_record(
+            "sys",
+            Some("custom"),
+            json!({"role":"system","content":"New instructions"}),
+        ),
+        timed_message(
+            "next",
+            Some("sys"),
+            "00:04:00",
+            json!({"role":"user","content":"Again"}),
+        ),
+        warm("w", "next"),
+        timed_message(
+            "b",
+            Some("w"),
+            "00:06:00",
+            json!({"role":"assistant","stopReason":"stop"}),
+        ),
+        json!({"type":"branch_summary","id":"summary","parentId":"b","summary":"Earlier work"}),
+        warm("after", "summary"),
+    ]);
+    assert_eq!(suffixes(&s, 2), ["u"]);
+    assert_eq!(
+        s.model_calls[1].target.model.as_deref(),
+        Some("claude-opus-5.6")
+    );
+    assert_eq!(
+        s.model_calls[1].target.api.as_deref(),
+        Some("anthropic-messages")
+    );
+    assert_eq!(s.turns.len(), 2);
+    assert_eq!(s.turns[0].last_call, 1);
+    assert_eq!((s.turns[1].first_call, s.turns[1].last_call), (3, 3));
+    assert!(suffixes(&s, 3).ends_with(&["cmd".into(), "custom".into(), "next".into()]));
+    assert_eq!(suffixes(&s, 4), ["input"]);
+}
+
+#[test]
+fn usage_kind_labels_are_clean_bounded_and_never_empty() {
+    use serde_json::json;
+    let mut long = warm("x", "u");
+    long["kind"] = json!(format!("  check\n\u{202e}{}", "a".repeat(3000)));
+    let mut blank = warm("y", "x");
+    blank["kind"] = json!("\n\u{202e}");
+    let s = parse_records(&[
+        message_record("u", None, json!({"role":"user","content":"Hi"})),
+        long,
+        blank,
+    ]);
+    let reason = s.model_calls[0].stop_reason.as_deref().unwrap();
+    assert!(reason.starts_with("usage:check a"));
+    assert!(reason.ends_with('…'));
+    assert_eq!(reason.chars().count(), "usage:".len() + 160);
+    assert_eq!(
+        s.model_calls[1].stop_reason.as_deref(),
+        Some("usage:Other usage")
+    );
+}
+
+#[test]
+fn compaction_invalidates_the_repeated_request() {
+    use serde_json::json;
+    let s = parse_records(&[
+        message_record("u", None, json!({"role":"user","content":"Hello"})),
+        message_record(
+            "a",
+            Some("u"),
+            json!({"role":"assistant","stopReason":"stop"}),
+        ),
+        warm("before", "a"),
+        json!({"type":"compaction","id":"c","parentId":"before","summary":"Short"}),
+        warm("after", "c"),
+        message_record(
+            "b",
+            Some("after"),
+            json!({"role":"assistant","stopReason":"stop"}),
+        ),
+    ]);
+    assert_eq!(suffixes(&s, 2), ["u"]);
+    assert_eq!(suffixes(&s, 3), ["input"]);
+    assert_eq!(s.model_calls[3].context_item_ids.len(), 1);
+    assert_eq!(
+        s.model_calls[3].context_item_ids[0].as_ref(),
+        s.compactions[0].summary_item_id
+    );
+}
+
+#[test]
+fn usage_counts_only_valid_entries_on_the_forks_own_branch() {
+    use serde_json::json;
+    let mut inherited = warm("old", "u");
+    inherited["timestamp"] = json!("2026-09-15T00:00:01Z");
+    let mut other = warm("other", "own");
+    other["kind"] = json!("extension");
+    let mut bad = warm("bad", "other");
+    bad["usage"]["input"] = json!("oops");
+    let s = parse_records(&[
+        json!({"type":"session","id":"fork","parentSession":"parent.jsonl","timestamp":"2026-09-15T00:01:00Z"}),
+        timed_message("u", None, "00:00:00", json!({"role":"user","content":"Hi"})),
+        inherited,
+        warm("abandoned", "old"),
+        warm("own", "old"),
+        other,
+        bad,
+        json!({"type":"usage","id":"missing","parentId":"bad","kind":"cache_warm"}),
+    ]);
+    assert_eq!(s.model_calls.len(), 2);
+    assert_eq!(s.model_calls[0].source_record_id, "own");
+    assert_eq!(
+        s.model_calls[1].stop_reason.as_deref(),
+        Some("usage:extension")
+    );
+    assert_eq!(s.model_calls[1].target.api, None);
+    assert!(s.turns.is_empty());
+    assert_eq!(s.context_items.len(), 2);
+    assert!(s
+        .context_items
+        .iter()
+        .all(|i| i.kind == ContextItemKind::UnrecordedContext));
+}
+
 #[test]
 fn historical_context_membership_and_branch_selection_are_exact() {
     let simple = fixture("simple");

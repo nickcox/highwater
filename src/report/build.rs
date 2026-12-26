@@ -1,12 +1,12 @@
 use super::{
     distinct, findings,
     shared::{
-        call_prices, compaction_call_ids, inherited, item_costs, report_turns, tool_runs,
-        turn_summaries, user_turns, ItemCost, CARRIED_AFTER_TURNS,
+        call_prices, compaction_call_ids, inherited, is_usage_call, item_costs, report_turns,
+        tool_runs, turn_summaries, user_turns, ItemCost, CARRIED_AFTER_TURNS,
     },
     types::{
-        CarriedContext, CompactionCalls, FamilyTotal, FindingCost, FixedOverhead, FixedPart,
-        KindTotal, Reconstruction, SessionCost, SessionReport, Thresholds, TokenStats, TokenTotals,
+        CallTotal, CarriedContext, FamilyTotal, FindingCost, FixedOverhead, FixedPart, KindTotal,
+        Reconstruction, SessionCost, SessionReport, Thresholds, TokenStats, TokenTotals,
         TokenTotalsCoverage, ToolRun, ToolTotal, UsdRange,
     },
 };
@@ -97,7 +97,21 @@ pub(super) fn session_report(
         peak_context_tokens: summary.peak_calculated_visible_tokens,
         failed_attempt_calls: summary.cost_summary.totals.failed_attempt_calls,
         compactions: analysis.compactions.len(),
-        compaction_calls: compaction_calls(analysis),
+        compaction_calls: {
+            let ids = compaction_call_ids(analysis);
+            call_total(
+                analysis
+                    .model_calls
+                    .iter()
+                    .filter(|call| ids.contains(&call.index)),
+            )
+        },
+        cache_warming_calls: call_total(
+            analysis
+                .model_calls
+                .iter()
+                .filter(|call| call.stop_reason.as_deref() == Some("cache-warm")),
+        ),
         user_turns: turns,
         turns: report_turns.len(),
         carried_context: carried,
@@ -233,10 +247,13 @@ pub(super) fn fixed_overhead(
         let at = item.first_model_call;
         match item.kind.as_str() {
             "system" | "toolDefinition" => true,
-            // A compaction call's input is the conversation it summarised, not overhead.
-            "unrecordedContext" if item.metadata.contains_key("compactionInput") => false,
+            // A whole unrecorded request is not evidence of fixed overhead.
             "unrecordedContext" => {
-                at == first.index || compactions.contains(&at) || model_changes.contains(&at)
+                !item.metadata.contains_key("compactionInput")
+                    && !is_usage_call(&calls[at - 1])
+                    && (at == first.index
+                        || compactions.contains(&at)
+                        || model_changes.contains(&at))
             }
             "customMessage" => {
                 at == first.index
@@ -415,19 +432,13 @@ fn tool_totals(analysis: &Analysis, costs: &[ItemCost], runs: &[ToolRun]) -> Vec
         .collect()
 }
 
-fn compaction_calls(analysis: &Analysis) -> CompactionCalls {
-    let ids = compaction_call_ids(analysis);
-    let calls: Vec<&ModelCall> = analysis
-        .model_calls
-        .iter()
-        .filter(|call| ids.contains(&call.index))
-        .collect();
-    let amounts: Vec<f64> = calls
-        .iter()
-        .filter_map(|call| call.cost_assessment.amount)
-        .collect();
-    CompactionCalls {
-        calls: calls.len(),
-        usd: (!amounts.is_empty()).then(|| amounts.iter().sum()),
+fn call_total<'a>(calls: impl Iterator<Item = &'a ModelCall>) -> CallTotal {
+    let mut total = CallTotal::default();
+    for call in calls {
+        total.calls += 1;
+        if let Some(usd) = call.cost_assessment.amount {
+            *total.usd.get_or_insert(0.0) += usd;
+        }
     }
+    total
 }

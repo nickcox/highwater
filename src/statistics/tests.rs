@@ -30,6 +30,34 @@ fn totals(calls: &[NormalizedModelCall], harness: Harness) -> Totals {
 }
 
 #[test]
+fn cache_warming_after_midnight_adds_usage_but_no_prompt() {
+    let midnight = Local.with_ymd_and_hms(2026, 6, 2, 0, 0, 0).unwrap();
+    let mut warm = call();
+    warm.stop_reason = Some("cache-warm".into());
+    warm.timestamps.recorded_at_ms = Some(midnight.timestamp_millis());
+    warm.timestamps.started_at_ms = None;
+    warm.reported_usage.input = Some(2);
+    warm.reported_usage.cache_read = Some(80);
+    warm.reported_usage.cache_write = Some(0);
+    warm.reported_usage.output = Some(1);
+    warm.reported_usage.cost.total = Some(0.01);
+    let daily = calculate(
+        Harness::Pi,
+        false,
+        Some(&[warm]),
+        Some([Some(midnight.timestamp_millis() - 1000)]),
+    );
+    let groups = daily.calls.unwrap();
+    assert_eq!(groups[0].date, Some(midnight.date_naive()));
+    assert_eq!(groups[0].totals.tokens.sums, Some((82, 1)));
+    assert_eq!(groups[0].totals.recorded.bounds, Some((0.01, 0.01)));
+    assert_eq!(
+        daily.prompts.unwrap().get(&Some(midnight.date_naive())),
+        None
+    );
+}
+
+#[test]
 fn monday_and_tuesday_keep_cost_cache_and_prompts_independent() {
     let monday = Local.with_ymd_and_hms(2026, 6, 1, 23, 58, 0).unwrap();
     let tuesday = monday + chrono::Duration::minutes(4);

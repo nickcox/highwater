@@ -12,7 +12,6 @@ pub(super) enum SelectedEntry {
         first_kept_position: Option<usize>,
         tokens_before: Option<u64>,
         usage: Option<Box<ReportedUsage>>,
-        recorded_at_ms: Option<i64>,
     },
     Ignored,
 }
@@ -44,6 +43,32 @@ fn context_item(
         serialized_size_bytes: entry.source_bytes,
         presence: Vec::new(),
     }
+}
+
+pub(super) fn standalone_usage(entry: &PiEntry) -> Option<ReportedUsage> {
+    let raw = &entry.value["usage"];
+    let mut measured = raw["cost"]["total"].is_number();
+    for key in [
+        "input",
+        "output",
+        "cacheRead",
+        "cacheWrite",
+        "cacheWrite1h",
+        "reasoning",
+        "totalTokens",
+    ] {
+        if !raw[key].is_null() {
+            raw[key].as_u64()?;
+            measured = true;
+        }
+    }
+    if !measured {
+        return None;
+    }
+    let usage = parse_usage(Some(raw)).ok()?;
+    let input =
+        usage.input.unwrap_or(0) + usage.cache_read.unwrap_or(0) + usage.cache_write.unwrap_or(0);
+    (input <= MAX_SAFE_JSON_INTEGER).then_some(usage)
 }
 
 pub(super) fn interpret(
@@ -90,13 +115,6 @@ pub(super) fn interpret(
                 .filter(|usage| usage.is_object())
                 .map(|_| parse_assistant_usage(&entry.value).map(Box::new))
                 .transpose()?,
-            recorded_at_ms: entry
-                .value
-                .get("timestamp")
-                .and_then(Value::as_str)
-                .and_then(|text| chrono::DateTime::parse_from_rfc3339(text).ok())
-                .map(|time| time.timestamp_millis())
-                .filter(|ms| ms.unsigned_abs() <= MAX_SAFE_JSON_INTEGER),
         });
     }
     if !matches!(

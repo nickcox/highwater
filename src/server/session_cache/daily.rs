@@ -2,7 +2,7 @@ use super::*;
 use crate::statistics::{CallSubtotal, Daily};
 use chrono::NaiveDate;
 
-const STATISTICS_VERSION: u32 = 2;
+const STATISTICS_VERSION: u32 = 3;
 const PROMPT_COUNT_VERSION: u32 = 1;
 
 // A single replacement covers both independent sets, including their availability.

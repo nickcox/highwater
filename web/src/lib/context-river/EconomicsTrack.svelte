@@ -4,7 +4,7 @@
   import { onDestroy, untrack } from 'svelte';
   import { createOverlayFocus } from './overlay-focus';
   import type { IndexedAnalysis } from '../types';
-  import { formatCostTick, formatInteger } from './format';
+  import { formatCostTick, formatInteger, usageLabel } from './format';
   import { comparisonPercent } from '../cache-share';
   import { costKindLabel, formatAssessedCost } from '../cost-assessment';
   import { formatVerticalTick, verticalScaleTicks } from './vertical-scale';
@@ -444,6 +444,7 @@
   function callReadout(callIndex: number): string {
     const call = indexed.callByIndex.get(callIndex);
     if (!call) return '';
+    const label = `Call ${callIndex}${usageLabel(call)}`;
     if (mode === 'cache') {
       const point = cachePointsByCall.get(callIndex);
       const costLabel =
@@ -453,7 +454,7 @@
       const pinnedLabel =
         pinnedCallIndex === callIndex && hoveredCallIndex !== callIndex ? ' · pinned' : '';
       if (!point || (point.status !== 'complete' && point.status !== 'zero')) {
-        return `Call ${callIndex}${pinnedLabel} · ${point?.note ?? 'Cache data unavailable'}${costLabel}`;
+        return `${label}${pinnedLabel} · ${point?.note ?? 'Cache data unavailable'}${costLabel}`;
       }
       const buckets = point.segments
         .map((segment) => `${segment.label} ${formatInteger(segment.value)}`)
@@ -467,11 +468,11 @@
           : ratio === null
             ? `cache-read share unavailable of ${formatInteger(promptTokens)} input tokens`
             : `cache-read share ${comparisonPercent(ratio)} of ${formatInteger(promptTokens)} input tokens`;
-      return `Call ${callIndex}${pinnedLabel} · ${buckets} · ${cacheView === 'share' ? `${share} · ` : ''}${ratioLabel}${costLabel}`;
+      return `${label}${pinnedLabel} · ${buckets} · ${cacheView === 'share' ? `${share} · ` : ''}${ratioLabel}${costLabel}`;
     }
     return call.costAssessment.amount === null
-      ? `Call ${callIndex} · cost unavailable`
-      : `Call ${callIndex} · Cost ${formatAssessedCost(call.costAssessment)} USD (${costKindLabel(call.costAssessment, indexed.analysis.session.source)})`;
+      ? `${label} · cost unavailable`
+      : `${label} · Cost ${formatAssessedCost(call.costAssessment)} USD (${costKindLabel(call.costAssessment, indexed.analysis.session.source)})`;
   }
 
   interface BarScale {
@@ -557,7 +558,7 @@
   ): string {
     const callIndex = bar.point.callIndex;
     const pinned = bar.showsPin && pinnedCallIndex === callIndex && hoveredCallIndex !== callIndex;
-    return `Call ${callIndex}${pinned ? ' · pinned' : ''}${bar.labelDetail}`;
+    return `Call ${callIndex}${usageLabel(indexed.callByIndex.get(callIndex))}${pinned ? ' · pinned' : ''}${bar.labelDetail}`;
   }
 
   function layoutCostMark(
@@ -571,15 +572,17 @@
     const yHigh = point.high === null ? null : yOf(point.high);
     const targetChange = targetChangesByCall.get(point.callIndex)?.label;
     const targetLabel = targetChange ? ` · ${targetChange}.` : '';
-    const assessed = indexed.callByIndex.get(point.callIndex)?.costAssessment;
+    const call = indexed.callByIndex.get(point.callIndex);
+    const label = `Call ${point.callIndex}${usageLabel(call)}`;
+    const assessed = call?.costAssessment;
     const components =
       point.kind === 'recorded' ? ` · cost components ${point.componentStatus}` : '';
     const ariaLabel =
       (point.status === 'known' || point.status === 'zero') && assessed
-        ? `Call ${point.callIndex} · Cost ${formatAssessedCost(assessed)} USD (${costKindLabel(assessed, indexed.analysis.session.source)})${components}${targetLabel}`
+        ? `${label} · Cost ${formatAssessedCost(assessed)} USD (${costKindLabel(assessed, indexed.analysis.session.source)})${components}${targetLabel}`
         : point.status === 'partial'
-          ? `Call ${point.callIndex} · cost unavailable · some recorded cost components are present`
-          : `Call ${point.callIndex} · cost unavailable`;
+          ? `${label} · cost unavailable · some recorded cost components are present`
+          : `${label} · cost unavailable`;
     return { point, x, y, yHigh, ariaLabel };
   }
 

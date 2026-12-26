@@ -124,12 +124,19 @@ fn reconstruct_selected(
     let forked_at = header.and_then(|header| super::prompt::forked_at(&header.value));
     let mut state = ReconstructionState::new(id, working_directory, source, track_context);
     let mut last_activity_ms = None;
+    let mut repeated = None;
 
     for entry_index in &selected {
         let entry = &entries[*entry_index];
         let at = timestamp(entry);
-        state.record_timestamp(at.map(|at| at.timestamp_millis()));
         let inherited = forked_at.is_some_and(|forked_at| at.is_some_and(|at| at < forked_at));
+        if entry.kind == "usage" {
+            if !inherited {
+                state.apply_usage(entry, repeated);
+            }
+            continue;
+        }
+        state.record_timestamp(at.map(|at| at.timestamp_millis()));
         if !inherited
             && matches!(
                 entry.kind.as_str(),
@@ -165,38 +172,42 @@ fn reconstruct_selected(
                     .filter(|tokens| has_thinking && *tokens > 0)
                     .zip(call.target.model.clone());
                 let response_id = item.id.clone();
+                let response_model = message(entry).and_then(|m| m["responseModel"].as_str());
+                repeated = Some((state.call_count(), response_model));
                 state.apply_message(item, Some(call));
                 if let Some((tokens, model)) = thinking {
                     state.apply_reported_thinking(&response_id, tokens, model);
                 }
             }
             interpret::SelectedEntry::Message(item) => {
+                if item.kind == ContextItemKind::BranchSummary {
+                    repeated = None;
+                }
                 if item.kind == ContextItemKind::UserMessage {
                     state.start_turn(&item, timestamp(&entries[*entry_index]));
                 }
                 state.apply_message(item, None);
             }
-            interpret::SelectedEntry::System(update) => {
-                state.apply_system(*update, &entries[*entry_index])
-            }
+            interpret::SelectedEntry::System(update) => state.apply_system(*update, entry),
             interpret::SelectedEntry::Compaction {
                 item,
                 first_kept_position,
                 tokens_before,
                 usage,
-                recorded_at_ms,
-            } => state.apply_compaction(
-                item,
-                state::CompactionRecord {
-                    first_kept_position,
-                    tokens_before,
-                    usage: usage.map(|usage| *usage),
-                    recorded_at_ms,
-                },
-                &branch_positions,
-                &entries[*entry_index],
-                !inherited,
-            ),
+            } => {
+                repeated = None;
+                state.apply_compaction(
+                    item,
+                    state::CompactionRecord {
+                        first_kept_position,
+                        tokens_before,
+                        usage: usage.map(|usage| *usage),
+                    },
+                    &branch_positions,
+                    &entries[*entry_index],
+                    !inherited,
+                )
+            }
             interpret::SelectedEntry::Ignored => {}
         }
     }

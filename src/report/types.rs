@@ -128,7 +128,8 @@ pub(crate) struct SessionReport {
     pub average_context_tokens: Option<u64>,
     pub compactions: usize,
     /// The compactions' own calls, where the harness records them.
-    pub compaction_calls: CompactionCalls,
+    pub compaction_calls: CallTotal,
+    pub cache_warming_calls: CallTotal,
     /// Turns started by the user, excluding harness-written messages.
     pub user_turns: usize,
     /// All turns, including those started by the harness.
@@ -402,7 +403,7 @@ pub(super) fn optional_fraction<S: Serializer>(
 /// These calls are already included in the session's call count and cost.
 #[derive(Debug, Clone, Copy, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct CompactionCalls {
+pub(crate) struct CallTotal {
     pub calls: usize,
     #[serde(serialize_with = "usd")]
     pub usd: Option<f64>,

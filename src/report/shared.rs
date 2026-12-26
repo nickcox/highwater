@@ -34,6 +34,12 @@ pub(super) fn marked_compaction_call(call: &ModelCall) -> Option<usize> {
     .then_some(call.index)
 }
 
+pub(super) fn is_usage_call(call: &ModelCall) -> bool {
+    call.stop_reason
+        .as_deref()
+        .is_some_and(|reason| reason == "cache-warm" || reason.starts_with("usage:"))
+}
+
 // Without a start timestamp, the interval also includes this call's generation time.
 pub(super) fn pause_ms(previous: &ModelCall, call: &ModelCall) -> Option<i64> {
     let end = previous.timing.recorded_at_ms?;
@@ -213,10 +219,11 @@ pub(super) fn turn_summaries(analysis: &Analysis, turns: &[ReportTurn<'_>]) -> V
                 turn: index + 1,
                 first_call: turn.first_call,
                 last_call: turn.last_call,
-                break_seconds: turn
-                    .first_call
-                    .checked_sub(2)
-                    .and_then(|i| pause_ms(&analysis.model_calls[i], &calls[0]))
+                break_seconds: analysis.model_calls[..turn.first_call - 1]
+                    .iter()
+                    .rev()
+                    .find(|call| !is_usage_call(call))
+                    .and_then(|previous| pause_ms(previous, &calls[0]))
                     .map(|ms| ms / 1000),
                 first_prompt_tokens: calls[0].reported_prompt_tokens,
                 last_prompt_tokens: calls.last().unwrap().reported_prompt_tokens,

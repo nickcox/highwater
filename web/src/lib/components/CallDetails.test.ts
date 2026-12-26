@@ -125,6 +125,27 @@ describe('CallDetails transition metrics', () => {
     expect(screen.queryByText('Estimate basis')).toBeNull();
   });
 
+  it.each([
+    ['cache-warm', 'Cache warming'],
+    ['usage:extension_check', 'extension_check'],
+  ])('names %s beside the call number', (reason, label) => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    const call = indexed.analysis.modelCalls[1];
+    call.stopReason = reason;
+    render(CallDetails, { props: { call, indexed, pinned: true } });
+    expect(screen.getByRole('heading', { name: `Pinned call 2 · ${label}` })).toBeInTheDocument();
+  });
+
+  it('explains why Pi repeated the request', () => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    const call = indexed.analysis.modelCalls[1];
+    call.stopReason = 'cache-warm';
+    render(CallDetails, { props: { call, indexed, pinned: true } });
+    expect(
+      screen.getByText(/Pi repeated the previous request to keep the prompt cache from expiring/),
+    ).toBeInTheDocument();
+  });
+
   it("says when a call is a compaction's own call", () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const call = indexed.analysis.modelCalls[1];

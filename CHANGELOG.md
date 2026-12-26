@@ -8,6 +8,8 @@
 
 - The searchable session list on Home replaces the separate session picker. Select **Home** or the Highwater logo to return to the list.
 
+- Highwater now counts and labels Pi's cache warming requests. Call, token and cost totals go up for affected Pi sessions, including on Home. Prompt counts stay the same.
+
 - Highwater can analyse a session file while the agent is still writing to it. The bb plugin keeps the last figures visible if a refresh fails and retries temporary failures.
 
 ## 1.1.0 – 2026-12-20

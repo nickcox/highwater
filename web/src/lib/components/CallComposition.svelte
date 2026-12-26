@@ -8,7 +8,7 @@
   import type { IndexedAnalysis } from '../types';
   import { itemColor, textColorOn } from '../context-river/colors';
   import { activePalette } from '../theme/controller';
-  import { formatMetric, formatPercent } from '../context-river/format';
+  import { formatMetric, formatPercent, usageLabel } from '../context-river/format';
   import CopyButton from './CopyButton.svelte';
   import {
     createCompositionProjectionCache,
@@ -129,7 +129,7 @@
   let scopeHeading = $derived(
     scope === 'atCall'
       ? call
-        ? `Context composition · Call ${call.index}`
+        ? `Context composition · Call ${call.index}${usageLabel(call)}`
         : 'Context composition · No call selected'
       : projection?.scopeEndCallIndex === null || projection?.scopeEndCallIndex === undefined
         ? 'Cumulative context usage · Whole session'

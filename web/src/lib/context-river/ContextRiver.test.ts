@@ -1026,6 +1026,26 @@ describe('ContextRiver continuous viewport integration', () => {
     expect(handlers.onEmptyClick).not.toHaveBeenCalled();
   });
 
+  it('marks each cache warming call even when the axis omits its number', async () => {
+    const indexed = longAnalysis(160);
+    for (const index of [12, 38, 39, 40]) indexed.callByIndex.get(index)!.stopReason = 'cache-warm';
+    const view = render(ContextRiver, { props: { indexed, pinnedCallIndex: 38, ...callbacks() } });
+    await waitFor(() =>
+      expect(view.container.querySelector('.call-target[data-call-index="39"]')).toBeNull(),
+    );
+    const marks = view.container.querySelectorAll('.river-overlay .warming-mark');
+    expect([...marks].map((mark) => mark.getAttribute('data-call-index'))).toEqual([
+      '12',
+      '38',
+      '39',
+      '40',
+    ]);
+    expect(view.getByText('Cache warming')).toBeInTheDocument();
+    expect(
+      view.getByRole('button', { name: 'Pin model call 38 · Cache warming' }),
+    ).toBeInTheDocument();
+  });
+
   it('prioritizes a pinned turn label and prevents x-axis label collisions', async () => {
     const indexed = longAnalysis(160);
     const handlers = callbacks();

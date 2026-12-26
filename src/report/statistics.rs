@@ -1,5 +1,5 @@
 use super::{
-    shared::report_turns,
+    shared::{is_usage_call, report_turns},
     types::{optional_fraction, usd, SessionReport},
 };
 use crate::{api::Analysis, domain::TurnStatus};
@@ -90,7 +90,13 @@ pub(crate) fn user_turn_stats(analysis: &Analysis) -> UserTurnStats {
         }
         if let Some((ms, estimated)) = turn
             .recorded
-            .filter(|r| r.last_call == turn.last_call && r.status == Some(TurnStatus::Completed))
+            .filter(|r| {
+                r.status == Some(TurnStatus::Completed)
+                    && r.last_call <= turn.last_call
+                    && analysis.model_calls[r.last_call..turn.last_call]
+                        .iter()
+                        .all(is_usage_call)
+            })
             .and_then(|r| Some((r.duration_ms?, r.duration_estimated)))
         {
             elapsed.push(ms as f64, turn.first_call);

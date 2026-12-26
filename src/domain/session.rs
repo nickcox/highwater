@@ -313,6 +313,18 @@ impl NormalizedContextItem {
         source_record_id: Option<String>,
         usage: &ReportedUsage,
     ) -> Self {
+        let mut item = Self::unrecorded_input(id, source_record_id, usage);
+        item.label = "Compaction input · not recorded".into();
+        item.metadata
+            .insert("compactionInput".into(), "true".into());
+        item
+    }
+
+    pub(crate) fn unrecorded_input(
+        id: String,
+        source_record_id: Option<String>,
+        usage: &ReportedUsage,
+    ) -> Self {
         let tokens = usage.input.map(|input| {
             input
                 .saturating_add(usage.cache_read.unwrap_or(0))
@@ -321,10 +333,10 @@ impl NormalizedContextItem {
         Self {
             id: id.into(),
             kind: ContextItemKind::UnrecordedContext,
-            label: "Compaction input · not recorded".into(),
+            label: "Unrecorded request context".into(),
             source_record_id,
             source_tool_call_id: None,
-            metadata: BTreeMap::from([("compactionInput".into(), "true".into())]),
+            metadata: BTreeMap::new(),
             serialized_size_bytes: 0,
             payload: match tokens {
                 Some(tokens) => TokenizationPayload::UnrecordedContext {

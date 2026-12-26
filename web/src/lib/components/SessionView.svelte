@@ -686,7 +686,7 @@
       if (keyboardScope === 'root' && target.closest('.call-target')) {
         void tick().then(() =>
           appRoot
-            .querySelector<SVGElement>(`.call-target[aria-label="Pin model call ${callIndex}"]`)
+            .querySelector<SVGElement>(`.call-target[data-call-index="${callIndex}"]`)
             ?.focus({ preventScroll: true }),
         );
       }

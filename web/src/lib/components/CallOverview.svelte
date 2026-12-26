@@ -8,7 +8,7 @@
   import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { formatAssessedCost } from '../cost-assessment';
   import { projectCallComposition, rankCompositionItems } from '../composition';
-  import { formatInteger, formatMetric, formatPercent } from '../context-river/format';
+  import { formatInteger, formatMetric, formatPercent, usageLabel } from '../context-river/format';
   import { callChanges, largestFirst } from './item-contribution';
   import { summariseTools } from './tool-summary';
 
@@ -71,7 +71,9 @@
 <section class="panel call-overview" aria-labelledby="call-overview-heading">
   <div class="heading">
     <h2 id="call-overview-heading">
-      {call ? (following ? 'Latest call' : `Call ${call.index}`) : 'Latest call'}
+      {call && (!following || usageLabel(call))
+        ? `${following ? 'Latest call' : 'Call'} ${call.index}${usageLabel(call)}`
+        : 'Latest call'}
     </h2>
     {#if call}
       <span class="model">

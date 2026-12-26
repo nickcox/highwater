@@ -55,6 +55,7 @@
     formatCost,
     formatInteger,
     formatMetric,
+    usageLabel,
     formatPercent,
   } from '../context-river/format';
 
@@ -231,7 +232,7 @@
       <div>
         <h3 id="pinned-call-summary" tabindex="-1">
           {pinned ? 'Pinned call' : 'Call'}
-          {call.index}
+          {call.index}{usageLabel(call)}
         </h3>
         <span>{call.provider ?? 'Unknown provider'} / {call.model ?? 'Unknown model'}</span>
         {#if call.retried}<span class="retry-note">
@@ -251,6 +252,8 @@
           {#if call.stopReason === 'web-search-aggregate'}<small>
               The total of several requests: this response ran web searches, so it is not compared
               with the context.
+            </small>{:else if call.stopReason === 'cache-warm'}<small>
+              Pi repeated the previous request to keep the prompt cache from expiring.
             </small>{:else if compactionCall}<small>
               The compaction's own call, which wrote the summary that replaced the context.
             </small>{:else if call.stopReason === 'compaction-aggregate'}<small>
@@ -855,6 +858,7 @@
   }
   header h3 {
     margin: 0;
+    overflow-wrap: anywhere;
     color: var(--text);
     font-size: var(--text-lg);
   }

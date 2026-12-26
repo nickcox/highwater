@@ -9,7 +9,6 @@ pub(super) struct CompactionRecord {
     pub first_kept_position: Option<usize>,
     pub tokens_before: Option<u64>,
     pub usage: Option<ReportedUsage>,
-    pub recorded_at_ms: Option<i64>,
 }
 
 fn insert_item(
@@ -24,6 +23,16 @@ fn insert_item(
     item_indices.insert(item.id.clone(), index);
     items.push(item);
     index
+}
+
+fn is_background_call(call: &NormalizedModelCall) -> bool {
+    matches!(
+        call.stop_reason.as_deref(),
+        Some("compaction-call" | "cache-warm")
+    ) || call
+        .stop_reason
+        .as_deref()
+        .is_some_and(|reason| reason.starts_with("usage:"))
 }
 
 struct TurnStart {
@@ -97,6 +106,10 @@ impl ReconstructionState {
         });
     }
 
+    pub(super) fn call_count(&self) -> usize {
+        self.calls.len()
+    }
+
     pub(super) fn record_timestamp(&mut self, at: Option<i64>) {
         if let Some(turn) = self.pending_turn.as_mut() {
             turn.latest_at_ms = at.or(turn.latest_at_ms);
@@ -107,11 +120,11 @@ impl ReconstructionState {
         let Some(turn) = self.pending_turn.take() else {
             return;
         };
-        // A compaction after the last reply is not part of that reply's turn.
+        // Only an assistant response can end the turn.
         let Some(last) = self.calls[turn.first_call - 1..]
             .iter()
             .rev()
-            .find(|call| call.stop_reason.as_deref() != Some("compaction-call"))
+            .find(|call| !is_background_call(call))
         else {
             return;
         };
@@ -283,7 +296,6 @@ impl ReconstructionState {
             first_kept_position,
             tokens_before,
             usage,
-            recorded_at_ms,
         } = record;
         let record_id = item
             .source_record_id
@@ -292,7 +304,7 @@ impl ReconstructionState {
         let usage = usage.filter(|_| own);
         if !self.track_context {
             if let Some(usage) = usage {
-                self.push_compaction_call(&[], usage, recorded_at_ms, &record_id);
+                self.push_compaction_call(&[], usage, entry);
             }
             return;
         }
@@ -344,7 +356,7 @@ impl ReconstructionState {
                         &usage,
                     ),
                 );
-                Some(self.push_compaction_call(&[input], usage, recorded_at_ms, &record_id))
+                Some(self.push_compaction_call(&[input], usage, entry))
             }
             None => None,
         };
@@ -373,33 +385,117 @@ impl ReconstructionState {
         });
     }
 
+    pub(super) fn apply_usage(&mut self, entry: &PiEntry, repeated: Option<(usize, Option<&str>)>) {
+        let value = &entry.value;
+        let Some(kind) = value["kind"].as_str() else {
+            return;
+        };
+        let Some(usage) = interpret::standalone_usage(entry) else {
+            return;
+        };
+        let warm = kind == "cache_warm";
+        let mut target = ModelTarget {
+            provider: value["provider"].as_str().map(str::to_owned),
+            model: value["model"].as_str().map(str::to_owned),
+            api: None,
+        };
+        let mut known = false;
+        let mut members = Vec::new();
+        if let Some((position, response_model)) = repeated.filter(|_| warm) {
+            let original = &self.calls[position];
+            if target.provider.is_some()
+                && target.provider == original.target.provider
+                && target.model.as_deref().is_some_and(|model| {
+                    Some(model) == response_model || Some(model) == original.target.model.as_deref()
+                })
+            {
+                target = original.target.clone();
+            }
+            known = original.tool_loadout_known;
+            members.extend(
+                original
+                    .context_item_ids
+                    .iter()
+                    .map(|id| self.item_indices[id]),
+            );
+        } else if self.track_context {
+            let item = NormalizedContextItem::unrecorded_input(
+                format!("pi:{}:usage:{}:input", self.id, entry.id),
+                Some(entry.id.clone()),
+                &usage,
+            );
+            members.push(insert_item(&mut self.items, &mut self.item_indices, item));
+        }
+        let reason = if warm {
+            "cache-warm".to_owned()
+        } else {
+            let label = bounded_label(kind);
+            let label = if label.is_empty() {
+                "Other usage"
+            } else {
+                &label
+            };
+            format!("usage:{label}")
+        };
+        let index = self.push_background_call(&members, usage, entry, target, reason, known);
+        if let Some(turn) = self
+            .pending_turn
+            .as_mut()
+            .filter(|turn| turn.first_call == index)
+        {
+            turn.first_call += 1;
+        }
+    }
+
     fn push_compaction_call(
         &mut self,
         members: &[ItemIndex],
         usage: ReportedUsage,
-        recorded_at_ms: Option<i64>,
-        record_id: &str,
+        entry: &PiEntry,
+    ) -> usize {
+        let target = self
+            .calls
+            .iter()
+            .rev()
+            .find(|call| !is_background_call(call))
+            .map(|call| call.target.clone())
+            .unwrap_or_default();
+        self.push_background_call(
+            members,
+            usage,
+            entry,
+            target,
+            "compaction-call".into(),
+            false,
+        )
+    }
+
+    fn push_background_call(
+        &mut self,
+        members: &[ItemIndex],
+        usage: ReportedUsage,
+        entry: &PiEntry,
+        target: ModelTarget,
+        reason: String,
+        tool_loadout_known: bool,
     ) -> usize {
         let index = self.calls.len() + 1;
         for member in members {
             self.items[member.0].extend_presence(index);
         }
-        let target = self
-            .calls
-            .last()
-            .map(|call| call.target.clone())
-            .unwrap_or_default();
         self.calls.push(NormalizedModelCall {
             retried: false,
-            tool_loadout_known: false,
+            tool_loadout_known,
             index,
-            source_record_id: record_id.to_owned(),
+            source_record_id: entry.id.clone(),
             target,
             reported_usage: usage,
-            stop_reason: Some("compaction-call".into()),
+            stop_reason: Some(reason),
             timestamps: CallTimestamps {
                 started_at_ms: None,
-                recorded_at_ms,
+                recorded_at_ms: timestamp(entry)
+                    .map(|at| at.timestamp_millis())
+                    .filter(|ms| ms.unsigned_abs() <= MAX_SAFE_JSON_INTEGER),
             },
             context_item_ids: members
                 .iter()

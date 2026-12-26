@@ -31,13 +31,14 @@ Each line is one entry with a `type`. Entries other than the header have an `id`
 | `message` | `message.role` is `user`, `assistant`, `toolResult` (or `tool`), `system` or `toolDefinition`. An assistant message has `content` blocks (text, thinking, tool calls with `id`, `name` and `arguments`), `provider`, `model`, `api`, `stopReason`, `timestamp`, `usage` and `cost`. A tool result has `toolCallId`, `toolName`, `content` and `isError`. |
 | `custom_message`, `branch_summary` | Context added by extensions, and the summary Pi writes when a session moves to another branch. |
 | `compaction` | `summary`, `tokensBefore`, `firstKeptEntryId`, and usually `usage`, the usage and cost of the call that wrote the summary. |
+| `usage` | A request with its own `kind`, `provider`, `model`, timestamp and usage counters. |
 | Others | Ignored for context, including entries with a `type` of `command`. |
 
 ## How Highwater reads a session
 
 - **Branch.** Every entry is checked first: duplicate IDs, cycles and missing parents fail the session, including on branches that are not shown. The active branch ends at the last-written entry that has no children, and is followed back through `parentId` to the root.
 - **Calls.** Each assistant message on the branch is one model call. Its context is every context item before it on the branch.
-- **Turns.** Highwater groups calls after a user entry and leaves trailing compaction calls outside the turn. The last non-compaction call's `stopReason` gives the outcome: `stop` is completed, `error` is failed and `aborted` is interrupted. Elapsed time is estimated from the user entry to that call when both timestamps are valid and in order.
+- **Turns.** Highwater groups calls after a user entry. Trailing compaction calls and all trailing `usage` requests, including cache warming, are outside the recorded turn. A `usage` request between a new user message and the first assistant call does not start or join that turn. The last assistant response's `stopReason` gives the outcome: `stop` is completed, `error` is failed and `aborted` is interrupted. Elapsed time is estimated from the user entry to that call when both timestamps are valid and in order.
 - **Context items.** User messages, assistant messages, tool results, agent-added context from extensions, branch summaries, and the system prompt and tool definitions (see below). A tool result is labelled from its tool call on the selected branch, for example **Write result · filename**.
 - **Compaction.** After a `compaction` entry the context is its summary, followed by the branch's entries from `firstKeptEntryId` onwards, which continue as retained items. Items before that point end at the last call before the compaction, and are drawn as the summary's sources. The compaction's rule is `keptFromEntry`.
 - **Compaction calls.** A `compaction` entry with `usage` (101 of 102 surveyed) records the call that wrote the summary. It becomes a call before the compaction, with the stop reason `compaction-call`, the previous call's model, and the entry's usage and cost. Pi does not record what it sent: on 95 local compaction calls, the removed items were a median of 2.3 times the call's input, so Pi sends them in a shortened form. The call's context is therefore one item, **Compaction input · not recorded**, sized by its reported input.
@@ -46,6 +47,10 @@ Each line is one entry with a `type`. Entries other than the header have an `id`
 - **Unfinished last line.** While Pi is still writing a session, its last line is skipped if it has no trailing newline and is not yet valid JSON. Every completed line must be valid.
 
 ## Usage, cost and timing
+
+Pi repeats the last request with a one-token output limit to keep the prompt cache from expiring. It records successful requests as `usage` entries with `kind: "cache_warm"`. Highwater reuses the assistant call's input, without its reply or any messages added since, even if a new user message has arrived. When the provider matches and the recorded model matches the assistant's `model` or `responseModel`, it also reuses the call's model, provider and API.
+
+If the original request is unavailable or a compaction or branch summary has replaced the earlier context, Highwater shows one unrecorded input item. It does the same for other `usage` kinds, which it labels with the recorded kind. Usage attached to tool results and branch summaries is not counted.
 
 Pi records each response's usage (`input`, `output`, `cacheRead`, `cacheWrite`, the one-hour part of cache writes, optional `reasoning`, `totalTokens`) and a cost per component. Output already includes reasoning. Pi calculates its cost from its own built-in rates, including for subscription logins such as `openai-codex`; see [cost assessment](../data-semantics.md#cost-assessment) for how Highwater uses it.
 

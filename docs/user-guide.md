@@ -121,6 +121,8 @@ Expand **Diagnostics** for usage and estimate coverage, token-turns, reconciliat
 
 Each band is a context item, drawn at its estimated size at every model call it was present for. Calls run left to right. In **Items** view, Highwater chooses a colour that no neighbouring band uses at any call whenever one of the ten colours is free. It favours colours that look distinct in both themes. Appending new items to the stack keeps existing colours, and an item that takes the place of an earlier one keeps that item's colour and place in the stack: a new version (see **Versions**), the Unrecorded request context measured again after a compaction or a change of model, and an attachment Claude Code sends again after a compaction.
 
+A diamond above the call numbers marks a request Pi made to keep the prompt cache from expiring. The diamond stays visible even when there is no room for the number.
+
 **Moving around.** Moving the pointer over the chart moves a crosshair to the nearest call. The toolbar shows the visible call range and has **Previous call** and **Next call** buttons, a **Call number** field, zoom controls and **Fit all**. Drag across an area to zoom to it, scroll sideways or Shift-drag to pan, and pinch or use a modifier key with the scroll wheel to zoom.
 
 - **← / →** step between calls, and so do **h / l** while the River has focus. Text fields, IME input, modifier shortcuts and tab lists keep their own keys, and Composition does not react to these shortcuts.

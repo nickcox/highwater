@@ -43,7 +43,7 @@
   } from './economics-track';
   import { clientXToViewBox, nearestCallIndex } from './hit-testing';
   import { nonOverlappingCallLabelPositions, turnTicksFit } from './axis-labels';
-  import { chartUnitLabel } from './format';
+  import { chartUnitLabel, usageLabel } from './format';
   import { describeCostBasis } from '../cost-basis';
   import { layoutCallColumns, layoutContextRiver } from './layout';
   import {
@@ -534,6 +534,10 @@
           Number.POSITIVE_INFINITY,
         ),
   );
+  let hasCacheWarming = $derived(
+    indexed.analysis.modelCalls.some((call) => call.stopReason === 'cache-warm'),
+  );
+  let warmingMarkWidth = $derived(Math.max(2, Math.min(8, minimumColumnSpacing * 0.85)));
   let callTargetStride = $derived(
     minimumColumnSpacing < condensedTargetSpacing
       ? Math.ceil(condensedTargetSpacing / Math.max(1, minimumColumnSpacing))
@@ -881,6 +885,10 @@
     host.scrollLeft =
       target ?? clampScrollLeft(host.scrollLeft, measuredScrollWidth(), measuredClientWidth());
     syncScaleViewportMetrics();
+  }
+
+  function callUsage(index: number | null): string {
+    return usageLabel(indexed.callByIndex.get(index ?? -1));
   }
 
   function anchorForCall(callIndex: number, offset: number): ViewportAnchor | null {
@@ -1877,6 +1885,15 @@
             />
           {/each}
           {#each river.columns as column, position (column.callIndex)}
+            {#if hasCacheWarming && indexed.callByIndex.get(column.callIndex)?.stopReason === 'cache-warm'}
+              <path
+                class="warming-mark"
+                data-call-index={column.callIndex}
+                aria-hidden="true"
+                transform={`translate(${column.x} ${height - margin.bottom + 15}) scale(${warmingMarkWidth / 8} 1)`}
+                d="M0 -5 4 0 0 5 -4 0Z"
+              />
+            {/if}
             {#if callLabelPositions.has(position)}
               <g
                 class="call-target"
@@ -1885,7 +1902,7 @@
                 class:pinned={pinnedCallIndex === column.callIndex}
                 role="button"
                 tabindex={column.callIndex === tabStopCallIndex ? 0 : -1}
-                aria-label={`Pin model call ${column.callIndex}`}
+                aria-label={`Pin model call ${column.callIndex}${callUsage(column.callIndex)}`}
                 onkeydown={(event) => pinFromKeyboard(event, column.callIndex)}
                 onclick={(event) => {
                   if (consumeSuppressedClick(event)) return;
@@ -1893,6 +1910,9 @@
                   onPinCall(column.callIndex);
                 }}
               >
+                {#if callUsage(column.callIndex)}<title>
+                    Call {column.callIndex}{callUsage(column.callIndex)}
+                  </title>{/if}
                 <rect x={column.x - 22} y={height - margin.bottom + 5} width="44" height="38" />
                 <text x={column.x} y={height - 17} text-anchor="middle">{column.callIndex}</text>
               </g>
@@ -2027,7 +2047,9 @@
           <strong>{kindGroupLabel(hoveredGroup.kind)}</strong>
           <span>
             {formatVerticalTick(hoveredGroup.total)}
-            {verticalAxisUnit} at call {hoveredGroup.callIndex ?? '—'}
+            {verticalAxisUnit} at call {hoveredGroup.callIndex ?? '—'}{callUsage(
+              hoveredGroup.callIndex,
+            )}
           </span>
           <span>
             {hoveredGroup.itemCount.toLocaleString()}
@@ -2049,37 +2071,46 @@
           {/each}
         </div>
       {/if}
-      {#if inputComparison.size > 0}
+      {#if inputComparison.size > 0 || hasCacheWarming}
         <div class="input-reference-legend" role="group" aria-label="Input reference legend">
-          <span><i class="input-reference-key"></i>Reported input</span>
-          {#if hasInputGap}<span>
-              <i class="input-gap-key"></i>Unreconciled input<InfoPopover
-                id="unreconciled-input-note"
-                label="About unreconciled input"
-              >
-                The reported input minus the content estimated in the River. It can include request
-                framing and estimation differences. It is not lost content, and it is not attributed
-                to cost.
-              </InfoPopover>
+          {#if hasCacheWarming}<span>
+              <svg width="8" height="10" aria-hidden="true">
+                <path class="warming-mark" d="M4 0 8 5 4 10 0 5Z" />
+              </svg>Cache warming
             </span>{/if}
-          {#if activeInputComparison}
-            <span class="input-comparison-readout">
-              Call {activeInputComparison.callIndex}: calculated context {formatVerticalTick(
-                activeInputComparison.reconstructed,
-              )} · reported {formatVerticalTick(activeInputComparison.reported)} · {#if activeInputComparison.reconstructed > activeInputComparison.reported}estimate
-                exceeds reported by ~{formatVerticalTick(
-                  activeInputComparison.reconstructed - activeInputComparison.reported,
-                )}{:else}unreconciled ~{formatVerticalTick(activeInputComparison.gap)}{/if} tokens
-            </span>
-          {:else if pinnedCallIndex !== null || hoveredCallIndex !== null}
-            <span class="input-comparison-readout">
-              Call {pinnedCallIndex ?? hoveredCallIndex}: input comparison unavailable
-            </span>
-          {:else}
-            <!-- Always shown, so hovering on and off the chart never moves what is below it. -->
-            <span class="input-comparison-readout">
-              Hover or pin a call to compare its estimated and reported input.
-            </span>
+          {#if inputComparison.size > 0}
+            <span><i class="input-reference-key"></i>Reported input</span>
+            {#if hasInputGap}<span>
+                <i class="input-gap-key"></i>Unreconciled input<InfoPopover
+                  id="unreconciled-input-note"
+                  label="About unreconciled input"
+                >
+                  The reported input minus the content estimated in the River. It can include
+                  request framing and estimation differences. It is not lost content, and it is not
+                  attributed to cost.
+                </InfoPopover>
+              </span>{/if}
+            {#if activeInputComparison}
+              <span class="input-comparison-readout">
+                Call {activeInputComparison.callIndex}{callUsage(activeInputComparison.callIndex)}:
+                calculated context {formatVerticalTick(activeInputComparison.reconstructed)} · reported
+                {formatVerticalTick(activeInputComparison.reported)} · {#if activeInputComparison.reconstructed > activeInputComparison.reported}estimate
+                  exceeds reported by ~{formatVerticalTick(
+                    activeInputComparison.reconstructed - activeInputComparison.reported,
+                  )}{:else}unreconciled ~{formatVerticalTick(activeInputComparison.gap)}{/if} tokens
+              </span>
+            {:else if pinnedCallIndex !== null || hoveredCallIndex !== null}
+              <span class="input-comparison-readout">
+                Call {pinnedCallIndex ?? hoveredCallIndex}{callUsage(
+                  pinnedCallIndex ?? hoveredCallIndex,
+                )}: input comparison unavailable
+              </span>
+            {:else}
+              <!-- Always shown, so hovering on and off the chart never moves what is below it. -->
+              <span class="input-comparison-readout">
+                Hover or pin a call to compare its estimated and reported input.
+              </span>
+            {/if}
           {/if}
         </div>
       {/if}
@@ -2122,6 +2153,7 @@
       memberLabels={groupMemberLabels}
       memberCount={groupBreakdown.memberIds.length}
       callIndex={groupBreakdown.callIndex}
+      callUsage={callUsage(groupBreakdown.callIndex)}
       onClose={() => closeGroupBreakdown()}
       onShowItems={revealGroupMembers}
     />
@@ -2325,6 +2357,14 @@
   .call-target {
     cursor: pointer;
     color: var(--secondary);
+  }
+  .input-reference-legend svg {
+    background: none;
+    border-radius: 0;
+  }
+  .warming-mark {
+    fill: var(--text-strong);
+    pointer-events: none;
   }
   .call-target rect {
     fill: transparent;
