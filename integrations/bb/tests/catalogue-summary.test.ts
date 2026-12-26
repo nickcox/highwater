@@ -27,6 +27,20 @@ const entries = [
   { id: 'claude-main', harness: 'claude-code', fileName: 'main.jsonl', parentReference: null },
 ];
 describe('catalogue', () => {
+  it('accepts session lists over 8 MiB and names the list above 64 MiB', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response({ sessions: entries, padding: ' '.repeat(8 * 1024 * 1024) }))
+      .mockResolvedValueOnce(
+        new Response('[]', { headers: { 'content-length': String(64 * 1024 * 1024 + 1) } }),
+      );
+    const catalogue = new SessionCatalogue(5000, fetcher);
+    await expect(catalogue.list(testServer())).resolves.toHaveLength(entries.length);
+    await expect(catalogue.list(testServer())).rejects.toMatchObject({
+      code: 'catalogueTooLarge',
+      message: expect.stringContaining('session list'),
+    });
+  });
   it('matches harness and sanitised filename, excludes children and chooses the newest duplicate', () => {
     expect(matchSession(entries, 'pi', 'name with spaces')).toBe('pi-new');
     expect(matchSession(entries, 'claude-code', 'main')).toBe('claude-main');

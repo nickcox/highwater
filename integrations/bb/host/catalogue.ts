@@ -85,7 +85,12 @@ export class SessionCatalogue {
           return cached.entries;
         }
         if (response.status !== 200) return highwaterError(response);
-        const body = await readBody(response, 8 * 1024 * 1024);
+        const body = await readBody(
+          response,
+          64 * 1024 * 1024,
+          () =>
+            new HostFailure(413, 'catalogueTooLarge', 'The Highwater session list exceeds 64 MiB.'),
+        );
         let input: unknown;
         try {
           input = JSON.parse(body.toString('utf8'));

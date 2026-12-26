@@ -49,10 +49,13 @@ export function waitFor<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T
 const connectionFailed = (cause: unknown) =>
   new HostFailure(502, 'connectionFailed', 'The connection to Highwater failed.', { cause });
 
-export async function readBody(response: Response, limit: number): Promise<Buffer> {
+export async function readBody(
+  response: Response,
+  limit: number,
+  tooLarge = () =>
+    new HostFailure(413, 'analysisTooLarge', `Highwater response exceeds the ${limit}-byte limit.`),
+): Promise<Buffer> {
   if (!response.body) return Buffer.alloc(0);
-  const tooLarge = () =>
-    new HostFailure(413, 'analysisTooLarge', `Highwater response exceeds the ${limit}-byte limit.`);
   if (Number(response.headers.get('content-length') ?? 0) > limit) {
     await response.body.cancel();
     throw tooLarge();
