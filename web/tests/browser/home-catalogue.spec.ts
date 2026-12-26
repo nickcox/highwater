@@ -50,15 +50,36 @@ async function setup(page: Page, initial: 'pending' | 'slow' | 'ready', count = 
   const catalogue = page.getByRole('textbox', { name: 'Search sessions' });
   const search = page.getByRole('searchbox', { name: 'Search sessions' });
   const show = page.getByRole('button', { name: 'Show sessions in selection' });
-  const position = () =>
-    page
+  const home = page.getByRole('region', { name: 'Home', exact: true });
+  async function position() {
+    const top = await page
       .getByRole('heading', { name: /^(All sessions · all dates|Sessions)$/ })
       .evaluate((el) => el.getBoundingClientRect().top + scrollY);
+    // Either row can appear or disappear when switching between lists.
+    const status = await home
+      .locator(':scope > [role="status"]')
+      .evaluate((el) => el.getBoundingClientRect().height);
+    const gap = await home.evaluate((el) => parseFloat(getComputedStyle(el).rowGap));
+    const undated = page.getByRole('button', { name: 'Show undated activity' });
+    const extra = (await undated.isVisible())
+      ? (await undated.evaluate((el) => el.parentElement!.getBoundingClientRect().height)) + gap
+      : 0;
+    return top - status - extra;
+  }
+  async function expectStablePosition(before: number) {
+    // Allow one line for wrapping counts and a grid gap for heading alignment.
+    const tolerance = await home.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return parseFloat(style.lineHeight) + parseFloat(style.rowGap);
+    });
+    expect(Math.abs((await position()) - before)).toBeLessThan(tolerance);
+  }
   return {
     catalogue,
     search,
     show,
     position,
+    expectStablePosition,
     fail() {
       state = 'failed';
     },
@@ -96,7 +117,7 @@ for (const width of [1280, 390])
         expect(y).toBeGreaterThan(600);
         await api.ready();
         await expect(used ? api.show : api.search).toBeVisible();
-        expect(Math.abs((await api.position()) - y)).toBeLessThan(72);
+        await api.expectStablePosition(y);
         expect(await page.evaluate(() => scrollY)).toBe(scroll);
         if (used) {
           await expect(grid).toBeFocused();
@@ -119,7 +140,7 @@ for (const width of [1280, 390])
       const scroll = await page.evaluate(() => scrollY);
       const y = await api.position();
       await api.ready();
-      expect(Math.abs((await api.position()) - y)).toBeLessThan(24);
+      await api.expectStablePosition(y);
       await page.keyboard.type('sk 7');
       await expect(api.catalogue).toHaveValue('task 7');
       await expect(api.catalogue).toBeFocused();
@@ -247,7 +268,7 @@ for (const width of [1280, 390])
       api.fail();
       await api.search.fill('sm');
       await expect(api.catalogue).toBeFocused();
-      expect(Math.abs((await api.position()) - y)).toBeLessThan(72);
+      await api.expectStablePosition(y);
       await page.keyboard.type('oke');
       await expect(api.catalogue).toHaveValue('smoke');
       await api.ready();
