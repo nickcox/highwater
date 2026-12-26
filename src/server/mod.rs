@@ -26,8 +26,12 @@ mod sources;
 mod totals;
 #[cfg(test)]
 mod vscode_copilot_tests;
-use routes::router;
 mod watcher;
+
+#[cfg(test)]
+fn router(state: AppState) -> axum::Router {
+    routes::router(state, false)
+}
 
 use crate::{
     analysis::{AnalysisConfig, TokenizationPolicy},
@@ -122,12 +126,15 @@ pub(crate) struct ServeArgs {
     /// Local port for the viewer. Use 0 to choose a free port.
     #[arg(long, default_value_t = 43123)]
     pub port: u16,
+    /// Open the most recently changed session instead of Home when there is no view link.
+    #[arg(long, env = "HIGHWATER_LATEST", value_parser = clap::builder::FalseyValueParser::new())]
+    pub latest: bool,
     /// Choose how Highwater estimates token counts.
     #[arg(long, value_enum, default_value_t = TokenizationArg::Auto)]
     pub tokenization: TokenizationArg,
     #[arg(long, hide = true)]
     pub perf_diagnostics: bool,
-    /// Skip computing Cost, Model, Calls and Peak recorded input, and turn off prompt search.
+    /// Skip Home statistics and session list figures and turn off prompt search.
     #[arg(
         long,
         env = "HIGHWATER_NO_SESSION_FIGURES",
@@ -283,7 +290,7 @@ impl SessionFile {
     }
 }
 
-/// The startup line lists agents with sessions in the same order as the picker.
+/// The startup line lists agents with sessions in the same order as the catalogue.
 fn discovery_summary(sessions: &[SessionFile]) -> String {
     let count = |count: usize, noun: &str| {
         let count = crate::domain::grouped(count as u64);
@@ -660,7 +667,7 @@ async fn run_with_watcher(
     };
     // Use the bound port so `--port 0` still accepts its own Host header.
     let address = listener.local_addr()?;
-    let app = local_origin::protect(router(state), address.port());
+    let app = local_origin::protect(routes::router(state, args.latest), address.port());
     // External clients discover an ephemeral port by reading this stable stdout line.
     println!("{}", listening_message(address));
     axum::serve(listener, app)

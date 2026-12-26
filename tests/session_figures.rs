@@ -27,9 +27,21 @@ struct Server {
 
 impl Server {
     fn start(root: &Path, home: &Path, flags: &[&str], settings: &[(&str, &str)]) -> Self {
+        Self::launch(root, home, &["serve"], flags, settings)
+    }
+
+    fn launch(
+        root: &Path,
+        home: &Path,
+        command_args: &[&str],
+        flags: &[&str],
+        settings: &[(&str, &str)],
+    ) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_highwater"));
         command
-            .args(["serve", "--port", "0", "--no-default-sources", "--pi-root"])
+            .args(command_args)
+            .env_remove("HIGHWATER_LATEST")
+            .args(["--port", "0", "--no-default-sources", "--pi-root"])
             .arg(root)
             .args(flags)
             .env("HOME", home)
@@ -105,6 +117,27 @@ impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.child.kill();
         let _ = self.child.wait();
+    }
+}
+
+#[test]
+fn opening_view_is_in_the_served_page() {
+    let fixture = Fixture::new();
+    for command in [&[][..], &["serve"]] {
+        for (flags, settings, latest) in [
+            (&[][..], &[][..], false),
+            (&["--latest"], &[], true),
+            (&[], &[("HIGHWATER_LATEST", "1")], true),
+            (&[], &[("HIGHWATER_LATEST", "off")], false),
+        ] {
+            let server = Server::launch(&fixture.root, &fixture.home, command, flags, settings);
+            for path in ["/", "/index.html", "/fallback"] {
+                let (status, page) = server.get(path, None);
+                assert_eq!(status, 200);
+                assert!(page.contains("<body"));
+                assert_eq!(page.contains("data-latest"), latest);
+            }
+        }
     }
 }
 

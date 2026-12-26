@@ -16,7 +16,7 @@ for (const system of ['light', 'dark'] as const) {
     test.skip(integrated, 'Uses deterministic mocked API responses.');
     await page.emulateMedia({ colorScheme: system });
     await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await loaded(page);
     await expect(page.locator('html')).toHaveAttribute('data-theme', system);
     await expectThemePreference(page, 'system');
@@ -83,7 +83,7 @@ test('invalid or blocked storage does not prevent startup or in-memory choices',
   await page.emulateMedia({ colorScheme: 'light' });
   await mockApi(page);
   await page.addInitScript((key) => localStorage.setItem(key, '{bad json'), THEME_KEY);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await loaded(page);
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
   expect(await page.evaluate((key) => localStorage.getItem(key), THEME_KEY)).toBe('{bad json');
@@ -111,7 +111,7 @@ test('switching palettes preserves chart state, geometry, URLs and requests', as
     if (request.url().includes('/api/')) requests.push(request.url());
   });
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await loaded(page);
   await selectTheme(page, 'dark');
   await page.getByRole('button', { name: 'Items', exact: true }).click();
@@ -209,7 +209,7 @@ test('the theme toggle supports arrow keys without navigating calls', async ({ p
     'Additional palettes use a native dropdown instead of the toggle.',
   );
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await loaded(page);
   await page.getByRole('button', { name: 'Pin model call 2', exact: true }).click();
   await themeRadio(page, 'system').focus();
@@ -231,7 +231,7 @@ for (const width of [390, 850, 1100, 1280, 1440]) {
     test.skip(integrated, 'Uses deterministic mocked API responses.');
     await page.setViewportSize({ width, height: 900 });
     await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await loaded(page);
     const picker =
       paletteList.length > 2
@@ -243,18 +243,18 @@ for (const width of [390, 850, 1100, 1280, 1440]) {
     const heading = await page
       .getByRole('heading', { name: 'Highwater', exact: true })
       .boundingBox();
-    const sessionPicker = await page.locator('.session-controls .picker').boundingBox();
+    const sessionLabel = await page.locator('.session-label').boundingBox();
     const right = (box: { x: number; width: number }) => box.x + box.width;
     const bottom = (box: { y: number; height: number }) => box.y + box.height;
     const middle = (box: { y: number; height: number }) => box.y + box.height / 2;
     expect(Math.abs(right(toggle!) - (width - (width <= 850 ? 16 : 26)))).toBeLessThanOrEqual(2);
     expect(Math.abs(middle(toggle!) - middle(heading!))).toBeLessThanOrEqual(6);
-    expect(sessionPicker!.y).toBeGreaterThanOrEqual(bottom(heading!));
-    expect(Math.abs(sessionPicker!.x - heading!.x)).toBeLessThanOrEqual(2);
-    expect(sessionPicker!.width).toBeCloseTo(width - (width <= 850 ? 32 : 52), 0);
+    expect(sessionLabel!.y).toBeGreaterThanOrEqual(bottom(heading!));
+    expect(Math.abs(sessionLabel!.x - heading!.x)).toBeLessThanOrEqual(2);
+    expect(sessionLabel!.width).toBeCloseTo(width - (width <= 850 ? 32 : 52), 0);
     for (const palette of paletteList) {
       await selectTheme(page, palette.id);
-      await expect(page.getByRole('button', { name: /^Session:/ })).toBeVisible();
+      await expect(page.locator('.session-label')).toBeVisible();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         width,
       );

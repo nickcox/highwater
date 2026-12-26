@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **Home** shows cost, tokens, cost per prompt and cache-read share across sessions. Compare days, weeks or months, group by project, agent, model or provider, and select an interval to see which sessions contributed. You can define your own project groups and copy a link to a view.
+
+- `highwater` and `highwater serve` now open Home. Use `--latest` or set `HIGHWATER_LATEST=1` to open the most recently changed session instead. View links still open the linked page.
+
+- The searchable session list on Home replaces the separate session picker. Select **Home** or the Highwater logo to return to the list.
+
+- Highwater can analyse a session file while the agent is still writing to it. The bb plugin keeps the last figures visible if a refresh fails and retries temporary failures.
+
 ## 1.1.0 – 2026-12-20
 
 - The session summary shows average model calls per user turn. The redesigned **Session details** groups usage and metadata separately and shows the average, median, P90 and maximum for calls, cost and elapsed time per user turn where available. Select a maximum to jump to that turn’s first call.

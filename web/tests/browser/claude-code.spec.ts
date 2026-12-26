@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { chooseSession } from './session-picker';
+import { chooseSession, showAgent, openCatalogueWithoutStatistics } from './home-catalogue';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -41,13 +41,12 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
     claudeCode.find((session) => session.displayName === 'project · 00000016')!.id,
   );
 
-  const picker = page.getByRole('button', { name: /^Session:/ });
-  await picker.click();
-  await page.getByRole('combobox', { name: 'Agent' }).selectOption('claude-code');
-  // The parent's first prompt has the same text, so find the subagent's row by its id.
-  const subagentRow = page.locator(`tbody tr[data-session-id="${subagent.id}"]`);
+  await showAgent(page, 'Claude Code');
+  const subagentRow = page.locator(`tr[data-session="${subagent.id}"]`);
+  const expand = page.locator(`[data-session-control="expand:${subagent.parentReference}"]`);
+  await expect(expand).toBeVisible();
   await expect(subagentRow).not.toBeAttached();
-  await page.getByRole('checkbox', { name: 'Child sessions' }).check();
+  await expand.click();
   await expect(subagentRow).toBeAttached();
   const analysisResponse = page.waitForResponse(
     (response) => response.url().includes(compaction.id) && response.url().endsWith('/analysis'),
@@ -82,6 +81,7 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   const withCheckpoint = claudeCode.find(
     (session) => session.displayName === 'project · 00000014',
   )!;
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
   await chooseSession(page, withCheckpoint.id);
   await page.locator('#session-details-summary').click();
   await expect(page.locator('#session-details')).not.toContainText("Claude Code's own total");
@@ -91,25 +91,28 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
   await expect(details).not.toContainText(/Cost \(USD\)[\s\S]*Cost \(USD\)/);
   const headerCost = page.locator('.cost-metric b');
   await expect(headerCost).toHaveText('<$0.01');
-  await picker.click();
-  const costCell = page.locator(`tbody tr[data-session-id="${withCheckpoint.id}"] td:last-child`);
-  await expect(costCell).toHaveText(await headerCost.innerText());
-  await expect(costCell).toHaveAttribute(
-    'title',
-    /Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription\./,
-  );
-  await picker.click();
+  const amount = await headerCost.innerText();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(
+    page.locator(`tr[data-session="${withCheckpoint.id}"] td:last-child strong`),
+  ).toContainText(amount);
+  await page.goBack();
+  await page.locator('#session-details-summary').click();
   await expect(page.locator('#session-details')).not.toContainText('Cost recorded by');
   await page.getByRole('button', { name: 'About session cost' }).click();
   await expect(page.locator('#session-cost-note')).toContainText(
     'Estimated at API prices. Your subscription may cover this usage.',
   );
   await page.keyboard.press('Escape');
-
+  const catalogue = await openCatalogueWithoutStatistics(page);
+  const costCell = page.locator(`tbody tr[data-session-id="${withCheckpoint.id}"] td:last-child`);
+  await expect(costCell).toHaveText(amount);
+  await expect(costCell).toHaveAttribute(
+    'title',
+    /Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription\./,
+  );
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(picker).toBeVisible();
-  await picker.click();
-  const harness = page.getByRole('combobox', { name: 'Agent' });
+  const harness = catalogue.getByRole('combobox', { name: 'Agent' });
   await expect(harness).toBeHidden();
   await page.getByRole('button', { name: /^Filters \(/ }).click();
   await expect(harness).toBeVisible();

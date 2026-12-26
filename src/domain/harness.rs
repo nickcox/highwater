@@ -14,7 +14,7 @@ pub(crate) enum Harness {
 }
 
 impl Harness {
-    /// In the order the session picker and the startup summary list them.
+    /// In the order the catalogue and the startup summary list them.
     pub(crate) const ALL: [Self; 6] = [
         Self::Pi,
         Self::OpenCode,

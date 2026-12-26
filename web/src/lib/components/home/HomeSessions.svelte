@@ -1,0 +1,574 @@
+<script lang="ts">
+  import { tick, untrack } from 'svelte';
+  import { firstPrompts, promptLine, type Listing, type Prompts } from '../../state/home-prompts';
+  import { sessionPageSize, type Home } from '../../state/home.svelte';
+  import { errors, type SessionRow, type Sort, type Sessions } from '../../api/statistics';
+  import { formatSessionTime } from '../../session-label';
+  import { agentName } from '../../agent-names';
+  import { formatInteger, formatMetric } from '../../context-river/format';
+  import { formatCostSubtotal } from '../../cost-assessment';
+  import { dates as formatDates } from './dates';
+
+  let { home, listing, open }: { home: Home; listing: Listing; open: (id: string) => void } =
+    $props();
+  let section: HTMLElement;
+  let search: HTMLInputElement;
+  export function focusSearch() {
+    search.focus({ preventScroll: true });
+  }
+  export function hasFocus() {
+    return section.contains(document.activeElement);
+  }
+  let table: HTMLTableElement;
+  let undatedButton = $state<HTMLButtonElement>();
+  let restore = '';
+  let paging: string | undefined;
+  export function cancelFocus() {
+    restore = '';
+    paging = undefined;
+  }
+  let prompts = $state.raw<Prompts>();
+  $effect.pre(() => {
+    const status = home.status;
+    const list = listing;
+    untrack(() => {
+      const next = firstPrompts(prompts, status, list);
+      if (next === prompts) return;
+      keepPlace();
+      prompts = next;
+    });
+  });
+  const lineHeight = (row: Element) => {
+    const line = row.querySelector<HTMLElement>('.first-prompt');
+    // With the margin above it.
+    return line ? line.offsetHeight + 2 : 0;
+  };
+  // A prompt line added above the row in use would move that row, so scroll by the lines' height.
+  // A restored scroll position that has yet to be applied takes care of itself.
+  function keepPlace() {
+    if (!table || home.pendingScroll) return;
+    const entries = () => [...table.querySelectorAll<HTMLElement>('tr.entry')];
+    const before = entries();
+    const anchor = [
+      table.querySelector<HTMLElement>('tr.entry:hover'),
+      table.querySelector<HTMLElement>('tr.entry:focus-within'),
+      ...before,
+    ].find((row) => {
+      const box = row?.getBoundingClientRect();
+      return box && box.bottom > 0 && box.top < window.innerHeight;
+    });
+    if (!anchor) return;
+    const had = new Map(before.map((row) => [row.dataset.session, lineHeight(row)]));
+    void tick().then(() => {
+      const after = entries();
+      const at = after.findIndex((row) => row.dataset.session === anchor.dataset.session);
+      let added = 0;
+      for (const row of after.slice(0, Math.max(0, at))) {
+        const was = had.get(row.dataset.session);
+        if (was !== undefined) added += lineHeight(row) - was;
+      }
+      if (added) window.scrollBy(0, added);
+    });
+  }
+  function move(offset: number, parent?: string) {
+    // These rows are about to be replaced, and a request for more of them would be refused.
+    if (parent && !home.fresh(`children:${parent}`)) return;
+    paging = parent ?? '';
+    if (parent) void home.fetchPage({ kind: 'children', parent }, offset);
+    else home.page(offset);
+  }
+  let matches = $state<number>();
+  let change = 0;
+  $effect.pre(() => {
+    if (home.sessions || !home.busy || home.slow || home.viewChange !== change)
+      matches = home.sessions?.matches;
+    change = home.viewChange;
+    // Noted before the rows are removed or replaced.
+    if ((home.sessions || home.busy) && document.activeElement instanceof HTMLElement) {
+      restore = document.activeElement.dataset.sessionControl ?? restore;
+    }
+  });
+  // Where focus goes when a refresh removes the control that had it.
+  function nearest(lost: string) {
+    const find = (control: string) =>
+      table.querySelector<HTMLElement>(`[data-session-control="${CSS.escape(control)}"]`);
+    const kind = lost.slice(0, lost.indexOf(':'));
+    const id = lost.slice(kind.length + 1);
+    if (kind === 'expand') return find(`title:${id}`) ?? search;
+    const titles = table.querySelectorAll<HTMLElement>('[data-session-control^="title:"]');
+    if (kind === 'title') return titles[0] ?? search;
+    if (kind !== 'prev' && kind !== 'next') return;
+    // The other button of the same pager, or else where the pager was.
+    return (
+      find(`prev:${id}`) ??
+      find(`next:${id}`) ??
+      (id ? find(`expand:${id}`) : titles[titles.length - 1]) ??
+      search
+    );
+  }
+  $effect(() => {
+    if (!home.sessions || !table) {
+      if (!home.busy || home.error) cancelFocus();
+      return;
+    }
+    const pages = home.pages;
+    if (paging !== undefined) {
+      const page = paging ? pages[`children:${paging}`] : undefined;
+      const first = (paging ? page?.data?.sessions : home.sessions)?.items[0];
+      restore = first ? `title:${first.id}` : '';
+    }
+    if (!restore && paging === undefined) return;
+    const target =
+      restore &&
+      table.querySelector<HTMLElement>(`[data-session-control="${CSS.escape(restore)}"]`);
+    if (target) {
+      const scroll = paging !== undefined;
+      cancelFocus();
+      target.focus({ preventScroll: true });
+      if (scroll) target.scrollIntoView({ block: 'center' });
+    } else if (
+      !home.busy &&
+      !Object.entries(pages).some(([key, p]) => key.startsWith('children:') && !p.data && !p.error)
+    ) {
+      const fallback = paging === undefined ? nearest(restore) : undefined;
+      cancelFocus();
+      fallback?.focus({ preventScroll: true });
+    }
+  });
+
+  let list = $derived(home.current.list);
+  let restricted = $derived(home.current.view.filters.model || home.current.view.filters.provider);
+  let undated = $derived(!!home.current.view.selection.undated);
+  let hasUndated = $state(false);
+  $effect.pre(() => {
+    if (!home.busy)
+      hasUndated = !!(home.report?.undated.details.calls || home.report?.undated.prompts);
+    // Move focus before the button is removed.
+    if (!undated && !hasUndated && undatedButton && document.activeElement === undatedButton)
+      search.focus({ preventScroll: true });
+  });
+  let dates = $derived(home.report?.selected);
+  const columns = [
+    ['title', 'Session'],
+    ['changed', 'Last changed'],
+    ['calls', 'Calls'],
+    ['peak', 'Peak input'],
+    ['cost', 'Cost (USD)'],
+  ] as const;
+  function sort(key: Sort) {
+    home.setList({ sort: key, ascending: list.sort === key ? !list.ascending : key === 'title' });
+  }
+  function changed(value: string) {
+    home.setList({
+      changedToday: value === 'today',
+      since: Number(value)
+        ? new Date(Date.now() - Number(value) * 86400000).toISOString()
+        : undefined,
+    });
+  }
+  let period = $derived(
+    list.changedToday
+      ? 'today'
+      : list.since
+        ? Date.now() - Date.parse(list.since) < 14 * 86400000
+          ? '7'
+          : '30'
+        : '',
+  );
+</script>
+
+{#snippet pager(page: Sessions, offset: number, parent?: string)}
+  {#if offset || offset + page.items.length < page.total}
+    <tr>
+      <td colspan="5" class="pager">
+        {#if offset}<button
+            data-session-control={`prev:${parent ?? ''}`}
+            onclick={() => move(Math.max(0, offset - sessionPageSize), parent)}
+          >
+            Previous {parent ? 'children' : 'sessions'}
+          </button>{/if}
+        {offset + 1}–{offset + page.items.length} of {formatInteger(page.total)}
+        {#if offset + page.items.length < page.total}<button
+            data-session-control={`next:${parent ?? ''}`}
+            onclick={() => move(offset + page.items.length, parent)}
+          >
+            Next {parent ? 'children' : 'sessions'}
+          </button>{/if}
+      </td>
+    </tr>{/if}
+{/snippet}
+{#snippet rows(items: SessionRow[], depth: number)}
+  {#each items as row (row.id)}
+    {@const expanded = !!row.children && home.current.expanded.includes(row.id)}
+    {@const combined = !!row.children && !expanded}
+    {@const d = combined ? row.combined : row.direct}
+    {@const model = combined ? row.model : row.directModel}
+    {@const count = combined ? row.modelCount : row.directModelCount}
+    {@const time = formatSessionTime(row.metadata.changed) ?? 'Unknown'}
+    {@const calls = d ? formatInteger(d.calls) : '–'}
+    {@const peak = d ? formatMetric(d.peakInput) : '–'}
+    {@const title = row.metadata.title || 'Untitled session'}
+    {@const prompt = promptLine(prompts?.byId.get(row.id), title)}
+    <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
+    <tr
+      class="entry"
+      data-session={row.id}
+      title={prompt?.full}
+      onclick={(e) => {
+        if (!(e.target instanceof Element && e.target.closest('button'))) open(row.id);
+      }}
+    >
+      <td style:padding-left={`${14 + Math.min(depth, 5) * 14}px`}>
+        {#if row.children}<button
+            class="expand"
+            data-session-control={`expand:${row.id}`}
+            aria-label={`Show ${row.children} ${row.children === 1 ? 'child' : 'children'} of ${title}`}
+            aria-expanded={expanded}
+            onclick={() => home.expand(row.id)}
+          >
+            {expanded ? '▾' : '▸'}
+          </button>{/if}
+        <button class="title" data-session-control={`title:${row.id}`} onclick={() => open(row.id)}>
+          {title}
+        </button>
+        {#if prompt}<small class="first-prompt">{prompt.text}</small>{/if}
+        <small>
+          {row.metadata.project ?? 'No project'} · {agentName(
+            row.metadata.agent,
+          )}{#if model}{` · ${model}`}{count > 1 ? ` +${count - 1}` : ''}{/if}
+        </small>
+        <small class="note">
+          {[
+            !row.matched && 'Navigation only',
+            combined
+              ? `Combined · ${row.children} ${row.children === 1 ? 'child' : 'children'}`
+              : expanded && d
+                ? 'Own figures'
+                : '',
+            row.promptMatch && 'Typed prompt match',
+            row.matched &&
+              !d &&
+              (row.read === 'pending'
+                ? 'Figures pending'
+                : row.read === 'ready' || row.read === 'callsOnly'
+                  ? 'No matching calls'
+                  : 'Call figures unavailable'),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
+        </small>
+        <small class="mobile">
+          Changed {time} · {calls}
+          {d?.calls === 1 ? 'call' : 'calls'} · {peak} peak
+        </small>
+      </td><td>{time}</td><td>{calls}</td><td>{peak}</td><td>
+        <strong>
+          <span class="sr-only">Cost (USD): </span>
+          {d
+            ? d.bounds
+              ? formatCostSubtotal({ low: d.bounds[0], high: d.bounds[1], calls: d.calls })
+              : 'Unknown'
+            : '–'}
+        </strong>
+      </td>
+    </tr>
+    {#if expanded}
+      {@const page = home.pages[`children:${row.id}`]}
+      {#if page?.data?.sessions}{@render rows(page.data.sessions.items, depth + 1)}{@render pager(
+          page.data.sessions,
+          page.offset,
+          row.id,
+        )}
+      {:else}<tr>
+          <td colspan="5">{page?.error ? errors[page.error] : 'Loading children…'}</td>
+        </tr>{/if}
+    {/if}
+  {/each}
+{/snippet}
+{#if undated || hasUndated}<div>
+    <button
+      bind:this={undatedButton}
+      aria-pressed={undated}
+      onclick={() => home.toggle({ undated: true })}
+    >
+      {undated ? 'Clear undated activity' : 'Show undated activity'}
+    </button>
+  </div>{/if}
+<svelte:window onfocusin={cancelFocus} />
+<section
+  bind:this={section}
+  aria-label="Sessions"
+  aria-busy={home.busy && (!home.sessions || (!!home.stale && home.stale !== 'view'))}
+>
+  <div class="tools">
+    <div class="line">
+      <h2>Sessions</h2>
+      <span aria-live="polite">
+        {matches !== undefined
+          ? `${formatInteger(matches)} matching ${matches === 1 ? 'session' : 'sessions'}`
+          : home.slow
+            ? 'Loading sessions…'
+            : ''}
+      </span>
+      <input
+        bind:this={search}
+        type="search"
+        aria-label="Search sessions"
+        placeholder="Search sessions and prompts"
+        autocomplete="off"
+        value={list.text}
+        oninput={(e) => home.setList({ text: e.currentTarget.value })}
+      />
+      {#if list.text}<button
+          onclick={() => {
+            search.focus();
+            home.setList({ text: '' });
+          }}
+        >
+          Clear search
+        </button>{/if}
+    </div>
+    <div class="line">
+      <span>List only</span>
+      <select
+        aria-label="Sessions to show"
+        value={list.catalogue ? 'all' : 'active'}
+        onchange={(e) => home.setList({ catalogue: e.currentTarget.value === 'all' })}
+      >
+        <option value="active">Active in selection</option><option
+          disabled={!!restricted}
+          value="all"
+        >
+          Catalogue · all dates
+        </option>
+      </select>
+      <label>
+        Changed <select
+          aria-label="Last changed"
+          value={period}
+          onchange={(e) => changed(e.currentTarget.value)}
+        >
+          <option value="">Any time</option><option value="today">Today</option><option value="7">
+            Last 7 days
+          </option><option value="30">Last 30 days</option>
+        </select>
+      </label>
+      <label>
+        Cost <select
+          aria-label="Session cost"
+          value={list.unknownCost ? '?' : String(list.over ?? '')}
+          onchange={(e) => {
+            const v = e.currentTarget.value;
+            home.setList({ unknownCost: v === '?', over: v && v !== '?' ? Number(v) : undefined });
+          }}
+        >
+          <option value="">Any cost</option>{#each [1, 5, 20] as n}<option value={String(n)}>
+              Over ${n}
+            </option>{/each}<option value="?">Unknown</option>
+        </select>
+      </label>
+    </div>
+    {#if restricted}Clear model and provider filters to include the catalogue.{/if}
+    <div class="mobile">
+      Sort by <select
+        aria-label="Sort by"
+        value={list.sort}
+        onchange={(e) => sort(e.currentTarget.value as Sort)}
+      >
+        {#each columns as [key, label]}<option value={key}>{label}</option>{/each}
+      </select>
+      <button
+        aria-label={`Reverse sort, currently ${list.ascending ? 'ascending' : 'descending'}`}
+        onclick={() => sort(list.sort)}
+      >
+        {list.ascending ? '↑' : '↓'}
+      </button>
+    </div>
+    <div>
+      Matching calls · {undated ? 'Undated' : dates ? formatDates(dates) : 'Selected dates'} · Expand
+      for own figures · Last changed is metadata
+    </div>
+    {#if home.status?.index.status === 'enabled' && (list.text || home.status.index.indexed < home.status.index.total)}<div>
+        Prompt index: {home.status.index.indexed} of {home.status.index.total} sessions.{#if home.status.index.truncated}
+          Showing at most 200 typed prompt matches.{/if}
+      </div>{:else if list.text.trim() && home.status && home.status.index.status !== 'enabled'}Catalogue
+      search only.{/if}
+  </div>
+  <table bind:this={table}>
+    <thead>
+      <tr>
+        {#each columns as [key, label]}<th
+            aria-sort={list.sort === key
+              ? list.ascending
+                ? 'ascending'
+                : 'descending'
+              : undefined}
+          >
+            <button onclick={() => sort(key)}>
+              {label}{list.sort === key ? (list.ascending ? ' ↑' : ' ↓') : ''}
+            </button>
+          </th>{/each}
+      </tr>
+    </thead><tbody>
+      {#if home.sessions}{@render rows(home.sessions.items, 0)}{@render pager(
+          home.sessions,
+          home.sessionsOffset,
+        )}{/if}
+    </tbody>
+  </table>
+</section>
+
+<style>
+  section {
+    background: var(--surface);
+    border: 1px solid var(--control-border);
+    border-radius: var(--control-radius);
+    font-size: 14px;
+    overflow-wrap: anywhere;
+  }
+  .tools {
+    padding: 12px 14px;
+    display: grid;
+    gap: 8px;
+    color: var(--secondary);
+    font-size: 12px;
+  }
+  .line {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  h2 {
+    font-size: 16px;
+    color: var(--text);
+    margin: 0;
+  }
+  input {
+    margin-left: auto;
+    width: 225px;
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  select,
+  input,
+  button {
+    font: inherit;
+  }
+  select {
+    padding-block: 4px;
+    padding-right: 30px;
+  }
+  input {
+    padding: 7px 9px;
+    color: var(--text);
+    background: var(--surface);
+    border: 1px solid var(--control-border);
+    border-radius: var(--control-radius);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-variant-numeric: tabular-nums;
+  }
+  th,
+  td {
+    text-align: right;
+    border-top: 1px solid var(--control-border);
+    padding: 10px 14px;
+  }
+  th {
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--secondary);
+    padding-block: 7px;
+  }
+  th:first-child,
+  td:first-child {
+    text-align: left;
+    width: 52%;
+  }
+  td:nth-child(2) {
+    min-width: 85px;
+  }
+  th button,
+  .title {
+    color: inherit;
+    background: none;
+    border: none;
+    padding: 0;
+    text-align: inherit;
+    font-weight: 650;
+    min-height: 0;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .entry {
+    cursor: pointer;
+  }
+  .expand {
+    padding: 0 6px;
+    min-height: 22px;
+    margin-right: 6px;
+  }
+  .entry:hover,
+  .entry:focus-within {
+    background: var(--action);
+  }
+  small {
+    display: block;
+    color: var(--secondary);
+    font-size: 12px;
+    margin-top: 2px;
+  }
+  .first-prompt {
+    /* One line that never widens the table. */
+    contain: inline-size;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .note,
+  [aria-sort],
+  .expand {
+    color: var(--accent);
+  }
+  .note:empty,
+  .mobile {
+    display: none;
+  }
+  .pager {
+    word-spacing: 3px;
+  }
+  @media (max-width: 760px) {
+    .mobile {
+      display: block;
+    }
+    thead,
+    .entry td:not(:first-child, :last-child) {
+      display: none;
+    }
+    input {
+      width: 100%;
+    }
+    td {
+      padding: 9px 10px;
+    }
+    td:first-child {
+      width: auto;
+    }
+    td:last-child {
+      white-space: nowrap;
+      width: 1%;
+    }
+    .line:nth-child(2) span {
+      width: 100%;
+    }
+    small {
+      font-size: 11px;
+    }
+    section {
+      font-size: 13px;
+    }
+  }
+</style>

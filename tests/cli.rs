@@ -528,6 +528,8 @@ fn command_help_names_the_viewer_options_and_uses_session_show() {
     assert!(help(&[]).contains("highwater serve --help"));
     let serve = help(&["serve"]);
     for text in [
+        "--latest",
+        "HIGHWATER_LATEST",
         "--port",
         "[possible values: auto, strict, heuristic, off]",
         "typed prompts for search",

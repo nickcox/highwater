@@ -19,8 +19,8 @@ test('debounces typed prompt search and shows a highlighted match and indexing p
     if (url.pathname === '/api/sessions/search') sent.push(url.searchParams.get('q'));
   });
   await page.goto('/');
-  await page.getByRole('button', { name: /^Session:/ }).click();
   const search = page.getByRole('textbox', { name: 'Search sessions' });
+  await search.focus();
   await expect(search).toBeFocused();
   await page.clock.install();
   await page.clock.pauseAt(new Date(Date.now() + 1000));
@@ -61,28 +61,29 @@ test('the Copilot badge leaves room for the session title at 340px', async ({ pa
       },
     }),
   );
-  await page.goto('/');
-  const button = page.getByRole('button', { name: /Session: \[Copilot app and CLI\]/ });
-  await expect(button).toHaveAttribute('title', '[Copilot app and CLI] Review the release notes');
-  const label = button.locator('.session-label');
+  await page.goto('/#/session/browser-smoke');
+  const label = page.locator('.session-label');
+  await expect(label).toHaveAttribute('title', '[Copilot app and CLI] Review the release notes');
   await expect(label).toHaveText('[Copilot] Review the release notes');
   expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  await button.click();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
   await page.getByRole('button', { name: 'Filters (0)' }).click();
   await expect(
-    page.getByRole('combobox', { name: 'Agent' }).locator('option[value="copilot"]'),
+    page
+      .getByRole('region', { name: 'Session browser' })
+      .getByRole('combobox', { name: 'Agent' })
+      .locator('option[value="copilot"]'),
   ).toHaveText('Copilot app and CLI');
 });
 
 for (const width of [320, 500, 1280]) {
-  test(`session browser filters, sorts and closes at ${width}px`, async ({ page }) => {
+  test(`session browser filters, sorts and opens a session at ${width}px`, async ({ page }) => {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');
     await page.setViewportSize({ width, height: width === 320 ? 568 : 900 });
     await mockApi(page);
     await page.goto('/');
-    const browse = page.getByRole('button', { name: /^Session:/ });
-    await browse.click();
     const search = page.getByRole('textbox', { name: 'Search sessions' });
+    await search.focus();
     await expect(search).toBeFocused();
     const table = page.getByRole('grid', { name: 'Sessions' });
     await expect(table).toBeVisible();
@@ -98,10 +99,21 @@ for (const width of [320, 500, 1280]) {
       expect(section!.width).toBeGreaterThan(1100);
     }
     if (width < 510) {
-      await expect(page.getByRole('combobox', { name: 'Agent' })).toBeHidden();
+      await expect(
+        page
+          .getByRole('region', { name: 'Session browser' })
+          .getByRole('combobox', { name: 'Agent' }),
+      ).toBeHidden();
       await expect(page.getByRole('button', { name: 'Filters (0)' })).toBeVisible();
-      await page.getByRole('combobox', { name: 'Sort by' }).selectOption('calls');
-      await expect(page.getByRole('combobox', { name: 'Sort by' })).toHaveValue('calls');
+      await page
+        .getByRole('region', { name: 'Session browser' })
+        .getByRole('combobox', { name: 'Sort by' })
+        .selectOption('calls');
+      await expect(
+        page
+          .getByRole('region', { name: 'Session browser' })
+          .getByRole('combobox', { name: 'Sort by' }),
+      ).toHaveValue('calls');
     } else {
       await table.focus();
       await page.keyboard.press('Tab');
@@ -114,19 +126,15 @@ for (const width of [320, 500, 1280]) {
       );
     }
     await search.fill('not-a-session');
-    await expect(browse).toHaveAccessibleName(/1 filter/);
     if (width < 510) await expect(page.getByRole('button', { name: 'Filters (0)' })).toBeVisible();
     await expect(page.getByText('No sessions found.')).toBeVisible();
     await page.getByRole('button', { name: 'Clear search' }).click();
-    await expect(browse).not.toHaveAccessibleName(/filter/);
-    await search.press('Escape');
-    await expect(browse).toBeFocused();
-    await expect(browse).toHaveAttribute('aria-expanded', 'false');
-    await browse.click();
+    await expect(search).toHaveValue('');
     const grid = page.getByRole('grid', { name: 'Sessions' });
     if (width === 500)
       await expect(grid.getByRole('columnheader', { name: 'Project' })).toBeHidden();
     if (width === 320) {
+      await search.evaluate((el) => el.scrollIntoView({ block: 'start' }));
       await search.fill('sanitized');
       const row = grid.getByRole('row', { name: /^Sanitized browser smoke fixture/ });
       await expect(row).toBeInViewport({ ratio: 1 });
@@ -136,20 +144,21 @@ for (const width of [320, 500, 1280]) {
       await grid.press('Home');
       await grid.press('Enter');
     }
-    await expect(browse).toHaveAttribute('aria-expanded', 'false');
+    await expect(page.locator('.session-label')).toHaveAttribute(
+      'data-session-id',
+      'browser-smoke',
+    );
   });
 }
 
 for (const width of [500, 1280]) {
-  test(`session button keyboard and filters at ${width}px`, async ({ page }) => {
+  test(`catalogue keyboard and filters at ${width}px`, async ({ page }) => {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');
     await page.setViewportSize({ width, height: 900 });
     await mockApi(page);
     await page.goto('/');
-    const control = page.getByRole('button', { name: /^Session:/ });
-    await control.focus();
-    await control.press('t');
     const search = page.getByRole('textbox', { name: 'Search sessions' });
+    await search.press('t');
     const grid = page.getByRole('grid', { name: 'Sessions' });
     await expect(search).toHaveValue('t');
     await expect(search).toBeFocused();
@@ -163,33 +172,39 @@ for (const width of [500, 1280]) {
     await expect(search).toHaveValue('te');
     await page.getByRole('button', { name: 'Clear search' }).click();
     if (width === 500) await page.getByRole('button', { name: 'Filters (0)' }).click();
-    await page.getByRole('combobox', { name: 'Agent' }).selectOption('codex');
+    await page
+      .getByRole('region', { name: 'Session browser' })
+      .getByRole('combobox', { name: 'Agent' })
+      .selectOption('codex');
     if (width === 500)
       await expect(page.getByRole('button', { name: 'Filters (1)' })).toHaveAttribute(
         'aria-expanded',
         'true',
       );
-    await expect(control).toHaveAccessibleName(/1 filter/);
-    await expect(
-      page.getByText('The open session is hidden by these filters.', { exact: false }),
-    ).toBeVisible();
+    await expect(page.getByText('No sessions match these filters.')).toBeVisible();
     await page.getByRole('checkbox', { name: 'Child sessions' }).check();
     await page.getByRole('button', { name: 'Clear filters' }).first().click();
     await expect(page.getByRole('checkbox')).toBeChecked();
-    await expect(page.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
+    await expect(
+      page
+        .getByRole('region', { name: 'Session browser' })
+        .getByRole('combobox', { name: 'Agent' }),
+    ).toHaveValue('all');
     await search.press('ArrowDown');
     await grid.press('Enter');
-    await expect(control).toBeFocused();
-    await expect(control).toHaveAttribute('aria-expanded', 'false');
-    await control.evaluate((el) => {
+    await expect(page.locator('.session-label')).toHaveAttribute(
+      'data-session-id',
+      'browser-smoke',
+    );
+    await page.goBack();
+    await grid.focus();
+    await grid.evaluate((el) => {
       el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }));
     });
-    await control.evaluate((el) => {
+    await grid.evaluate((el) => {
       el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本' }));
     });
     await expect(search).toHaveValue('日本');
-    await search.press('Escape');
-    await expect(control).toBeFocused();
   });
 }
 
@@ -199,13 +214,15 @@ for (const width of [390, 500, 1280]) {
     await page.setViewportSize({ width, height: 900 });
     await mockApi(page);
     await page.goto('/');
-    await page.getByRole('button', { name: /^Session:/ }).click();
     const filters = page.locator('.filters');
-    const search = (await page.getByRole('textbox', { name: 'Search sessions' }).boundingBox())!;
     if (width <= 500) await page.getByRole('button', { name: 'Filters (0)' }).click();
+    const search = (await page.getByRole('textbox', { name: 'Search sessions' }).boundingBox())!;
     const menus = await Promise.all(
       ['Agent', 'Project', 'Changed', 'Cost'].map((name) =>
-        page.getByRole('combobox', { name, exact: true }).boundingBox(),
+        page
+          .getByRole('region', { name: 'Session browser' })
+          .getByRole('combobox', { name, exact: true })
+          .boundingBox(),
       ),
     );
     const checkbox = (await page.getByRole('checkbox', { name: 'Child sessions' }).boundingBox())!;
@@ -228,7 +245,7 @@ for (const width of [390, 500, 1280]) {
   });
 }
 
-test('old saved filters do not hide the startup session and new writes contain only settings', async ({
+test('old saved filters do not hide catalogue rows and new writes contain only settings', async ({
   page,
 }) => {
   test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue.');
@@ -251,16 +268,11 @@ test('old saved filters do not hide the startup session and new writes contain o
       );
   });
   await page.goto('/');
-  const control = page.getByRole('button', { name: /^Session:/ });
-  await expect(control).toHaveAttribute('data-session-id', 'browser-smoke');
-  await expect(control).not.toHaveAccessibleName(/filter/);
-  await control.click();
   const search = page.getByRole('textbox', { name: 'Search sessions' });
   await expect(search).toHaveValue('');
-  await expect(page.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
   await expect(
-    page.getByText('The open session is hidden by these filters.', { exact: false }),
-  ).not.toBeVisible();
+    page.getByRole('region', { name: 'Session browser' }).getByRole('combobox', { name: 'Agent' }),
+  ).toHaveValue('all');
   await expect(page.getByRole('columnheader', { name: /Title/ })).toHaveAttribute(
     'aria-sort',
     'ascending',
@@ -275,9 +287,7 @@ test('old saved filters do not hide the startup session and new writes contain o
     )
     .toEqual({ version: 1, includeChildren: false, sort: { key: 'title', direction: 'asc' } });
   await page.reload();
-  await expect(control).not.toHaveAccessibleName(/filter/);
-  await expect(control).toHaveAttribute('data-session-id', 'browser-smoke');
-  await control.click();
   await expect(search).toHaveValue('');
+  await expect(page.locator('tr[data-session-id="browser-smoke"]')).toBeVisible();
   await expect(page.getByRole('checkbox', { name: 'Child sessions' })).not.toBeChecked();
 });

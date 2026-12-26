@@ -52,7 +52,7 @@ describe('session links', () => {
   });
 
   it('links to a session, and from a child to the call in its parent', () => {
-    expect(sessionHref('claude-code-1')).toBe('#session=claude-code-1');
-    expect(sessionHref('parent', 'child')).toBe('#session=parent&child=child');
+    expect(sessionHref('claude-code-1')).toBe('#/session/claude-code-1');
+    expect(sessionHref('parent', 'child')).toBe('#/session/parent?child=child');
   });
 });

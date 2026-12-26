@@ -41,7 +41,7 @@ it('identifies the first model call of the most expensive user turn', () => {
   );
 });
 
-it('exports the prompt search response expected by the picker', () => {
+it('exports the prompt search response expected by the catalogue', () => {
   const response = JSON.parse(
     readFileSync(join(directory!, 'prompt-search.json'), 'utf8'),
   ) as unknown;

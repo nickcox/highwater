@@ -20,6 +20,8 @@ export interface SessionControllerSnapshot {
   sessions: SessionListItem[];
   promptRevision: string;
   serverGeneration: string;
+  /** The catalogue revision `sessions` belongs to. */
+  catalogRevision: string;
   figures?: FiguresProgress;
   selectedSessionId: string | null;
   indexed: IndexedAnalysis | null;
@@ -55,6 +57,8 @@ export interface SessionController extends Readable<SessionControllerSnapshot> {
   start(): void;
   dispose(): void;
   select(sessionId: string): void;
+  browse(): void;
+  open(sessionId?: string): void;
   retry(): void;
 }
 
@@ -75,6 +79,7 @@ const INITIAL_SNAPSHOT: SessionControllerSnapshot = {
   sessions: [],
   promptRevision: '',
   serverGeneration: '',
+  catalogRevision: '',
   selectedSessionId: null,
   indexed: null,
   loading: true,
@@ -91,6 +96,8 @@ export function createSessionController(
   options: {
     dependencies?: Partial<SessionControllerDependencies>;
     initialSessionId?: string;
+    catalogueOnly?: boolean;
+    onGenerationChanged?: () => void;
     onAnalysisAccepted?: (acceptance: AnalysisAcceptance) => void;
     onSelectionChanged?: (change: SessionSelectionChange) => void;
   } = {},
@@ -105,7 +112,8 @@ export function createSessionController(
   let latestObservedRevision: bigint | null = null;
   let listEtag: string | null = null;
   let listInitialized = false;
-  let initialSelectionPending = true;
+  let catalogueOnly = options.catalogueOnly;
+  let requestedId = options.initialSessionId;
   let listRequest: { controller: AbortController } | null = null;
   let pendingListRefresh: { force: boolean; reconnect: boolean } | null = null;
   let analysisRequest: SelectedAnalysisRequest | null = null;
@@ -164,6 +172,7 @@ export function createSessionController(
       latestObservedRevision = maxRevision(latestObservedRevision, revision);
       return false;
     }
+    if (catalogueGeneration !== null) options.onGenerationChanged?.();
     catalogueGeneration = generation;
     reportedAvailability = null;
     updateLiveStatus();
@@ -253,6 +262,7 @@ export function createSessionController(
           figures: result.figures,
           promptRevision: result.promptRevision ?? '',
           serverGeneration: result.generation,
+          catalogRevision: String(result.revision),
         });
         listInitialized = true;
       }
@@ -263,17 +273,22 @@ export function createSessionController(
       listEtag = result.etag;
       appliedRevision = result.revision;
       latestObservedRevision = maxRevision(latestObservedRevision, result.revision);
-      update({ sessionListError: '', catalogueWarning: '' });
-      if (snapshot.sessions.length === 0) {
-        initialSelectionPending = false;
+      // A list that was not modified still belongs to the newer revision.
+      update({
+        catalogRevision: String(result.revision),
+        sessionListError: '',
+        catalogueWarning: '',
+      });
+      if (catalogueOnly) {
+        update({ loading: false });
+      } else if (snapshot.sessions.length === 0) {
+        requestedId = undefined;
         if (snapshot.selectedSessionId !== null) removeSelectedSession();
         update({ loading: false });
       } else if (snapshot.selectedSessionId === null) {
         update({ loading: true });
-        const initial =
-          initialSelectionPending &&
-          snapshot.sessions.find((session) => session.id === options.initialSessionId);
-        initialSelectionPending = false;
+        const initial = snapshot.sessions.find((session) => session.id === requestedId);
+        requestedId = undefined;
         select(initial ? initial.id : snapshot.sessions[0].id);
       } else if (!snapshot.sessions.some((session) => session.id === snapshot.selectedSessionId)) {
         removeSelectedSession();
@@ -341,7 +356,25 @@ export function createSessionController(
     });
   }
 
+  function browse(): void {
+    catalogueOnly = true;
+    requestedId = undefined;
+    removeSelectedSession();
+    update({ selectedRemoved: false, loading: !listInitialized && !snapshot.sessionListError });
+  }
+
+  function open(sessionId?: string): void {
+    catalogueOnly = false;
+    requestedId = sessionId;
+    if (!listInitialized) return;
+    const target =
+      snapshot.sessions.find((session) => session.id === sessionId) ?? snapshot.sessions[0];
+    if (target && snapshot.selectedSessionId !== target.id) select(target.id);
+  }
+
   function select(sessionId: string): void {
+    catalogueOnly = false;
+    requestedId = undefined;
     if (lifecycle === 'disposed') return;
     const previousSessionId = snapshot.selectedSessionId;
     resetAnalysisWait();
@@ -518,6 +551,8 @@ export function createSessionController(
     start,
     dispose,
     select,
+    browse,
+    open,
     retry,
   };
 }

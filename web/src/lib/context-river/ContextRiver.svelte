@@ -62,6 +62,8 @@
     clearClickSuppression,
     consumeClickSuppression,
     emptyGestureState,
+    pinchZoomFactor,
+    wheelZoomFactor,
     pointerCenter,
     pointerDown,
     pointerMove as transitionPointerMove,
@@ -242,8 +244,6 @@
   const finalTurnMinimumWidthPx = 12;
   const dragThreshold = 7;
   const zoomMultiplier = 1.5;
-  const wheelZoomSensitivity = 0.0035;
-  const pinchZoomExponent = 1.7;
   const maxZoomFactor = 256;
   const emptyVisibleScaleSample = {
     maxWeight: 0,
@@ -704,14 +704,8 @@
       onWheel: (event) => {
         if (!(event.metaKey || event.ctrlKey) || callCount < 2) return;
         event.preventDefault();
-        const deltaPixels =
-          event.deltaMode === WheelEvent.DOM_DELTA_LINE
-            ? event.deltaY * 16
-            : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-              ? event.deltaY * Math.max(1, host.clientHeight)
-              : event.deltaY;
-        if (deltaPixels !== 0)
-          userZoom(() => zoomAt(event.clientX, Math.exp(-deltaPixels * wheelZoomSensitivity)));
+        if (event.deltaY !== 0)
+          userZoom(() => zoomAt(event.clientX, wheelZoomFactor(event, host.clientHeight)));
       },
       onPointerMove: handleGesturePointerMove,
       onPointerUp: handleGesturePointerUp,
@@ -1126,7 +1120,7 @@
             offsetFromViewportLeft: effect.centerX - rect.left - host.clientLeft,
           };
           const distanceRatio = effect.distance / effect.startDistance;
-          const nextSpacing = effect.startSpacing * Math.pow(distanceRatio, pinchZoomExponent);
+          const nextSpacing = effect.startSpacing * pinchZoomFactor(distanceRatio);
           userZoom(() => setCallSpacing(nextSpacing, anchor));
           break;
         }

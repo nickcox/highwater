@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { chooseSession } from './session-picker';
+import { chooseSession, showAgent } from './home-catalogue';
 
 test.use({ baseURL: process.env.HIGHWATER_VSCODE_COPILOT_URL });
 const userFolder = process.env.HIGHWATER_VSCODE_COPILOT_FIXTURE;
@@ -30,12 +30,10 @@ test('integrated VS Code Copilot catalogue, trace records, cost and timing', asy
   const agent = copilot.find((session) => session.displayName === 'Fix the failing parser test')!;
   expect(agent.workingDirectory).toBe('/home/dev/my project');
 
-  // The browser may already have loaded a session and get a bodyless 304. Fetch separately for assertions.
   const response = await page.request.get(`/api/sessions/${agent.id}/analysis`);
   expect(response.status()).toBe(200);
   const analysis = await response.json();
-  await page.getByRole('button', { name: /^Session:/ }).click();
-  await page.getByRole('combobox', { name: 'Agent' }).selectOption('vscode-copilot');
+  await showAgent(page, 'VS Code Copilot Chat');
   await chooseSession(page, agent.id);
   expect(analysis.session.source).toBe('vscode-copilot');
   expect(analysis.session.recordsCostComponents).toBe(false);
@@ -62,6 +60,7 @@ test('integrated VS Code Copilot catalogue, trace records, cost and timing', asy
   const remoteAnalysis = await (
     await page.request.get(`/api/sessions/${remote.id}/analysis`)
   ).json();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
   await chooseSession(page, remote.id);
   expect(remoteAnalysis.modelCalls[0].economics.policyId).toBe('github-copilot-messages-cache-v1');
   await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();

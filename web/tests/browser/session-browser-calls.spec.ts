@@ -92,7 +92,6 @@ for (const [width, headers] of [
     await page.setViewportSize({ width, height: 900 });
     await catalogue(page);
     await page.goto('/');
-    await page.getByRole('button', { name: /^Session:/ }).click();
     await expect.poll(() => visibleHeaders(page)).toEqual(headers);
     const row = page
       .getByRole('grid', { name: 'Sessions' })
@@ -117,7 +116,6 @@ test('call figures include hidden child sessions, sort and filter by model', asy
   await page.setViewportSize({ width: 1500, height: 900 });
   await catalogue(page);
   await page.goto('/');
-  await page.getByRole('button', { name: /^Session:/ }).click();
   const grid = page.getByRole('grid', { name: 'Sessions' });
   const row = grid.locator('tbody tr').filter({ hasText: 'Review the session table' });
   const cells = row.locator('td');
@@ -138,7 +136,9 @@ test('call figures include hidden child sessions, sort and filter by model', asy
   await expect(grid.locator('tbody tr').first()).toContainText('Review the session table');
   await expect(grid.locator('tbody tr').last()).toContainText('Not yet read');
 
-  const model = page.getByRole('combobox', { name: 'Model' });
+  const model = page
+    .getByRole('region', { name: 'Session browser' })
+    .getByRole('combobox', { name: 'Model' });
   await expect(model.locator('option')).toHaveText([
     'All models',
     'claude-haiku-5-5 (1)',

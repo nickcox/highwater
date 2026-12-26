@@ -1,7 +1,8 @@
 # Cross-session statistics for Highwater
 
-**Approved design for the first version.** This describes planned behaviour, not the current release.
-Home will answer three questions: how much usage was recorded over time, which projects,
+**Approved design for the first version.** Home is now implemented. This document retains the original proposals and acceptance checks. See the [user guide](user-guide.md#home) for current behaviour and the [Home API](home-api.md) for the client contract.
+
+Home answers three questions: how much usage was recorded over time, which projects,
 agents, models or providers contributed, and which sessions explain a particular interval?
 
 ## Home and session navigation
@@ -12,8 +13,8 @@ recently changed session. An explicit Home or session link takes precedence over
 The [bb Context view](user-guide.md#in-bb) still opens the current thread, not Home.
 
 On Home, show all sessions active in the date range across **All projects**, including **No project**.
-Move the existing [session browser](../web/src/lib/components/SessionBrowser.svelte) onto Home in place of the
-[separate picker](user-guide.md#opening-a-session). There is no separate Browse sessions page or button.
+Use the existing [session browser](../web/src/lib/components/SessionBrowser.svelte) on Home when statistics
+are unavailable. See [Opening a session](user-guide.md#opening-a-session). There is no separate Browse sessions page or button.
 
 - The Highwater logo links to Home. **Home / Atlas / Session** means the session was opened with the
   project filter set to Atlas. Atlas returns to those results. Home clears the project filter.
@@ -252,7 +253,7 @@ Use each child's own field, never its parent's. No source reader changes are nee
 
 1. The first matching [mapping](#proposed-project-configuration) wins. Stop there, even if it assigns
    `null` (**No project**) or a later mapping is more specific.
-2. If nothing matches, use the session picker's [`projectOf()`](../web/src/lib/session-browser.ts) unchanged:
+2. If nothing matches, use the catalogue's [`projectOf()`](../web/src/lib/session-browser.ts) unchanged:
    strip trailing `/` and `\` separators and take the last component, splitting on either separator. A missing
    directory field or empty result gives **No project**. A deleted directory still has its recorded name.
 

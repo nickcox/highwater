@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { chooseSession } from './session-picker';
+import { chooseSession, showAgent, openCatalogueWithoutStatistics } from './home-catalogue';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
@@ -72,14 +72,11 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   );
   expect(openCode.id).toMatch(/^opencode-[0-9a-f]{12}$/);
   expect(list.sessions.some((session: { harness: string }) => session.harness === 'pi')).toBe(true);
-  const picker = page.getByRole('button', { name: /^Session:/ });
-  await expect(picker).toHaveAttribute('data-session-id', /^pi-/);
-  const original = (await picker.getAttribute('data-session-id'))!;
-  await picker.click();
-  const harness = page.getByRole('combobox', { name: 'Agent' });
-  await expect(harness).toHaveValue('all');
-  await harness.selectOption('opencode');
-  await expect(picker).toHaveAttribute('data-session-id', original);
+  const heading = page.locator('.session-label');
+  const original = list.sessions[0].id;
+  expect(original).toMatch(/^pi-/);
+  await showAgent(page, 'OpenCode');
+  await expect(heading).toHaveCount(0);
   const analysisResponse = page.waitForResponse(
     (response) => response.url().includes(openCode.id) && response.url().endsWith('/analysis'),
   );
@@ -95,7 +92,7 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
     costSummary.billed.calls + costSummary.apiEquivalent.calls > 0 ? /cost \(USD\)/i : 'Unknown',
   );
   await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
-  await expect(page).toHaveURL(/#session=opencode-/);
+  await expect(page).toHaveURL(/#\/session\/opencode-/);
   const etag = response.headers()['etag'];
   const unchanged = await page.request.get(`/api/sessions/${openCode.id}/analysis`, {
     headers: { 'If-None-Match': etag, 'X-Highwater-Preview': 'compact' },
@@ -106,16 +103,16 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
     page.getByRole('heading', { name: 'Cumulative context usage · Whole session' }),
   ).toBeVisible();
   await page.reload();
-  await expect(picker).toHaveAttribute('data-session-id', openCode.id);
+  await expect(heading).toHaveAttribute('data-session-id', openCode.id);
   await expect(page.getByRole('tab', { name: 'Composition' })).toHaveAttribute(
     'aria-selected',
     'true',
   );
-  await chooseSession(page, original);
-  await expect(picker).toHaveAttribute('data-session-id', original);
-  await expect(page).toHaveURL(new RegExp(`session=${original}&`));
+  await page.goto('/#/session/' + original);
+  await expect(heading).toHaveAttribute('data-session-id', original);
+  await expect(page).toHaveURL(new RegExp(`#/session/${original}\\?`));
   await page.goBack();
-  await expect(picker).toHaveAttribute('data-session-id', openCode.id);
+  await expect(heading).toHaveAttribute('data-session-id', openCode.id);
   await expect(page.locator('.estimate-level')).toBeVisible();
   const refreshed = page.waitForResponse(
     (response) =>
@@ -142,8 +139,9 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   await page.locator('.item-details summary').filter({ hasText: 'Content preview' }).click();
   await expect(page.locator('.item-details').getByText(/Synthetic revision/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(picker).toBeVisible();
-  await picker.click();
+  await expect(heading).toBeVisible();
+  const catalogue = await openCatalogueWithoutStatistics(page);
+  const harness = catalogue.getByRole('combobox', { name: 'Agent' });
   await expect(harness).toBeHidden();
   await page.getByRole('button', { name: /^Filters \(/ }).click();
   await expect(harness).toBeVisible();

@@ -6,7 +6,7 @@ for (const width of [500, 1280]) {
     test.skip(process.env.HIGHWATER_BROWSER_INTEGRATED === '1', 'Uses a mocked catalogue refresh.');
     await page.setViewportSize({ width, height: 900 });
     await mockApi(page);
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await expect(page.getByTestId('live-status')).toHaveText('Watching for changes');
     await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
     const header = page.locator('.titlebar');

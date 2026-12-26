@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte';
+  import { untrack, type Snippet } from 'svelte';
   import {
     fetchPromptSearch,
     type FiguresProgress,
@@ -7,6 +7,9 @@
     type SessionListItem,
   } from '../api/client';
   import {
+    restore,
+    storageKey,
+    withoutFigureControls,
     activeFilters,
     printableKey,
     browserEntries,
@@ -28,36 +31,86 @@
   import { formatInteger, formatMetric } from '../context-river/format';
   let {
     sessions,
-    browserState = $bindable(),
-    promptRevision,
-    serverGeneration,
+    promptRevision = '',
+    serverGeneration = '',
     figures,
-    figuresEnabled,
-    viewState,
-    promptSearchOff,
-    onPromptSearchOff,
-    selectedId,
+    initial,
+    initialSearch = '',
     onSelect,
-    onClose,
-    id,
   }: {
     sessions: SessionListItem[];
-    browserState: SessionBrowserState;
-    promptRevision: string;
-    serverGeneration: string;
+    promptRevision?: string;
+    serverGeneration?: string;
     figures?: FiguresProgress;
-    figuresEnabled: boolean;
-    viewState: SessionBrowserState;
-    promptSearchOff: boolean;
-    onPromptSearchOff: (generation: string) => void;
-    selectedId: string | null;
-    onSelect: (s: SessionListItem) => void;
-    onClose: () => void;
-    id: string;
+    initial?: SessionBrowserState;
+    initialSearch?: string;
+    onSelect: (id: string, state: SessionBrowserState) => void;
   } = $props();
+  const id = $props.id();
+  function readPreferences(): string | null {
+    try {
+      return localStorage.getItem(storageKey);
+    } catch {
+      return null;
+    }
+  }
+  let browserState = $state(
+    untrack(() => initial ?? { ...restore(readPreferences()), search: initialSearch }),
+  );
+  let scroller: HTMLDivElement;
+  export function snapshot(): SessionBrowserState {
+    return { ...$state.snapshot(browserState), scrollTop: scroller.scrollTop, focusedId };
+  }
+  export function inUse() {
+    return !!(
+      browserState.search !== initialSearch ||
+      filterCount ||
+      saved() !== original ||
+      scroller.scrollTop ||
+      document.getElementById(id)?.contains(document.activeElement)
+    );
+  }
+  export function focusSearch() {
+    searchInput.focus({ preventScroll: true });
+  }
+  function choose(id: string) {
+    onSelect(id, snapshot());
+  }
+  let figuresEnabled = $derived(figures?.enabled !== false);
+  let viewState = $derived(figuresEnabled ? browserState : withoutFigureControls(browserState));
+  let promptSearchUnavailable = $state<string>();
+  let promptSearchOff = $derived(!figuresEnabled || promptSearchUnavailable === serverGeneration);
+  const saved = () =>
+    JSON.stringify({
+      version: 1,
+      sort: browserState.sort,
+      includeChildren: browserState.includeChildren,
+    });
+  const original = saved();
+  let lastSaved = original;
+  $effect(() => {
+    const next = saved();
+    if (next === lastSaved) return;
+    lastSaved = next;
+    try {
+      localStorage.setItem(storageKey, next);
+    } catch {
+      // The catalogue still works when storage is blocked.
+    }
+  });
+  let sessionsById = $derived(new Map(sessions.map((session) => [session.id, session])));
+  let unique = $derived([...sessionsById.values()]);
+  $effect(() => {
+    if (
+      unique.length &&
+      browserState.project &&
+      !projects(unique).some((p) => p.project === browserState.project)
+    )
+      browserState.project = null;
+  });
   let searchInput: HTMLInputElement;
   let table: HTMLTableElement;
-  let focusedId = $state<string>();
+  let focusedId = $state(untrack(() => initial?.focusedId));
   let filterPanelOpen = $state(false);
   type SearchOutcome = { text: string; generation: string } & (
     | { kind: 'matches'; snippets: ReadonlyMap<string, string>; result: PromptSearchResult }
@@ -76,7 +129,14 @@
   );
   let currentMatch = $derived(currentSearch?.kind === 'matches' ? currentSearch : undefined);
   let promptResult = $derived(currentMatch?.result);
-  let entries = $derived(browserEntries(sessions, viewState, undefined, currentMatch?.snippets));
+  let entries = $derived(browserEntries(unique, viewState, undefined, currentMatch?.snippets));
+  let restoreScroll = untrack(() => initial?.scrollTop);
+  $effect(() => {
+    if (!restoreScroll || !entries.length) return;
+    scroller.scrollTop = restoreScroll;
+    if (scroller.scrollTop >= restoreScroll || currentSearch || promptSearchOff || !queryActive)
+      restoreScroll = 0;
+  });
   $effect(() => {
     const text = browserState.search;
     const generation = serverGeneration;
@@ -94,7 +154,7 @@
         if (stale()) return;
         if (response === null) {
           promptSearch = undefined;
-          onPromptSearchOff(generation);
+          promptSearchUnavailable = generation;
           return;
         }
         promptSearch = {
@@ -126,7 +186,6 @@
   const figuresNoteId = (sessionId: string) => `${id}-figures-${sessionId}`;
   const figurePlaceholder = (calls: SessionListItem['calls']) =>
     calls === undefined ? 'Pending' : 'Unavailable';
-  let sessionsById = $derived(new Map(sessions.map((session) => [session.id, session])));
   $effect(() => {
     const target = activeId;
     // Track row movement too, so a reorder keeps the highlighted row in view.
@@ -135,9 +194,7 @@
       document.getElementById(rowId(target))?.scrollIntoView?.({ block: 'nearest' });
     }
   });
-  $effect(() => {
-    searchInput?.focus();
-  });
+
   function sort(key: SessionBrowserState['sort']['key']) {
     browserState.sort = {
       key,
@@ -175,7 +232,7 @@
     event.preventDefault();
     event.stopPropagation();
     if (event.key === 'Enter') {
-      if (entries[index]) onSelect(entries[index].session);
+      if (entries[index]) choose(entries[index].session.id);
       return;
     }
     const next =
@@ -227,22 +284,7 @@
   {/if}
 {/snippet}
 
-<!-- svelte-ignore a11y_no_static_element_interactions, a11y_no_noninteractive_element_interactions -->
-<div
-  role="region"
-  {id}
-  aria-label="Session browser"
-  onkeydown={(e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      onClose();
-    }
-  }}
->
-  {#if selectedId && filterCount && !queryActive && !entries.some((e) => e.session.id === selectedId)}
-    <p>The open session is hidden by these filters.</p>
-  {/if}
+<div role="region" {id} aria-label="Session browser">
   <div class="filters">
     <label class="search-field">
       <span class="visually-hidden">Search</span>
@@ -285,7 +327,7 @@
       </label>
       <label>
         Project<select aria-label="Project" bind:value={browserState.project}>
-          <option value={null}>All projects</option>{#each projects(sessions) as p}<option
+          <option value={null}>All projects</option>{#each projects(unique) as p}<option
               value={p.project}
             >
               {p.project} ({p.count})
@@ -294,7 +336,7 @@
       </label>
       {#if figuresEnabled}<label>
           Model<select aria-label="Model" bind:value={browserState.model}>
-            <option value={null}>All models</option>{#each models(sessions) as m}<option
+            <option value={null}>All models</option>{#each models(unique) as m}<option
                 value={m.model}
               >
                 {m.model} ({m.count})
@@ -345,7 +387,7 @@
     </p>
   {/if}
   {#if !figuresEnabled}
-    <p>Session figures are off (--no-session-figures).</p>
+    <p role="status">Statistics are disabled (--no-session-figures).</p>
   {:else if figures && figures.checked < figures.total}
     <p role="status">
       Figures checked for {formatInteger(figures.checked)} of {formatInteger(figures.total)} sessions.
@@ -384,7 +426,7 @@
       narrow your search.
     </p>
   {/if}
-  <div class="scroll">
+  <div class="scroll" bind:this={scroller}>
     <table
       role="grid"
       bind:this={table}
@@ -434,7 +476,6 @@
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
           <tr
             id={rowId(session.id)}
-            class:selected={session.id === selectedId}
             class:focused={session.id === activeId}
             data-session-id={session.id}
             title={tooltip(session)}
@@ -453,7 +494,7 @@
             ]
               .filter(Boolean)
               .join(' ') || undefined}
-            onclick={() => onSelect(session)}
+            onclick={() => choose(session.id)}
           >
             <td style:padding-left={`${8 + depth * 16}px`}>
               <strong>{pickerTitle(session)}</strong><small>
@@ -700,10 +741,6 @@
   }
   tr {
     cursor: pointer;
-  }
-  tr.selected {
-    background: var(--action);
-    color: var(--accent);
   }
   table:focus tr.focused {
     outline: 2px solid var(--accent);

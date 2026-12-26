@@ -265,9 +265,9 @@ function denseEconomicsScenario(): ReturnType<typeof testAnalysis> {
 }
 
 async function assertLoaded(page: Page): Promise<void> {
-  await expect(page.getByRole('heading', { name: 'Highwater' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Highwater', exact: true })).toBeVisible();
   await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
+  await expect(page.locator('.session-label')).toHaveAttribute(
     'data-session-id',
     integrated ? /.+/ : 'browser-smoke',
   );
@@ -281,7 +281,7 @@ async function expandEconomics(page: Page): Promise<void> {
 async function restoreRiverRange(page: Page, start: number, end: number): Promise<void> {
   const bounds = [Math.min(start, end), Math.max(start, end)];
   await page.evaluate(([from, to]) => {
-    const params = new URLSearchParams(window.location.hash.slice(1));
+    const params = new URLSearchParams(window.location.hash.split('?')[1]);
     params.set('session', 'browser-smoke');
     params.set('range', `${from}:${to}`);
     window.location.hash = params.toString();
@@ -341,7 +341,7 @@ test('keyboard Retry recovers an analysis failure without switching sessions', a
       body: JSON.stringify({ error: { message: 'Temporary analysis failure' } }),
     });
   });
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   const retry = page.getByRole('button', { name: 'Retry', exact: true });
   await expect(retry).toBeVisible();
   fail = false;
@@ -351,25 +351,23 @@ test('keyboard Retry recovers an analysis failure without switching sessions', a
   await expect(retry).toHaveCount(0);
 });
 
-test('session button opens the only search and fits a narrow header', async ({ page }) => {
+test('the session heading fits a narrow header and Home has the only search', async ({ page }) => {
   test.skip(integrated, 'Mocked API only.');
   await mockApi(page);
-  await page.goto('/');
-  const control = page.getByRole('button', { name: /^Session:/ });
+  await page.goto('/#/session/browser-smoke');
+  const control = page.locator('.session-label');
   const label = await control.innerText();
   await expect(page.getByRole('combobox', { name: 'Agent' })).toHaveCount(0);
-  await control.click();
-  const search = page.getByRole('textbox', { name: 'Search sessions' });
-  await expect(search).toBeFocused();
-  await search.fill('no session has this title');
-  await expect(page.getByText('No sessions found.')).toBeVisible();
-  await search.press('Escape');
-  await expect(control).toBeFocused();
-  await expect(control).toContainText(label);
   await page.setViewportSize({ width: 390, height: 844 });
   const bounds = (await control.boundingBox())!;
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  const search = page.getByRole('textbox', { name: 'Search sessions' });
+  await search.fill('no session has this title');
+  await expect(page.getByText('No sessions found.')).toBeVisible();
+  await page.goBack();
+  await expect(control).toContainText(label);
 });
 
 test('mocked app loads a session, selects an item, and navigates the chart', async ({ page }) => {
@@ -377,7 +375,7 @@ test('mocked app loads a session, selects an item, and navigates the chart', asy
   const pageErrors: Error[] = [];
   page.on('pageerror', (error) => pageErrors.push(error));
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expect(page.getByTestId('live-status')).toHaveText('Watching for changes');
   await expect(page.getByRole('button', { name: 'Item types' })).toHaveAttribute(
@@ -439,7 +437,7 @@ test('River ribbon clicks pin the pointer call and first appearance preserves th
 }) => {
   test.skip(integrated, 'Uses deterministic mocked API responses.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const river = page.getByRole('application', { name: 'Context River' });
   await page.getByRole('button', { name: 'Items', exact: true }).click();
@@ -456,7 +454,7 @@ test('River ribbon clicks pin the pointer call and first appearance preserves th
   }, x);
   await page.mouse.click(x, y);
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 3');
-  await expect(page).toHaveURL(/(?=.*\bpin=3\b)(?=.*\bitem=retained\b)/);
+  await expect(page).toHaveURL(/(?=.*\bcall=3\b)(?=.*\bitem=retained\b)/);
   await page.getByRole('button', { name: 'Go to first appearance · 2', exact: true }).click();
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   await expect(laterItem).toHaveAttribute('aria-pressed', 'true');
@@ -485,7 +483,7 @@ test('treemap selection offers first inclusion even when the item is present at 
 }) => {
   test.skip(integrated, 'Uses deterministic mocked analysis.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Pin model call 2', exact: true }).click();
   await page.getByRole('tab', { name: 'Composition' }).click();
@@ -510,7 +508,7 @@ test('treemap selection offers first inclusion even when the item is present at 
 test('treemap group headers show their full name on hover', async ({ page }) => {
   test.skip(integrated, 'Uses deterministic mocked analysis.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Pin model call 2', exact: true }).click();
   await page.getByRole('tab', { name: 'Composition' }).click();
@@ -533,7 +531,7 @@ test('Composition pins explicitly, shares selection state, and reveals from its 
 }) => {
   test.skip(integrated, 'This Composition interaction smoke uses a deterministic mocked analysis.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   await page.getByRole('tab', { name: 'Composition' }).click();
@@ -578,7 +576,7 @@ test('cumulative Composition, Find in lifespans, and collapsed dense browsing st
   analysis.contextItems[11].label = 'Read · /repo/packages/beta/src/config.ts';
   analysis.contextItems[12].label = `Unicode · ${'界'.repeat(80)}`;
   await mockApi(page, analysis);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   const disclosure = page.locator('.lifespan-disclosure');
@@ -673,7 +671,7 @@ test('touch activation in Composition List selects the same item identity', asyn
   try {
     const page = await context.newPage();
     await mockApi(page, compositionScenario(12));
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await assertLoaded(page);
     await page.getByRole('button', { name: 'Pin model call 4' }).click();
     await page.getByRole('tab', { name: 'Composition' }).click();
@@ -699,7 +697,7 @@ test('Composition group headings stay clipped inside narrow adjacent groups', as
   analysis.contextItems[2].kind = 'assistantMessage';
   analysis.contextItems[3].kind = 'assistantMessage';
   await mockApi(page, analysis);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Pin model call 4' }).click();
   await page.getByRole('tab', { name: 'Composition' }).click();
@@ -1071,7 +1069,7 @@ test('view links copy, reload, and restore explicit navigation through Back and 
       },
     }),
   );
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Copy view link', exact: true })).toBeEnabled();
@@ -1081,14 +1079,14 @@ test('view links copy, reload, and restore explicit navigation through Back and 
   expect(page.url()).toBe(initial);
   expect(await page.evaluate(() => history.length)).toBe(length);
   await page.getByRole('button', { name: 'Next call', exact: true }).click();
-  await expect(page).toHaveURL(/pin=1/);
+  await expect(page).toHaveURL(/call=1/);
   await page.getByRole('button', { name: 'Next call', exact: true }).click();
-  await expect(page).toHaveURL(/pin=2/);
+  await expect(page).toHaveURL(/call=2/);
   const second = page.url();
   expect(await page.evaluate(() => history.length)).toBe(length + 2);
   await page.goBack();
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
-  await expect(page).toHaveURL(/pin=1/);
+  await expect(page).toHaveURL(/call=1/);
   await page.goForward();
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   await expect(page).toHaveURL(second);
@@ -1111,10 +1109,7 @@ test('view links restore Composition scope and absent items, and reject stale re
   test.skip(integrated, 'Uses deterministic session IDs.');
   await mockApi(page);
   await page.goto('/#session=browser-smoke&view=composition&scope=atCall&pin=3&item=a&range=2:4');
-  await expect(page.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
-    'data-session-id',
-    'browser-smoke',
-  );
+  await expect(page.locator('.session-label')).toHaveAttribute('data-session-id', 'browser-smoke');
   await expect(page.getByRole('tab', { name: 'Composition', exact: true })).toHaveAttribute(
     'aria-selected',
     'true',
@@ -1146,7 +1141,7 @@ test('pan and zoom replace the view fragment without flooding browser history', 
 }) => {
   test.skip(integrated, 'Uses a known long fixture.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expect(page.getByRole('button', { name: 'Copy view link', exact: true })).toBeEnabled();
   const initial = page.url();
@@ -1173,7 +1168,7 @@ test('compaction sources blend into the actual summary without interactive or re
 }) => {
   test.skip(integrated, 'Uses a known compaction source/retained pair.');
   await mockApi(page, testAnalysis());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   const merges = page.locator('.compaction-merge');
@@ -1241,7 +1236,7 @@ test('call timing follows each pinned response with qualified rates and explicit
     basis: 'pi-message-timestamps',
   };
   await mockApi(page, analysis);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const next = page.getByRole('button', { name: 'Next call', exact: true });
   await next.click();
@@ -1264,7 +1259,7 @@ test('compact call buttons and arrow/vim shortcuts step safely without stealing 
 }) => {
   test.skip(integrated, 'Uses isolated shortcut focus and four-call boundaries.');
   await mockApi(page, testAnalysis());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const previous = page.getByRole('button', { name: 'Previous call', exact: true });
   const next = page.getByRole('button', { name: 'Next call', exact: true });
@@ -1330,7 +1325,7 @@ test('Previous/Next select calls without dropping the item, changing zoom, or ne
 }) => {
   test.skip(integrated, 'Uses a sanitized short session and explicit call boundaries.');
   await mockApi(page, testAnalysis());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const previous = page.getByRole('button', { name: 'Previous call', exact: true });
   const next = page.getByRole('button', { name: 'Next call', exact: true });
@@ -1360,7 +1355,7 @@ test('the call number pins its target and preserves Fit all, zoom and independen
 }) => {
   test.skip(integrated, 'Uses a deterministic long session.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.locator('.ribbon-hit').first().click();
@@ -1404,7 +1399,7 @@ test('unpinned stepping uses the measured viewport centre and nudges off-screen 
   test.skip(integrated, 'Uses a long session and measured plot coordinates.');
   const analysis = sessionScenario('longSession');
   await mockApi(page, analysis);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const host = page.locator('.river-scroll');
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -1446,7 +1441,7 @@ test('lifespan pointer positions pin calls while labels and keyboard preserve th
 }) => {
   test.skip(integrated, 'Uses isolated disjoint presence and explicit navigation.');
   await mockApi(page, sessionScenario('terminalCompaction'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Pin model call 4', exact: true }).press('Enter');
   await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
@@ -1499,7 +1494,7 @@ test('lifespan touch activation pins its call without switching Composition', as
   const page = await context.newPage();
   try {
     await mockApi(page, testAnalysis());
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await assertLoaded(page);
     await page.getByRole('button', { name: 'Pin model call 2', exact: true }).press('Enter');
     await page.getByRole('tab', { name: 'Composition', exact: true }).click();
@@ -1523,7 +1518,7 @@ test('Session details trigger stays stationary when opening and closing at deskt
   await mockApi(page, testAnalysis());
   for (const width of [1440, 800, 390]) {
     await page.setViewportSize({ width, height: 1000 });
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await assertLoaded(page);
     const details = page.locator('#session-details');
     const trigger = page.locator('#session-details-summary');
@@ -1559,7 +1554,7 @@ test('call changes use plain headings and left-aligned bordered lists without ne
   test.skip(integrated, 'Uses isolated mocked call changes.');
   const analysis = testAnalysis();
   await mockApi(page, analysis);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Pin model call 3', exact: true }).press('Enter');
   await page
@@ -1630,7 +1625,7 @@ test('unavailable context estimates show unknown contribution rather than empty 
 }) => {
   test.skip(integrated, 'Uses sanitized unavailable token estimates.');
   await mockApi(page, sessionScenario('unavailableGeometry'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Pin model call 1', exact: true }).press('Enter');
   await page
@@ -1651,7 +1646,7 @@ test('inspector diagnostics retain identity and manual section choices without a
 }) => {
   test.skip(integrated, 'This inspector containment regression uses generated mocked data.');
   await mockApi(page, testAnalysis());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Pin model call 4' }).click();
   const lifespans = page.locator('.lifespan-disclosure');
@@ -1755,7 +1750,7 @@ if (!integrated)
 test('cache and cost tracks share the river axis and expose a ratio change', async ({ page }) => {
   test.skip(integrated, 'This track regression uses deterministic mocked economics data.');
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await expandEconomics(page);
@@ -1907,7 +1902,7 @@ test('cache share and grouped River views preserve exact identities', async ({ p
     'This cache presentation regression uses deterministic mocked economics data.',
   );
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expandEconomics(page);
 
@@ -1956,7 +1951,7 @@ test('chart gestures finish outside the plot and cancel on pointercancel or wind
 }) => {
   test.skip(integrated, 'This gesture regression uses deterministic mocked API responses.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   const host = page.getByTestId('river-host');
@@ -2022,7 +2017,7 @@ test('wheel, injected pinch and lost capture preserve item selection and the pin
     'Gesture transitions use deterministic mocked data and injected pointer events.',
   );
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   const host = page.getByTestId('river-host');
@@ -2094,7 +2089,7 @@ test('vertical scale controls explain local ribbon heights and keep the axis anc
 }) => {
   test.skip(integrated, 'This scale regression uses deterministic long-session data.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   const host = page.getByTestId('river-host');
@@ -2155,7 +2150,7 @@ test('the call number stays between the call buttons without overflow across too
 }) => {
   test.skip(integrated, 'Uses sanitized API responses.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   for (const width of [1440, 800, 390]) {
     await page.setViewportSize({ width, height: 900 });
@@ -2180,7 +2175,7 @@ test('the Context River header uses short labels and wraps the actions only when
 }) => {
   test.skip(integrated, 'This header-layout regression uses deterministic long-session data.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.locator('.ribbon-hit').first().press('Enter');
@@ -2226,7 +2221,7 @@ test('the Context River header uses short labels and wraps the actions only when
 test('the visible range is dropped before the navigation needs a second row', async ({ page }) => {
   test.skip(integrated, 'This navigation-layout regression uses deterministic long-session data.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const range = page.getByTestId('visible-call-range');
   // Read both positions at once: the summary above can still move the row after a resize.
@@ -2250,7 +2245,7 @@ test('navigation controls keep their slot when the visible-range status changes'
 }) => {
   test.skip(integrated, 'This navigation-layout regression uses deterministic long-session data.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   const range = page.getByTestId('visible-call-range');
@@ -2301,7 +2296,7 @@ test('chart help opens within a narrow touch viewport without moving navigation'
   const touchPage = await context.newPage();
   try {
     await mockApi(touchPage);
-    await touchPage.goto('/');
+    await touchPage.goto('/#/session/browser-smoke');
     await assertLoaded(touchPage);
 
     const controls = touchPage.locator('.viewport-navigation .call-controls');
@@ -2337,7 +2332,7 @@ test('narrow path labels lose directory text before the filename', async ({ page
   analysis.contextItems[1].label = `Read result · /second/${path}`;
   await page.setViewportSize({ width: 400, height: 900 });
   await mockApi(page, analysis);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   const prompt = page.getByText('Select an item to inspect its context.', { exact: true });
@@ -2378,7 +2373,7 @@ test('source labels lead while bounded previews remain separate escaped text', a
     expandedTruncated: false,
   };
   await mockApi(page, analysis);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -2435,7 +2430,7 @@ test('range zoom keeps every requested marker visible at desktop, narrow, and re
 }) => {
   test.skip(integrated, 'This regression uses the deterministic long-session API fixture.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expect(page.getByTestId('visible-call-range')).toHaveText('Showing all');
   await expect(page.locator('.call-jump .total')).toHaveText('/ 160');
@@ -2517,7 +2512,7 @@ test('native disclosures, Escape navigation, and exact-item emphasis work in a b
 }) => {
   test.skip(integrated, 'This interaction regression uses deterministic mocked API data.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
 
@@ -2559,7 +2554,7 @@ test('native disclosures, Escape navigation, and exact-item emphasis work in a b
 test('wide exploration keeps a bounded sticky inspector beside the chart', async ({ page }) => {
   test.skip(integrated, 'This workspace layout regression uses deterministic mocked API data.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   await page.getByRole('button', { name: 'Pin model call 1', exact: true }).press('Enter');
@@ -2593,7 +2588,7 @@ test('wide exploration keeps a bounded sticky inspector beside the chart', async
 test('hover previews are measured and clamped at viewport edges', async ({ page }) => {
   test.skip(integrated, 'This hover-layout regression uses deterministic mocked API data.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
 
@@ -2635,7 +2630,7 @@ test('River header navigates to each selection and clears both only when wide', 
   );
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
 
   const header = page.locator('.river-panel .panel-head');
@@ -2694,7 +2689,7 @@ test('River header navigates to each selection and clears both only when wide', 
 test('Composition View details reveals the selected item summary', async ({ page }) => {
   test.skip(integrated, 'This inspector-navigation regression uses deterministic mocked API data.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
 
@@ -2715,7 +2710,7 @@ test('Composition View details reveals the selected item summary', async ({ page
 test('economics overlays stay contained while the River pans and zooms', async ({ page }) => {
   test.skip(integrated, 'This economics overlay regression uses a deterministic mocked analysis.');
   await mockApi(page, clusteredEconomicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expandEconomics(page);
 
@@ -2784,7 +2779,7 @@ test('isolated economics events support touch, keyboard, and Escape focus return
   try {
     const page = await context.newPage();
     await mockApi(page, economicsScenario());
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await assertLoaded(page);
     await expandEconomics(page);
 
@@ -2822,7 +2817,7 @@ test('dense economics annotations fit their lane and keep the readout in flow', 
   };
   await mockApi(page, denseEconomicsScenario());
   record('fixture prepared');
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   record('initial River ready');
@@ -2954,8 +2949,8 @@ test('terminal summaries without calls remain selectable from the lifespan list'
 }) => {
   test.skip(integrated, 'This regression uses a deterministic terminal-summary fixture.');
   await mockApi(page, sessionScenario('terminalSummaryOnly'));
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Highwater' })).toBeVisible();
+  await page.goto('/#/session/browser-smoke');
+  await expect(page.getByRole('heading', { name: 'Highwater', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'No model calls' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Context lifespans · 1 item' })).toBeVisible();
   await expect(page.getByRole('application', { name: 'Context River' })).toHaveCount(0);
@@ -2974,7 +2969,7 @@ test('capture partial-estimate baseline screenshot', async ({ page }) => {
   const directory = process.env.HIGHWATER_BASELINE_SCREENSHOTS;
   test.skip(integrated || !directory, 'Set HIGHWATER_BASELINE_SCREENSHOTS to capture baselines.');
   await mockApi(page, sessionScenario('partialGeometry'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expect(page.locator('.estimate-level')).toContainText('Estimates:');
   await expect(page.getByText('Token estimate caveat')).toHaveCount(0);
@@ -2985,7 +2980,7 @@ test('capture unavailable-geometry baseline screenshot', async ({ page }) => {
   const directory = process.env.HIGHWATER_BASELINE_SCREENSHOTS;
   test.skip(integrated || !directory, 'Set HIGHWATER_BASELINE_SCREENSHOTS to capture baselines.');
   await mockApi(page, sessionScenario('unavailableGeometry'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expect(page.locator('.estimate-level')).toContainText('Estimates: unavailable');
   await captureBaselineState(page, directory!, 'desktop-unavailable-geometry');
@@ -2994,7 +2989,7 @@ test('capture unavailable-geometry baseline screenshot', async ({ page }) => {
 test('Escape collapses economics before item, pin and Fit all stages', async ({ page }) => {
   test.skip(integrated, 'Uses sanitized economics and isolated browser preferences.');
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
@@ -3030,7 +3025,7 @@ test('Cache & cost uses a borderless disclosure with stable naming and remembere
 }) => {
   test.skip(integrated, 'Uses isolated presentation preferences and a sanitized API.');
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const trigger = page.getByRole('button', { name: 'Cache & cost', exact: true });
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
@@ -3089,7 +3084,7 @@ test('blocked storage leaves quiet controls usable without private persistence',
     });
   });
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await expect(page.getByRole('group', { name: 'River layout' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Visible calls', exact: true }).click();
@@ -3114,7 +3109,7 @@ test('empty inspector occupancy preserves fractional pan anchors and explicit ra
 }) => {
   test.skip(integrated, 'Uses deterministic long-session geometry.');
   await mockApi(page, sessionScenario('longSession'));
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -3169,7 +3164,7 @@ test('inspector close controls align with the outer panel titles on desktop and 
 }) => {
   test.skip(integrated, 'Uses deterministic mocked analysis.');
   await mockApi(page);
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   for (const width of [1440, 390]) {
@@ -3207,7 +3202,7 @@ test('quiet defaults, explicit preferences, staged Escape and inspector remount 
 }) => {
   test.skip(integrated, 'Uses sanitized API and isolated browser storage.');
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   const host = page.getByTestId('river-host');
   await expect(page.getByRole('button', { name: 'Cache & cost' })).toHaveAttribute(
@@ -3304,7 +3299,7 @@ test('narrow session cost keeps the mixed estimate, coverage and price help', as
   analysis.session.costSummary = costSummaryFor(analysis.modelCalls);
   await mockApi(page, analysis);
   await page.setViewportSize({ width: 340, height: 800 });
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   const metric = page.locator('.compact-metrics .cost-metric');
   await expect(metric).toContainText('Estimated cost (USD): $3.00 (Partial)');
   await expect(metric).toContainText('3 calls · 1 call without a price');
@@ -3322,7 +3317,7 @@ test('quiet workspace responsive evidence and actual rendered palette contrast',
 }) => {
   test.skip(integrated, 'Uses sanitized API and recorded viewport measurements.');
   await mockApi(page, economicsScenario());
-  await page.goto('/');
+  await page.goto('/#/session/browser-smoke');
   await assertLoaded(page);
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   for (const width of [1440, 1280, 1100, 1050, 1024, 768, 400, 390, 340]) {
@@ -3432,12 +3427,25 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
   test.skip(!integrated, 'Run scripts/browser-smoke-integrated.sh for the embedded-server smoke.');
   const pageErrors: Error[] = [];
   page.on('pageerror', (error) => pageErrors.push(error));
+  const statistics: string[] = [];
+  page.on('request', (r) => {
+    if (r.url().endsWith('/api/statistics')) statistics.push(r.url());
+  });
+  await page.goto(process.env.HIGHWATER_LATEST_URL!);
+  await assertLoaded(page);
+  await expect(page).toHaveURL(/#\/session\/pi-/);
+  expect(statistics).toEqual([]);
+  await page.getByRole('link', { name: 'Highwater Home' }).click();
+  await expect(page.getByLabel('Sessions to show')).toBeVisible();
   const analysisResponse = page.waitForResponse((response) => response.url().endsWith('/analysis'));
   const navigation = await page.goto('/');
   // Detect binaries serving a comparison checkout's stale frontend, not just a working app.
   expect(await navigation!.text()).toBe(
     readFileSync(new URL('../../dist/index.html', import.meta.url), 'utf8'),
   );
+  await expect(page.getByRole('region', { name: 'Home' })).toBeVisible();
+  await page.getByLabel('Sessions to show').selectOption('all');
+  await page.locator('tr[data-session] button.title').first().click();
   const analysis = await (await analysisResponse).json();
   expect(analysis.schemaVersion).toBe(1);
   expect(analysis.contextItems[0].preview).not.toHaveProperty('expandedText');
@@ -3451,16 +3459,17 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
   expect(analysis.modelCalls[4].economics.promptTokens).toBe(70);
   expect(analysis.modelCalls[4].economics.cacheWriteStatus).toBe('reported');
   await assertLoaded(page);
-  await expect(page.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
+  await expect(page.locator('.session-label')).toHaveAttribute(
     'data-session-id',
     /^pi-[0-9a-f]{12}$/,
   );
-  await expect(page).toHaveURL(/#session=pi-[0-9a-f]{12}/);
-  const linkParams = new URLSearchParams(new URL(page.url()).hash.slice(1));
+  await expect(page).toHaveURL(/#\/session\/pi-[0-9a-f]{12}/);
+  const [route, query] = new URL(page.url()).hash.split('?');
+  const linkParams = new URLSearchParams(query);
   expect(linkParams.has('tp')).toBe(false);
   expect(linkParams.has('v')).toBe(false);
-  expect(linkParams.get('session')).toBe(
-    (await page.getByRole('button', { name: /^Session:/ }).getAttribute('data-session-id'))!,
+  expect(route.slice('#/session/'.length)).toBe(
+    (await page.locator('.session-label').getAttribute('data-session-id'))!,
   );
   await page.getByRole('button', { name: 'Items', exact: true }).click();
   const chart = page.getByRole('application', { name: 'Context River' });
@@ -3522,7 +3531,7 @@ test('integrated Rust-served embedded app loads, selects, and navigates', async 
   await assertLoaded(page);
   await expect(page.getByRole('region', { name: 'Pinned call 8' })).toBeVisible();
   await expect(page.getByText('Selected item', { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/#session=pi-[0-9a-f]{12}/);
+  await expect(page).toHaveURL(/#\/session\/pi-[0-9a-f]{12}/);
   expect(pageErrors).toEqual([]);
 });
 
@@ -3542,7 +3551,7 @@ for (const status of ['unfinished', 'completed'] as const) {
     ];
     await mockApi(page, analysis);
     await page.setViewportSize({ width: 1280, height: 900 });
-    await page.goto('/');
+    await page.goto('/#/session/browser-smoke');
     await assertLoaded(page);
     await page.getByRole('button', { name: 'Pin model call 4', exact: true }).click();
     const turn = page.getByRole('region', { name: 'Turn', exact: true });

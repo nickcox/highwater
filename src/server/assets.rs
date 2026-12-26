@@ -9,10 +9,9 @@ use rust_embed::RustEmbed;
 #[folder = "web/dist/"]
 struct Frontend;
 
-pub(crate) async fn static_file(uri: Uri) -> Response {
+pub(crate) async fn static_file(uri: Uri, latest: bool) -> Response {
     let path = uri.path().trim_start_matches('/');
-    let path = if path.is_empty() { "index.html" } else { path };
-    if let Some(asset) = Frontend::get(path) {
+    if let Some(asset) = Frontend::get(path).filter(|_| path != "index.html") {
         let mime = from_path(path).first_or_octet_stream();
         return (
             [(header::CONTENT_TYPE, mime.as_ref())],
@@ -21,9 +20,19 @@ pub(crate) async fn static_file(uri: Uri) -> Response {
             .into_response();
     }
     if let Some(asset) = Frontend::get("index.html") {
+        let page = if latest {
+            String::from_utf8_lossy(&asset.data)
+                .replacen("<body>", "<body data-latest>", 1)
+                .into_bytes()
+        } else {
+            asset.data.into_owned()
+        };
         return (
-            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
-            asset.data.into_owned(),
+            [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
+            page,
         )
             .into_response();
     }

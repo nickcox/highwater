@@ -21,6 +21,7 @@ const call = (value: string | null): number | null =>
 /** Navigation fragments are unversioned v1; future explicit versions use `v`. */
 export function isViewLinkFragment(hash: string): boolean {
   if (!hash) return false;
+  if (/^#\/session(?:\/|\?|$)/.test(hash)) return true;
   if (hash.length > 16384) return hash.startsWith('#session=') || hash.startsWith('#v=');
   const params = new URLSearchParams(hash.slice(1));
   return params.has('session') || params.has('v');
@@ -36,11 +37,41 @@ export function parseViewLink(
     notice: 'This view link is invalid or uses an unsupported version; showing the default view.',
   };
   if (hash.length > 16384) return invalid;
-  const params = new URLSearchParams(hash.slice(1));
+  const route = hash.startsWith('#/session');
+  const query = hash.indexOf('?');
+  const params = new URLSearchParams(route ? (query < 0 ? '' : hash.slice(query)) : hash.slice(1));
+  if (route) {
+    const path = hash.slice(0, query < 0 ? undefined : query);
+    if (!/^#\/session\/[^/]+$/.test(path) || params.has('session')) return invalid;
+    try {
+      params.set('session', decodeURIComponent(path.slice('#/session/'.length)));
+    } catch {
+      return invalid;
+    }
+    if (params.has('call') && params.has('pin')) return invalid;
+    if (params.getAll('call').length > 1) return invalid;
+    if (params.has('call')) params.set('pin', params.get('call')!);
+  }
   if ((params.get('v') ?? '1') !== '1' || !identifier(params.get('session'))) return invalid;
   for (const key of ['v', 'session', 'view', 'display', 'scope', 'range', 'pin', 'item', 'child'])
     if (params.getAll(key).length > 1) return invalid;
-  let ignored = false;
+  let ignored =
+    route &&
+    Array.from(params.keys()).some(
+      (key) =>
+        ![
+          'session',
+          'view',
+          'display',
+          'scope',
+          'range',
+          'pin',
+          'call',
+          'item',
+          'child',
+          'v',
+        ].includes(key),
+    );
   let range: [number, number] | null = null;
   if (params.has('range')) {
     const parts = params.get('range')!.split(':');
@@ -84,15 +115,14 @@ export function parseViewLink(
 
 export function serializeViewLink(state: ViewLinkState): string {
   const params = new URLSearchParams({
-    session: state.session,
     view: state.view,
     display: state.display,
     scope: state.scope,
   });
   if (state.range) params.set('range', state.range.join(':'));
-  if (state.pin !== null) params.set('pin', String(state.pin));
+  if (state.pin !== null) params.set('call', String(state.pin));
   if (state.item !== null) params.set('item', state.item);
-  return `#${params}`;
+  return `#/session/${encodeURIComponent(state.session)}?${params}`;
 }
 
 export function validateViewLink(

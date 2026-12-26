@@ -284,7 +284,7 @@ describe('ItemDetails child session', () => {
     });
     expect(screen.getByRole('link', { name: 'Explore the code' })).toHaveAttribute(
       'href',
-      '#session=child-1',
+      '#/session/child-1',
     );
 
     cleanup();

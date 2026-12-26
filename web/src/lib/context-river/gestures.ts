@@ -78,6 +78,25 @@ export interface PointerMoveOptions {
   dragThreshold: number;
 }
 
+/** The zoom factor for a Ctrl or Cmd wheel event, which is also how a trackpad pinch arrives. */
+export function wheelZoomFactor(
+  event: Pick<WheelEvent, 'deltaY' | 'deltaMode'>,
+  pageHeight: number,
+): number {
+  const deltaPixels =
+    event.deltaMode === WheelEvent.DOM_DELTA_LINE
+      ? event.deltaY * 16
+      : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+        ? event.deltaY * Math.max(1, pageHeight)
+        : event.deltaY;
+  return Math.exp(-deltaPixels * 0.0035);
+}
+
+/** The zoom factor for two fingers that have moved apart or together by this ratio. */
+export function pinchZoomFactor(distanceRatio: number): number {
+  return Math.pow(distanceRatio, 1.7);
+}
+
 export function emptyGestureState(): GestureState {
   return { pointers: [], gesture: null, suppressClick: false };
 }

@@ -344,7 +344,7 @@ describe('SessionSummary related sessions', () => {
     expect(screen.getByText('2 child sessions')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Explore the code · Explore' })).toHaveAttribute(
       'href',
-      '#session=child-1',
+      '#/session/child-1',
     );
   });
 
@@ -356,7 +356,7 @@ describe('SessionSummary related sessions', () => {
     const relations = container.querySelector('.session-relations')!;
     expect(
       within(relations as HTMLElement).getByRole('link', { name: 'Parent task' }),
-    ).toHaveAttribute('href', '#session=parent&child=child-1');
+    ).toHaveAttribute('href', '#/session/parent?child=child-1');
     expect(relations.querySelector('details')).toBeNull();
   });
 
@@ -370,7 +370,7 @@ describe('SessionSummary related sessions', () => {
     expect(summary.getByText('Forked from')).toBeInTheDocument();
     expect(summary.getByRole('link', { name: 'Parent task' })).toHaveAttribute(
       'href',
-      '#session=parent',
+      '#/session/parent',
     );
   });
 });

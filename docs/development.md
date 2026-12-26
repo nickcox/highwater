@@ -52,6 +52,7 @@ The full check runs `python3 scripts/browser-smoke.py all` once per build profil
 - `scripts/browser-smoke-opencode-integrated.sh` generates a separate SQLite database and Pi session, and checks mixed discovery, filtering, OpenCode coverage and cost labels, view links, Composition, refresh after a WAL write, and the narrow layout.
 - `scripts/browser-smoke-claude-code-integrated.sh` copies `fixtures/claude-code/projects` to a temporary folder. It checks the Claude Code filter, subagent labels, the coverage notice, the River, Composition, a `304` response, a live append and the narrow layout. It checks that the header explains the API estimate, Session details does not repeat the cost and the session table shows the same amount.
 - `scripts/browser-smoke-vscode-copilot-integrated.sh` copies `fixtures/vscode-copilot/User` to a temporary folder, builds its trace database from `fixtures/vscode-copilot/traces.sql`, and checks the VS Code Copilot Chat catalogue and filter, calls with and without trace records (timing, recorded cost, coverage note), a Claude call's cache policy and a `304`.
+- `python3 scripts/browser-smoke.py home` generates Pi and Claude Code sessions with `scripts/generate-home-fixtures.py`, serves them in Australia/Sydney and compares Home's figures, coverage, parent and child rows and daylight saving dates with values worked out by hand, in a browser set to another time zone. It is skipped on Windows, where the server ignores `TZ`, and on Linux it needs the system time zone files (usually the `tzdata` package).
 
 ## Dependency updates
 

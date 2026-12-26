@@ -42,23 +42,19 @@ test('hidden child costs are combined and cost filters use the combined amount',
     }),
   );
   await page.goto('/');
-  await page.getByRole('button', { name: /^Session:/ }).click();
   const grid = page.getByRole('grid', { name: 'Sessions' });
   await expect(grid).toContainText('$1.25');
   await expect(grid).toContainText('Includes 1 child session');
-  await page.getByLabel('Cost', { exact: true }).selectOption('over1');
+  await page
+    .getByRole('region', { name: 'Session browser' })
+    .getByLabel('Cost', { exact: true })
+    .selectOption('over1');
   await expect(grid.locator('tbody tr')).toHaveCount(1);
   await page.getByRole('checkbox', { name: 'Child sessions' }).check();
   await expect(grid.locator('tbody tr')).toHaveCount(0);
   await page.getByRole('button', { name: 'Clear filters' }).first().click();
   await expect(grid.locator('tbody tr')).toHaveCount(2);
   await grid.locator('tbody tr').filter({ hasText: 'Child' }).click();
-  await expect(page.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
-    'aria-expanded',
-    'false',
-  );
-  await expect(page.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
-    'data-session-id',
-    'child',
-  );
+  await expect(grid).toHaveCount(0);
+  await expect(page.locator('.session-label')).toHaveAttribute('data-session-id', 'child');
 });

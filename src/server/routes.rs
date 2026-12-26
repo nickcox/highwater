@@ -1,6 +1,5 @@
 use super::{
     analysis::CachedResponse,
-    assets,
     catalog::{CatalogSnapshot, DisplayFigures},
     error::AppError,
     events::{self, LiveAvailability},
@@ -17,7 +16,7 @@ use axum::{
 };
 use serde::{Deserialize, Serialize};
 
-pub(super) fn router(state: AppState) -> Router {
+pub(super) fn router(state: AppState, latest: bool) -> Router {
     Router::new()
         .route(
             "/api/statistics",
@@ -30,7 +29,7 @@ pub(super) fn router(state: AppState) -> Router {
         .route("/api/events", get(events::handler))
         .route("/api/sessions/{id}/analysis", get(session_analysis))
         .route("/api/sessions/{id}/item-content", get(item_content))
-        .fallback(assets::static_file)
+        .fallback(move |uri| super::assets::static_file(uri, latest))
         .with_state(state)
 }
 #[derive(Serialize)]

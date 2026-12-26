@@ -23,7 +23,7 @@ use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
     version,
     about,
     override_usage = "highwater [SERVE OPTIONS] | highwater <COMMAND>",
-    after_help = "Run 'highwater serve --help' to see options for starting the viewer.",
+    after_help = "The viewer opens Home unless you follow a view link or use --latest. Run 'highwater serve --help' for options.",
     args_conflicts_with_subcommands = true
 )]
 struct Cli {

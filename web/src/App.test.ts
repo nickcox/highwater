@@ -1,4 +1,3 @@
-import { chooseSession } from './lib/testing/session-picker';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import { toWireAnalysis } from './lib/testing/wire-analysis';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -53,8 +52,13 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+async function chooseSession(id: string) {
+  window.history.pushState(null, '', `/#/session/${id}`);
+  await fireEvent(window, new PopStateEvent('popstate'));
+}
+
 beforeEach(() => {
-  window.history.replaceState(null, '', '/');
+  window.history.replaceState(null, '', '/#/session/one');
   const values = new Map<string, string>();
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => values.get(key) ?? null,
@@ -402,10 +406,7 @@ describe('view links', () => {
       }),
     );
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(screen.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
-      'data-session-id',
-      'one',
-    );
+    expect(document.querySelector('.session-label')).toHaveAttribute('data-session-id', 'one');
     expect(screen.getByText('Pinned call 2', { exact: true })).toBeInTheDocument();
     expect(new URLSearchParams(window.location.hash.slice(1)).get('item')).toBe('summary');
   });
@@ -417,8 +418,10 @@ describe('view links', () => {
     await waitFor(() => expect(button).toBeEnabled());
     await fireEvent.click(button);
     const input = await screen.findByRole('textbox', { name: 'View link' });
-    const params = new URLSearchParams(new URL((input as HTMLInputElement).value).hash.slice(1));
-    expect(params.get('session')).toBe('one');
+    const [route, query] = new URL((input as HTMLInputElement).value).hash.split('?');
+    expect(route).toBe('#/session/one');
+    const params = new URLSearchParams(query);
+    expect(params.has('call')).toBe(false);
     expect(params.has('range')).toBe(false);
     expect(params.has('pin')).toBe(false);
   });
@@ -443,19 +446,18 @@ describe('view links', () => {
     await waitFor(() => expect(button).toBeEnabled());
     await fireEvent.click(button);
     const input = await screen.findByRole('textbox', { name: 'View link' });
-    const params = new URLSearchParams(new URL((input as HTMLInputElement).value).hash.slice(1));
-    expect(params.get('session')).toBe('one');
+    expect(new URL((input as HTMLInputElement).value).hash.split('?')[0]).toBe('#/session/one');
   });
 
   it('offers a selectable manual copy fallback without copying query tokens when the clipboard is unavailable', async () => {
-    window.history.replaceState(null, '', '/?token=private');
+    window.history.replaceState(null, '', '/?token=private#/session/one');
     render(App);
     const button = await screen.findByRole('button', { name: 'Copy view link' });
     await waitFor(() => expect(button).toBeEnabled());
     await fireEvent.click(button);
     const input = await screen.findByRole('textbox', { name: 'View link' });
     expect(input).toHaveFocus();
-    expect((input as HTMLInputElement).value).toContain('#session=');
+    expect((input as HTMLInputElement).value).toContain('#/session/');
     expect((input as HTMLInputElement).value).not.toContain('private');
     expect(input).toHaveAttribute('readonly');
     expect(screen.getByRole('status', { name: 'View link status' })).toHaveTextContent(
@@ -1233,10 +1235,7 @@ describe('analysis cache freshness', () => {
     await renderLoaded();
     await chooseSession('two');
     await waitFor(() =>
-      expect(screen.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
-        'data-session-id',
-        'two',
-      ),
+      expect(document.querySelector('.session-label')).toHaveAttribute('data-session-id', 'two'),
     );
     await chooseSession('one');
 
@@ -1382,10 +1381,7 @@ describe('analysis cache freshness', () => {
     for (const id of ['two', 'three', 'four', 'one']) {
       await chooseSession(id);
       await waitFor(() =>
-        expect(screen.getByRole('button', { name: /^Session:/ })).toHaveAttribute(
-          'data-session-id',
-          id,
-        ),
+        expect(document.querySelector('.session-label')).toHaveAttribute('data-session-id', id),
       );
     }
     await waitFor(() => expect(counts.get('one')).toBe(2));
@@ -1536,7 +1532,9 @@ describe('selected analysis request lifecycle', () => {
     );
 
     render(App);
-    await screen.findByRole('button', { name: /^Session:/ });
+    await waitFor(() =>
+      expect(document.querySelector('.session-label')).toHaveAttribute('data-session-id', 'one'),
+    );
     await chooseSession('two');
     expect(await screen.findByText(/selected-two-model/)).toBeInTheDocument();
     pendingOne.resolve(

@@ -1,0 +1,237 @@
+export const dimensions = ['project', 'agent', 'model', 'provider'] as const;
+export type Dimension = (typeof dimensions)[number];
+export type Grain = 'day' | 'week' | 'month';
+export type Metric = 'cost' | 'tokens' | 'perPrompt' | 'cacheShare';
+export type Dates =
+  { period: '7d' | '30d' | '90d' | 'all' } | { period: 'fixed'; from: string; to: string };
+export type Selection =
+  | { interval: string; undated?: never }
+  | { undated: true; interval?: never }
+  | { interval?: never; undated?: never };
+export type Filters = Partial<Record<Dimension, string>>;
+export interface HomeView {
+  dates: Dates;
+  grain: Grain;
+  selection: Selection;
+  metric: Metric;
+  group: Dimension;
+  filters: Filters;
+}
+export type Sort =
+  | 'changed'
+  | 'started'
+  | 'size'
+  | 'title'
+  | 'project'
+  | 'agent'
+  | 'model'
+  | 'calls'
+  | 'cost'
+  | 'peak'
+  | 'duration';
+export interface ListControls {
+  text: string;
+  sort: Sort;
+  ascending: boolean;
+  tree: boolean;
+  catalogue?: boolean;
+  changedToday?: boolean;
+  since?: string;
+  over?: number;
+  unknownCost?: boolean;
+}
+export interface PageRequest {
+  offset?: number;
+  limit: number;
+}
+export interface StatisticsRequest extends Filters {
+  period?: Dates['period'];
+  from?: string;
+  to?: string;
+  grain?: Grain;
+  interval?: string;
+  undated?: boolean;
+  metric?: Metric;
+  group?: Dimension;
+  choices?: Dimension;
+  statusOnly?: boolean;
+  revision?: string;
+  listRevision?: string;
+  chart?: PageRequest;
+  groups?: PageRequest;
+  sessions?: PageRequest;
+  options?: PageRequest;
+  list?: Partial<ListControls> & { parent?: string; modelSession?: string; models?: PageRequest };
+}
+export interface Status {
+  generation: string;
+  catalogRevision: string;
+  promptRevision: string;
+  revision: string;
+  listRevision: string;
+  status: 'pending' | 'disabled' | 'loading' | 'complete';
+  catalogComplete: boolean;
+  zone: string | null;
+  today: string;
+  progress: Record<
+    | 'total'
+    | 'checked'
+    | 'conflicts'
+    | 'changed'
+    | 'unavailable'
+    | 'missingCalls'
+    | 'missingPrompts'
+    | 'unreadableTraces',
+    number
+  >;
+  index:
+    | { status: 'enabled'; indexed: number; total: number; truncated: boolean }
+    | { status: 'disabled' | 'unavailable' };
+}
+export interface DateRange {
+  start: string;
+  end: string;
+}
+export interface Choice {
+  ref: string;
+  name: string | null;
+}
+export interface Page<T> {
+  total: number;
+  items: T[];
+}
+type Pair = [number, number] | null;
+type Charge = { qualifying: number; bounds: Pair };
+type Sample = {
+  qualifying: number;
+  missingInput: number;
+  missingSecond: number;
+  missingBoth: number;
+  unavailable: number;
+  sums: Pair;
+};
+export interface Details {
+  calls: number;
+  peakInput: number | null;
+  combinedEntries: number;
+  failedPlaceholders: number;
+  bounds: Pair;
+  recorded: Charge;
+  estimated: Charge;
+  apiEquivalent: Charge;
+  free: number;
+  missingTime: number;
+  missingUsage: number;
+  noPrice: number;
+  tokens: Sample;
+  cache: Sample;
+}
+export interface Figures extends Record<Metric, number | null> {
+  active: number;
+  prompts: number;
+  missing: { calls: number; prompts: number };
+  details: Details;
+}
+export interface SessionRow {
+  id: string;
+  parent: string | null;
+  matched: boolean;
+  promptMatch: boolean;
+  matches: number;
+  children: number;
+  direct: Details | null;
+  combined: Details | null;
+  model: string | null;
+  modelCount: number;
+  directModel: string | null;
+  directModelCount: number;
+  metadata: {
+    title: string;
+    project: string | null;
+    agent: string;
+    started: string | null;
+    changed: string | null;
+    size: number | null;
+    durationMs: number | null;
+  };
+  read: 'ready' | 'pending' | 'changed' | 'unavailable' | 'callsOnly' | 'promptsOnly';
+  traceFallback: boolean;
+}
+export interface Sessions extends Page<SessionRow> {
+  matches: number;
+  models?: Page<Choice & { calls: number }>;
+}
+export interface Report extends Status {
+  status: 'loading' | 'complete';
+  range: DateRange | null;
+  selected: DateRange | null;
+  figures: Figures;
+  undated: Figures;
+  options: Page<Choice>;
+  chart: Page<{ interval: DateRange; figures: Figures; groups: Figures[] }> & {
+    series: (Choice | { other: true })[];
+  };
+  groups: Page<{ group: Choice; figures: Figures }>;
+  sessions: Sessions;
+}
+export const errors = {
+  staleRevision: 'Statistics changed. Refresh to try again.',
+  pendingReference: 'Waiting for the selected group to finish loading.',
+  unknownReference: 'The selected group is unavailable.',
+  ambiguousReference: 'The selected reference matches several groups.',
+  invalidRequest: 'Check the selected filters.',
+  invalidRange: 'Check the date range.',
+  invalidInterval: 'The interval is outside this range or does not match the granularity.',
+  invalidPage: 'This page is no longer available.',
+  invalidSearch: 'Shorten the search to at most 1000 characters and 64 terms.',
+  tooLarge: 'The request is too large. Shorten the search.',
+  unavailable: 'Statistics are unavailable. You can still browse the catalogue.',
+};
+export type Failure = keyof typeof errors;
+export class StatisticsError extends Error {
+  constructor(readonly code: Failure) {
+    super(errors[code]);
+  }
+}
+export async function statistics(
+  request: StatisticsRequest,
+  signal: AbortSignal,
+): Promise<Status | Report> {
+  const response = await fetch('/api/statistics', {
+    method: 'POST',
+    mode: 'same-origin',
+    redirect: 'error',
+    cache: 'no-store',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(request),
+    signal,
+  });
+  const body = await response.json();
+  if (!response.ok)
+    throw new StatisticsError(
+      typeof body?.error === 'string' && Object.prototype.hasOwnProperty.call(errors, body.error)
+        ? body.error
+        : 'unavailable',
+    );
+  if (
+    !body?.revision ||
+    !body.listRevision ||
+    !body.generation ||
+    !body.progress ||
+    !body.index ||
+    !['pending', 'disabled', 'loading', 'complete'].includes(body.status)
+  )
+    throw new StatisticsError('unavailable');
+  if (request.statusOnly || body.status === 'pending' || body.status === 'disabled') {
+    if ('sessions' in body) throw new StatisticsError('unavailable');
+  } else if (
+    !body.figures ||
+    !body.undated ||
+    !Array.isArray(body.chart?.series) ||
+    [body.sessions, body.chart, body.groups, body.options].some(
+      (page) => !Array.isArray(page?.items) || !Number.isSafeInteger(page.total),
+    )
+  )
+    throw new StatisticsError('unavailable');
+  return body;
+}

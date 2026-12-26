@@ -21,7 +21,9 @@ const state: ViewLinkState = {
 describe('bounded unversioned v1 view links', () => {
   it('round-trips only navigation fields through a fragment', () => {
     expect(parseViewLink(serializeViewLink(state))).toEqual({ state, notice: '' });
-    expect(serializeViewLink(state)).toMatch(/^#session=/);
+    expect(serializeViewLink(state)).toMatch(
+      /^#\/session\/opaque%20%26%20unicode%20%CE%B1\?.*&call=3&item=a$/,
+    );
     expect(serializeViewLink(state)).not.toMatch(/(?:#|&)(?:tp|v)=/);
     expect(parseViewLink('#view=river&session=pi-123456789abc').state?.session).toBe(
       'pi-123456789abc',
@@ -32,14 +34,19 @@ describe('bounded unversioned v1 view links', () => {
       notice: '',
     });
     expect(serializeViewLink({ ...state, range: null, pin: null, item: null })).not.toMatch(
-      /(?:#|&)(?:range|pin|item)=/,
+      /(?:#|&)(?:range|pin|call|item)=/,
     );
   });
   it('ignores foreign anchors and rejects unsupported versions, duplicate keys and oversized links', () => {
     expect(parseViewLink('#selected-item-summary').state).toBeNull();
+    expect(parseViewLink('#/session/one?call=42').state?.pin).toBe(42);
+    expect(parseViewLink('#/session/one?child=two').state?.child).toBe('two');
     for (const hash of [
       '#v=2&session=x',
       '#session=x&v=2',
+      '#/session/%',
+      '#/session/a?call=3&pin=2',
+      '#/session/a?call=3&call=2',
       '#session=x&pin=1&pin=2',
       '#session=',
       '#session=' + 'x'.repeat(16400),

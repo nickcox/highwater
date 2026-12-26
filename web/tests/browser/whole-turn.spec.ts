@@ -24,7 +24,7 @@ for (const fixture of ['system-context', 'failed-tool', 'missing-first', 'missin
         await page.goto('/tests/embed.html');
       } else {
         await mockApi(page, analysis);
-        await page.goto('/');
+        await page.goto('/#/session/browser-smoke');
         await page
           .getByRole('button', {
             name: `Pin model call ${analysis.modelCalls.length}`,

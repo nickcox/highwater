@@ -11,6 +11,8 @@ import { sessionTree, withAncestors } from './session-links';
 import { sessionDetailLine } from './session-label';
 import { formatInteger } from './context-river/format';
 export interface SessionBrowserState {
+  scrollTop?: number;
+  focusedId?: string;
   harness: 'all' | NonNullable<Session['harness']>;
   includeChildren: boolean;
   search: string;

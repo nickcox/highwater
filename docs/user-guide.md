@@ -5,50 +5,65 @@ How to open sessions and read the Context River, Composition and lifespans views
 ## Getting started
 
 1. Run `highwater serve` and open the URL it prints.
-2. Click the **Session** button to open the session table. Choose a recent session. If the table is empty, check the locations shown in the viewer against the [source options](../README.md#options).
+2. Choose a session from the list on [Home](#home). If Highwater found no sessions, check the locations it shows against the [source options](../README.md#options).
 3. In the [session summary](#the-session-summary), read **Model calls** and **Peak context**. They tell you how many requests the session made and the largest context Highwater estimated for any one call.
 4. In the [Context River](#the-context-river), choose **Item types** and move the pointer along the chart. Calls run left to right. Hover over a band to see its item type and estimated tokens. Type a call number between **Previous call** and **Next call** and press Enter to pin that call. Its input and cost appear in the inspector when available.
 
 By default, Highwater keeps a local copy of your typed prompts for search. See [Figures cache and prompt search](#figures-cache-and-prompt-search) for where it stores them and how to turn this off.
 
-## Opening a session
+## Home
 
-The **Session** button shows the open session’s title, project and last-changed time. Click it to open the session table, or type while it has focus to start searching. Column headings sort the table. Press Down in search to move to the first row, or Up from the first row to return to search. Use ↑/↓, Home and End to move between rows, and Enter or a click to open a session. Typing on a row returns to search. Escape closes the table without changing the River’s selection.
+`highwater` and `highwater serve` open Home. To go back to opening the most recently changed session, add `--latest` to either command or set `HIGHWATER_LATEST=1`. A [view link](#view-links) always takes precedence. The bb Context view still opens the current thread.
 
-The table contains the **Agent** menu, **Child sessions** checkbox, search, project, model, changed-time and cost filters. Search words can match different fields, including the directory, first prompt, models and session ID. Filters never switch the open session; a note explains when it is hidden. The button counts active filters, including the agent but not child sessions. **Clear filters** resets all filters except **Child sessions**. Only the sort order and **Child sessions** setting are remembered between visits. Search, agent, project, model, changed-time and cost filters start at their defaults. Startup still opens the view link’s session, or otherwise the most recently changed session.
+### Dates and chart
 
-With a server that supports prompt search and has it enabled, the picker also searches across the prompts you typed in each session. A matching row shows a short excerpt with the matching words highlighted below the session title and details. **Prompts indexed** shows how much of the catalogue has been indexed so far.
+On your first visit Home shows **Cost** for **All projects**, including **No project**, with one bar per day and no interval selected. The last 90 calendar days include today and the preceding 89 days in the time zone of the machine running Highwater. The zone appears beside the dates. It applies even if you open the viewer in a different time zone.
 
-With child sessions hidden, a parent row adds the costs and call figures from all its descendants and shows how many child sessions it includes. The session header always covers only the open session. Tick **Child sessions** to see each session's own figures in the table.
+Choose 7, 30 or 90 days, **All** or **Custom**. Switch between **Daily**, **Weekly** and **Monthly** without changing the range. Highwater remembers your last manual choice in this browser. A link or history entry can override it without changing the saved choice.
 
-The session table uses the same [cost](#the-session-summary) as the summary for each session. The [source pages](data-semantics.md#sources) explain which calls each agent records and which Highwater counts.
+Choose **Cost**, **Tokens**, **Cost per prompt** or **Cache-read share** to change the chart and ranked breakdown. Bars show cost or tokens by group. A line shows the overall cost per prompt or cache-read share. Hover over an interval or focus it with the keyboard to inspect its values. Pinch or hold Ctrl and scroll to zoom. Select an interval to limit the figures, breakdown and session list to that interval. The chart still shows the whole range. Select the interval again, clear it or change the dates or chart granularity to return to the full range.
 
-The row explains **Partial** figures: some calls could not be priced or some sessions have no figures yet. **Pending** means figures are still being read. **Unknown** or **Unavailable** means no value was found after checking. The picker shows how many sessions have been checked. All dollar amounts in Highwater are in US dollars (USD). Session costs are shown to the nearest cent, and call costs show up to four decimal places. Small positive amounts are shown as `<$0.01` or `<$0.0001` rather than zero. Highwater reads uncached sessions in order of most recent change.
+**Group by** changes how the chart and breakdown divide the results. Select a breakdown row to filter by that group. Project and agent filters apply to calls and prompts. Model and provider filters apply only to calls.
 
-**Cost**, **Model**, **Calls** and **Peak recorded input** appear after Highwater reads a session or finds its figures in the cache. **Calls** matches **Model calls** in the session summary. **Model** is the model with the most calls, followed by "+1", "+2" and so on when the session used others. Hover over it to see every model and its number of calls. Sorting by **Model** orders sessions by that main model, then by their number of calls. The **Model** filter keeps sessions that used the chosen model for any call.
+**Cost per prompt** divides the known cost of calls, including estimates, by the number of recorded user prompts in the selection. It is not the cost of answering a particular prompt. A prompt just before midnight and a call just after midnight count on different days. Model and provider contributions use the same prompt count. With no prompts or no measured cost there is no ratio.
 
-**Peak recorded input** is the largest complete input count that any one call recorded. It is not **Peak context**, which Highwater estimates from the items it can see. See [the glossary](glossary.md) for the difference.
+An amber warning beside **Coverage & dates** indicates missing measurements. Open it to check pricing, dates and undated activity. Unpriced calls are left out of cost, not counted as free. A partial cost can therefore be too low. **Unknown** is different from a measured zero or no activity. Amounts are in US dollars. See [cost assessment](data-semantics.md#cost-assessment) and [usage and missing values](data-semantics.md#usage-and-missing-values).
 
-While a session file is still being written, the table shows figures from the latest complete read when available. Highwater updates them once the file has not changed for 2 seconds.
+### Project grouping
 
-**Duration** is the time between the recorded session start and the latest recorded activity. It shows **Pending** while Highwater reads figures if there is no recorded activity time yet. It shows **Unknown** if either time is still missing after the read. It does not use the file's last change time.
+Highwater normally uses the last folder in the recorded working directory. Folders with the same name and case form one group, even in unrelated repositories. Sessions without a recorded directory and those matching [bundled patterns](../src/server/projects.json), including temporary workspaces, count as **No project**.
 
-The table shows fewer columns when the picker has less room. The count on the session button includes an active search. The **Filters (n)** button counts only the active filters. Neither count includes the **Child sessions** display preference.
+To group different folders together, create `highwater/projects.json` under `$XDG_CONFIG_HOME` (otherwise `~/.config`) on macOS or Linux, or under `%APPDATA%` on Windows. `--projects-file <path>` overrides `HIGHWATER_PROJECTS_FILE`, which overrides the default location. Restart Highwater after editing the file.
 
-| Picker width | What changes |
-| --- | --- |
-| 1,150 pixels or less | **Agent**, **Duration** and **Peak recorded input** are hidden. |
-| 820 pixels or less | **Calls** is hidden, and the project moves under the title. |
-| 650 pixels or less | Use **Filters (n)** to open the filter controls. |
-| 510 pixels or less | The title uses the full row width, with the last-changed time and cost underneath. Use **Sort by** and the direction button to sort. |
+```json
+{
+  "mappings": [
+    {"path": "~/src/atlas/scratch", "project": null},
+    {"path": "~/src/atlas", "project": "Atlas"},
+    {"path": "~/worktrees/*/atlas", "project": "Atlas"}
+  ]
+}
+```
 
-The **Project** column shows each session's Git branch under the project name, which tells apart sessions in different worktrees of the same repository. When the Project column is hidden, the branch follows the project name under the title. Search matches every branch a session recorded, while the **Project** filter still groups sessions by project name. If a session used several branches, the last one is shown and its tooltip lists them all. If the agent did not record a branch, Highwater does not look up the branch currently checked out.
+The first matching rule wins, including for subfolders. `*` matches one folder. `null` assigns **No project**. You can restrict a rule to one agent, for example with `"agent": "pi"`. Your rules come before the bundled rules. Add `"disableDefaults": true` beside `mappings` to use only your rules.
 
-When the list mixes agents, each entry names the agent that recorded it.
+### Opening a session
 
-**Child sessions.** A child session has its own context. See [Agent-specific session details](#agent-specific-session-details) for which agents show child sessions. The table leaves child sessions out unless **Child sessions** is ticked; then each one is indented under its parent when sorted by last changed, and a search that matches a child session also shows the sessions above it. A child session whose parent is not listed is shown at the top level.
+The list below the chart shows sessions with calls in the selection, most recently changed first. The change time refers to the session, not its last matching call. To find older sessions or sessions without matching calls, clear model and provider filters and choose **Catalogue · all dates**. Clear project and agent filters to include all projects and agents. The figures in each row still cover only matching calls. Select a column heading to sort, or use **Sort by** on narrow screens. A collapsed parent includes matching calls from its children. Expand it to see its own figures and its children separately.
 
-Under the session summary, a session lists its child sessions and a child session links to its parent. That link opens the parent with the tool call that started the child selected. In the parent, the item details of that tool call's result link to the child session. The chart’s figures cover only the open session; the table combines descendant costs when child sessions are hidden.
+**Calls** counts matching model calls. **Peak input** is the largest complete input count recorded for one of those calls. **Peak context** in the session summary is Highwater's estimate from the items it can see. The model shown is the one with the most matching calls. **+1** means one other model was used. See the [glossary](glossary.md).
+
+Search, last-changed and cost filters affect only the list. Search checks catalogue fields such as the title, project, directory, branch, first prompt and session ID. It also checks typed prompts from anywhere in the session, even outside the date range. Check indexing progress and any limit on matches beside the list. See [prompt search](data-semantics.md#prompt-search-api) for what is included.
+
+While statistics are pending or unavailable, Home shows the searchable catalogue below the chart. It covers all dates. Tick **Child sessions** to include children. Press Down from search to enter the table, then use the arrow keys and Enter. If you are using the catalogue when statistics arrive, it stays open. Choose **Show sessions in selection** to apply your search to sessions in the chart selection. If statistics become unavailable, the catalogue keeps your search.
+
+In the catalogue, **Pending** means Highwater is still reading figures. **Partial** means some calls or sessions could not be included. **Unknown** means there is no usable value, not that the value is zero. **Unavailable** means Highwater could not obtain the figures. **Duration** measures time from the session start to its last recorded activity, not its last file change. See [session catalogue](data-semantics.md#session-catalogue). The browser remembers the catalogue sort order and **Child sessions** setting across visits, but not searches or filters.
+
+With `--no-session-figures` the catalogue replaces the statistics. `--no-prompt-search` keeps catalogue search and statistics, and `--no-session-cache` keeps figures and search in memory. See [Figures cache and prompt search](#figures-cache-and-prompt-search).
+
+Click a session title or focus it and press Enter to open the full session. Its heading shows the title, project and last change when recorded. **Home** and the logo return to Home without a project filter. A project link returns to that project. Back restores the previous list, including its search, sort order, expanded rows and scroll position.
+
+Under the session summary, a session lists its child sessions and a child session links to its parent. That link opens the parent with the tool call that started the child selected. In the parent, the item details of that tool call's result link to the child session. The session chart covers only the open session.
 
 A Codex fork shows a **Forked from** link under its session summary when the source session is available. If an intermediate session made no calls, the link opens the nearest earlier session that has a chart.
 
@@ -187,7 +202,9 @@ The item inspector shows "version N of M" for a versioned item and lists every v
 
 ## View links
 
-**Copy view link** copies a link to what you are looking at. The link records:
+On Home, **Copy view link** records the dates, chart granularity, selected interval, metric, grouping and project, agent, model or provider filters. Rolling ranges move with the date; custom dates stay fixed. Links use references instead of project names. List searches are not saved in links or across visits. Bookmark the viewer address with `#/home` to open Home even with `--latest`.
+
+In a session, **Copy view link** records:
 
 - the session, as a short reference such as `pi-a83f9c2d71b4` (the agent and a hash of the native session ID);
 - the River or Composition view, and the River's display mode (`display=items` or `display=itemTypes`);
@@ -215,8 +232,8 @@ By default, Highwater keeps a SQLite cache of session figures and the text of th
 
 Highwater keeps one file, `sessions-<hash>.db`, for each set of session locations. The default folder is `~/Library/Caches/highwater` on macOS, `%LOCALAPPDATA%\highwater` on Windows, and `$XDG_CACHE_HOME/highwater` on Linux (`~/.cache/highwater` if `XDG_CACHE_HOME` is unset or not an absolute path). Use `--session-cache <path>` or `HIGHWATER_SESSION_CACHE` to choose a different file. OpenCode figures are computed on each start.
 
-- Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to stop storing and searching typed prompts. Catalogue search can still match the first prompt shown in the session table. If prompt search is off in the Highwater server that writes to the cache, that server deletes the stored prompts.
-- Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to turn off prompt search and leave the cache unopened. The picker hides **Cost**, **Model**, **Calls**, **Peak recorded input** and **Duration**, as well as the cost and model filters. You can still open and analyse sessions.
+- Use `--no-prompt-search` or `HIGHWATER_NO_PROMPT_SEARCH=1` to stop storing and searching typed prompts. Catalogue search can still match the first prompt shown in the session list. If prompt search is off in the Highwater server that writes to the cache, that server deletes the stored prompts.
+- Use `--no-session-figures` or `HIGHWATER_NO_SESSION_FIGURES=1` to turn off prompt search and leave the cache unopened. Home shows the searchable catalogue without statistics, call figures or call-based filters. You can still open and analyse sessions.
 - Use `--no-session-cache` or `HIGHWATER_NO_SESSION_CACHE=1` to avoid writing a cache file without turning search off. Highwater computes figures again on each start and keeps the prompt index in memory if search is enabled. It also tries to keep the index in memory if it cannot use the disk cache.
 
 To remove copies already stored, turn off prompt search for future starts, then stop all Highwater servers using the cache. Delete the cache database and any files with the same name plus `.lock`, `.lock.readers`, `-wal`, `-shm` or `-journal`. If you used more than one set of session locations or chose a custom cache path, check those caches too. The cache is rebuilt as needed when Highwater starts with caching enabled.

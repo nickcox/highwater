@@ -1,9 +1,14 @@
 <script lang="ts">
   import { onMount, onDestroy, tick, untrack } from 'svelte';
+  import HomePanel from './lib/components/home/HomePanel.svelte';
+  import { homeHistory } from './lib/state/home-history';
+  import { homeHash, isHome } from './lib/state/home-link';
+  import type { Home, Visit } from './lib/state/home.svelte';
+  import { sessionHref } from './lib/session-links';
   import ThemeSelector from './lib/components/ThemeSelector.svelte';
   import EmptyCatalogue from './lib/components/EmptyCatalogue.svelte';
   import SessionView from './lib/components/SessionView.svelte';
-  import SessionPicker from './lib/components/SessionPicker.svelte';
+  import SessionBrowser from './lib/components/SessionBrowser.svelte';
   import { fetchItemContent } from './lib/api/client';
   import { themeController } from './lib/theme/controller';
   import {
@@ -11,7 +16,8 @@
     writePresentationPreferences,
     type PresentationPreferences,
   } from './lib/state/presentation-preferences';
-  import { sessionDetailLine } from './lib/session-label';
+  import { shortAgentBadge } from './lib/agent-names';
+  import { sessionLabels, sessionDetailLine } from './lib/session-label';
   import {
     createSessionController,
     type SessionControllerSnapshot,
@@ -31,6 +37,19 @@
   let viewComponent = $state<{ restoreView(state: ViewLinkState): boolean }>();
   let viewState = $state.raw<SessionViewSnapshot | null>(null);
   let riverSessionId = $state<string | null>(null);
+  const visits = homeHistory();
+  const latest = document.body.hasAttribute('data-latest');
+  const opensHome = (hash: string) => isHome(hash) || (!latest && !isViewLinkFragment(hash));
+  const startHome = opensHome(window.location.hash);
+  let atHome = $state(startHome);
+  let home = $state.raw<Home>();
+  let browser = $state<SessionBrowser>();
+  const homeProgress = $derived(
+    home?.reading.message ??
+      (home && !home.status && !home.error ? 'Loading statistics…' : undefined),
+  );
+  let origin = $state.raw<Visit | undefined>(visits.read());
+  let copySequence = 0;
   const initialLink = parseViewLink(
     typeof window === 'undefined' ? '' : window.location.hash,
     storedPresentation.river.display,
@@ -58,6 +77,8 @@
 
   const sessionController = createSessionController({
     initialSessionId: initialLink.state?.session,
+    catalogueOnly: startHome,
+    onGenerationChanged: () => home?.invalidate(),
     onAnalysisAccepted: ({ previous, next }) => {
       if (previous?.analysis.session.id === next.analysis.session.id) replaceNextUrl = true;
     },
@@ -71,6 +92,11 @@
       (session) => session.id === $sessionController.selectedSessionId,
     ),
   );
+  let sessionLabel = $derived(
+    selectedSessionListing &&
+      sessionLabels($sessionController.sessions, true).get(selectedSessionListing.id),
+  );
+  let badge = $derived(shortAgentBadge(selectedSessionListing?.harness));
   let selectedSessionDetail = $derived(
     selectedSessionListing ? sessionDetailLine(selectedSessionListing) : '',
   );
@@ -85,7 +111,9 @@
   $effect.pre(() => {
     if (
       urlMounted &&
+      !atHome &&
       linkedView &&
+      linkedView.session === $sessionController.selectedSessionId &&
       indexed &&
       !pendingViewLink &&
       !$sessionController.loading &&
@@ -98,12 +126,39 @@
   });
   onMount(() => {
     urlMounted = true;
+    let followed = '';
+    function afterNavigation() {
+      if (followed && followed === window.location.hash) window.scrollTo(0, 0);
+      followed = '';
+    }
+    function followSession(event: MouseEvent) {
+      if (
+        event.defaultPrevented ||
+        event.button ||
+        event.ctrlKey ||
+        event.metaKey ||
+        event.shiftKey ||
+        event.altKey
+      )
+        return;
+      const link =
+        event.target instanceof Element &&
+        event.target.closest<HTMLAnchorElement>('a[href^="#/session/"]');
+      if (link && !link.target && link.hash !== window.location.hash) followed = link.hash;
+    }
+    window.addEventListener('click', followSession);
+    window.addEventListener('hashchange', afterNavigation);
     window.addEventListener('popstate', readViewUrl);
     window.addEventListener('hashchange', readViewUrl);
+    if (atHome) enterHome(lastReadHash, origin);
     sessionController.start();
     return () => {
       urlMounted = false;
+      home?.dispose();
+      copySequence++;
       cancelRangeUrl();
+      window.removeEventListener('click', followSession);
+      window.removeEventListener('hashchange', afterNavigation);
       window.removeEventListener('popstate', readViewUrl);
       window.removeEventListener('hashchange', readViewUrl);
       sessionController.dispose();
@@ -122,16 +177,95 @@
     };
   }
 
+  function writeHome(hash: string, data: unknown, push: boolean) {
+    if (!atHome || window.location.hash !== lastReadHash) return;
+    if (push && hash === lastReadHash) push = false;
+    if (push) clearCopy();
+    try {
+      history[push ? 'pushState' : 'replaceState'](data, '', hash);
+      lastReadHash = hash;
+    } catch {
+      viewLinkNotice = 'The browser could not update the view URL.';
+    }
+  }
+  function clearCopy() {
+    copySequence++;
+    copyLinkNotice = '';
+    fallbackViewUrl = '';
+  }
+  function enterHome(hash: string, saved?: Visit, catalogue?: Visit['catalogue']) {
+    atHome = true;
+    pendingViewLink = null;
+    viewState = null;
+    sessionController.browse();
+    let initial = isHome(hash) ? visits.parse(hash) : visits.fresh();
+    if (!initial) {
+      viewLinkNotice = 'This Home link has invalid settings. Showing the default Home view.';
+      initial = visits.fresh();
+    }
+    const matching = saved && homeHash(saved.view) === homeHash(initial.view) ? saved : initial;
+    home = visits.start({ ...matching, catalogue: matching.catalogue ?? catalogue }, writeHome);
+  }
+  function returnVisit(project: boolean): Visit {
+    const previous = home?.current ?? origin ?? visits.fresh();
+    if (project || !previous.view.filters.project) return previous;
+    const { view } = previous;
+    return {
+      ...previous,
+      view: { ...view, filters: { ...view.filters, project: undefined } },
+      projectLabel: undefined,
+      chartOffset: 0,
+      chartPage: undefined,
+      childOffsets: undefined,
+      offset: 0,
+      expanded: [],
+      scroll: 0,
+    };
+  }
+  function goHome(event: MouseEvent, project = false) {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    const next = returnVisit(project);
+    const hash = homeHash(next.view);
+    if (hash === lastReadHash) return;
+    try {
+      history.pushState(visits.state(next), '', hash);
+    } catch {
+      window.location.hash = hash;
+    }
+    readViewUrl();
+  }
   function readViewUrl(): void {
     if (lastReadHash === window.location.hash) return;
     lastReadHash = window.location.hash;
     cancelRangeUrl();
+    if (lastReadHash && !isViewLinkFragment(lastReadHash) && !isHome(lastReadHash)) {
+      lastUrlSignature = linkedSignature;
+      return;
+    }
+    clearCopy();
+    viewLinkNotice = '';
+    lastUrlSignature = '';
+    replaceNextUrl = false;
+    if (home && isHome(lastReadHash) && visits.move(home)) return;
+    const saved = visits.read();
+    const catalogue = browser?.inUse() ? browser.snapshot() : undefined;
+    if (home) {
+      origin = visits.leave(home, catalogue);
+      home = undefined;
+    }
+    if (opensHome(lastReadHash)) {
+      enterHome(lastReadHash, saved, catalogue);
+      return;
+    }
+    const wasHome = atHome;
+    atHome = false;
+    if (wasHome || history.state?.entry !== undefined) origin = saved;
     const storedDisplay = readPresentationPreferences().river.display;
     const parsed = parseViewLink(lastReadHash, storedDisplay);
-    if (lastReadHash && !isViewLinkFragment(lastReadHash)) return;
     viewLinkNotice = parsed.notice;
-    copyLinkNotice = '';
-    fallbackViewUrl = '';
+    if (wasHome || !$sessionController.selectedSessionId)
+      sessionController.open(parsed.state?.session);
     pendingViewLink =
       parsed.state ??
       ($sessionController.selectedSessionId
@@ -161,7 +295,7 @@
     let requested = pendingViewLink;
     if (!snapshot.sessions.some((session) => session.id === requested.session)) {
       viewLinkNotice =
-        'The session in this view link is not available here. Showing the default view; choose a session or refresh after making it available.';
+        'The session in this view link is not available here. Return to Home to choose a session or refresh after making it available.';
       if (!snapshot.selectedSessionId) {
         pendingViewLink = null;
         return;
@@ -186,6 +320,7 @@
     void tick().then(() => {
       if (pendingViewLink === request) pendingViewLink = null;
       restoringView = false;
+      if (pendingViewLink) queueViewRestore();
     });
   }
 
@@ -195,8 +330,16 @@
   }
 
   function commitViewUrl(hash: string, signature: string, push: boolean): void {
+    if (atHome || lastReadHash !== window.location.hash) return;
+    // Do not replace a foreign anchor on refresh or delayed range writes. A new
+    // interaction can still push a viewer entry after the anchor.
+    if (!push && lastReadHash && !isViewLinkFragment(lastReadHash)) {
+      lastUrlSignature = signature;
+      replaceNextUrl = false;
+      return;
+    }
     try {
-      window.history[push ? 'pushState' : 'replaceState'](window.history.state, '', hash);
+      window.history[push ? 'pushState' : 'replaceState'](visits.state(origin, true), '', hash);
       lastReadHash = hash;
       lastUrlSignature = signature;
       replaceNextUrl = false;
@@ -237,20 +380,25 @@
   }
 
   async function copyViewLink(): Promise<void> {
-    if (!linkedView || pendingViewLink) return;
+    if (pendingViewLink || (atHome ? !home : !linkedView)) return;
+    const sequence = ++copySequence;
     const url = new URL(window.location.href);
     // Copying the full address could expose credentials or access tokens.
     url.username = '';
     url.password = '';
     url.search = '';
-    url.hash = serializeViewLink(linkedView);
+    url.hash = home ? homeHash(home.current.view) : serializeViewLink(linkedView!);
     cancelRangeUrl();
-    commitViewUrl(url.hash, linkedSignature, false);
+    if (!atHome) commitViewUrl(url.hash, linkedSignature, false);
     try {
       await navigator.clipboard.writeText(url.href);
-      copyLinkNotice = 'View link copied. Recipients need access to this session.';
+      if (sequence !== copySequence) return;
+      copyLinkNotice = atHome
+        ? 'View link copied.'
+        : 'View link copied. Recipients need access to this session.';
       fallbackViewUrl = '';
     } catch {
+      if (sequence !== copySequence) return;
       copyLinkNotice = 'Clipboard access is unavailable. Copy the view link below.';
       fallbackViewUrl = url.href;
       await tick();
@@ -259,40 +407,70 @@
     }
   }
 
-  function selectSession(sessionId: string): void {
-    pendingViewLink = null;
+  function selectSession(sessionId: string, catalogue?: Visit['catalogue']): void {
+    cancelRangeUrl();
+    clearCopy();
     viewLinkNotice = '';
-    copyLinkNotice = '';
-    fallbackViewUrl = '';
+    pendingViewLink = null;
+    if (home) {
+      origin = visits.leave(home, catalogue);
+      home = undefined;
+    }
+    // The ordinary catalogue is not restricted by the Home project filter.
+    if (catalogue && origin?.view.filters.project) origin = returnVisit(false);
+    atHome = false;
+    lastUrlSignature = '';
+    replaceNextUrl = false;
+    const hash = sessionHref(sessionId);
+    try {
+      history.pushState(visits.state(origin), '', hash);
+      lastReadHash = hash;
+    } catch {
+      viewLinkNotice = 'The browser could not update the view URL.';
+    }
     sessionController.select(sessionId);
+    window.scrollTo(0, 0);
   }
 </script>
 
 <main bind:this={appRoot}>
   <header class="titlebar">
     <div class="title-summary">
-      <h1>
-        <svg class="logo" viewBox="6 19 52 36" width="30" height="21" aria-hidden="true">
-          <path d="M8 54 C20 52 30 40 56 30 L56 54 Z" fill="var(--item-type-toolResult)" />
-          <path d="M8 54 C22 53 32 46 56 40 L56 54 Z" fill="var(--item-type-assistantMessage)" />
-          <path d="M8 54 C24 54 36 50 56 48 L56 54 Z" fill="var(--item-type-userMessage)" />
-          <path
-            d="M8 22 H56"
-            stroke="var(--accent)"
-            stroke-opacity="0.75"
-            stroke-width="2.25"
-            stroke-dasharray="3.5 3.5"
-            stroke-linecap="round"
-          />
-        </svg>
-        Highwater
+      <h1 aria-label="Highwater">
+        <a href={homeHash(returnVisit(false).view)} onclick={goHome} aria-label="Highwater Home">
+          <svg class="logo" viewBox="6 19 52 36" width="30" height="21" aria-hidden="true">
+            <path d="M8 54 C20 52 30 40 56 30 L56 54 Z" fill="var(--item-type-toolResult)" />
+            <path d="M8 54 C22 53 32 46 56 40 L56 54 Z" fill="var(--item-type-assistantMessage)" />
+            <path d="M8 54 C24 54 36 50 56 48 L56 54 Z" fill="var(--item-type-userMessage)" />
+            <path
+              d="M8 22 H56"
+              stroke="var(--accent)"
+              stroke-opacity="0.75"
+              stroke-width="2.25"
+              stroke-dasharray="3.5 3.5"
+              stroke-linecap="round"
+            />
+          </svg>
+          Highwater
+        </a>
       </h1>
       <div class="title-status">
+        <nav aria-label="View">
+          <a href={homeHash(returnVisit(false).view)} onclick={goHome}>Home</a>
+          {#if !atHome}
+            {#if origin?.view.filters.project}
+              / <a href={homeHash(origin.view)} onclick={(e) => goHome(e, true)}>
+                {origin.projectLabel ?? 'Project'}
+              </a>
+            {/if}
+            / <span aria-current="page">Session</span>
+          {:else if home}<button onclick={copyViewLink}>Copy view link</button>{/if}
+        </nav>
         <div class="status-row">
           <p class="live-status">
             <span data-testid="live-status">
               {$sessionController.liveStatus === 'live'
-                ? 'Watching for changes'
+                ? (homeProgress ?? 'Watching for changes')
                 : $sessionController.liveStatus === 'reconnecting'
                   ? 'Reconnecting for live updates'
                   : 'Live updates unavailable'}
@@ -303,6 +481,10 @@
                 {' · '}{selectedSessionDetail}
               </span>{/if}
           </p>
+          <!-- Says what is happening once, without the changing numbers. -->
+          {#if home}<span class="sr-only" role="status" aria-label="Reading progress">
+              {homeProgress?.split(':')[0]}
+            </span>{/if}
           {#if ($sessionController.liveStatus !== 'live' || $sessionController.sessions.length === 0) && !$sessionController.catalogueWarning && !$sessionController.analysisWarning && !$sessionController.sessionListError && !$sessionController.analysisError}
             <button type="button" class="status-refresh" onclick={() => sessionController.retry()}>
               Refresh
@@ -312,17 +494,10 @@
       </div>
     </div>
     <div class="theme-controls"><ThemeSelector /></div>
-    {#if $sessionController.sessions.length > 0}
-      <div class="session-controls">
-        <SessionPicker
-          sessions={$sessionController.sessions}
-          promptRevision={$sessionController.promptRevision}
-          serverGeneration={$sessionController.serverGeneration}
-          figures={$sessionController.figures}
-          selectedId={$sessionController.selectedSessionId}
-          onSelect={selectSession}
-        />
-      </div>
+    {#if selectedSessionListing && sessionLabel}
+      <h2 class="session-label" data-session-id={selectedSessionListing.id} title={sessionLabel}>
+        {badge ? sessionLabel.replace(/^\[.*?\]/, `[${badge}]`) : sessionLabel}
+      </h2>
     {/if}
   </header>
 
@@ -348,11 +523,42 @@
       <p>{$sessionController.sessionListError}</p>
       <button type="button" onclick={() => sessionController.retry()}>Retry</button>
     </section>
+  {/if}
+  {#if atHome}
+    {#if !$sessionController.sessions.length && !$sessionController.loading && !$sessionController.sessionListError}
+      <section class="state"><EmptyCatalogue /></section>
+    {:else if home}{#key home}<HomePanel
+          {home}
+          listing={{
+            generation: $sessionController.serverGeneration,
+            catalogRevision: $sessionController.catalogRevision,
+            sessions: $sessionController.sessions,
+          }}
+          open={selectSession}
+          {browser}
+        >
+          {#snippet catalogue()}
+            <SessionBrowser
+              bind:this={browser}
+              initialSearch={home?.current.list.text}
+              sessions={$sessionController.sessions}
+              figures={home?.status?.status === 'disabled'
+                ? { enabled: false, checked: 0, total: 0 }
+                : $sessionController.figures}
+              promptRevision={$sessionController.promptRevision}
+              serverGeneration={$sessionController.serverGeneration}
+              initial={home?.current.catalogue}
+              onSelect={selectSession}
+            />
+          {/snippet}
+        </HomePanel>{/key}{/if}
+  {:else if $sessionController.sessionListError}
+    <!-- Catalogue errors are shown above on both routes. -->
   {:else if $sessionController.sessions.length === 0 && !$sessionController.loading}
     {#if $sessionController.selectedRemoved}
       <section class="state">
         <h2>Selected session is no longer available</h2>
-        <p>Choose another session after one appears in the session directory.</p>
+        <p>Return to Home to check for new sessions.</p>
       </section>
     {:else}
       <section class="state">
@@ -362,7 +568,7 @@
   {:else if $sessionController.selectedRemoved}
     <section class="state">
       <h2>Selected session is no longer available</h2>
-      <p>Choose another session from the refreshed list.</p>
+      <p>Return to Home to choose another session.</p>
     </section>
   {:else if $sessionController.loading}
     <section class="state"><p>Analysing session…</p></section>
@@ -397,12 +603,28 @@
     margin: 0 auto;
     padding: 26px;
   }
+  h1 a {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: inherit;
+    text-decoration: none;
+  }
+  nav {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
+    overflow-wrap: anywhere;
+    max-width: 100%;
+    font-size: var(--text-sm);
+  }
   .titlebar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:
       'title theme'
-      'picker picker'
+      'session session'
       'status status';
     align-items: center;
     gap: 10px 24px;
@@ -417,9 +639,14 @@
   .title-status {
     grid-area: status;
     min-width: 0;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 20px;
   }
-  .session-controls {
-    grid-area: picker;
+  .session-label {
+    overflow-wrap: anywhere;
+    grid-area: session;
     width: 100%;
   }
   .theme-controls {
@@ -445,6 +672,8 @@
     display: flex;
     align-items: center;
     gap: 10px;
+    min-width: 0;
+    flex: 1 1 240px;
     max-width: 720px;
     margin-top: 4px;
     font-size: var(--text-sm);
@@ -514,7 +743,7 @@
       grid-template-areas:
         'title'
         'theme'
-        'picker'
+        'session'
         'status';
     }
     .theme-controls {

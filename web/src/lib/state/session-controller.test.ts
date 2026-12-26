@@ -83,6 +83,32 @@ afterEach(() => {
 });
 
 describe('session controller', () => {
+  it('keeps discovery live on Home without accepting a delayed analysis or reopening it', async () => {
+    const held = deferred<ReturnType<typeof analysisResult>>();
+    const h = harness({ fetchAnalysis: vi.fn(() => held.promise) });
+    const controller = createSessionController({
+      dependencies: h.dependencies,
+      catalogueOnly: true,
+    });
+    controller.start();
+    await waitFor(() => !get(controller).loading);
+    expect(get(controller).sessions).toHaveLength(1);
+    expect(h.dependencies.fetchAnalysis).not.toHaveBeenCalled();
+    controller.open('one');
+    controller.browse();
+    held.resolve(analysisResult('one', 'old'));
+    controller.retry();
+    await waitFor(() => !get(controller).refreshing);
+    expect(get(controller)).toMatchObject({
+      indexed: null,
+      selectedSessionId: null,
+      loading: false,
+      selectedRemoved: false,
+    });
+    expect(h.dependencies.fetchAnalysis).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(h.dependencies.fetchAnalysis).mock.calls[0][1]?.aborted).toBe(true);
+    controller.dispose();
+  });
   it('loads a known linked session directly instead of briefly loading the first session', async () => {
     const h = harness({
       fetchSessions: vi.fn(async () => sessionList(0n, generationA, ['one', 'two'])),
@@ -307,6 +333,35 @@ describe('session controller', () => {
       controller.dispose();
     },
   );
+
+  it('dates the list by the latest revision, including one that did not modify it', async () => {
+    let requests = 0;
+    const h = harness({
+      fetchSessions: vi.fn(async (): Promise<SessionListResult> => {
+        requests += 1;
+        return requests === 1
+          ? sessionList(3n)
+          : {
+              status: 'notModified',
+              etag: '"catalog-3"',
+              generation: generationA,
+              revision: 4n,
+              availability: 'active',
+            };
+      }),
+    });
+    const controller = createSessionController({
+      dependencies: h.dependencies,
+      catalogueOnly: true,
+    });
+    controller.start();
+    await waitFor(() => !get(controller).loading);
+    expect(get(controller).catalogRevision).toBe('3');
+    h.events()!.onCatalogue({ generation: generationA, revision: 4n });
+    await waitFor(() => get(controller).catalogRevision === '4');
+    expect(get(controller).sessions).toHaveLength(1);
+    controller.dispose();
+  });
 
   it('does not reconcile unchanged cached analysis on a 304', async () => {
     let requests = 0;

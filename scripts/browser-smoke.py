@@ -8,6 +8,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import sys
 import tempfile
 import time
 from urllib.request import urlopen
@@ -18,6 +19,7 @@ GREP = {
     'opencode': 'integrated OpenCode',
     'claude-code': 'integrated Claude Code',
     'vscode-copilot': 'integrated VS Code Copilot',
+    'home': 'integrated Home',
 }
 
 
@@ -33,6 +35,10 @@ def database(path, scripts):
 
 
 def fixtures(source, folder, env):
+    if source == 'home':
+        pi, claude = folder / 'pi', folder / 'claude'
+        run(['python3', 'scripts/generate-home-fixtures.py', '--pi-root', pi, '--claude-root', claude])
+        return ['--no-default-sources', '--pi-root', pi, '--claude-root', claude]
     pi = folder / 'pi'
     pi.mkdir(parents=True)
     run(['python3', 'scripts/generate-benchmark-session.py', '--case', 'small',
@@ -63,10 +69,14 @@ def run(args, **kwargs):
     subprocess.run(args, cwd=ROOT, check=True, **kwargs)
 
 
-def start_server(stack, command, log):
+def start_server(stack, command, log, extra_env=None):
     output = stack.enter_context(log.open('w'))
-    env = {**os.environ, 'XDG_CONFIG_HOME': str(log.parent), 'APPDATA': str(log.parent)}
+    # An inherited opt-out such as HIGHWATER_NO_SESSION_FIGURES would switch off what is tested.
+    env = {key: value for key, value in os.environ.items() if not key.startswith('HIGHWATER_NO_')}
+    env.update(XDG_CONFIG_HOME=str(log.parent), APPDATA=str(log.parent))
     env.pop('HIGHWATER_PROJECTS_FILE', None)
+    env.pop('HIGHWATER_LATEST', None)
+    env.update(extra_env or {})
     server = stack.enter_context(subprocess.Popen(command, env=env, stdout=output, stderr=subprocess.STDOUT))
     stack.callback(server.kill)
     deadline = time.monotonic() + 20
@@ -83,6 +93,11 @@ def main():
     parser.add_argument('source', choices=[*GREP, 'all'])
     source = parser.parse_args().source
     sources = list(GREP) if source == 'all' else [source]
+    if sys.platform == 'win32' and 'home' in sources:
+        print('Skipping home: its dates need a server in Australia/Sydney, and Windows ignores TZ.')
+        sources.remove('home')
+        if not sources:
+            return
     profile = os.environ.get('HIGHWATER_BROWSER_BUILD_PROFILE', 'debug')
     if profile not in ('debug', 'release'):
         parser.error('HIGHWATER_BROWSER_BUILD_PROFILE must be debug or release')
@@ -98,8 +113,13 @@ def main():
             port = os.environ.get('HIGHWATER_BROWSER_PORT', '0') if index == 0 else '0'
             url = start_server(stack, [binary, 'serve', *args, '--port', port,
                                        '--tokenization', 'heuristic', '--session-cache',
-                                       folder / 'session-cache.db'], folder / 'server.log')
+                                       folder / 'session-cache.db'], folder / 'server.log',
+                               # The Home fixtures' dates are worked out for this zone.
+                               {'TZ': 'Australia/Sydney'} if name == 'home' else None)
             if name == 'pi':
+                env['HIGHWATER_LATEST_URL'] = start_server(
+                    stack, [binary, '--latest', *args, '--port', '0', '--tokenization',
+                            'heuristic', '--no-session-cache'], folder / 'latest.log')
                 with urlopen(url, timeout=10) as response:
                     if b'Highwater' not in response.read():
                         raise RuntimeError('Highwater did not serve its embedded frontend')

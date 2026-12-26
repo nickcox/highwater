@@ -1,6 +1,6 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import SessionPicker from './SessionPicker.svelte';
+import SessionBrowser from './SessionBrowser.svelte';
 import type { SessionListItem } from '../api/client';
 const session = (id: string, overrides: Partial<SessionListItem> = {}): SessionListItem => ({
   id,
@@ -22,12 +22,11 @@ afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
-const button = () => screen.getByRole('button', { name: /^Session:/ });
 const search = () => screen.getByRole('textbox', { name: 'Search sessions' });
 const grid = () => screen.getByRole('grid', { name: 'Sessions' });
 function setup(rows = sessions) {
   const onSelect = vi.fn();
-  render(SessionPicker, { props: { sessions: rows, selectedId: 'pi-one', onSelect } });
+  render(SessionBrowser, { props: { sessions: rows, onSelect } });
   return onSelect;
 }
 
@@ -52,7 +51,6 @@ describe('prompt search', () => {
     const fetchMock = vi.fn(async () => Response.json(result));
     vi.stubGlobal('fetch', fetchMock);
     setup();
-    await fireEvent.click(button());
     await type('Fix tests');
     expect(grid()).toHaveTextContent('First task');
     expect(grid()).not.toHaveTextContent('Second task');
@@ -94,9 +92,8 @@ describe('prompt search', () => {
       )
       .mockResolvedValueOnce(Response.json({ ...result, results: [] }));
     vi.stubGlobal('fetch', fetchMock);
-    const props = { sessions, selectedId: 'pi-one', onSelect: vi.fn(), promptRevision: '1' };
-    const { rerender } = render(SessionPicker, { props });
-    await fireEvent.click(button());
+    const props = { sessions, onSelect: vi.fn(), promptRevision: '1' };
+    const { rerender } = render(SessionBrowser, { props });
     await type('orchard');
     await debounce();
     expect(screen.getByText('No sessions found.')).toBeVisible();
@@ -114,7 +111,6 @@ describe('prompt search', () => {
     const fetchMock = vi.fn(async () => Response.json(result));
     vi.stubGlobal('fetch', fetchMock);
     setup();
-    await fireEvent.click(button());
     await type('Fix');
     await debounce();
     expect(screen.getByText('Prompts indexed: 412 of 1,880')).toBeVisible();
@@ -137,13 +133,11 @@ describe('prompt search', () => {
     vi.stubGlobal('fetch', fetchMock);
     const props = {
       sessions,
-      selectedId: 'pi-one',
       onSelect: vi.fn(),
       serverGeneration: 'first',
       promptRevision: '1',
     };
-    const { rerender } = render(SessionPicker, { props });
-    await fireEvent.click(button());
+    const { rerender } = render(SessionBrowser, { props });
     await type('Fix');
     await debounce();
     expect(screen.getByText('Prompts indexed: 412 of 1,880')).toBeVisible();
@@ -155,9 +149,6 @@ describe('prompt search', () => {
     await rerender({ ...props, promptRevision: '2' });
     expect(screen.getByText(/Prompt search is off/)).toBeVisible();
     expect(search()).toHaveAttribute('placeholder', 'Search title, project, branch, model or ID');
-    await fireEvent.click(button());
-    expect(button()).toHaveAccessibleName(/1 filter/);
-    await fireEvent.click(button());
     await type('Second');
     await debounce();
     expect(grid()).toHaveTextContent('Second task');
@@ -181,7 +172,6 @@ describe('prompt search', () => {
       .mockReturnValueOnce(staleResponse);
     vi.stubGlobal('fetch', fetchMock);
     setup();
-    await fireEvent.click(button());
     await type('Fix');
     await debounce();
     await type('Fix tests');
@@ -208,7 +198,6 @@ describe('prompt search', () => {
       });
       vi.stubGlobal('fetch', fetchMock);
       setup();
-      await fireEvent.click(button());
       await type('Fix tests');
       await debounce();
       expect(fetchMock).toHaveBeenCalledTimes(1);
@@ -225,22 +214,9 @@ describe('prompt search', () => {
 });
 
 describe('session table control', () => {
-  it('has one session button and moves the filters into the expanded table', async () => {
-    setup();
-    expect(button()).toHaveTextContent('[Pi] First task · project');
-    expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
-    await fireEvent.click(button());
-    expect(search()).toHaveFocus();
-    expect(screen.getByRole('combobox', { name: 'Agent' })).toBeVisible();
-    expect(button()).toHaveAttribute('aria-expanded', 'true');
-    await fireEvent.click(button());
-    expect(button()).toHaveFocus();
-    expect(screen.queryByRole('grid')).not.toBeInTheDocument();
-  });
-  it('opens with typed search, navigates between search and rows, and returns focus after selection', async () => {
+  it('navigates between search and rows and opens the selected session', async () => {
     const onSelect = setup();
-    button().focus();
-    await fireEvent.keyDown(button(), { key: 't' });
+    await fireEvent.input(search(), { target: { value: 't' } });
     expect(search()).toHaveValue('t');
     await fireEvent.keyDown(search(), { key: 'ArrowDown' });
     expect(grid()).toHaveFocus();
@@ -253,55 +229,37 @@ describe('session table control', () => {
     await fireEvent.input(search(), { target: { value: 'Second' } });
     await fireEvent.keyDown(search(), { key: 'ArrowDown' });
     await fireEvent.keyDown(grid(), { key: 'Enter' });
-    expect(onSelect).toHaveBeenCalledWith('codex-two');
-    expect(button()).toHaveFocus();
-    expect(button()).toHaveAttribute('aria-expanded', 'false');
+    expect(onSelect).toHaveBeenCalledWith(
+      'codex-two',
+      expect.objectContaining({ search: 'Second' }),
+    );
   });
   it('does not treat modifiers or composing keys as printable search, and accepts composition text', async () => {
     setup();
-    await fireEvent.keyDown(button(), { key: 'a', ctrlKey: true });
-    expect(button()).toHaveAttribute('aria-expanded', 'false');
-    await fireEvent.keyDown(button(), { key: 'a', isComposing: true });
+    await fireEvent.keyDown(grid(), { key: 'a', ctrlKey: true });
     expect(search()).toHaveValue('');
-    const control = button();
+    await fireEvent.keyDown(grid(), { key: 'a', isComposing: true });
+    expect(search()).toHaveValue('');
+    const control = grid();
     await fireEvent.compositionStart(control);
     await fireEvent.compositionEnd(control, { data: '日本' });
     expect(search()).toHaveValue('日本');
   });
-  it('counts harness filters, keeps the open session visible in the button and clears harness but not children', async () => {
+  it('clears the agent filter but not child sessions', async () => {
     setup();
-    await fireEvent.click(button());
     await fireEvent.change(screen.getByRole('combobox', { name: 'Agent' }), {
       target: { value: 'codex' },
     });
-    expect(button()).toHaveAccessibleName(/1 filter/);
-    expect(button()).toHaveTextContent('First task');
-    expect(screen.getByText('The open session is hidden by these filters.')).toBeVisible();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Child sessions' }));
     await fireEvent.click(screen.getAllByRole('button', { name: 'Clear filters' })[0]);
     expect(screen.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
     expect(screen.getByRole('checkbox')).toBeChecked();
-    expect(button()).not.toHaveAccessibleName(/filter/);
-  });
-  it('closes with Escape without clearing the River selection', async () => {
-    setup();
-    const outside = vi.fn();
-    document.addEventListener('keydown', outside);
-    await fireEvent.click(button());
-    await fireEvent.keyDown(search(), { key: 'Escape' });
-    expect(button()).toHaveFocus();
-    expect(outside).not.toHaveBeenCalled();
-    document.removeEventListener('keydown', outside);
   });
   it('shows no-match text and clears the only search', async () => {
     setup();
-    await fireEvent.click(button());
     await fireEvent.input(search(), { target: { value: 'absent' } });
     expect(screen.getByText('No sessions found.')).toBeVisible();
     expect(screen.queryByText('0 sessions match.')).not.toBeInTheDocument();
-    expect(
-      screen.queryByText('The open session is hidden by these filters.'),
-    ).not.toBeInTheDocument();
     await fireEvent.click(screen.getByRole('button', { name: 'Clear search' }));
     expect(search()).toHaveValue('');
   });
@@ -325,7 +283,6 @@ describe('session table control', () => {
       session('empty'),
     ];
     const onSelect = setup([...rows, rows[0]]);
-    await fireEvent.click(button());
     expect(grid()).toHaveTextContent('$4.00');
     expect(
       [...grid().querySelectorAll('.narrow-project')].map((span) =>
@@ -333,12 +290,7 @@ describe('session table control', () => {
       ),
     ).toEqual(['project', 'project · Prompt']);
     await fireEvent.click(grid().querySelector('[data-session-id="pi-one"]')!);
-    expect(onSelect).not.toHaveBeenCalled();
-    expect(button()).toHaveFocus();
-  });
-  it('says Choose a session when nothing is selected', () => {
-    render(SessionPicker, { props: { sessions, selectedId: null, onSelect: vi.fn() } });
-    expect(button()).toHaveTextContent('Choose a session');
+    expect(onSelect).toHaveBeenCalledWith('pi-one', expect.objectContaining({ search: '' }));
   });
 });
 
@@ -352,9 +304,8 @@ it('keeps keyboard selection on the same session when call figures reorder the r
     setItem: vi.fn(),
   });
   const onSelect = vi.fn();
-  const props = { sessions, selectedId: 'pi-one', onSelect };
-  const { rerender } = render(SessionPicker, { props });
-  await fireEvent.click(button());
+  const props = { sessions, onSelect };
+  const { rerender } = render(SessionBrowser, { props });
   await fireEvent.keyDown(search(), { key: 'ArrowDown' });
   const active = grid().getAttribute('aria-activedescendant');
   expect(document.getElementById(active!)?.dataset.sessionId).toBe('codex-two');
@@ -369,7 +320,10 @@ it('keeps keyboard selection on the same session when call figures reorder the r
   expect(grid()).toHaveFocus();
   expect(grid()).toHaveAttribute('aria-activedescendant', active);
   await fireEvent.keyDown(grid(), { key: 'Enter' });
-  expect(onSelect).toHaveBeenCalledWith('codex-two');
+  expect(onSelect).toHaveBeenCalledWith(
+    'codex-two',
+    expect.objectContaining({ sort: { key: 'calls', direction: 'desc' } }),
+  );
 });
 
 it('shows figures progress, unavailable values and the reason for a partial total', async () => {
@@ -392,12 +346,10 @@ it('shows figures progress, unavailable values and the reason for a partial tota
   ];
   const props = {
     sessions: rows,
-    selectedId: null,
     onSelect: vi.fn(),
     figures: { enabled: true, checked: 3, total: 4 },
   };
-  const { rerender } = render(SessionPicker, { props });
-  await fireEvent.click(button());
+  const { rerender } = render(SessionBrowser, { props });
   expect(screen.getByText('Figures checked for 3 of 4 sessions.')).toBeVisible();
   expect(screen.getByRole('row', { name: /^pending/ })).toHaveTextContent('Pending');
   expect(screen.getByRole('row', { name: /^unavailable/ })).toHaveTextContent('Unavailable');
@@ -413,7 +365,7 @@ it('shows figures progress, unavailable values and the reason for a partial tota
   expect(screen.queryByRole('row', { name: /^pending/ })).not.toBeInTheDocument();
   await fireEvent.click(screen.getByRole('button', { name: 'Duration' }));
   await rerender({ ...props, figures: { enabled: false, checked: 0, total: 4 } });
-  expect(screen.getByText('Session figures are off (--no-session-figures).')).toBeVisible();
+  expect(screen.getByText('Statistics are disabled (--no-session-figures).')).toBeVisible();
   for (const name of ['Cost', 'Model', 'Calls', 'Peak recorded input', 'Duration']) {
     expect(screen.queryByRole('columnheader', { name })).not.toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name })).not.toBeInTheDocument();
@@ -425,13 +377,11 @@ it('shows figures progress, unavailable values and the reason for a partial tota
   expect(screen.getByRole('row', { name: /^pending/ })).not.toHaveTextContent('Pending');
 });
 
-it('shows the fork generation in the session button and parent label', async () => {
+it('shows the fork generation in the parent label', async () => {
   setup([
     session('pi-one', { displayName: 'Review (fork) (fork) (fork)' }),
     session('child', { parentReference: 'pi-one' }),
   ]);
-  expect(button()).toHaveTextContent('Review (fork ×3)');
-  await fireEvent.click(button());
   await fireEvent.click(screen.getByRole('checkbox', { name: 'Child sessions' }));
   await fireEvent.click(screen.getByRole('button', { name: 'Title' }));
   expect(screen.getByText('child of Review (fork ×3)')).toBeVisible();
@@ -440,7 +390,6 @@ it('shows the fork generation in the session button and parent label', async () 
 
 it('orders the filter controls with a hidden search label first', async () => {
   setup();
-  await fireEvent.click(button());
   const filters = grid().closest('[role="region"]')!.querySelector('.filters')!;
   expect(
     [...filters.querySelectorAll('label, button.clear')].map((control) =>
@@ -478,9 +427,6 @@ it('ignores saved filters on arrival and writes only sort and child sessions', a
   vi.stubGlobal('localStorage', storage);
   try {
     setup();
-    expect(button()).toHaveAttribute('data-session-id', 'pi-one');
-    expect(button()).not.toHaveAccessibleName(/filter/);
-    await fireEvent.click(button());
     expect(search()).toHaveValue('');
     expect(screen.getByRole('combobox', { name: 'Agent' })).toHaveValue('all');
     expect(screen.getByRole('combobox', { name: 'Project' })).toHaveValue('');
@@ -491,13 +437,7 @@ it('ignores saved filters on arrival and writes only sort and child sessions', a
       'aria-sort',
       'ascending',
     );
-    expect(
-      screen.queryByText('The open session is hidden by these filters.'),
-    ).not.toBeInTheDocument();
     await fireEvent.input(search(), { target: { value: 'absent' } });
-    expect(
-      screen.queryByText('The open session is hidden by these filters.'),
-    ).not.toBeInTheDocument();
     expect(storage.setItem).not.toHaveBeenCalled();
     await fireEvent.click(screen.getByRole('checkbox', { name: 'Child sessions' }));
     const calls = storage.setItem.mock.calls;

@@ -3,10 +3,12 @@ import {
   cancelPointer,
   consumeClickSuppression,
   emptyGestureState,
+  pinchZoomFactor,
   pointerCenter,
   pointerDown,
   pointerMove,
   pointerUp,
+  wheelZoomFactor,
 } from './gestures';
 import type { GesturePointer, PointerInput } from './gestures';
 import type { ViewportAnchor } from './viewport';
@@ -169,5 +171,21 @@ describe('chart gesture transitions', () => {
 
     const inactive: GesturePointer = pointer(99, 0, 0);
     expect(cancelPointer(emptyGestureState(), inactive.pointerId).effects).toEqual([]);
+  });
+});
+
+describe('zoom factors', () => {
+  it('converts wheel lines and pages to pixels', () => {
+    const factor = (deltaY: number, deltaMode: number) =>
+      wheelZoomFactor({ deltaY, deltaMode }, 200);
+    expect(factor(-100, 0)).toBeCloseTo(Math.exp(0.35));
+    expect(factor(100, 0)).toBeCloseTo(Math.exp(-0.35));
+    expect(factor(-2, 1)).toBeCloseTo(Math.exp(32 * 0.0035));
+    expect(factor(-1, 2)).toBeCloseTo(Math.exp(200 * 0.0035));
+  });
+
+  it('raises the finger distance ratio to the pinch exponent', () => {
+    expect(pinchZoomFactor(1)).toBe(1);
+    expect(pinchZoomFactor(2)).toBeCloseTo(2 ** 1.7);
   });
 });

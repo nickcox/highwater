@@ -133,7 +133,8 @@
     if (sessionId === riverSessionId) return;
     requestAnimationFrame(() =>
       setTimeout(() => {
-        if ((sessionReference ?? indexed.analysis.session.id) !== sessionId || disposed) return;
+        // Once the view is removed, indexed can be null.
+        if (disposed || (sessionReference ?? indexed.analysis.session.id) !== sessionId) return;
         riverSessionId = sessionId;
       }),
     );
