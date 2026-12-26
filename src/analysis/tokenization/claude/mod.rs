@@ -2,7 +2,7 @@
 //! commit 8c43ffd), which reconstructs Claude's tokenizers from `count_tokens` measurements.
 //! The vocabularies are converted by `scripts/convert-ctok-vocabulary.py`. The v5 generation's
 //! trailing whitespace rule is from tokwc 0.1.0 (github.com/hourianto/tokwc, MIT), and was
-//! checked against `count_tokens` with the tokenizer benchmark.
+//! checked against `count_tokens` (see docs/tokeniser-comparison.md).
 
 mod engine;
 mod model;

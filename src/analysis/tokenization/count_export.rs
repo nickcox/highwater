@@ -1,6 +1,4 @@
-//! Opt-in export of Highwater's current text counts for the tokenizer benchmark's
-//! provider-count trial. Ordinary test runs skip it; run it with `--ignored` and the
-//! environment variables below.
+//! Export Highwater's text counts for comparison with provider counts.
 
 use std::fs::File;
 use std::io::{BufRead, BufReader, BufWriter, Write};
@@ -11,16 +9,16 @@ use tiktoken::get_encoding;
 use super::{claude, heuristic, profile, TokenizationPolicy, TokenizerFamily};
 use crate::domain::ModelTarget;
 
-/// Reads `{"digest", "text"}` rows from `HIGHWATER_TRIAL_G_INPUT` and writes one row per
-/// sample with every family's count to `HIGHWATER_TRIAL_G_OUTPUT`. For each
-/// `provider:model:api` in `HIGHWATER_TRIAL_G_TARGETS`, the first output row records the
+/// Reads `{"digest", "text"}` rows from `HIGHWATER_COUNT_INPUT` and writes one row per
+/// sample with every family's count to `HIGHWATER_COUNT_OUTPUT`. For each
+/// `provider:model:api` in `HIGHWATER_COUNT_TARGETS`, the first output row records the
 /// family Highwater selects in automatic mode.
 #[test]
-#[ignore = "opt-in benchmark export; needs private input"]
-fn export_trial_g_highwater_counts() {
-    let input = std::env::var("HIGHWATER_TRIAL_G_INPUT").unwrap();
-    let output = std::env::var("HIGHWATER_TRIAL_G_OUTPUT").unwrap();
-    let targets = std::env::var("HIGHWATER_TRIAL_G_TARGETS").unwrap_or_default();
+#[ignore = "requires input and output paths"]
+fn export_highwater_counts() {
+    let input = std::env::var("HIGHWATER_COUNT_INPUT").unwrap();
+    let output = std::env::var("HIGHWATER_COUNT_OUTPUT").unwrap();
+    let targets = std::env::var("HIGHWATER_COUNT_TARGETS").unwrap_or_default();
     let mut out = BufWriter::new(File::create_new(output).unwrap());
 
     let mapping: serde_json::Map<String, Value> = targets
