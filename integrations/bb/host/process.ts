@@ -163,7 +163,10 @@ export class HighwaterProcess {
       }
       const binary = override ?? (await this.provisioner.get(this.lifetime.signal));
       const found = await this.probe(binary);
-      // An explicit binary may differ from the pin; the Context tab reports the version.
+      if (override && semver.lt(found, '0.9.0'))
+        throw new Error(
+          `Highwater ${found} is too old. Choose Highwater 0.9.0 or later, or clear the Highwater binary setting.`,
+        );
       if (!override && found !== expected)
         throw new Error(`Cached Highwater reports ${found}, not pinned version ${expected}.`);
       if (this.closed) throw new Error('The Highwater host has been disposed.');
@@ -262,9 +265,7 @@ export class HighwaterProcess {
     version: string,
     key: string,
   ): Promise<HighwaterServer> {
-    const args = semver.lt(version, '0.9.0')
-      ? ['--session-root', roots.pi, ...roots.others]
-      : ['--pi-root', roots.pi, '--no-default-sources', ...roots.others];
+    const args = ['--pi-root', roots.pi, '--no-default-sources', ...roots.others];
     return new Promise((resolve, reject) => {
       const child = spawn(binary, ['serve', '--port', '0', ...args], {
         env: {

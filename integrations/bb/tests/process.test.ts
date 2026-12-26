@@ -142,7 +142,18 @@ describe('process states', () => {
     expect(await value.status(join(home, 'also-missing'))).toEqual({ state: 'missing' });
     expect(() => process.kill(pid!, 0)).toThrow();
   });
-  it.skipIf(process.platform === 'win32').each(['0.8.0', '0.9.0'])(
+  it.skipIf(process.platform === 'win32')(
+    'rejects an explicit Highwater older than 0.9.0',
+    async () => {
+      const { home, value } = await setup({ env: { PATH: process.env.PATH } });
+      const path = await executable(home, `console.log('highwater 0.8.0')`);
+      expect(await value.status(path)).toMatchObject({
+        state: 'failed',
+        message: expect.stringContaining('0.9.0'),
+      });
+    },
+  );
+  it.skipIf(process.platform === 'win32').each(['0.9.0'])(
     'starts %s once with the correct source options and disables session figures',
     async (version) => {
       const { home, value } = await setup({
@@ -170,8 +181,7 @@ else {
       );
       expect(await value.status(path)).toEqual({ state: 'ready', version });
       const pi = join(home, 'data', 'empty-pi-sessions');
-      const piArgs =
-        version === '0.8.0' ? ['--session-root', pi] : ['--pi-root', pi, '--no-default-sources'];
+      const piArgs = ['--pi-root', pi, '--no-default-sources'];
       expect(JSON.parse(await readFile(starts, 'utf8'))).toEqual([
         'serve',
         '--port',
