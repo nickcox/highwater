@@ -1,10 +1,13 @@
 use super::*;
 use crate::domain::SourceError;
-use std::sync::{
-    atomic::{AtomicUsize, Ordering},
-    Condvar,
-};
 use std::time::Duration;
+use std::{
+    io::Write,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        Condvar,
+    },
+};
 
 fn config() -> AnalysisConfig {
     AnalysisConfig {
@@ -54,6 +57,7 @@ fn response(size: usize) -> Arc<CachedResponse> {
     Arc::new(CachedResponse {
         body: bytes::Bytes::from(vec![b'x'; size]),
         etag: "\"test\"".into(),
+        cacheable: true,
     })
 }
 #[derive(Default)]
@@ -436,46 +440,6 @@ async fn oversized_uncached_success_fans_out_then_next_request_starts_a_new_flig
     assert!(!Arc::ptr_eq(&first, &later));
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn source_changed_after_blocking_execution_starts_is_not_cached() {
-    let temp = TempSession::new();
-    let (gate, _release) = gate();
-    let operation_gate = Arc::clone(&gate);
-    let started = Arc::new(tokio::sync::Notify::new());
-    let operation_started = Arc::clone(&started);
-    let service = Arc::new(AnalysisService::new(Arc::new(move |path, config, key| {
-        operation_started.notify_one();
-        operation_gate.wait();
-        execute_analysis(path, config, key)
-    })));
-    let operation_service = Arc::clone(&service);
-    let operation_path = temp.0.clone();
-    let operation = tokio::spawn(async move {
-        operation_service
-            .response_pi(operation_path, config())
-            .await
-    });
-    tokio::time::timeout(Duration::from_secs(5), started.notified())
-        .await
-        .expect("blocking execution started");
-    let mut bytes = fs::read(&temp.0).expect("source");
-    bytes.push(b'\n');
-    fs::write(&temp.0, bytes).expect("changed source");
-    gate.release();
-    let error = operation
-        .await
-        .expect("operation task")
-        .expect_err("source changed during operation");
-    assert!(matches!(&*error, FlightError::SourceChanged));
-    assert!(service.state.lock().expect("state").entries.is_empty());
-    assert!(service.state.lock().expect("state").flights.is_empty());
-    fs::copy(path(), &temp.0).expect("restore stable fixture");
-    service
-        .response_pi(temp.0.clone(), config())
-        .await
-        .expect("stable retry");
-}
-
 struct TempSession(
     PathBuf,
     // Never read: dropping it removes the folder.
@@ -493,47 +457,198 @@ impl TempSession {
     }
 }
 
+const PI_LOG: &str = include_str!("../../../fixtures/pi/copilot-economics.jsonl");
+
+/// A further call on the branch that `PI_LOG` ends with.
+fn appended_call() -> String {
+    let mut record: serde_json::Value =
+        serde_json::from_str(PI_LOG.lines().last().expect("a record")).expect("JSON");
+    record["parentId"] = record["id"].clone();
+    record["id"] = "appended-call".into();
+    format!("{record}\n")
+}
+
+fn append(path: &Path, bytes: &[u8]) {
+    fs::OpenOptions::new()
+        .append(true)
+        .open(path)
+        .expect("open for appending")
+        .write_all(bytes)
+        .expect("append");
+}
+
+fn pi_session(contents: &str) -> (tempfile::TempDir, FileLocator) {
+    let directory = tempfile::tempdir().expect("temporary folder");
+    let path = directory.path().join("session.jsonl");
+    fs::write(&path, contents).expect("session");
+    (
+        directory,
+        FileLocator {
+            path,
+            reader: FileReader::Pi,
+        },
+    )
+}
+
+fn analyse(locator: &FileLocator) -> Arc<CachedResponse> {
+    let key = file_cache_key(&locator.path, locator.reader, config()).expect("key");
+    execute_analysis(locator.clone(), config(), key).expect("analysis")
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn source_change_or_disappearance_after_registration_is_noncached_and_retryable() {
-    for vanish in [false, true] {
-        let temp = TempSession::new();
-        let service = Arc::new(AnalysisService::new(Arc::new(execute_analysis)));
-        let held = Arc::clone(&service.permits)
-            .acquire_many_owned(2)
-            .await
-            .expect("all permits");
-        let job_service = Arc::clone(&service);
-        let job_path = temp.0.clone();
-        let request =
-            tokio::spawn(async move { job_service.response_pi(job_path, config()).await });
-        subscribers(&service, 1).await;
-        if vanish {
-            fs::remove_file(&temp.0).expect("remove source");
-        } else {
-            let mut bytes = fs::read(&temp.0).expect("read source");
-            bytes.push(b'\n');
-            fs::write(&temp.0, bytes).expect("change source");
+async fn appends_during_a_read_return_the_session_as_it_was_and_are_seen_next_time() {
+    let (_directory, locator) = pi_session(PI_LOG);
+    let before = analyse(&locator);
+    let appended = locator.path.clone();
+    let reads = Arc::new(AtomicUsize::new(0));
+    let count = Arc::clone(&reads);
+    let service = Arc::new(AnalysisService::new(Arc::new(move |file, config, key| {
+        let first = count.fetch_add(1, Ordering::SeqCst) == 0;
+        execute_analysis_observed(file, config, key, || {
+            if first {
+                append(&appended, appended_call().as_bytes());
+                append(&appended, b"{\"unfinished");
+            }
+        })
+    })));
+    let request = |path: PathBuf| service.response_pi(path, config());
+
+    let during = request(locator.path.clone()).await.expect("appended file");
+    assert_eq!(during.body, before.body);
+    // The file changed during the read, so this ETag is used once.
+    assert_ne!(during.etag, before.etag);
+    assert!(service.state.lock().expect("state").entries.is_empty());
+
+    let after = request(locator.path.clone()).await.expect("later request");
+    assert_ne!(after.etag, during.etag);
+    assert!(String::from_utf8_lossy(&after.body).contains("appended-call"));
+    let cached = request(locator.path.clone()).await.expect("unchanged file");
+    assert!(Arc::ptr_eq(&after, &cached));
+    assert_eq!(reads.load(Ordering::SeqCst), 2);
+}
+
+#[test]
+fn a_file_appended_to_before_it_is_opened_is_not_cached_under_the_earlier_key() {
+    let (_directory, locator) = pi_session(PI_LOG);
+    let key = file_cache_key(&locator.path, locator.reader, config()).expect("key");
+    append(&locator.path, appended_call().as_bytes());
+    let response = execute_analysis(locator.clone(), config(), key.clone()).expect("analysis");
+    assert!(!response.cacheable);
+    assert_ne!(
+        response.etag,
+        etag_for_key(&AnalysisCacheKey::File(key.clone()))
+    );
+    assert_eq!(response.etag, analyse(&locator).etag);
+}
+
+fn replace(path: &Path, contents: &str) {
+    let replacement = path.with_extension("replacement");
+    fs::write(&replacement, contents).expect("replacement");
+    fs::rename(replacement, path).expect("replace");
+}
+
+#[test]
+fn a_file_truncated_or_replaced_during_a_read_is_read_again() {
+    let lines: Vec<&str> = PI_LOG.split_inclusive('\n').collect();
+    let shorter = lines[..lines.len() - 2].concat();
+    let longer = PI_LOG.replace("copilot-economics", "another-session") + &appended_call();
+    for (contents, truncate) in [(shorter, true), (longer, false)] {
+        let (_directory, locator) = pi_session(PI_LOG);
+        let (_other, expected) = pi_session(&contents);
+        let key = file_cache_key(&locator.path, locator.reader, config()).expect("key");
+        let mut opens = 0;
+        let response = execute_analysis_observed(locator.clone(), config(), key, || {
+            opens += 1;
+            if opens > 1 {
+            } else if truncate {
+                fs::write(&locator.path, &contents).expect("truncate");
+            } else {
+                replace(&locator.path, &contents);
+            }
+        })
+        .expect("second read");
+        assert_eq!(opens, 2);
+        assert_eq!(response.body, analyse(&expected).body);
+        assert!(!response.cacheable);
+    }
+}
+
+#[test]
+fn a_file_rewritten_while_partly_read_never_yields_a_mixture() {
+    let directory = tempfile::tempdir().expect("temporary folder");
+    let path = directory.path().join("session.jsonl");
+    let old = "a".repeat(200_000);
+    let new = "b".repeat(300_000);
+    fs::write(&path, &old).expect("session");
+    let mut attempts = 0;
+    let (text, stamp) = snapshot::read(&path, |input, _| {
+        attempts += 1;
+        let mut text = vec![0; 100_000];
+        input.read_exact(&mut text).expect("first half");
+        if attempts == 1 {
+            fs::write(&path, &new).expect("rewrite");
         }
-        drop(held);
-        let error = request
-            .await
-            .expect("request task")
-            .expect_err("source no longer matches initial identity");
-        if vanish {
-            assert!(
-                matches!(&*error, FlightError::Io(source) if source.kind() == std::io::ErrorKind::NotFound)
-            );
-        } else {
-            assert!(matches!(&*error, FlightError::SourceChanged));
-        }
-        assert!(service.state.lock().expect("state").entries.is_empty());
-        assert!(service.state.lock().expect("state").flights.is_empty());
-        fs::copy(path(), &temp.0).expect("restore stable source");
-        service
-            .response_pi(temp.0.clone(), config())
-            .await
-            .expect("stable retry");
-        assert_eq!(service.state.lock().expect("state").entries.len(), 1);
+        input.read_to_end(&mut text).expect("rest");
+        Ok(text)
+    })
+    .expect("second read");
+    assert_eq!(attempts, 2);
+    assert_eq!(text, new.as_bytes());
+    assert_eq!(stamp.byte_size, new.len() as u64);
+}
+
+#[test]
+fn a_file_replaced_during_every_read_reports_that_it_changed() {
+    let (_directory, locator) = pi_session(PI_LOG);
+    let key = file_cache_key(&locator.path, locator.reader, config()).expect("key");
+    let mut opens = 0;
+    let result = execute_analysis_observed(locator.clone(), config(), key, || {
+        opens += 1;
+        let id = format!("session-{opens}");
+        replace(&locator.path, &PI_LOG.replace("copilot-economics", &id));
+    });
+    assert!(matches!(result, Err(FlightError::SourceChanged)));
+    assert_eq!(opens, 3);
+}
+
+#[test]
+fn a_partly_written_last_line_changes_no_reader_s_figures() {
+    for (fixture, relative, reader) in [
+        (
+            "fixtures/pi/simple.jsonl",
+            "session.jsonl",
+            FileReader::Pi,
+        ),
+        (
+            "fixtures/claude-code/projects/-synthetic-project/api-error.jsonl",
+            "session.jsonl",
+            FileReader::ClaudeCode(FileKind::Main),
+        ),
+        (
+            "fixtures/codex/home/sessions/2026/10/01/rollout-2026-10-01T10-00-00-01a10000-0000-7000-8000-000000000001.jsonl",
+            "rollout.jsonl",
+            FileReader::Codex,
+        ),
+        (
+            "fixtures/copilot/home/session-state/1c000000-0000-4000-8000-000000000001/events.jsonl",
+            "events.jsonl",
+            FileReader::Copilot,
+        ),
+        (
+            "fixtures/vscode-copilot/User/workspaceStorage/0a1b2c3d/chatSessions/11111111-agent.jsonl",
+            "chatSessions/session.jsonl",
+            FileReader::VsCodeCopilot,
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("temporary folder");
+        let path = directory.path().join(relative);
+        fs::create_dir_all(path.parent().expect("folder")).expect("folders");
+        fs::copy(fixture, &path).expect("fixture");
+        let locator = FileLocator { path, reader };
+        let complete = analyse(&locator);
+        // The line stops partway through the two bytes of "é".
+        append(&locator.path, b"{\"type\":\"message\",\"text\":\"caf\xc3");
+        assert_eq!(analyse(&locator).body, complete.body, "{reader:?}");
     }
 }
 
@@ -684,4 +799,68 @@ fn etags_preserve_native_path_bytes_and_field_boundaries() {
         assert_ne!(left, right);
         assert_ne!(etag_for_key(&left), etag_for_key(&right));
     }
+}
+
+#[test]
+fn a_read_during_which_a_file_changed_has_an_etag_no_later_request_matches() {
+    let directory = tempfile::tempdir().expect("temporary folder");
+    let path = directory.path().join("events.jsonl");
+    let workspace = directory.path().join("workspace.yaml");
+    fs::copy(
+        "fixtures/copilot/home/session-state/1c000000-0000-4000-8000-000000000001/events.jsonl",
+        &path,
+    )
+    .expect("fixture");
+    fs::write(&workspace, "name: before\n").expect("workspace");
+    let locator = FileLocator {
+        path,
+        reader: FileReader::Copilot,
+    };
+    let key = file_cache_key(&locator.path, locator.reader, config()).expect("key");
+    let response = execute_analysis_observed(locator.clone(), config(), key.clone(), || {
+        fs::write(&workspace, "name: renamed during the read\n").expect("rename");
+    })
+    .expect("analysis");
+    assert!(String::from_utf8_lossy(&response.body).contains("renamed during the read"));
+    assert!(!response.cacheable);
+    assert_ne!(
+        response.etag,
+        etag_for_key(&AnalysisCacheKey::File(key.clone()))
+    );
+    assert_ne!(response.etag, analyse(&locator).etag);
+
+    // A rewrite before the first byte is read cannot be told apart from an append.
+    let (_directory, locator) = pi_session(PI_LOG);
+    let key = file_cache_key(&locator.path, locator.reader, config()).expect("key");
+    let rewritten = PI_LOG.replace("copilot-economics", "another-session") + &appended_call();
+    let response = execute_analysis_observed(locator.clone(), config(), key.clone(), || {
+        fs::write(&locator.path, &rewritten).expect("rewrite");
+    })
+    .expect("analysis");
+    assert!(String::from_utf8_lossy(&response.body).contains("another-session"));
+    assert!(!response.cacheable);
+    assert_ne!(response.etag, etag_for_key(&AnalysisCacheKey::File(key)));
+}
+
+#[test]
+fn a_file_that_is_briefly_short_is_read_again() {
+    let directory = tempfile::tempdir().expect("temporary folder");
+    let path = directory.path().join("session.jsonl");
+    fs::write(&path, "a".repeat(200_000)).expect("session");
+    let mut attempts = 0;
+    let (length, stamp) = snapshot::read(&path, |input, _| {
+        attempts += 1;
+        if attempts == 1 {
+            fs::write(&path, "b".repeat(100_000)).expect("shorten");
+        }
+        let mut text = Vec::new();
+        input.read_to_end(&mut text).expect("read");
+        if attempts == 1 {
+            append(&path, "b".repeat(200_000).as_bytes());
+        }
+        Ok(text.len())
+    })
+    .expect("second read");
+    assert_eq!(attempts, 2);
+    assert_eq!(length as u64, stamp.byte_size);
 }

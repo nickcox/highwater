@@ -33,8 +33,8 @@ use crate::{
 };
 #[cfg(test)]
 use analysis::{
-    classify_parse_failure, etag_for_key, pi_analysis_cache_key, AnalysisCache, AnalysisExecutor,
-    AnalysisFlight, CachedResponse,
+    etag_for_key, pi_analysis_cache_key, AnalysisCache, AnalysisExecutor, AnalysisFlight,
+    CachedResponse,
 };
 use analysis::{execute_analysis, AnalysisService};
 #[cfg(test)]

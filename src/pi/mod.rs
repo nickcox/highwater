@@ -5,4 +5,6 @@ mod reconstruct;
 
 #[cfg(test)]
 pub(crate) use reconstruct::parse;
-pub(crate) use reconstruct::{parse_figures, parse_path_with_stats};
+#[cfg(test)]
+pub(crate) use reconstruct::parse_path_with_stats;
+pub(crate) use reconstruct::{parse_figures, parse_with_stats};

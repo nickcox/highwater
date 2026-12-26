@@ -107,7 +107,7 @@ Per-call cache figures are usage-only, as for Claude Code. Claude calls use the 
 
 ## Freshness
 
-A session's analysis is identified by the session file's size and modification time plus a fingerprint of the trace database and its `-wal` file, so an open session refreshes when records are added or deleted. `workspaceStorage` and `emptyWindowChatSessions` are watched.
+A session's analysis is identified by the session file's size and modification time plus a fingerprint of the trace database and its `-wal` file, so an open session refreshes when records are added or deleted. Appends to the session file during a read are left for the next one (see [Reading a file that is being written](../architecture.md#reading-a-file-that-is-being-written)). `workspaceStorage` and `emptyWindowChatSessions` are watched.
 
 The catalogue takes the first request’s message text, independently of its custom title.
 

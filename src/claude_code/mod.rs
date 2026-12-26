@@ -28,6 +28,7 @@ pub(crate) struct Loaded {
 }
 
 /// Run this synchronous reader on a bounded blocking worker.
+#[cfg(test)]
 pub(crate) fn load(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
     load_path(path, kind, true)
 }

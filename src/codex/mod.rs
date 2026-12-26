@@ -9,7 +9,7 @@ pub(crate) use reconstruct::Reconstruction as Loaded;
 #[cfg(test)]
 mod tests;
 
-use crate::domain::SourceError;
+use crate::{domain::SourceError, source::read_text};
 use ruzstd::decoding::{FrameDecoder, StreamingDecoder};
 use std::{
     fs::File,
@@ -23,22 +23,39 @@ pub(crate) fn is_compressed(path: &Path) -> bool {
 }
 
 pub(crate) fn open_text(path: &Path) -> io::Result<Box<dyn BufRead>> {
-    let mut file = File::open(path)?;
+    text_reader(path, BufReader::new(File::open(path)?))
+}
+
+/// The text of the session file at `path`, whose bytes `input` supplies.
+fn text_reader<'a>(path: &Path, mut input: impl BufRead + 'a) -> io::Result<Box<dyn BufRead + 'a>> {
     if !is_compressed(path) {
-        return Ok(Box::new(BufReader::new(file)));
+        return Ok(Box::new(input));
     }
     // Compressed sessions are a few megabytes, so the whole file is read and its frames
     // decoded one after another.
     let mut bytes = Vec::new();
-    file.read_to_end(&mut bytes)?;
+    input.read_to_end(&mut bytes)?;
     Ok(Box::new(BufReader::new(Frames::Between(Cursor::new(
         bytes,
     )))))
 }
 
 /// Run this synchronous reader on a bounded blocking worker.
+#[cfg(test)]
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, true)
+}
+
+/// As `load`, but reads the session file's `length` bytes from `input`.
+pub(crate) fn load_from(
+    path: &Path,
+    input: &mut dyn BufRead,
+    length: u64,
+) -> Result<Loaded, SourceError> {
+    let text = text_reader(path, input)
+        .and_then(|reader| read_text(reader, length))
+        .map_err(SourceError::Io)?;
+    load_text(path, &text, true)
 }
 
 pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
@@ -46,9 +63,8 @@ pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
 }
 
 fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
-    let mut text = String::new();
-    open_text(path)
-        .and_then(|mut reader| reader.read_to_string(&mut text))
+    let text = open_text(path)
+        .and_then(|reader| read_text(reader, 0))
         .map_err(SourceError::Io)?;
     load_text(path, &text, track_context)
 }

@@ -151,7 +151,7 @@ Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid r
 
 Three more version numbers identify cached results inside the server and are not part of the response: the output version (18), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
-- **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent).
+- **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent). A file being appended to is analysed as it was when the read started, and a response read while the file changed has an ETag that is never repeated (see [Reading a file that is being written](architecture.md#reading-a-file-that-is-being-written)).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
 - **VS Code Copilot Chat** sessions by the session file's size and modification time, plus a fingerprint of the trace database.
 

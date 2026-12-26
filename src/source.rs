@@ -12,7 +12,7 @@ use crate::{
 use std::{
     collections::BTreeSet,
     fs::File,
-    io::BufReader,
+    io::{self, BufRead, BufReader, Read},
     path::PathBuf,
     sync::{atomic::AtomicBool, Arc},
 };
@@ -142,6 +142,21 @@ pub(crate) enum LoadError {
     Copilot(#[source] SourceError),
 }
 
+/// Reads a whole JSONL file as text. A file still being written can end partway through a
+/// character; that end is dropped, leaving an unfinished last line for the reader to skip.
+pub(crate) fn read_text(mut input: impl Read, length: u64) -> io::Result<String> {
+    let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or_default());
+    input.read_to_end(&mut bytes)?;
+    String::from_utf8(bytes).or_else(|error| {
+        let utf8 = error.utf8_error();
+        let mut bytes = error.into_bytes();
+        if utf8.error_len().is_none() {
+            bytes.truncate(utf8.valid_up_to());
+        }
+        String::from_utf8(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    })
+}
+
 /// Run this synchronous loader on a bounded blocking worker.
 pub(crate) fn load(
     locator: &SessionLocator,
@@ -194,10 +209,35 @@ pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedS
 }
 
 pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadError> {
+    let (file, length) = File::open(&locator.path)
+        .and_then(|file| {
+            let length = file.metadata()?.len();
+            Ok((file, length))
+        })
+        .map_err(|error| {
+            let error = SourceError::Io(error);
+            match locator.reader {
+                FileReader::Pi => LoadError::Pi(error),
+                FileReader::ClaudeCode(_) => LoadError::ClaudeCode(error),
+                FileReader::VsCodeCopilot => LoadError::VsCodeCopilot(error),
+                FileReader::Codex => LoadError::Codex(error),
+                FileReader::Copilot => LoadError::Copilot(error),
+            }
+        })?;
+    load_file_from(locator, &mut BufReader::new(file), length)
+}
+
+/// Loads a file session from `input`, which holds `length` bytes of it. Files beside the session
+/// are still read from their paths.
+pub(crate) fn load_file_from(
+    locator: &FileLocator,
+    input: &mut dyn BufRead,
+    length: u64,
+) -> Result<LoadedSession, LoadError> {
     let path = &locator.path;
     match locator.reader {
         FileReader::Pi => {
-            let (normalized, stats) = pi::parse_path_with_stats(path)?;
+            let (normalized, stats) = pi::parse_with_stats(input)?;
             Ok(LoadedSession {
                 normalized,
                 stats: LoadStats {
@@ -208,7 +248,8 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
             })
         }
         FileReader::ClaudeCode(kind) => {
-            let loaded = crate::claude_code::load(path, kind).map_err(LoadError::ClaudeCode)?;
+            let loaded = crate::claude_code::load_reader(input, kind, true)
+                .map_err(LoadError::ClaudeCode)?;
             Ok(LoadedSession {
                 normalized: loaded.session,
                 stats: LoadStats {
@@ -219,7 +260,8 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
             })
         }
         FileReader::VsCodeCopilot => {
-            let loaded = crate::vscode_copilot::load(path).map_err(LoadError::VsCodeCopilot)?;
+            let loaded = crate::vscode_copilot::load_reader(path, input, true)
+                .map_err(LoadError::VsCodeCopilot)?;
             Ok(LoadedSession {
                 normalized: loaded.session,
                 stats: LoadStats {
@@ -230,7 +272,7 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
             })
         }
         FileReader::Codex => {
-            let loaded = crate::codex::load(path).map_err(LoadError::Codex)?;
+            let loaded = crate::codex::load_from(path, input, length).map_err(LoadError::Codex)?;
             Ok(LoadedSession {
                 normalized: loaded.session,
                 stats: LoadStats {
@@ -241,7 +283,8 @@ pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadErro
             })
         }
         FileReader::Copilot => {
-            let loaded = crate::copilot::load(path).map_err(LoadError::Copilot)?;
+            let loaded =
+                crate::copilot::load_from(path, input, length).map_err(LoadError::Copilot)?;
             Ok(LoadedSession {
                 normalized: loaded.session,
                 stats: LoadStats {

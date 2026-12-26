@@ -434,6 +434,7 @@ fn cached_response(analysis: &Analysis) -> Arc<CachedResponse> {
     Arc::new(CachedResponse {
         body: bytes::Bytes::from(body),
         etag: "\"test\"".into(),
+        cacheable: true,
     })
 }
 
@@ -441,6 +442,7 @@ fn sized_response(size: usize) -> Arc<CachedResponse> {
     Arc::new(CachedResponse {
         body: bytes::Bytes::from(vec![b'x'; size]),
         etag: "\"test\"".into(),
+        cacheable: true,
     })
 }
 
@@ -1343,7 +1345,7 @@ fn cache_key_tracks_filesystem_fingerprint_and_configuration() {
 }
 
 #[test]
-fn analysis_rejects_a_source_changed_after_the_initial_fingerprint() {
+fn analysis_of_a_source_changed_after_the_initial_fingerprint_has_its_own_etag() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let path = directory.path().join("session.jsonl");
     std_fs::copy("fixtures/pi/simple.jsonl", &path).expect("copy fixture");
@@ -1361,37 +1363,15 @@ fn analysis_rejects_a_source_changed_after_the_initial_fingerprint() {
             reader: crate::source::FileReader::Pi,
         },
         config,
-        key,
+        key.clone(),
+    )
+    .expect("the rewritten session");
+    assert!(String::from_utf8_lossy(&result.body).contains("world"));
+    assert!(!result.cacheable);
+    assert_ne!(
+        result.etag,
+        etag_for_key(&analysis::AnalysisCacheKey::File(key))
     );
-    assert!(matches!(result, Err(FlightError::SourceChanged)));
-}
-
-#[test]
-fn vanished_source_during_parse_failure_is_not_reported_as_bad_format() {
-    let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("never-created.jsonl");
-    let key = analysis::FileAnalysisKey {
-        identity: analysis::FileIdentity {
-            path: path.clone(),
-            auxiliary: None,
-            byte_size: 1,
-            modified_nanos: 1,
-            reader: crate::source::FileReader::Pi,
-        },
-        tokenization: TokenizationPolicy::Auto,
-        schema_version: crate::analysis::ANALYSIS_SCHEMA_VERSION,
-        output_version: crate::analysis::ANALYSIS_OUTPUT_VERSION,
-        compact_previews: false,
-    };
-    let result = classify_parse_failure(
-        &path,
-        &key,
-        FlightError::Source(SourceError::InvalidStructure("invalid transcript".into())),
-    );
-    assert!(matches!(
-        result,
-        FlightError::Io(ref source) if source.kind() == std::io::ErrorKind::NotFound
-    ));
 }
 
 #[test]

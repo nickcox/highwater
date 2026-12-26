@@ -69,7 +69,7 @@ Pi 1.0.4's documentation describes `replace: true`, but its replay code ignores 
 
 ## Freshness
 
-A session's analysis is identified by the file's size and modification time, checked before and after reading. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. The session folder is watched for changes.
+A session's analysis is identified by the file's size and modification time when it is read. A file that is being appended to is analysed as it was when the read started, and one that is truncated, replaced or rewritten during the read is read again (see [Reading a file that is being written](../architecture.md#reading-a-file-that-is-being-written)). A rewrite that keeps both size and modification time can go unnoticed, and file system races are not completely ruled out. The session folder is watched for changes.
 
 The catalogue prefers the first ordinary user message and skips extension messages, commands and branch summaries. With no typed or inherited prompt, it shows the first line of the first bb message. It shows a leading skill block as `/skill:<name>` followed by the user’s text. For a fork, it shows up to 100 characters of the first inherited prompt, then ` → ` and the fork’s own first prompt. If the fork’s own prompt is missing or falls beyond the first 1 MiB, it shows the shortened inherited prompt alone. Prompt and assistant-message detection both use that 1 MiB limit. Sessions without an assistant message in that range are unavailable in the catalogue or by direct reference.
 

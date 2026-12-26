@@ -50,11 +50,18 @@ pub(crate) fn parse_figures(input: &mut dyn BufRead) -> Result<NormalizedSession
     replay(input, false).map(|(session, _)| session)
 }
 
+pub(crate) fn parse_with_stats(
+    input: &mut dyn BufRead,
+) -> Result<(NormalizedSession, PiParseStats), SourceError> {
+    replay(input, true)
+}
+
+#[cfg(test)]
 pub(crate) fn parse_path_with_stats(
     path: &std::path::Path,
 ) -> Result<(NormalizedSession, PiParseStats), SourceError> {
     let file = std::fs::File::open(path).map_err(SourceError::Io)?;
-    replay(&mut std::io::BufReader::new(file), true)
+    parse_with_stats(&mut std::io::BufReader::new(file))
 }
 
 fn replay(

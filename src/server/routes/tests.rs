@@ -110,6 +110,7 @@ async fn exact_comma_separated_etags_keep_header_and_body_parity() {
     let cached = CachedResponse {
         body: bytes::Bytes::from_static(b"{\"test\":true}"),
         etag: "\"test\"".into(),
+        cacheable: true,
     };
     let response = response_for(&cached, &HeaderMap::new()).expect("response");
     assert_eq!(response.status(), StatusCode::OK);

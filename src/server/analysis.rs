@@ -10,10 +10,15 @@ use std::{
     io::Write,
     panic::{catch_unwind, AssertUnwindSafe},
     path::{Path, PathBuf},
-    sync::{Arc, Mutex},
-    time::{Instant, UNIX_EPOCH},
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        Arc, Mutex,
+    },
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use tokio::sync::{watch, Semaphore};
+
+mod snapshot;
 
 #[cfg(test)]
 mod tests;
@@ -73,6 +78,8 @@ struct DatabaseFlightKey {
 pub(super) struct CachedResponse {
     pub body: bytes::Bytes,
     pub etag: String,
+    /// False when the content read is not the content the request's cache key describes.
+    pub cacheable: bool,
 }
 #[derive(Debug)]
 pub(super) struct CachedEntry {
@@ -328,6 +335,7 @@ impl AnalysisService {
         let response = Arc::new(CachedResponse {
             body: bytes::Bytes::from(body),
             etag: etag_for_key(&key),
+            cacheable: true,
         });
         self.state
             .lock()
@@ -435,7 +443,9 @@ impl AnalysisService {
             // request after removal starts a new flight.
             if let Ok(mut state) = service.state.lock() {
                 if let Ok(response) = &result {
-                    state.insert(key.clone(), Arc::clone(response));
+                    if response.cacheable {
+                        state.insert(key.clone(), Arc::clone(response));
+                    }
                 }
                 flight.result.send_replace(Some(result));
                 state.flights.remove(&key);
@@ -541,38 +551,69 @@ pub(super) fn execute_analysis(
     config: AnalysisConfig,
     response_key: FileAnalysisKey,
 ) -> Result<Arc<CachedResponse>, FlightError> {
-    let source_bytes = response_key.identity.byte_size;
+    execute_analysis_observed(locator, config, response_key, || {})
+}
+
+/// `opened` runs once the length to read is fixed and before any of the file is read, so tests
+/// can change the file at that point.
+fn execute_analysis_observed(
+    locator: FileLocator,
+    config: AnalysisConfig,
+    response_key: FileAnalysisKey,
+    mut opened: impl FnMut(),
+) -> Result<Arc<CachedResponse>, FlightError> {
     let started = Instant::now();
-    let path = &locator.path;
-    let loaded = match source::load_file(&locator) {
-        Ok(value) => value,
-        Err(error) => {
-            return Err(classify_parse_failure(
-                path,
-                &response_key,
-                FlightError::from(error),
-            ))
-        }
+    let ((mut identity, loaded), stamp) = snapshot::read(&locator.path, |input, length| {
+        let identity = file_identity(&locator.path, locator.reader)?;
+        opened();
+        let loaded = source::load_file_from(&locator, input, length)?;
+        Ok((identity, loaded))
+    })?;
+    // The key describes what was read, which may be newer than what the request saw.
+    identity.byte_size = stamp.byte_size;
+    identity.modified_nanos = stamp.modified_nanos.unwrap_or_default();
+    // An auxiliary file may also have changed while it was read.
+    let unchanged =
+        file_identity(&locator.path, locator.reader).is_ok_and(|current| current == identity);
+    let read_key = FileAnalysisKey {
+        identity,
+        ..response_key.clone()
     };
+    let cacheable = unchanged && read_key == response_key;
+    let source_bytes = stamp.byte_size;
     let parse_ms = started.elapsed().as_secs_f64() * 1000.0;
     let started = Instant::now();
     let mut analysis = analyze(loaded.normalized, config).map_err(FlightError::Analysis)?;
     source::add_reconstruction(&mut analysis, loaded.limitations);
     let analysis_ms = started.elapsed().as_secs_f64() * 1000.0;
     let started = Instant::now();
-    let body = serialize_analysis(&mut analysis, response_key.compact_previews)?;
-    if !fingerprint_matches(path, &response_key)? {
-        return Err(FlightError::SourceChanged);
-    }
+    let body = serialize_analysis(&mut analysis, read_key.compact_previews)?;
     if config.perf_diagnostics {
         eprintln!("analysis_perf parse_ms={parse_ms:.3} analyze_ms={analysis_ms:.3} serialize_ms={:.3} source_bytes={source_bytes} response_bytes={} entries={} selected_entries={} calls={} items={} presences={}",
             started.elapsed().as_secs_f64() * 1000.0, body.len(), loaded.stats.records, loaded.stats.selected_records,
             analysis.model_calls.len(), analysis.context_items.len(), analysis.context_items.iter().map(|item| item.presence_call_count).sum::<usize>());
     }
+    // If a file changed during the read, the key may not describe the content.
+    let etag = if unchanged {
+        etag_for_key(&AnalysisCacheKey::File(read_key))
+    } else {
+        single_use_etag()
+    };
     Ok(Arc::new(CachedResponse {
         body: bytes::Bytes::from(body),
-        etag: etag_for_key(&AnalysisCacheKey::File(response_key)),
+        etag,
+        cacheable,
     }))
+}
+
+/// An ETag that no later response repeats, including after a restart.
+fn single_use_etag() -> String {
+    static NEXT: AtomicU64 = AtomicU64::new(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    format!("\"once-{nanos}-{}\"", NEXT.fetch_add(1, Ordering::Relaxed))
 }
 
 fn serialize_analysis(
@@ -591,20 +632,6 @@ fn serialize_analysis(
     serde_json::to_vec(analysis).map_err(FlightError::Serialization)
 }
 
-pub(super) fn classify_parse_failure(
-    path: &Path,
-    key: &FileAnalysisKey,
-    parse_failure: FlightError,
-) -> FlightError {
-    match fingerprint_matches(path, key) {
-        Ok(true) => parse_failure,
-        Ok(false) => FlightError::SourceChanged,
-        Err(error) => error,
-    }
-}
-fn fingerprint_matches(path: &Path, key: &FileAnalysisKey) -> Result<bool, FlightError> {
-    Ok(file_size_and_mtime(path)? == (key.identity.byte_size, key.identity.modified_nanos))
-}
 pub(super) fn hash_bytes(hasher: &mut blake3::Hasher, value: &[u8]) {
     hasher.update(&(value.len() as u64).to_le_bytes());
     hasher.update(value);

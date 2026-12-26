@@ -12,6 +12,7 @@ use crate::domain::{
     prompt::{PromptExclusion, PromptRecord},
     SourceError,
 };
+use crate::source::read_text;
 use serde_json::Value;
 use std::{fs, path::Path};
 
@@ -29,8 +30,19 @@ fn prompt_record(data: &Value) -> PromptRecord {
 
 /// Run this synchronous reader on a bounded blocking worker. Titles come from `workspace.yaml`
 /// beside `events.jsonl`.
+#[cfg(test)]
 pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, true)
+}
+
+/// As `load`, but reads the session file's `length` bytes from `input`.
+pub(crate) fn load_from(
+    path: &Path,
+    input: &mut dyn std::io::BufRead,
+    length: u64,
+) -> Result<Loaded, SourceError> {
+    let text = read_text(input, length).map_err(SourceError::Io)?;
+    load_text(path, &text, true)
 }
 
 pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
@@ -38,7 +50,9 @@ pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
 }
 
 fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
-    let text = fs::read_to_string(path).map_err(SourceError::Io)?;
+    let text = fs::File::open(path)
+        .and_then(|file| read_text(file, 0))
+        .map_err(SourceError::Io)?;
     load_text(path, &text, track_context)
 }
 
