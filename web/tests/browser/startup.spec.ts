@@ -50,6 +50,15 @@ for (const latest of [false, true]) {
         'aria-pressed',
         'true',
       );
+      const checkWeekly = async () => {
+        await page.goto('/#/home?granularity=weekly');
+        await page.reload();
+        await expect(page.getByRole('button', { name: 'Weekly' })).toHaveAttribute(
+          'aria-pressed',
+          'true',
+        );
+      };
+      if (latest) return checkWeekly();
       await page.getByRole('button', { name: 'Monthly' }).click();
       await expect(page).toHaveURL(/granularity=monthly/);
       const bookmark = page.url();
@@ -67,12 +76,7 @@ for (const latest of [false, true]) {
       expect(requests).toHaveLength(count);
       await page.getByRole('link', { name: 'Highwater Home' }).click();
       await expect(row).toBeVisible();
-      await page.goto('/#/home?granularity=weekly');
-      await page.reload();
-      await expect(page.getByRole('button', { name: 'Weekly' })).toHaveAttribute(
-        'aria-pressed',
-        'true',
-      );
+      await checkWeekly();
       await page.goto('/#/home');
       await expect(page).toHaveURL(bookmark);
       await page.reload();

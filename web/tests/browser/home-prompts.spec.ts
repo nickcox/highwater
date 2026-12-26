@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { advanceTime, settleHome, stopClock } from './home-clock';
 import { catalogueHeaders, generation, mockApi } from './mock-api';
 import { report, row } from '../../src/lib/testing/home';
 import type { StatisticsRequest } from '../../src/lib/api/statistics';
@@ -97,6 +98,7 @@ test('rows and child rows show a first prompt that says more than the title', as
 
 test('rows do not wait for the list, or take prompts from another revision', async ({ page }) => {
   const api = await setup(page);
+  await stopClock(page);
   const release = api.holdList();
   await page.goto('/#/home');
   await expect(rows(page)).toHaveCount(33);
@@ -106,10 +108,11 @@ test('rows do not wait for the list, or take prompts from another revision', asy
   release();
   await (await listed).finished();
   // Time for the page to have used the list, which it must not.
-  await page.waitForTimeout(500);
+  await advanceTime(page, 500);
   await expect(page.locator('.first-prompt')).toHaveCount(0);
   api.at.statistics = 2;
-  await expect(line(page, 'parent')).toBeVisible({ timeout: 15000 });
+  await advanceTime(page, 4500);
+  await expect(line(page, 'parent')).toBeVisible();
 });
 
 for (const width of [1280, 360])
@@ -118,6 +121,7 @@ for (const width of [1280, 360])
   }) => {
     await page.setViewportSize({ width, height: 700 });
     const api = await setup(page);
+    await stopClock(page);
     delete api.prompts.parent;
     await page.goto('/#/home');
     await page.getByRole('button', { name: 'Show 1 child of Parent session' }).click();
@@ -131,10 +135,14 @@ for (const width of [1280, 360])
     // As with OpenCode, a prompt turns up in a later revision of the list.
     api.prompts.parent = 'Found later';
     api.at.list = 2;
+    const listed = page.waitForResponse('**/api/sessions');
     await api.announce();
+    await listed;
+    await settleHome(page);
     await expect(line(page, 'child')).toBeVisible();
     api.at.statistics = 2;
-    await expect(line(page, 'parent')).toHaveText('Found later', { timeout: 15000 });
+    await advanceTime(page, 5000);
+    await expect(line(page, 'parent')).toHaveText('Found later');
     await expect
       .poll(async () => Math.abs((await top(page, 'filler-10')) - before))
       .toBeLessThan(1);

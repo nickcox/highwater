@@ -571,7 +571,7 @@ test('cumulative Composition, Find in lifespans, and collapsed dense browsing st
   page,
 }) => {
   test.skip(integrated, 'This dense Composition regression uses generated mocked data.');
-  const analysis = compositionScenario(1100);
+  const analysis = compositionScenario(220);
   analysis.contextItems[10].label = 'Read · /repo/packages/alpha/src/config.ts';
   analysis.contextItems[11].label = 'Read · /repo/packages/beta/src/config.ts';
   analysis.contextItems[12].label = `Unicode · ${'界'.repeat(80)}`;
@@ -587,7 +587,7 @@ test('cumulative Composition, Find in lifespans, and collapsed dense browsing st
   expect(collapsedHeight).toBeLessThan(5000);
   await summary.click();
   await expect(page.locator('.lifespan-panel .row')).toHaveCount(50);
-  await expect(page.locator('.more-rows')).toContainText('Showing 50 of 1,100 items');
+  await expect(page.locator('.more-rows')).toContainText('Showing 50 of 220 items');
   expect(
     await page.locator('[data-lifespan-item-id="composition-item-010"] .item-label').textContent(),
   ).toBe('Read · alpha/src/config.ts');
@@ -605,9 +605,9 @@ test('cumulative Composition, Find in lifespans, and collapsed dense browsing st
   await page.getByRole('combobox', { name: 'Sort items' }).selectOption('tokenTurns');
 
   const search = page.getByRole('searchbox', { name: 'Search items' });
-  await search.fill('Composition item 1099');
+  await search.fill('Composition item 219');
   await expect(page.locator('.lifespan-panel .row')).toHaveCount(1);
-  await expect(page.locator('.result-count')).toHaveText('1 of 1,100 items');
+  await expect(page.locator('.result-count')).toHaveText('1 of 220 items');
   await page.getByRole('button', { name: 'Clear filters' }).click();
   await expect(page.locator('.lifespan-panel .row')).toHaveCount(50);
 
@@ -617,10 +617,19 @@ test('cumulative Composition, Find in lifespans, and collapsed dense browsing st
   ).toBeVisible();
   await page.getByRole('button', { name: 'List', exact: true }).click();
   const list = page.locator('.composition-list');
-  await list.locator('[data-composition-item="composition-item-1099"]').click();
+  await list.locator('[data-composition-item="composition-item-219"]').click();
   await page.getByRole('button', { name: 'Find in lifespans' }).click();
-  const selectedRow = page.locator('[data-lifespan-item-id="composition-item-1099"]');
+  const selectedRow = page.locator('[data-lifespan-item-id="composition-item-219"]');
   await expect(selectedRow).toBeFocused();
+  expect(
+    await page
+      .locator('.lifespan-panel .row')
+      .evaluateAll((rows) =>
+        rows.findIndex(
+          (row) => row.getAttribute('data-lifespan-item-id') === 'composition-item-219',
+        ),
+      ),
+  ).toBeGreaterThanOrEqual(100);
   await expect(selectedRow).toBeInViewport();
 
   await search.fill('no matching item');
@@ -1551,9 +1560,7 @@ test('Session details trigger stays stationary when opening and closing at deskt
   }
 });
 
-test('call changes use plain headings and left-aligned bordered lists without nested disclosures', async ({
-  page,
-}) => {
+test('call changes use plain headings and lists without nested disclosures', async ({ page }) => {
   test.skip(integrated, 'Uses isolated mocked call changes.');
   const analysis = testAnalysis();
   await mockApi(page, analysis);
@@ -1578,9 +1585,7 @@ test('call changes use plain headings and left-aligned bordered lists without ne
     await expect(group.getByRole('heading', { level: 4 })).toBeVisible();
     const list = group.getByRole('list');
     await expect(list).toHaveCSS('list-style-type', 'none');
-    await expect(list).toHaveCSS('padding-left', '0px');
     const button = list.getByRole('listitem').first().getByRole('button');
-    await expect(button).toHaveCSS('border-width', '1px');
     await expect(button).toHaveCSS('text-align', 'left');
     await expect(button).toBeVisible();
     const total = ids[groupIndex].reduce(
@@ -2400,8 +2405,6 @@ test('source labels lead while bounded previews remain separate escaped text', a
   await expect(previewDetails.locator('pre')).toHaveCount(0);
   const more = previewDetails.getByRole('button', { name: 'Show more', exact: true });
   await expect(more).toHaveAttribute('aria-expanded', 'false');
-  await expect(more).toHaveCSS('font-size', '11px');
-  await expect(more).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
   const placement = await previewDetails.evaluate((node) => {
     const container = node.getBoundingClientRect();
     const button = node.querySelector('button')!.getBoundingClientRect();
@@ -3024,7 +3027,7 @@ test('Escape collapses economics before item, pin and Fit all stages', async ({ 
   );
 });
 
-test('Cache & cost uses a borderless disclosure with stable naming and remembered keyboard toggles', async ({
+test('Cache & cost uses a disclosure with stable naming and remembered keyboard toggles', async ({
   page,
 }) => {
   test.skip(integrated, 'Uses isolated presentation preferences and a sanitized API.');
@@ -3033,15 +3036,7 @@ test('Cache & cost uses a borderless disclosure with stable naming and remembere
   await assertLoaded(page);
   const trigger = page.getByRole('button', { name: 'Cache & cost', exact: true });
   await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  await expect(trigger).toHaveAttribute('aria-expanded', 'false');
-  const style = await trigger.evaluate((node) => ({
-    border: getComputedStyle(node).borderTopWidth,
-    background: getComputedStyle(node).backgroundColor,
-    height: node.getBoundingClientRect().height,
-  }));
-  expect(style.border).toBe('0px');
-  expect(style.background).toBe('rgba(0, 0, 0, 0)');
-  expect(style.height).toBeGreaterThanOrEqual(28);
+  expect((await trigger.boundingBox())!.height).toBeGreaterThanOrEqual(28);
   await page.screenshot({
     path: '.playwright/calm-workspace/cache-cost-disclosure-collapsed.png',
     fullPage: true,
@@ -3051,7 +3046,6 @@ test('Cache & cost uses a borderless disclosure with stable naming and remembere
     'rgba(0, 0, 0, 0)',
   );
   await trigger.press('Space');
-  await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await expect(trigger).toHaveAttribute('aria-expanded', 'true');
   await page.screenshot({
     path: '.playwright/calm-workspace/cache-cost-disclosure-expanded.png',

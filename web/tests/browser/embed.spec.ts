@@ -1308,8 +1308,10 @@ for (const density of ['standard', 'compact'] as const) {
     await expect(hit).toHaveAttribute('height', '10');
     await hit.hover();
     await expect(hit).toBeVisible();
-    await page.waitForTimeout(1500);
-    await page.screenshot({ path: `../target/turn-tick-hover-${density}.png`, fullPage: true });
+    if (process.env.HIGHWATER_TURN_SCREENSHOTS) {
+      await page.waitForTimeout(1500);
+      await page.screenshot({ path: `../target/turn-tick-hover-${density}.png`, fullPage: true });
+    }
     await app.getByRole('button', { name: 'First call', exact: true }).click();
     await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
     await app.getByRole('button', { name: 'Pin model call 3', exact: true }).click();
@@ -1318,7 +1320,8 @@ for (const density of ['standard', 'compact'] as const) {
       .locator('.step-call')
       .evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().top));
     expect(new Set(tops).size).toBe(1);
-    await page.screenshot({ path: `../target/turn-river-${density}.png`, fullPage: true });
+    if (process.env.HIGHWATER_TURN_SCREENSHOTS)
+      await page.screenshot({ path: `../target/turn-river-${density}.png`, fullPage: true });
   });
 }
 

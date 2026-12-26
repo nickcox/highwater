@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { advanceTime, stopClock } from './home-clock';
 import { mockApi } from './mock-api';
 import { report, row } from '../../src/lib/testing/home';
 import type { StatisticsRequest } from '../../src/lib/api/statistics';
@@ -60,6 +61,7 @@ for (const width of [1280, 360])
   test(`Home holds list height during a refresh at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
     const api = await setup(page);
+    await stopClock(page);
     await page.goto('/' + filtered);
     await expect(page.getByText('101 matching sessions')).toBeVisible();
     const search = page.getByRole('searchbox', { name: 'Search sessions' });
@@ -70,13 +72,13 @@ for (const width of [1280, 360])
     await expect(page.getByText('101 matching sessions')).toBeVisible();
     await page.evaluate(() => scrollTo(0, 1500));
     api.advance('empty');
-    await expect(page.getByText('0 matching sessions', { exact: true })).toBeVisible({
-      timeout: 15000,
-    });
+    await advanceTime(page, 5000);
+    await expect(page.getByText('0 matching sessions', { exact: true })).toBeVisible();
     await page.mouse.wheel(0, 100);
     await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(1500);
     api.advance();
-    await expect(page.getByText('101 matching sessions')).toBeVisible({ timeout: 15000 });
+    await advanceTime(page, 5000);
+    await expect(page.getByText('101 matching sessions')).toBeVisible();
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(1500);
   });
 for (const width of [1280, 360])

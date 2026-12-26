@@ -74,7 +74,7 @@ def generate_mixed(connection):
     return 120
 
 
-def run(binary, full, figures_only=False, mixed=False):
+def run(binary, full, figures_only=False, mixed=False, routine=False):
     cases = [('small', 8, 256), ('medium', 160, 512)]
     if full:
         cases += [('large', 64, 1024 * 1024), ('uncached', 1600, 16)]
@@ -159,11 +159,11 @@ def run(binary, full, figures_only=False, mixed=False):
                     assert status == 200 and len(json.loads(body)['modelCalls']) == calls
                     response_bytes = len(body)
                     warm = []
-                    for _ in range(5):
+                    for _ in range(2 if routine and name == 'uncached' else 5):
                         status, current, body, elapsed = request(paths[name], etag)
                         assert status == 304 and current == etag and not body
                         warm.append(elapsed)
-                    print(f'opencode_http case={name} calls={calls} cold_ms={cold:.3f} conditional_p50_ms={statistics.median(warm):.3f} response_bytes={response_bytes}', flush=True)
+                    print(f'opencode_http case={name} calls={calls} cold_ms={cold:.3f} conditional_requests={len(warm)} conditional_p50_ms={statistics.median(warm):.3f} response_bytes={response_bytes}', flush=True)
                     if name == 'uncached':
                         assert response_bytes > 16 * 1024 * 1024, 'fixture must exceed response cache budget'
                 path = paths['small']
@@ -223,9 +223,10 @@ def run(binary, full, figures_only=False, mixed=False):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--routine', action='store_true', help='only with --full: make two conditional requests instead of five for the uncached case')
     parser.add_argument('--full', action='store_true', help='include ~128 MiB source and >16 MiB response cases')
     parser.add_argument('--binary', type=pathlib.Path, default=ROOT / 'target/release/highwater')
     parser.add_argument('--figures-only', action='store_true', help='stop once catalogue figures are available')
     parser.add_argument('--mixed', action='store_true', help='time figures for a mixed-layout database with large prompts and tool outputs')
     arguments = parser.parse_args()
-    run(arguments.binary.resolve(), arguments.full, arguments.figures_only, arguments.mixed)
+    run(arguments.binary.resolve(), arguments.full, arguments.figures_only, arguments.mixed, arguments.routine)

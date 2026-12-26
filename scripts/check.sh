@@ -76,5 +76,5 @@ if (( FULL )); then
   step env HIGHWATER_WEB_CHECKED=1 scripts/check-bb-plugin.sh
   step env HIGHWATER_BROWSER_BUILD_PROFILE=release python3 scripts/browser-smoke.py all
   step scripts/benchmark-context-river.sh large
-  step python3 scripts/benchmark-opencode.py --full
+  step python3 scripts/benchmark-opencode.py --full --routine
 fi

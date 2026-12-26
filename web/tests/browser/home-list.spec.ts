@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { advanceTime, settleHome, stopClock } from './home-clock';
 import { catalogueHeaders, mockApi } from './mock-api';
 import { report, row } from '../../src/lib/testing/home';
 import type { Report, StatisticsRequest } from '../../src/lib/api/statistics';
@@ -153,7 +154,7 @@ for (const width of [1280, 390])
 for (const width of [1280, 390])
   test(`Home keeps controls in place during delayed reports at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
-    await page.clock.install();
+    await stopClock(page);
     const { advance } = await setup(page);
     const home = page.getByRole('region', { name: 'Home' });
     const card = home.getByRole('button', { name: /^Tokens/ });
@@ -177,15 +178,26 @@ for (const width of [1280, 390])
       const top = () => control.evaluate((el) => el.getBoundingClientRect().top);
       const before = await top();
       expect(await page.evaluate(() => scrollY)).toBeGreaterThan(0);
+      const request = page.waitForRequest(
+        (r) =>
+          r.url().endsWith('/api/statistics') &&
+          !r.postDataJSON().statusOnly &&
+          !r.postDataJSON().choices,
+      );
       await action();
+      await request;
       await expect(page.getByRole('region', { name: 'Breakdown' })).toHaveAttribute(
         'aria-busy',
         'true',
       );
+      await page.clock.runFor(499);
+      await expect(card).toContainText('305');
+      await page.clock.runFor(1);
       await expect(card).toContainText(figures);
       await expect(control).toBeFocused();
       if (control !== undated) expect(await top()).toBe(before);
       release();
+      await settleHome(page);
       await expect(card).toContainText('305');
       await expect(control).toBeFocused();
       if (control !== undated) expect(await top()).toBe(before);
@@ -201,7 +213,8 @@ for (const width of [1280, 390])
     await home.locator('summary').filter({ hasText: 'Coverage & dates' }).click();
     await home.locator('summary').filter({ hasText: 'Undated activity' }).click();
     advance('next');
-    await delayed(group, () => page.clock.fastForward(5001));
+    // Five held changes have used 500 ms each. The first poll is due at five seconds.
+    await delayed(group, () => page.clock.runFor(2500));
   });
 
 test('complete statistics release height while the prompt index catches up', async ({ page }) => {
@@ -290,7 +303,7 @@ test('catalogue is available during first load, pending results and an unresolve
   page,
 }) => {
   await mockApi(page);
-  await page.clock.install();
+  await stopClock(page);
   const { sessions, chart, groups, options, figures, undated, range, selected, ...status } =
     report();
   let release!: () => void;
@@ -305,15 +318,21 @@ test('catalogue is available during first load, pending results and an unresolve
       await route.fulfill({ json: { ...status, progress, status: 'pending', zone: null } });
     }
   });
+  const first = page.waitForRequest('**/api/statistics');
   await page.goto('/#/home?project=p7k2');
+  await first;
+  await page.clock.runFor(500);
   const search = page.getByRole('textbox', { name: 'Search sessions' });
   await expect(search).toBeVisible();
   release();
+  await advanceTime(page, 1000);
+  await expect(page.getByTestId('live-status')).not.toHaveText(/^Reading sessions:/);
+  await advanceTime(page, 1000);
   await expect(page.getByTestId('live-status')).toHaveText(/^Reading sessions:/);
   await expect(search).toBeVisible();
   missing = true;
   status.revision = 'next';
-  await page.clock.fastForward(5001);
+  await advanceTime(page, 2500);
   await expect(page.getByText(/selected group is unavailable/)).toBeVisible();
   await expect(search).toBeVisible();
 });
@@ -358,7 +377,7 @@ test('following a child starts at the top and leaves scroll history intact', asy
 });
 
 test('refresh keeps height with an expanded descendant hidden by its parent', async ({ page }) => {
-  await page.clock.install();
+  await stopClock(page);
   const { advance } = await setup(page);
   const parent = page.getByLabel('Show 51 children of Atlas parent');
   await parent.click();
@@ -366,15 +385,18 @@ test('refresh keeps height with an expanded descendant hidden by its parent', as
   await expect(page.getByText('Nested session')).toBeVisible();
   await parent.click();
   advance('loading');
-  await page.clock.fastForward(5001);
+  await advanceTime(page, 5000);
+  await advanceTime(page, 1000);
+  await expect(page.getByTestId('live-status')).not.toHaveText(/^Reading sessions:/);
+  await advanceTime(page, 1000);
   await expect(page.getByTestId('live-status')).toHaveText(/^Reading sessions:/);
   await page.evaluate(() => scrollTo(0, 1300));
   advance('empty');
-  await page.clock.fastForward(5001);
+  await advanceTime(page, 3000);
   await expect(page.getByText('0 matching sessions')).toBeVisible();
   expect(await page.evaluate(() => scrollY)).toBe(1300);
   advance('complete');
-  await page.clock.fastForward(5001);
+  await advanceTime(page, 5000);
   await expect(parent).toBeVisible();
   expect(await page.evaluate(() => scrollY)).toBe(1300);
 });

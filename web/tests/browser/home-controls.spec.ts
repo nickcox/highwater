@@ -1,4 +1,5 @@
 import { test, expect, type Locator } from '@playwright/test';
+import { advanceTime, stopClock } from './home-clock';
 import { mockApi } from './mock-api';
 import { report } from '../../src/lib/testing/home';
 test.use({ timezoneId: 'America/Los_Angeles' });
@@ -110,9 +111,13 @@ test('read progress, unavailable sessions and indexing are separate from measure
     const { sessions, chart, groups, options, figures, undated, selected, range, ...status } = r;
     await route.fulfill({ json: body.statusOnly ? status : r });
   });
+  await stopClock(page);
   await page.goto('/#/home');
   const home = page.getByRole('region', { name: 'Home' });
   await home.getByLabel('Search sessions').fill('example');
+  await advanceTime(page, 1000);
+  await expect(page.getByTestId('live-status')).not.toHaveText(/^Reading sessions:/);
+  await advanceTime(page, 1000);
   await expect(page.getByTestId('live-status')).toHaveText('Reading sessions: 3 of 5');
   await expect(home).toContainText('3 known prompts');
   await expect(home).toContainText('Unavailable sessions: 1');
@@ -352,6 +357,7 @@ test('figure cards keep their height while figures load at 390', async ({ page }
     if (!body.statusOnly && !body.choices) await gate;
     await route.fulfill({ json: report(body) });
   });
+  await stopClock(page);
   hold();
   await page.goto('/#/home');
   const home = page.getByRole('region', { name: 'Home' });
@@ -367,7 +373,17 @@ test('figure cards keep their height while figures load at 390', async ({ page }
   await expect(loaded).toBeVisible();
   expect(await heights()).toEqual(first);
   hold();
+  const request = page.waitForRequest(
+    (r) =>
+      r.url().endsWith('/api/statistics') &&
+      !r.postDataJSON().statusOnly &&
+      !r.postDataJSON().choices,
+  );
   await home.getByRole('button', { name: '30 days' }).click();
+  await request;
+  await page.clock.runFor(499);
+  await expect(loaded).toBeVisible();
+  await page.clock.runFor(1);
   await expect(loading).toBeVisible();
   expect(await heights()).toEqual(first);
   release();

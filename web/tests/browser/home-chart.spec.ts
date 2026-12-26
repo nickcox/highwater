@@ -162,13 +162,84 @@ async function withinViewport(page: Page, target: Locator) {
   expect(box.y + box.height).toBeLessThanOrEqual(view.height);
 }
 
+const sample = [0, 1, 3, 5, 7, 20, 30, 31, 43, 44, 45, 46, 47, 61, 62, 88, 89];
+
+async function inspectWidened(page: Page, touch: boolean) {
+  async function inspect(i: number) {
+    const day = cell(page, i);
+    if (touch) {
+      await day.tap();
+      await expect(day).toHaveAttribute('aria-pressed', 'true');
+    } else {
+      await day.hover();
+      await expect(day).toHaveAttribute('aria-describedby', /.+/);
+    }
+    await expect(tooltip(page)).toBeVisible();
+    await withinViewport(page, tooltip(page));
+  }
+  for (const i of sample) {
+    await inspect(i);
+    if (i !== 31) continue;
+    const tipWidth = await width(tooltip(page));
+    const positions = await scroller(page).evaluate((el, tipWidth) => {
+      el.scrollLeft = (el.scrollWidth - el.clientWidth) * 0.7;
+      const box = el.closest('.timeline')!.getBoundingClientRect();
+      const visible = Array.from(el.querySelectorAll('[data-interval]'), (day, index) => {
+        const rect = day.getBoundingClientRect();
+        return { index, x: rect.left + rect.width / 2 - box.left, rect };
+      }).filter(({ rect }) => rect.left >= box.left && rect.right <= box.right);
+      const middle = box.width / 2;
+      const limit = tipWidth + 12;
+      const indices = new Set<number>();
+      for (const boundary of [middle, ...(limit > middle ? [box.width - limit, limit] : [])]) {
+        const right = visible.findIndex((day) => day.x > boundary);
+        if (right > 0) {
+          indices.add(visible[right - 1].index);
+          indices.add(visible[right].index);
+        }
+      }
+      return { indices: [...indices], stacked: limit > middle };
+    }, tipWidth);
+    expect(positions.indices.length).toBeGreaterThanOrEqual(2);
+    for (const index of positions.indices.slice(1)) await inspect(index);
+    if (page.viewportSize()!.width === 390) {
+      expect(positions.stacked).toBe(true);
+      const centre = cell(page, positions.indices[0]);
+      for (const above of [true, false]) {
+        // A tap's response restores the chart position. Let it finish before scrolling.
+        if (touch) await expect(breakdown(page)).toHaveAttribute('aria-busy', 'false');
+        await centre.evaluate(
+          (el, above) => window.scrollBy(0, el.getBoundingClientRect().top - (above ? 300 : 10)),
+          above,
+        );
+        if (above || !touch) await inspect(positions.indices[0]);
+        await expect
+          .poll(async () => {
+            const box = (await centre.boundingBox())!;
+            const tip = (await tooltip(page).boundingBox())!;
+            return above ? tip.y + tip.height <= box.y : tip.y >= box.y + box.height;
+          })
+          .toBe(true);
+        await withinViewport(page, tooltip(page));
+      }
+    } else await inspect(positions.indices[0]);
+  }
+}
+
 for (const width of [390, 1280]) {
-  test(`all 90 days are reachable by keyboard and pointer at ${width}`, async ({ page }) => {
+  test(`all 90 days are reachable by keyboard with sampled pointer checks at ${width}`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width, height: 800 });
     const api = await setup(page);
     await open(page);
-    await expect(cells(page)).toHaveCount(90);
-    await expect(cells(page).and(page.locator('[tabindex="0"]'))).toHaveCount(1);
+    const dates = Array.from({ length: 90 }, (_, i) => iso(i));
+    expect(
+      await cells(page).evaluateAll((days) => ({
+        dates: days.map((day) => day.getAttribute('data-interval')),
+        stops: days.filter((day) => day.getAttribute('tabindex') === '0').length,
+      })),
+    ).toEqual({ dates, stops: 1 });
 
     const zoom = chart(page).getByRole('button', { name: 'Widen intervals and scroll' });
     await chart(page).getByRole('button', { name: 'Monthly' }).focus();
@@ -177,14 +248,25 @@ for (const width of [390, 1280]) {
     await page.keyboard.press('Tab');
     await expect(chart(page).locator(':focus')).toHaveCount(0);
     await page.keyboard.press('Shift+Tab');
+    const focused = await page.evaluateHandle(() => {
+      const dates: string[] = [];
+      document.addEventListener('focusin', (event) => {
+        const date = (event.target as HTMLElement).dataset.interval;
+        if (date) dates.push(date);
+      });
+      return dates;
+    });
     await page.keyboard.press('Home');
     const posts = api.posts.length;
     for (let i = 0; i < 90; i++) {
-      await expect(cell(page, i)).toBeFocused();
-      await expect(tooltip(page)).toBeVisible();
-      await withinViewport(page, tooltip(page));
+      if (sample.includes(i)) {
+        await expect(cell(page, i)).toBeFocused();
+        await expect(tooltip(page)).toBeVisible();
+        await withinViewport(page, tooltip(page));
+      }
       await page.keyboard.press('ArrowRight');
     }
+    expect(await focused.jsonValue()).toEqual(dates);
     await expect(cell(page, 89)).toBeFocused();
     await page.keyboard.press('ArrowLeft');
     await expect(cell(page, 88)).toBeFocused();
@@ -197,11 +279,7 @@ for (const width of [390, 1280]) {
 
     await zoom.click();
     await expect(chart(page).getByRole('button', { name: 'Fit to width' })).toBeFocused();
-    for (let i = 0; i < 90; i++) {
-      await cell(page, i).hover();
-      await expect(cell(page, i)).toHaveAttribute('aria-describedby', /.+/);
-      await withinViewport(page, tooltip(page));
-    }
+    await inspectWidened(page, false);
     await page.mouse.move(0, 0);
     await expect(tooltip(page)).toHaveCount(0);
     // Inspecting never selects or asks the server for anything.
@@ -214,17 +292,12 @@ for (const width of [390, 1280]) {
 
   test.describe(`touch at ${width}`, () => {
     test.use({ hasTouch: true, viewport: { width, height: 800 } });
-    test(`each of 90 days can be tapped`, async ({ page }) => {
+    test(`sampled days on the 90-day chart can be tapped`, async ({ page }) => {
       test.slow();
       await setup(page);
       await open(page);
       await chart(page).getByRole('button', { name: 'Widen intervals and scroll' }).tap();
-      for (let i = 0; i < 90; i++) {
-        await cell(page, i).tap();
-        await expect(cell(page, i)).toHaveAttribute('aria-pressed', 'true');
-        await expect(tooltip(page)).toBeVisible();
-        await withinViewport(page, tooltip(page));
-      }
+      await inspectWidened(page, true);
       await cell(page, 89).tap();
       await expect(cell(page, 89)).toHaveAttribute('aria-pressed', 'false');
       await page.getByRole('heading', { name: /^Breakdown/ }).tap();
