@@ -58,8 +58,15 @@ def fixtures(source, folder, env):
     elif source == 'vscode-copilot':
         path = folder / 'User'
         shutil.copytree(ROOT / 'fixtures/vscode-copilot/User', path)
-        database(path / 'globalStorage/github.copilot-chat/agent-traces.db',
-                 [ROOT / 'fixtures/vscode-copilot/traces.sql'])
+        traces = path / 'globalStorage/github.copilot-chat/agent-traces.db'
+        database(traces, [ROOT / 'fixtures/vscode-copilot/traces.sql'])
+        # SQLite can create an empty WAL on the first read. Create it now so
+        # both files have settled timestamps before the first ETag is computed.
+        wal = traces.with_suffix('.db-wal')
+        wal.touch()
+        settled = time.time() - 60
+        for file in (traces, wal):
+            os.utime(file, (settled, settled))
         env['HIGHWATER_VSCODE_COPILOT_FIXTURE'] = str(path)
         args.extend(['--vscode-user-dir', path])
     return args

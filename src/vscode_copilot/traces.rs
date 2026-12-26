@@ -38,19 +38,49 @@ pub(crate) fn database_for(session: &Path) -> Option<PathBuf> {
         "emptyWindowChatSessions" => folder.parent()?.parent()?,
         _ => return None,
     };
-    Some(user.join("globalStorage/github.copilot-chat/agent-traces.db"))
+    Some(database_in(user))
 }
+
+pub(crate) fn database_in(user: &Path) -> PathBuf {
+    user.join("globalStorage/github.copilot-chat/agent-traces.db")
+}
+
+#[cfg(test)]
+pub(crate) static TEST_CLOCK: std::sync::Mutex<Option<(PathBuf, std::time::SystemTime)>> =
+    std::sync::Mutex::new(None);
 
 /// WAL-only writes can invalidate an analysis without changing the main database file.
 pub(crate) fn fingerprint(database: &Path) -> [u8; 32] {
+    fingerprint_state(database).0
+}
+
+pub(crate) fn settled_fingerprint(database: &Path) -> Option<[u8; 32]> {
+    let (hash, recent) = fingerprint_state(database);
+    (!recent).then_some(hash)
+}
+
+fn fingerprint_state(database: &Path) -> ([u8; 32], bool) {
+    let now = std::time::SystemTime::now();
+    #[cfg(test)]
+    let now = TEST_CLOCK
+        .lock()
+        .unwrap()
+        .as_ref()
+        .filter(|(path, _)| path == database)
+        .map_or(now, |(_, time)| *time);
+    let mut recent = false;
     let mut hasher = blake3::Hasher::new();
     for path in [database.to_path_buf(), database.with_extension("db-wal")] {
         match std::fs::metadata(&path) {
             Ok(metadata) => {
                 hasher.update(&metadata.len().to_le_bytes());
-                let modified = metadata
-                    .modified()
-                    .ok()
+                let modified = metadata.modified().ok();
+                recent |= modified.is_some_and(|time| match now.duration_since(time) {
+                    // Allow for timestamps rounded down by up to two seconds.
+                    Ok(age) => age < Duration::from_secs(3),
+                    Err(skew) => skew.duration() <= Duration::from_secs(2),
+                });
+                let modified = modified
                     .and_then(|time| time.duration_since(std::time::UNIX_EPOCH).ok())
                     .map_or(0, |duration| duration.as_nanos());
                 hasher.update(&modified.to_le_bytes());
@@ -60,7 +90,12 @@ pub(crate) fn fingerprint(database: &Path) -> [u8; 32] {
             }
         }
     }
-    *hasher.finalize().as_bytes()
+    // SQLite can finish writing the WAL before publishing the commit to readers.
+    // Give reads in that interval a separate key until the writes have stopped.
+    if recent {
+        hasher.update(b"recent");
+    }
+    (*hasher.finalize().as_bytes(), recent)
 }
 
 #[derive(Debug, Clone, Default)]

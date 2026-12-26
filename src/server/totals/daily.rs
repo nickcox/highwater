@@ -606,7 +606,14 @@ impl Worker {
                         writes.push((session.id.as_str(), identity, Arc::clone(&daily)));
                     }
                 }
-                let exact = snapshot.exact_figures(key);
+                // Trace writes can change the cost without changing the session file key.
+                // Keep the previous figures if the session or its traces could not be read.
+                let exact = snapshot.exact_figures(key).filter(|figures| {
+                    session.harness != Harness::VsCodeCopilot
+                        || unreadable_traces
+                        || daily.calls.is_none()
+                        || **figures == read.figures
+                });
                 if exact.is_none() || prompt_identity.is_some() {
                     // This load may only be filling a missing prompt entry. Match
                     // the ordinary worker even when the source read failed.

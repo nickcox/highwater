@@ -308,6 +308,122 @@ fn create_traces(path: &Path) -> Connection {
     db
 }
 
+#[test]
+fn trace_commit_published_after_the_wal_write_invalidates_live_and_disk_results() {
+    use crate::analysis::{AnalysisConfig, TokenizationPolicy};
+    use crate::server::{
+        analysis::{execute_analysis, file_cache_key},
+        poll_traces, trace_fingerprints,
+    };
+    use crate::vscode_copilot::traces::TEST_CLOCK;
+    use std::io::Write;
+
+    let (f, traces) = with_traces(0);
+    let writer = create_traces(&traces);
+    writer
+        .execute_batch(
+            "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE extra(x);",
+        )
+        .unwrap();
+    // Keep SQLite's mapping open. Restore only the two 48-byte WAL index headers,
+    // not the locks or reader marks. No other process uses this fixture.
+    let shm = traces.with_extension("db-shm");
+    let old = fs::read(&shm).unwrap();
+    writer.execute_batch("DELETE FROM spans").unwrap();
+    let new = fs::read(&shm).unwrap();
+    let publish = |index: &[u8]| {
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&shm)
+            .unwrap()
+            .write_all(&index[..96])
+            .unwrap();
+    };
+    publish(&old);
+    let wal = traces.with_extension("db-wal");
+    let modified = fs::metadata(&wal).unwrap().modified().unwrap();
+    let clock = |seconds| {
+        *TEST_CLOCK.lock().unwrap() =
+            Some((traces.clone(), modified + Duration::from_secs(seconds)))
+    };
+    clock(0);
+    let scanner = f.scanner();
+    let fresh = || activate(scan(&scanner), true);
+    let catalog = fresh();
+    let snapshot = catalog.snapshot().unwrap();
+    let SessionLocator::File(file) = snapshot.sessions[0].source_locator() else {
+        panic!()
+    };
+    let config = AnalysisConfig {
+        tokenization: TokenizationPolicy::Heuristic,
+        perf_diagnostics: false,
+    };
+    let key = || file_cache_key(&file.path, file.reader, config).unwrap();
+    let analyse = || execute_analysis(file.clone(), config, key()).unwrap();
+    let before = analyse();
+    assert!(before.cacheable);
+    let users = &f.sources.vscode_user_dirs;
+    let mut polled = trace_fingerprints(users);
+    assert_eq!(polled, [None], "the server started during a write");
+    let (live, _) = watch::channel(LiveState {
+        generation: "test".into(),
+        revision: 0,
+        availability: LiveAvailability::Active,
+    });
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .build()
+        .unwrap();
+    let mut worker = f.worker();
+    let first = finish(&mut worker, &catalog, &scanner);
+    assert_eq!(f.count(), 1);
+    publish(&new);
+    assert_eq!(modified, fs::metadata(&wal).unwrap().modified().unwrap());
+    let direct =
+        session_statistics(&snapshot, Some(&scanner), &snapshot.sessions[0], false).unwrap();
+    assert_ne!(
+        first.rows().next().unwrap().1.unwrap().unwrap(),
+        direct.daily.as_ref().unwrap()
+    );
+    let listed = || {
+        let current = catalog.snapshot().unwrap();
+        let key = current
+            .total_key(snapshot.sessions[0].source_locator())
+            .unwrap();
+        current.exact_figures(key).unwrap().clone()
+    };
+    assert_ne!(listed(), direct.figures);
+    // A timestamp rounded down by two seconds must still give a provisional key.
+    clock(2);
+    let revision = catalog.snapshot().unwrap().revision;
+    let mut previous = [Some([1; 32])];
+    for state in [&mut previous[..], &mut polled[..]] {
+        runtime.block_on(poll_traces(users, state, &catalog, &live));
+        assert_eq!(catalog.snapshot().unwrap().revision, revision);
+        assert_eq!(live.borrow().revision, 0);
+    }
+    assert_eq!(previous, [Some([1; 32])]);
+    clock(4);
+    runtime.block_on(poll_traces(users, &mut polled, &catalog, &live));
+    assert_eq!(live.borrow().revision, revision + 1);
+    let after = analyse();
+    assert_ne!(before.etag, after.etag);
+    assert_ne!(before.body, after.body);
+    assert!(worker.daily.sidecars_changed(&snapshot));
+    let restarted = finish(&mut f.worker(), &fresh(), &scanner);
+    assert_ne!(first.rows, restarted.rows);
+    worker.daily.check_sidecars = Some(Deadline::now());
+    let updated = finish(&mut worker, &catalog, &scanner);
+    assert_eq!(updated.rows, restarted.rows);
+    assert_eq!(listed(), direct.figures);
+    clock(3600);
+    let listed_revision = catalog.snapshot().unwrap().revision;
+    runtime.block_on(poll_traces(users, &mut polled, &catalog, &live));
+    assert_eq!(catalog.snapshot().unwrap().revision, listed_revision);
+    assert_eq!(live.borrow().revision, revision + 1);
+    assert!(!worker.daily.sidecars_changed(&snapshot));
+    *TEST_CLOCK.lock().unwrap() = None;
+}
+
 #[tokio::test(start_paused = true)]
 async fn worker_detects_trace_only_changes_without_a_catalogue_scan() {
     let (f, traces) = with_traces(0);
@@ -342,8 +458,7 @@ async fn worker_detects_trace_only_changes_without_a_catalogue_scan() {
     };
     let first = publication(0).await;
     assert!(first.unreadable_traces.is_empty());
-    // The paused clock moves only while the worker is idle, so its checks have finished. A commit
-    // during a check can be missed: SQLite updates the WAL file before readers see the commit.
+    // Check that idle polls do not publish another result before the commit.
     tokio::time::sleep(SIDECAR_INTERVAL * 2 + Duration::from_millis(1)).await;
     assert!(Arc::ptr_eq(
         &first,

@@ -109,6 +109,12 @@ Per-call cache figures are usage-only, as for Claude Code. Claude calls use the 
 
 A session's analysis is identified by the session file's size and modification time plus a fingerprint of the trace database and its `-wal` file, so an open session refreshes when records are added or deleted. Appends to the session file during a read are left for the next one (see [Reading a file that is being written](../architecture.md#reading-a-file-that-is-being-written)). `workspaceStorage` and `emptyWindowChatSessions` are watched.
 
+SQLite finishes writing the WAL before it makes the commit visible to readers. If either file was modified less than three seconds ago, Highwater uses a temporary fingerprint. This allows for modification times rounded down by up to two seconds. A timestamp up to two seconds ahead also counts as recent. A date further ahead does not keep the result provisional.
+
+The server checks the trace files every two seconds. While writes continue, these checks do not notify open sessions. Once the files settle, the server notifies them once if the fingerprint differs from the last settled value or the files were still recent at startup. Session file changes still trigger their own notifications.
+
+Usage totals check the fingerprint independently. When a read finds different figures, it also updates the session list. Once writes stop, the temporary fingerprint changes to the ordinary one, so a server reading the disk cache checks the figures again.
+
 The catalogue takes the first request’s message text, independently of its custom title.
 
 The session table's **Model**, **Calls** and **Peak recorded input** come from loading each session file in full in the background. The cost uses the same calls.

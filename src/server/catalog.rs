@@ -363,6 +363,18 @@ impl SessionCatalog {
         Ok(changed.then_some(snapshot.revision))
     }
 
+    pub(super) fn traces_changed(&self) -> Result<u64, AppError> {
+        let mut snapshot = self
+            .snapshot
+            .write()
+            .map_err(|_| AppError::Message("session catalogue is unavailable".into()))?;
+        snapshot.revision = snapshot
+            .revision
+            .checked_add(1)
+            .ok_or_else(|| AppError::Message("session catalogue revision exhausted".into()))?;
+        Ok(snapshot.revision)
+    }
+
     pub(super) fn install_worker_batch(
         &self,
         totals: super::totals::Batch,

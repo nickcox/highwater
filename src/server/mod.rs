@@ -624,11 +624,17 @@ async fn run_with_watcher(
         control_receiver,
     ));
 
-    // SQLite data_version polling covers missed WAL notifications without hashing message payloads.
-    let poller = if sources.databases.is_empty() {
+    // An open session only requests a new analysis when the catalogue revision changes.
+    // Trace writes do not change the session listing, even on a full scan.
+    let poll_opencode = !sources.databases.is_empty();
+    let users = sources.vscode_user_dirs;
+    let poller = if !poll_opencode && users.is_empty() {
         None
     } else {
         let mut stop = shutdown.subscribe();
+        let catalog = Arc::clone(&catalog);
+        let live = live_state.clone();
+        let mut traces = trace_fingerprints(&users);
         Some(tokio::spawn(async move {
             let mut interval = tokio::time::interval(Duration::from_secs(2));
             interval.tick().await;
@@ -636,7 +642,14 @@ async fn run_with_watcher(
                 tokio::select! {
                     _ = stop.changed() => break,
                     _ = interval.tick() => {
-                        if hint_sender.try_send(watcher::WatchHint::Filesystem).is_err() { signals.overflow.store(true, Ordering::Release); signals.wake.notify_one(); }
+                        // OpenCode checks data_version during a scan.
+                        if poll_opencode && hint_sender.try_send(watcher::WatchHint::Filesystem).is_err() {
+                            signals.overflow.store(true, Ordering::Release);
+                            signals.wake.notify_one();
+                        }
+                        if !users.is_empty() {
+                            poll_traces(&users, &mut traces, &catalog, &live).await;
+                        }
                     }
                 }
             }
@@ -766,6 +779,40 @@ fn publish_live_state(
             state.revision = state.revision.max(snapshot.revision);
             state.availability = availability;
         });
+    }
+}
+
+fn trace_fingerprints(users: &[PathBuf]) -> Vec<Option<[u8; 32]>> {
+    use crate::vscode_copilot::traces::{database_in, settled_fingerprint};
+    users
+        .iter()
+        .map(|user| settled_fingerprint(&database_in(user)))
+        .collect()
+}
+
+async fn poll_traces(
+    users: &[PathBuf],
+    previous: &mut [Option<[u8; 32]>],
+    catalog: &SessionCatalog,
+    live: &watch::Sender<LiveState>,
+) {
+    let dirs = users.to_vec();
+    let Ok(current) = tokio::task::spawn_blocking(move || trace_fingerprints(&dirs)).await else {
+        return;
+    };
+    // Remember the last settled value for each user. A recent file at startup
+    // has no previous value, so its first settled value also notifies clients.
+    let mut changed = false;
+    for (last, next) in previous.iter_mut().zip(current) {
+        if next.is_some() && *last != next {
+            *last = next;
+            changed = true;
+        }
+    }
+    if changed {
+        if let Ok(revision) = catalog.traces_changed() {
+            publish_revision(live, revision);
+        }
     }
 }
 
