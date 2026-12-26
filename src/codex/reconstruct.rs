@@ -456,6 +456,22 @@ impl State {
                 if self.track_context {
                     if let Some(item) = self.input_item(format!("codex:item:{line}"), payload, kind)
                     {
+                        if let TokenizationPayload::ToolResult {
+                            tool_call_id,
+                            is_error: true,
+                            ..
+                        } = &item.payload
+                        {
+                            if let Some(tool) = self
+                                .calls
+                                .iter_mut()
+                                .rev()
+                                .flat_map(|call| &mut call.tool_calls_after)
+                                .find(|tool| !tool.id.is_empty() && tool.id == *tool_call_id)
+                            {
+                                tool.failed = true;
+                            }
+                        }
                         let index = self.insert(item);
                         self.recorded.insert(payload.to_string(), index);
                     }
@@ -1698,6 +1714,30 @@ mod tests {
             assert_eq!(summary.cache_read_ratio, None);
             assert_eq!(summary.cache_read_prompt_tokens, (input == 0).then_some(0));
         }
+    }
+
+    #[test]
+    fn replacement_history_does_not_mark_a_live_tool_as_failed() {
+        let text = [
+            r#"{"type":"response_item","payload":{"type":"function_call","call_id":"a","name":"exec_command"}}"#,
+            r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Process exited with code 0\nOutput:\n"}}"#,
+            r#"{"type":"compacted","payload":{"replacement_history":[{"type":"function_call_output","call_id":"a","output":"Process exited with code 1\nOutput:\n"}]}}"#,
+        ].join("\n");
+        let session = reconstruct(&text, "test").unwrap().session;
+        assert!(!session.model_calls[0].tool_calls_after[0].failed);
+    }
+
+    #[test]
+    fn failed_result_marks_only_its_tool_call() {
+        let text = [
+            r#"{"type":"response_item","payload":{"type":"function_call","call_id":"a","name":"exec_command"}}"#,
+            r#"{"type":"response_item","payload":{"type":"function_call","call_id":"b","name":"exec_command"}}"#,
+            r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Process exited with code 1\nOutput:\n"}}"#,
+        ].join("\n");
+        let session = reconstruct(&text, "test").unwrap().session;
+        let tools = &session.model_calls[0].tool_calls_after;
+        assert!(tools[0].failed);
+        assert!(!tools[1].failed);
     }
 
     #[test]
