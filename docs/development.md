@@ -28,11 +28,13 @@ rustup toolchain install 1.97.0 --profile minimal --component rustfmt --componen
 RUSTUP_TOOLCHAIN=1.97.0 scripts/check.sh
 ```
 
-`--full` includes the standard checks, so there is no need to run both before merging. After installing the frontend dependencies, the script builds the frontend and starts the release build in the background. The Rust checks and contract check run in order in one group, while the embed, Python and frontend checks run in another. With `--skip-rust-checks`, the Rust group runs only the contract check.
+`--full` includes the standard checks, so there is no need to run both before merging. After installing the frontend dependencies, the script builds the frontend and starts the release build in the background. The Rust checks and contract check run in order in one group, while the embed, notices and frontend checks run in another. With `--skip-rust-checks`, the Rust group runs only the contract check.
 
-With `--full`, the frontend group installs Chromium and runs the mocked browser tests after the frontend checks. When both check groups pass, the debug browser smoke test can start without waiting for the release build. The bb plugin checks, release browser smoke test and benchmarks wait for the release binary.
+Three Python processes start alongside the Rust checks. Each discovers `scripts/tests`, sorts the tests by ID and runs every third test from a different starting point. Discovery must find at least one test overall, but individual groups can be empty. To rerun one group, use `python3 scripts/check-python.py 1` (or `2` or `3`).
 
-The frontend output stays live. The Rust group and release build each print their output together. Each `[check]` line reports elapsed time for one step; times from overlapping groups do not add up to the total run time.
+With `--full`, the frontend group installs Chromium and runs the mocked browser tests after the frontend checks. When the frontend and Rust groups pass, the debug browser smoke test can start without waiting for the release build or Python tests. Once the debug smoke test and release build pass, the bb plugin checks and then the release browser smoke test run without waiting for Python. The script waits for all Python groups even if another check fails. Benchmarks run only after all checks pass.
+
+The frontend output stays live. The Rust group, release build and each Python group print their output separately, one group at a time. Each `[check]` line reports elapsed time for one step; times from overlapping groups do not add up to the total run time.
 
 The checks install npm dependencies with `scripts/npm-install.sh`, which runs `npm ci` in CI and `npm install` locally, so an unchanged folder is not reinstalled. They build the frontend with `scripts/build-web.sh`, which replaces only the `web/dist/` files whose contents changed, so an unchanged frontend does not make Cargo rebuild the release binary.
 
@@ -142,7 +144,7 @@ Publishing a release runs `.github/workflows/homebrew.yml`, which asks the [Home
 
 ## Price data
 
-The price data for cost estimates is generated, not edited by hand; [data/prices/README.md](../data/prices/README.md) explains how to update it. `scripts/check.sh` runs the generator's tests with `python3 -m unittest discover -s scripts/tests`.
+The price data for cost estimates is generated, not edited by hand; [data/prices/README.md](../data/prices/README.md) explains how to update it. `scripts/check.sh` includes the generator's tests. To run all script tests sequentially, use `python3 -m unittest discover -s scripts/tests`.
 
 ### Nightly model prices
 

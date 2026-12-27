@@ -33,7 +33,6 @@ rust_checks() {
 frontend_checks() {
   step scripts/check-embed.sh
   step python3 scripts/generate-third-party-notices.py --check
-  step python3 -m unittest discover -s scripts/tests
   step node --test scripts/npm-dependency-report.test.mjs
   step npm --prefix web run format:check
   step npm --prefix web run check
@@ -53,12 +52,16 @@ trap 'rm -rf "$logs"' EXIT
 release_pid=$!
 rust_checks >"$logs/rust" 2>&1 &
 rust_pid=$!
+python_pids=()
+for group in 1 2 3; do
+  { step python3 scripts/check-python.py "$group"; } >"$logs/python-$group" 2>&1 &
+  python_pids[group]=$!
+done
 frontend_checks &
 frontend_pid=$!
 
 frontend_status=0; wait "$frontend_pid" || frontend_status=$?
 rust_status=0; wait "$rust_pid" || rust_status=$?
-cat "$logs/rust"
 
 # The Playwright runs share an output directory, so run the smoke tests after the mocked tests.
 debug_status=0
@@ -67,14 +70,26 @@ if (( FULL && frontend_status == 0 && rust_status == 0 )); then
 fi
 
 release_status=0; wait "$release_pid" || release_status=$?
-cat "$logs/release"
-for status in "$rust_status" "$frontend_status" "$release_status" "$debug_status"; do
+# Defer failure until every Python group has finished, even if a smoke test fails.
+smoke_status=0
+if (( FULL && frontend_status == 0 && rust_status == 0 && debug_status == 0 && release_status == 0 )); then
+  step env HIGHWATER_WEB_CHECKED=1 scripts/check-bb-plugin.sh || smoke_status=$?
+  if (( smoke_status == 0 )); then
+    step env HIGHWATER_BROWSER_BUILD_PROFILE=release python3 scripts/browser-smoke.py all || smoke_status=$?
+  fi
+fi
+
+python_status=()
+for group in "${!python_pids[@]}"; do
+  python_status[group]=0
+  wait "${python_pids[group]}" || python_status[group]=$?
+done
+cat "$logs/rust" "$logs/release" "$logs"/python-*
+for status in "$rust_status" "$frontend_status" "$release_status" "$debug_status" "$smoke_status" "${python_status[@]}"; do
   if (( status != 0 )); then exit "$status"; fi
 done
 
 if (( FULL )); then
-  step env HIGHWATER_WEB_CHECKED=1 scripts/check-bb-plugin.sh
-  step env HIGHWATER_BROWSER_BUILD_PROFILE=release python3 scripts/browser-smoke.py all
   step scripts/benchmark-context-river.sh large
   step python3 scripts/benchmark-opencode.py --full --routine
 fi
