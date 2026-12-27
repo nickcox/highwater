@@ -99,11 +99,15 @@ test('the warning leaves room for the pager and returns focus after Retry', asyn
   await open(page);
   await page.route('**/api/statistics', (route) => route.abort(), { times: 1 });
   await advanceTime(page, 5000);
-  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
   const warning = page.getByRole('status').filter({ hasText: 'may be out of date' });
   const next = page.getByRole('button', { name: 'Next sessions' });
-  const bottom = await next.evaluate((button) => button.getBoundingClientRect().bottom);
-  expect(bottom).toBeLessThanOrEqual((await warning.boundingBox())!.y);
+  await expect
+    .poll(async () => {
+      await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+      const bottom = await next.evaluate((button) => button.getBoundingClientRect().bottom);
+      return (await warning.boundingBox())!.y - bottom;
+    })
+    .toBeGreaterThanOrEqual(0);
   await warning.getByRole('button', { name: 'Retry' }).click();
   await expect(warning).toHaveCount(0);
   await expect(sessions(page).getByRole('searchbox')).toBeFocused();
