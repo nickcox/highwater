@@ -2,7 +2,7 @@
   import { formatThreadMentions, useThreadMentions } from '../thread-mentions';
   const { labels: threadLabels } = useThreadMentions();
   import ThreadMentionText from './ThreadMentionText.svelte';
-  import { sessionCost, sessionCostCoverage } from '../cost-assessment';
+  import { classificationUnavailable, sessionCost, sessionCostCoverage } from '../cost-assessment';
   import { recordedCoverageNote } from '../recorded-usage';
   import type { IndexedAnalysis, RecordedTurn } from '../types';
   import { responseDuration } from './call-timing';
@@ -47,16 +47,19 @@
   });
   let unfinished = $derived(turn.status === 'unfinished');
   let count = $derived(turn.lastCall - turn.firstCall + 1);
-  let { tools, failedTools } = $derived.by(() => {
+  let { tools, failedTools, showSplit } = $derived.by(() => {
     let tools = 0;
     let failedTools = 0;
+    let showSplit = true;
     for (let i = turn.firstCall; i <= turn.lastCall; i++) {
-      for (const tool of indexed.callByIndex.get(i)?.toolCallsAfter ?? []) {
+      const call = indexed.callByIndex.get(i);
+      if (!call || classificationUnavailable(call.costAssessment)) showSplit = false;
+      for (const tool of call?.toolCallsAfter ?? []) {
         tools++;
         if (tool.failed) failedTools++;
       }
     }
-    return { tools, failedTools };
+    return { tools, failedTools, showSplit };
   });
   let summary = $derived(turn.summary);
   let cost = $derived(summary ? sessionCost(summary.costSummary) : null);
@@ -96,7 +99,7 @@
 <section class="turn" aria-label="Turn">
   <div class="heading">
     <h4>Turn</h4>
-    {#if turn.status}
+    {#if turn.status && Object.prototype.hasOwnProperty.call(statuses, turn.status)}
       <span class="status-group">
         <span class="status">{statuses[turn.status]}</span>
         {#if unfinished}<InfoPopover id={`${timingId}-status`} label="About this turn's status">
@@ -211,7 +214,7 @@
       </dl>
       {#if !cost}<p class="note">No calls have a recorded cost or a usable price.</p>{/if}
       {#if costCoverage}<p class="note">{costCoverage}</p>{/if}
-      {#if cost?.split}<p class="note">{cost.split}</p>{/if}
+      {#if showSplit && cost?.split}<p class="note">{cost.split}</p>{/if}
       {#if summary.firstCallInputTokens === null || summary.lastCallInputTokens === null}
         <p class="note">
           {summary.firstCallInputTokens === null && summary.lastCallInputTokens === null

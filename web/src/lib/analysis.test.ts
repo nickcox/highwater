@@ -3,6 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { indexTestAnalysis, toWireAnalysis } from './testing/wire-analysis';
 import { AnalysisValidationError, indexAnalysis } from './analysis';
 import { testAnalysis } from './context-river/test-data';
+import { assertEconomicsSummary } from '../../tests/contract/economics-validation';
+import { assertTransitions } from '../../tests/contract/derived-values';
+import { outputAccountingLabel } from './recorded-usage';
 
 describe('indexAnalysis', () => {
   it.each([-1, 0.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])(
@@ -14,7 +17,7 @@ describe('indexAnalysis', () => {
     },
   );
 
-  it('rejects missing recorded-output fields and unsupported accounting relationships', () => {
+  it('rejects missing recorded output and does not infer unfamiliar reasoning accounting', () => {
     const missing = testAnalysis();
     delete (missing.modelCalls[0].usage as Partial<(typeof missing.modelCalls)[0]['usage']>)
       .recordedOutput;
@@ -22,7 +25,11 @@ describe('indexAnalysis', () => {
     const invalid = testAnalysis();
     invalid.modelCalls[0].usage.outputReasoningRelationship =
       'guessed' as (typeof invalid.modelCalls)[0]['usage']['outputReasoningRelationship'];
-    expect(() => indexTestAnalysis(invalid)).toThrow(/output\/reasoning relationship/);
+    expect(
+      outputAccountingLabel(
+        indexTestAnalysis(invalid).analysis.modelCalls[0].usage.outputReasoningRelationship,
+      ),
+    ).toContain('not established');
   });
 
   it('retains absent recorded counters without repairing them from normalized totals', () => {
@@ -147,10 +154,14 @@ describe('indexAnalysis', () => {
     a.economics.supportedPolicyIds = ['github-copilot-responses-cache-v1'];
     expect(() => indexTestAnalysis(a)).not.toThrow();
     c.api = 'openai-completions';
-    expect(() => indexTestAnalysis(a)).toThrow(/unsupported economics policy/);
+    expect(() => assertEconomicsSummary(a.economics, a.modelCalls)).toThrow(
+      /unsupported economics policy/,
+    );
     c.api = 'openai-responses';
     c.usage.cacheWrite = null;
-    expect(() => indexTestAnalysis(a)).toThrow(/incomplete normalized prompt buckets/);
+    expect(() => assertEconomicsSummary(a.economics, a.modelCalls)).toThrow(
+      /incomplete normalized prompt buckets/,
+    );
   });
 
   it('accepts only eligible adjacent cache-ratio changes and validates their provenance', () => {
@@ -158,7 +169,10 @@ describe('indexAnalysis', () => {
     expect(() => indexTestAnalysis(analysis)).not.toThrow();
 
     analysis.modelCalls[1].economics.cacheRatioDiscontinuity!.previousCallIndex = 0;
-    expect(() => indexTestAnalysis(analysis)).toThrow(/ineligible cache-ratio change/);
+    expect(() => indexTestAnalysis(analysis)).toThrow(/Missing previous call/);
+    expect(() => assertEconomicsSummary(analysis.economics, analysis.modelCalls)).toThrow(
+      /ineligible cache-ratio change/,
+    );
   });
 
   it('preserves a complete zero prompt without a ratio and rejects unsafe totals', () => {
@@ -180,7 +194,7 @@ describe('indexAnalysis', () => {
 
     const unsafe = analysisWithAuditedAnthropicCall();
     unsafe.modelCalls[0].economics.promptTokens = Number.MAX_SAFE_INTEGER + 1;
-    expect(() => indexTestAnalysis(unsafe)).toThrow(/safe non-negative integer/);
+    expect(() => indexTestAnalysis(unsafe)).toThrow(/promptTokens/);
   });
 
   it('accepts cache ratios only when supported normalized buckets agree', () => {
@@ -188,13 +202,18 @@ describe('indexAnalysis', () => {
 
     const inconsistent = analysisWithAuditedAnthropicCall();
     inconsistent.modelCalls[0].economics.cacheReadRatio = 0.5;
-    expect(() => indexTestAnalysis(inconsistent)).toThrow(/cacheReadRatio disagrees/);
+    expect(indexTestAnalysis(inconsistent).analysis.modelCalls[0].economics.cacheReadRatio).toBe(
+      0.5,
+    );
+    expect(() => assertEconomicsSummary(inconsistent.economics, inconsistent.modelCalls)).toThrow(
+      /cacheReadRatio disagrees/,
+    );
 
     const malformedSummary = analysisWithAuditedAnthropicCall();
     malformedSummary.economics.cacheReadRatio = 0.5;
-    expect(() => indexTestAnalysis(malformedSummary)).toThrow(
-      /Analysis cache-read ratio disagrees/,
-    );
+    expect(() =>
+      assertEconomicsSummary(malformedSummary.economics, malformedSummary.modelCalls),
+    ).toThrow(/Analysis cache-read ratio disagrees/);
   });
 
   it('builds all lookup indices and normalizes unknown kinds', () => {
@@ -274,9 +293,7 @@ describe('indexAnalysis', () => {
     analysis.contextItems[0].presenceCallCount = 1;
     analysis.contextItems[0].firstModelCall = 2;
     analysis.contextItems[0].lastModelCall = 2;
-    expect(() => indexTestAnalysis(analysis)).toThrow(
-      /Model call 1 references item a outside its presence ranges/,
-    );
+    expect(() => assertTransitions(indexTestAnalysis(analysis).analysis)).toThrow(/membership/);
   });
 
   it('accepts a terminal compaction boundary and its presence-less summary', () => {

@@ -2,10 +2,40 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/svelte';
 import { indexTestAnalysis } from '../testing/wire-analysis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { tick } from 'svelte';
-import { costAssessmentOf, testAnalysis } from '../context-river/test-data';
+import { costAssessmentOf, costSummaryFor, testAnalysis } from '../context-river/test-data';
 import type { ModelCall } from '../types';
 import CallDetails from './CallDetails.svelte';
 import TurnDetails from './TurnDetails.svelte';
+import copilot from '../../../../fixtures/analysis/copilot-economics.json';
+import { indexAnalysis } from '../analysis';
+import type { WireSessionAnalysis } from '../types';
+
+it.each([null, undefined, 'newPolicy'])(
+  'suppresses interpreted figures for policy %s',
+  (policyId) => {
+    const input = structuredClone(copilot) as WireSessionAnalysis;
+    if (policyId === undefined) Reflect.deleteProperty(input.modelCalls[1].economics, 'policyId');
+    else input.modelCalls[1].economics.policyId = policyId;
+    const indexed = indexAnalysis(input);
+    const call = indexed.analysis.modelCalls[1];
+    const { container } = render(CallDetails, { props: { indexed, call, pinned: true } });
+    const breakdown = container.querySelector('.usage-breakdown')!;
+    expect(breakdown).toHaveTextContent('Cache write (raw field)');
+    expect(breakdown).toHaveTextContent('Unsupported policy');
+    expect(breakdown).not.toHaveTextContent(/99\.995%|0\.005%/);
+    expect(screen.getByText('Input cost recorded by Pi').nextElementSibling).toHaveTextContent(
+      'Unsupported policy',
+    );
+    expect(call.economics).toMatchObject({
+      cacheReadRatio: null,
+      cacheWriteRatio: null,
+      freshRatio: null,
+      piPromptCost: null,
+      cacheRatioDiscontinuity: null,
+    });
+    expect(call.usage).toEqual(input.modelCalls[1].usage);
+  },
+);
 
 afterEach(cleanup);
 
@@ -43,6 +73,48 @@ it.each([
     expect(disclosure).not.toHaveTextContent('0 failed attempts');
     expect(disclosure).not.toHaveTextContent('0 calls');
     expect(disclosure).not.toHaveTextContent('Failed tool calls');
+  },
+);
+
+it.each([null, 1, 2, 4])(
+  'keeps the turn subtotal and checks only its calls for unfamiliar billing (call %s)',
+  (changedCall) => {
+    const analysis = testAnalysis();
+    const calls = analysis.modelCalls;
+    calls[0].costAssessment = costAssessmentOf('recorded', 1);
+    calls[1].costAssessment = costAssessmentOf('recorded', 0.03);
+    calls[2].costAssessment = costAssessmentOf('unknown', null);
+    calls[3].costAssessment = costAssessmentOf('apiEquivalent', 0.00018);
+    analysis.turns = [
+      {
+        firstCall: 2,
+        lastCall: 4,
+        prompt: null,
+        durationMs: null,
+        status: 'completed',
+        combinedCalls: false,
+        summary: {
+          reportedPromptTokens: 300,
+          reportedCompletionTokens: 30,
+          reportedReasoningTokens: null,
+          reportedUsageCoverage: { recordedCalls: 3, missingCalls: 0, failedAttemptCalls: 0 },
+          costSummary: costSummaryFor(calls.slice(1)),
+          firstCallInputTokens: 100,
+          lastCallInputTokens: 100,
+        },
+      },
+    ];
+    if (changedCall) calls[changedCall - 1].costAssessment.billingMode = 'future' as never;
+    const indexed = indexTestAnalysis(analysis);
+    render(TurnDetails, { props: { indexed, turn: indexed.analysis.turns![0], callIndex: 3 } });
+    const disclosure = screen.getByText('Whole turn').closest('details')!;
+    expect(disclosure.querySelector('dd')).toHaveTextContent('0.03');
+    if (changedCall === 2 || changedCall === 4)
+      expect(disclosure).not.toHaveTextContent(/billed per token|covered by a subscription/);
+    else
+      expect(disclosure).toHaveTextContent(
+        /0\.03 billed per token · .*0\.01 covered by a subscription/,
+      );
   },
 );
 

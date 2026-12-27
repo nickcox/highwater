@@ -2,18 +2,19 @@ import type {
   ContextItemKind,
   IndexedAnalysis,
   ModelCall,
-  RecordedCallCoverage,
   SessionAnalysis,
   WireSessionAnalysis,
+  CallTiming,
+  CallEconomics,
 } from './types';
-import { AnalysisValidationError } from './analysis-validation';
-import { assertEconomicsSummary } from './economics-validation';
-import { assertCallTiming } from './timing-validation';
-import { assertCostAssessment, assertCostSummary } from './cost-validation';
+import { AnalysisValidationError, assertUnique } from './analysis-validation';
+import { assertShape, record } from './analysis-shape';
+import { assertCostSummary, displayCost } from './cost-validation';
 import { assertReconstruction } from './reconstruction';
 import { validateAndIndexAnalysis } from './analysis-structure';
+import { cachePolicy } from './economics-policy';
 export { AnalysisValidationError } from './analysis-validation';
-
+export const ANALYSIS_SCHEMA_VERSION = 1;
 const KNOWN_KINDS = new Set<ContextItemKind>([
   'system',
   'toolDefinition',
@@ -27,174 +28,145 @@ const KNOWN_KINDS = new Set<ContextItemKind>([
   'unrecordedContext',
   'other',
 ]);
+const timingBases = new Set([
+  'pi-message-timestamps',
+  'vscode-copilot-trace-spans',
+  'copilot-usage-duration',
+]);
 
-function normalizedKind(kind: string): ContextItemKind {
-  return KNOWN_KINDS.has(kind as ContextItemKind) ? (kind as ContextItemKind) : 'other';
+function displayTiming(timing: CallTiming): CallTiming {
+  if (timing.basis !== null && !timingBases.has(timing.basis))
+    return { ...timing, basis: null, durationMs: null, effectiveOutputTokensPerSecond: null };
+  if (
+    (timing.durationMs === null) !== (timing.basis === null) ||
+    (timing.durationMs === null && timing.effectiveOutputTokensPerSecond !== null) ||
+    (timing.durationMs !== null && (timing.startedAtMs === null || timing.recordedAtMs === null))
+  )
+    throw new AnalysisValidationError('Invalid response timing');
+  return timing;
 }
 
-export const ANALYSIS_SCHEMA_VERSION = 1;
+// Keep raw counters, but never interpret a new policy as a familiar split or change.
+function displayEconomics(value: CallEconomics): CallEconomics {
+  const change = value.cacheRatioDiscontinuity;
+  if (!cachePolicy(value.policyId)) {
+    return {
+      ...value,
+      policyId: value.policyId ?? null,
+      ...(value.cacheReadMeasured === undefined ? {} : { cacheReadMeasured: false }),
+      usageCompleteness: 'unsupported',
+      costCompleteness: 'unsupported',
+      cacheWriteStatus: 'unsupported',
+      promptTokens: null,
+      cacheReadRatio: null,
+      cacheWriteRatio: null,
+      freshRatio: null,
+      piPromptCost: null,
+      cacheRatioDiscontinuity: null,
+      // Older readers explain why a call has no policy. Preserve their diagnostic codes.
+      explanationCodes:
+        value.policyId === null &&
+        value.usageCompleteness === 'unsupported' &&
+        value.costCompleteness === 'unsupported'
+          ? value.explanationCodes
+          : ['unsupportedEconomicsPolicy'],
+    };
+  }
+  if (
+    change &&
+    (!['drop', 'rise'].includes(change.direction) ||
+      !['large', 'notable'].includes(change.magnitude) ||
+      change.method !== 'adjacent-cache-read-share-v1')
+  )
+    return { ...value, cacheRatioDiscontinuity: null };
+  return value;
+}
 
-function resolveItemPositions(input: WireSessionAnalysis): SessionAnalysis {
+function normalizeAnalysis(input: WireSessionAnalysis): SessionAnalysis {
+  if (
+    input.displayWeightUnit !== input.tokenAnalysis.chartUnit ||
+    !['calculatedTokens', 'estimatedTokens', 'unavailable'].includes(input.displayWeightUnit)
+  )
+    throw new AnalysisValidationError('Invalid chart unit');
+  assertCostSummary(input.session.costSummary);
   const ids = input.contextItems.map((item) => item.id);
-  const resolve = (indexes: unknown, callIndex: number, field: string): string[] => {
-    if (!Array.isArray(indexes)) {
+  assertUnique(ids, 'context item ID');
+  const itemIds = new Set(ids);
+  let previous = 0;
+  for (const turn of input.turns ?? []) {
+    if (
+      turn.firstCall <= previous ||
+      turn.lastCall < turn.firstCall ||
+      turn.lastCall > input.modelCalls.length ||
+      (turn.promptItemId != null && !itemIds.has(turn.promptItemId)) ||
+      (turn.promptIsTyped && turn.prompt === null)
+    )
+      throw new AnalysisValidationError('Invalid turn details');
+    if (turn.summary) assertCostSummary(turn.summary.costSummary);
+    previous = turn.lastCall;
+  }
+  const resolve = (indexes: number[], callIndex: number, field: string) => {
+    if (!Array.isArray(indexes))
       throw new AnalysisValidationError(`Model call ${callIndex} has no ${field} list`);
-    }
-    return indexes.map((position: unknown) => {
-      if (
-        typeof position !== 'number' ||
-        !Number.isSafeInteger(position) ||
-        position < 0 ||
-        position >= ids.length
-      ) {
+    const result = Array.from(indexes, (position) => {
+      if (!Number.isSafeInteger(position) || position < 0 || position >= ids.length)
         throw new AnalysisValidationError(
           `Model call ${callIndex} ${field} references an unknown item position`,
         );
-      }
       return ids[position];
     });
+    assertUnique(result, `${field} item reference in call ${callIndex}`);
+    return result;
   };
+  const modelCalls = input.modelCalls
+    .map(({ contextItemIndexes, addedItemIndexes, droppedItemIndexes, ...call }): ModelCall => ({
+      ...call,
+      contextItemIds: resolve(contextItemIndexes, call.index, 'contextItemIndexes'),
+      addedItemIds: resolve(addedItemIndexes, call.index, 'addedItemIndexes'),
+      droppedItemIds: resolve(droppedItemIndexes, call.index, 'droppedItemIndexes'),
+      timing: displayTiming(call.timing),
+      costAssessment: displayCost(call.costAssessment),
+      economics: displayEconomics(call.economics),
+    }))
+    .sort((a, b) => a.index - b.index);
+  const session = { ...input.session };
+  if (session.callTimingBasis && !timingBases.has(session.callTimingBasis))
+    delete session.callTimingBasis;
   return {
     ...input,
-    modelCalls: input.modelCalls.map(
-      ({ contextItemIndexes, addedItemIndexes, droppedItemIndexes, ...call }): ModelCall => ({
-        ...call,
-        contextItemIds: resolve(contextItemIndexes, call.index, 'contextItemIndexes'),
-        addedItemIds: resolve(addedItemIndexes, call.index, 'addedItemIndexes'),
-        droppedItemIds: resolve(droppedItemIndexes, call.index, 'droppedItemIndexes'),
-      }),
-    ),
-  };
-}
-
-function validateEnvelope(input: SessionAnalysis): void {
-  if (input.displayWeightUnit !== input.tokenAnalysis.chartUnit) {
-    throw new AnalysisValidationError('Chart unit disagrees with token-analysis metadata');
-  }
-  if (!['calculatedTokens', 'estimatedTokens', 'unavailable'].includes(input.displayWeightUnit)) {
-    throw new AnalysisValidationError(`Unsupported chart unit ${String(input.displayWeightUnit)}`);
-  }
-  assertReconstruction(input);
-  if (input.turns !== undefined) {
-    if (!Array.isArray(input.turns)) throw new AnalysisValidationError('Invalid turns');
-    const indexes = new Set(input.modelCalls.map((call) => call.index));
-    let previous = 0;
-    for (const turn of input.turns) {
-      if (
-        !turn ||
-        !Number.isSafeInteger(turn.firstCall) ||
-        !Number.isSafeInteger(turn.lastCall) ||
-        turn.firstCall <= previous ||
-        turn.lastCall < turn.firstCall ||
-        turn.lastCall - turn.firstCall >= indexes.size ||
-        (turn.prompt !== null && typeof turn.prompt !== 'string') ||
-        (turn.promptItemId != null && typeof turn.promptItemId !== 'string') ||
-        (turn.promptIsTyped !== undefined && typeof turn.promptIsTyped !== 'boolean') ||
-        (turn.promptIsTyped === true && turn.prompt === null) ||
-        (turn.durationMs !== null &&
-          (!Number.isSafeInteger(turn.durationMs) || turn.durationMs < 0)) ||
-        ![null, 'completed', 'failed', 'interrupted', 'unfinished'].includes(turn.status) ||
-        (turn.durationEstimated !== undefined && typeof turn.durationEstimated !== 'boolean') ||
-        typeof turn.combinedCalls !== 'boolean'
-      )
-        throw new AnalysisValidationError('Invalid turn details');
-      for (let call = turn.firstCall; call <= turn.lastCall; call++) {
-        if (!indexes.has(call)) throw new AnalysisValidationError('Turn references a missing call');
-      }
-      if (turn.summary !== undefined) {
-        const summary = turn.summary;
-        assertRecordedCallCoverage(summary.reportedUsageCoverage, 'Turn usage');
-        assertCostSummary(summary.costSummary);
-        const tokens = [
-          summary.reportedPromptTokens,
-          summary.reportedCompletionTokens,
-          summary.reportedReasoningTokens,
-          summary.firstCallInputTokens,
-          summary.lastCallInputTokens,
-        ];
-        if (
-          !tokens.every((value) => value === null || (Number.isSafeInteger(value) && value >= 0))
-        ) {
-          throw new AnalysisValidationError('Invalid turn summary');
-        }
-      }
-      previous = turn.lastCall;
-    }
-  }
-  for (const call of input.modelCalls) {
-    if (typeof call.tokenAnalysis.metricsIncludePartialEstimates !== 'boolean') {
-      throw new AnalysisValidationError(
-        `Model call ${call.index} does not say whether its metrics include partial estimates`,
-      );
-    }
-  }
-  assertEconomicsSummary(input.economics, input.modelCalls);
-  input.modelCalls.forEach((call) => assertCallTiming(call, input.session.callTimingBasis));
-  input.modelCalls.forEach(assertCostAssessment);
-  assertCostSummary(input.session.costSummary);
-  if (
-    input.session.reportedCostTotal !== null &&
-    (!Number.isFinite(input.session.reportedCostTotal) || input.session.reportedCostTotal < 0)
-  ) {
-    throw new AnalysisValidationError('Analysis has an invalid calculated session cost total');
-  }
-  assertRecordedCallCoverage(input.session.reportedCostCoverage, 'Session cost');
-  assertRecordedCallCoverage(input.session.reportedUsageCoverage, 'Session usage');
-  if (
-    input.session.reportedCostCoverage.recordedCalls === 0 &&
-    input.session.reportedCostTotal !== null
-  ) {
-    throw new AnalysisValidationError('Session cost subtotal has no recorded calls');
-  }
-  if (
-    input.session.reportedUsageCoverage.recordedCalls === 0 &&
-    input.session.reportedPromptTokens !== null
-  ) {
-    throw new AnalysisValidationError('Session prompt subtotal has no recorded calls');
-  }
-}
-
-function assertRecordedCallCoverage(
-  coverage: RecordedCallCoverage | undefined,
-  description: string,
-): void {
-  const counts = coverage
-    ? [coverage.recordedCalls, coverage.failedAttemptCalls, coverage.missingCalls]
-    : [];
-  if (counts.length !== 3 || !counts.every((count) => Number.isSafeInteger(count) && count >= 0)) {
-    throw new AnalysisValidationError(`${description} coverage is not a set of call counts`);
-  }
-}
-
-function normalizeAnalysis(input: SessionAnalysis): SessionAnalysis {
-  return {
-    ...input,
-    modelCalls: [...input.modelCalls].sort((a, b) => a.index - b.index),
+    session,
+    modelCalls,
     contextItems: input.contextItems.map((item) => ({
       ...item,
-      kind: normalizedKind(item.kind),
+      kind: KNOWN_KINDS.has(item.kind) ? item.kind : 'other',
       presence: [...item.presence],
       metadata: { ...item.metadata },
+      tokenEstimates: item.tokenEstimates.map((estimate) =>
+        ['complete', 'partial', 'unavailable'].includes(estimate.coverage)
+          ? estimate
+          : { ...estimate, coverage: 'unavailable' },
+      ),
     })),
     compactions: [...input.compactions].sort(
       (a, b) => a.beforeModelCall - b.beforeModelCall || a.id.localeCompare(b.id),
     ),
-    lineage: [...input.lineage].sort(
-      (a, b) =>
-        a.to.localeCompare(b.to) || a.from.localeCompare(b.from) || a.kind.localeCompare(b.kind),
-    ),
+    lineage: input.lineage
+      .filter((edge) => edge.kind === 'frameworkCompaction')
+      .sort((a, b) => a.to.localeCompare(b.to) || a.from.localeCompare(b.from)),
   };
 }
 
 export function indexAnalysis(input: WireSessionAnalysis): IndexedAnalysis {
   if (import.meta.env.DEV && typeof performance !== 'undefined')
     performance.mark('highwater-index-start');
-  if (input.schemaVersion !== ANALYSIS_SCHEMA_VERSION) {
-    throw new AnalysisValidationError(`Unsupported analysis schema ${String(input.schemaVersion)}`);
-  }
-  const resolved = resolveItemPositions(input);
-  validateEnvelope(resolved);
-  const analysis = normalizeAnalysis(resolved);
+  if (!record(input)) throw new AnalysisValidationError('Expected an analysis object');
+  if (input.schemaVersion !== ANALYSIS_SCHEMA_VERSION)
+    throw new AnalysisValidationError(
+      `Unsupported analysis schema ${typeof input.schemaVersion === 'number' ? input.schemaVersion : '(invalid)'}`,
+    );
+  assertShape(input);
+  const analysis = normalizeAnalysis(input);
+  assertReconstruction(analysis);
   const indexed = validateAndIndexAnalysis(analysis);
   if (import.meta.env.DEV && typeof performance !== 'undefined') {
     performance.mark('highwater-index-end');

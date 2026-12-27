@@ -8,7 +8,9 @@ const accountingLabels: Record<OutputReasoningRelationship, string> = {
 };
 
 export function outputAccountingLabel(relationship: OutputReasoningRelationship): string {
-  return accountingLabels[relationship];
+  return Object.prototype.hasOwnProperty.call(accountingLabels, relationship)
+    ? accountingLabels[relationship]
+    : accountingLabels.unknown;
 }
 
 /** Render source counters, not normalized totals or inferred reasoning counts. */

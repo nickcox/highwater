@@ -83,6 +83,29 @@ afterEach(() => {
 });
 
 describe('session controller', () => {
+  it('rejects malformed initial and replacement analyses without publishing them', async () => {
+    let malformed = true;
+    const h = harness({
+      fetchAnalysis: async () => {
+        const response = analysisResult('one', 'test');
+        if (malformed && response.status === 'ok') response.analysis.contextItems[0] = null!;
+        return response;
+      },
+    });
+    const controller = createSessionController({ dependencies: h.dependencies });
+    controller.start();
+    await waitFor(() => !!get(controller).analysisError);
+    expect(get(controller).indexed).toBeNull();
+    malformed = false;
+    controller.retry();
+    await waitFor(() => !!get(controller).indexed);
+    const previous = get(controller).indexed;
+    malformed = true;
+    controller.retry();
+    await waitFor(() => !!get(controller).analysisWarning);
+    expect(get(controller).indexed).toBe(previous);
+    controller.dispose();
+  });
   it('keeps discovery live on Home without accepting a delayed analysis or reopening it', async () => {
     const held = deferred<ReturnType<typeof analysisResult>>();
     const h = harness({ fetchAnalysis: vi.fn(() => held.promise) });

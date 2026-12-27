@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { assertCostAssessment } from '../../tests/contract/cost-validation';
+import { costKindLabel, costRuleText, costRateLine, formatAssessedCost } from './cost-assessment';
 import { indexTestAnalysis } from './testing/wire-analysis';
 import { costSummaryFor, testAnalysis } from './context-river/test-data';
 import type { CostAssessment, SessionAnalysis } from './types';
@@ -39,18 +41,31 @@ describe('cost assessment validation', () => {
   });
 
   it.each<[string, Partial<CostAssessment>]>([
-    ['an unknown kind', { kind: 'guessed' as CostAssessment['kind'] }],
-    ['an unknown rule', { classificationRule: 'other' as CostAssessment['classificationRule'] }],
+    ['an unknown kind', { kind: 'guessed' as never }],
+    ['an unknown rule', { classificationRule: 'constructor' as never }],
+    ['an unknown billing mode', { billingMode: 'other' as never }],
+  ])('does not present %s as a charge', (_, change) => {
+    const cost = indexTestAnalysis(withCost(change)).analysis.modelCalls[1].costAssessment;
+    expect(formatAssessedCost(cost)).toBe('Unknown');
+    expect(costKindLabel(cost, 'pi')).toBe('Unknown');
+    expect(costRuleText(cost, 'pi')).toContain('unavailable');
+    expect(costRateLine(cost)).toBeNull();
+  });
+  it.each<[string, Partial<CostAssessment>]>([
     ['a negative amount', { amount: -1 }],
     ['an unknown cost with an amount', { kind: 'unknown', billingMode: null }],
     ['a known cost without an amount', { amount: null, amountHigh: null }],
     ['a range below its amount', { amountHigh: 1 }],
-    ['an API-equivalent cost without a subscription', { billingMode: 'perToken' }],
-    ['a lab rate outside a subscription', { kind: 'estimated', billingMode: 'perToken' }],
-    ['an estimate without a rate', { kind: 'estimated', billingMode: 'perToken', rate: null }],
     ['an invalid rate date', { rate: { ...rate!, validFrom: 'yesterday' } }],
   ])('rejects %s', (_, cost) => {
     expect(() => indexTestAnalysis(withCost(cost))).toThrow(/cost/);
+  });
+  it.each<[string, Partial<CostAssessment>]>([
+    ['an API-equivalent cost without a subscription', { billingMode: 'perToken' }],
+    ['a lab rate outside a subscription', { kind: 'estimated', billingMode: 'perToken' }],
+    ['an estimate without a rate', { kind: 'estimated', billingMode: 'perToken', rate: null }],
+  ])('contract rejects %s', (_, cost) => {
+    expect(() => assertCostAssessment(withCost(cost).modelCalls[1])).toThrow(/cost/);
   });
 
   it('rejects an inconsistent session summary', () => {

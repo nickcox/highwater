@@ -492,7 +492,7 @@
           <dd>{ambiguousZero && inputCategory ? 'Unknown' : formatMetric(call.usage.input)}</dd>
         </div>
         <div>
-          <dt>{call.economics.policyId ? 'Cache read' : 'Cache read (raw field)'}</dt>
+          <dt>{inputCategory ? 'Cache read' : 'Cache read (raw field)'}</dt>
           <dd>
             {ambiguousZero ? 'Unknown' : formatMetric(call.usage.cacheRead)}
           </dd>
@@ -528,7 +528,9 @@
           </div>
           <div>
             <dt>{costCopy.promptLabel}</dt>
-            <dd>{formatCost(call.economics.piPromptCost)}</dd>
+            <dd>
+              {inputCategory ? formatCost(call.economics.piPromptCost) : 'Unsupported policy'}
+            </dd>
           </div>
         {/if}
         {#if showRecordedTotals}

@@ -73,5 +73,7 @@ const TOKEN_DIAGNOSTICS: Readonly<Record<string, DiagnosticDescription>> = {
 };
 
 export function describeTokenDiagnostic(code: string): DiagnosticDescription | null {
-  return TOKEN_DIAGNOSTICS[code] ?? null;
+  return Object.prototype.hasOwnProperty.call(TOKEN_DIAGNOSTICS, code)
+    ? TOKEN_DIAGNOSTICS[code]
+    : null;
 }

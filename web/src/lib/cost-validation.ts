@@ -1,5 +1,6 @@
 import { AnalysisValidationError } from './analysis-validation';
-import type { CostAssessment, CostSubtotal, CostSummary, ModelCall } from './types';
+import { record } from './analysis-shape';
+import type { CostAssessment, CostSubtotal, CostSummary } from './types';
 
 const KINDS = new Set(['recorded', 'estimated', 'apiEquivalent', 'free', 'unknown']);
 const RULES = new Set([
@@ -13,89 +14,76 @@ const RULES = new Set([
   'missingUsage',
 ]);
 const BASES = new Set(['documented', 'firstObserved', 'modelsDevCommit']);
+const code = (v: unknown) => typeof v === 'string' && v.trim() !== '';
+const amount = (v: number | null) => v === null || (Number.isFinite(v) && v >= 0);
+const count = (v: number) => Number.isSafeInteger(v) && v >= 0;
+const date = (v: unknown) => typeof v === 'string' && Number.isFinite(Date.parse(v));
 
-const isAmount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isFinite(value) && value >= 0;
-const isCount = (value: unknown): value is number =>
-  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-
-export function assertCostAssessment(call: ModelCall): void {
-  const cost: CostAssessment | undefined = call.costAssessment;
-  const fail = (reason: string): never => {
-    throw new AnalysisValidationError(`Model call ${call.index} cost ${reason}`);
-  };
-  if (!cost || !KINDS.has(cost.kind)) fail('has an unknown kind');
-  if (!RULES.has(cost.classificationRule)) fail('has an unknown classification rule');
-  if (cost.amount !== null && !isAmount(cost.amount)) fail('has an invalid amount');
-  if ((cost.kind === 'unknown') !== (cost.amount === null)) fail('amount disagrees with its kind');
+export function displayCost(cost: CostAssessment): CostAssessment {
   if (
-    cost.amountHigh !== null &&
-    (!isAmount(cost.amountHigh) || cost.amount === null || cost.amountHigh < cost.amount)
-  ) {
-    fail('has an invalid range');
-  }
-  if (cost.recordedByHarness !== null && !isAmount(cost.recordedByHarness)) {
-    fail('has an invalid recorded value');
-  }
-  if (cost.billingMode !== null && !['perToken', 'subscription'].includes(cost.billingMode)) {
-    fail('has an unknown billing mode');
-  }
+    !record(cost) ||
+    !code(cost.kind) ||
+    !code(cost.classificationRule) ||
+    (cost.billingMode !== null && !code(cost.billingMode)) ||
+    !amount(cost.amount) ||
+    !amount(cost.recordedByHarness) ||
+    !amount(cost.amountHigh) ||
+    (cost.amountHigh !== null && (cost.amount === null || cost.amountHigh < cost.amount)) ||
+    (KINDS.has(cost.kind) && (cost.kind === 'unknown') !== (cost.amount === null))
+  )
+    throw new AnalysisValidationError('Invalid cost assessment');
+  const { rate } = cost;
   if (
-    (cost.kind === 'apiEquivalent') !==
-    (cost.billingMode === 'subscription' && cost.amount !== null)
-  ) {
-    fail('is API-equivalent without a subscription, or the reverse');
-  }
-  const rate = cost.rate;
-  if (rate !== null) {
-    if (
+    rate !== null &&
+    (!record(rate) ||
       typeof rate.provider !== 'string' ||
       typeof rate.model !== 'string' ||
-      typeof rate.labEquivalent !== 'boolean' ||
       typeof rate.source !== 'string' ||
-      !BASES.has(rate.startBasis) ||
-      (rate.validFrom !== null && Number.isNaN(Date.parse(rate.validFrom)))
-    ) {
-      fail('has an invalid rate');
-    }
-    if (rate.labEquivalent && cost.kind !== 'apiEquivalent') {
-      fail('uses a lab rate outside a subscription');
-    }
+      typeof rate.labEquivalent !== 'boolean' ||
+      !code(rate.startBasis) ||
+      (rate.validFrom !== null && !date(rate.validFrom)))
+  )
+    throw new AnalysisValidationError('Invalid cost rate');
+  if (
+    !KINDS.has(cost.kind) ||
+    !RULES.has(cost.classificationRule) ||
+    (cost.billingMode !== null && !['subscription', 'perToken'].includes(cost.billingMode))
+  ) {
+    return {
+      ...cost,
+      kind: 'unknown',
+      amount: null,
+      amountHigh: null,
+      billingMode: null,
+      rate: null,
+    };
   }
-  if ((cost.kind === 'estimated' || cost.kind === 'apiEquivalent') && rate === null) {
-    fail('is calculated without a rate');
-  }
+  return rate && !BASES.has(rate.startBasis) ? { ...cost, rate: null } : cost;
 }
 
-function assertSubtotal(subtotal: CostSubtotal | undefined, description: string): void {
-  const fail = (): never => {
-    throw new AnalysisValidationError(`Session ${description} cost subtotal is inconsistent`);
-  };
-  if (!subtotal || !isCount(subtotal.calls)) fail();
-  const { low, high, calls } = subtotal!;
-  if (calls === 0) {
-    if (low !== null || high !== null) fail();
-    return;
-  }
-  // A non-finite sum is reported as null on both ends.
-  if (low === null && high === null) return;
-  if (!isAmount(low) || !isAmount(high) || high < low) fail();
+function assertSubtotal(subtotal: CostSubtotal, description: string) {
+  if (
+    !record(subtotal) ||
+    !count(subtotal.calls) ||
+    !amount(subtotal.low) ||
+    !amount(subtotal.high) ||
+    (subtotal.low === null) !== (subtotal.high === null) ||
+    (subtotal.low !== null && (subtotal.calls === 0 || subtotal.high! < subtotal.low))
+  )
+    throw new AnalysisValidationError(`Invalid ${description} cost subtotal`);
 }
-
-export function assertCostSummary(summary: CostSummary | undefined): void {
-  if (!summary) throw new AnalysisValidationError('Session has no cost summary');
+export function assertCostSummary(summary: CostSummary) {
+  if (!record(summary)) throw new AnalysisValidationError('Session has no cost summary');
   assertSubtotal(summary.billed, 'billed');
   assertSubtotal(summary.apiEquivalent, 'API-equivalent');
-  if (!isCount(summary.unknownCalls) || !isCount(summary.failedAttemptCalls)) {
-    throw new AnalysisValidationError('Session cost summary has invalid call counts');
-  }
   const data = summary.priceData;
   if (
-    !data ||
+    !count(summary.unknownCalls) ||
+    !count(summary.failedAttemptCalls) ||
+    !record(data) ||
     typeof data.modelsDevCommit !== 'string' ||
-    typeof data.modelsDevCommittedAt !== 'string' ||
+    !date(data.modelsDevCommittedAt) ||
     (data.amendmentsImportedFrom !== null && typeof data.amendmentsImportedFrom !== 'string')
-  ) {
-    throw new AnalysisValidationError('Session cost summary has no price data source');
-  }
+  )
+    throw new AnalysisValidationError('Invalid cost summary');
 }

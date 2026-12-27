@@ -5,6 +5,7 @@
   import { childSessions, sessionHref } from '../session-links';
   import { formatSessionTime } from '../session-label';
   import { estimateSummary } from '../estimate-quality';
+  import { cachePolicy } from '../economics-policy';
   import { copilotTraceNotice } from '../reconstruction';
   import InfoPopover from './InfoPopover.svelte';
   import { describeCostBasis } from '../cost-basis';
@@ -74,6 +75,11 @@
   let economics = $derived(analysis.economics);
   let nonPlaceholderCalls = $derived(
     analysis.modelCalls.length - session.reportedUsageCoverage.failedAttemptCalls,
+  );
+  let unknownCachePolicy = $derived(
+    analysis.modelCalls.some(
+      ({ economics }) => economics.policyId !== null && !cachePolicy(economics.policyId),
+    ),
   );
   let partialCacheShare = $derived(
     economics.cacheReadRatio != null && economics.cacheReadEligibleCalls < nonPlaceholderCalls,
@@ -145,7 +151,7 @@
     {#if costCoverage || (!compact && cost)}
       <small class="metric-note">{[cost?.note, costCoverage].filter(Boolean).join(' · ')}</small>
     {/if}
-    {#if cost?.split}<small class="metric-note">{cost.split}</small>{/if}
+    {#if costInfo.showSplit && cost?.split}<small class="metric-note">{cost.split}</small>{/if}
   </div>
 {/snippet}
 
@@ -231,29 +237,31 @@
             </div>
             <div>
               <dt>
-                Cache-read share<InfoPopover
-                  id="cache-read-share-note"
-                  label="About cache-read share"
-                >
-                  Cache reads as a share of input tokens, including cache writes. Calls included:
-                  {coverageLabel(economics.cacheReadEligibleCalls, nonPlaceholderCalls)}. Failed
-                  placeholders don’t count. Partial means some other calls lacked usable
-                  measurements.
-                  {#if session.source === 'opencode'}
-                    Only calls with all three recorded input counters qualify.
-                  {:else if session.source === 'pi'}
-                    The provider and API must also be supported.
-                  {:else if session.source === 'vscode-copilot'}
-                    Only matched traces record cache reads, not session totals.
-                  {:else if session.source === 'codex'}
-                    Calls with positive cache writes are excluded.
-                  {/if}
-                </InfoPopover>
+                Cache-read share{#if !unknownCachePolicy}<InfoPopover
+                    id="cache-read-share-note"
+                    label="About cache-read share"
+                  >
+                    Cache reads as a share of input tokens, including cache writes. Calls included:
+                    {coverageLabel(economics.cacheReadEligibleCalls, nonPlaceholderCalls)}. Failed
+                    placeholders don’t count. Partial means some other calls lacked usable
+                    measurements.
+                    {#if session.source === 'opencode'}
+                      Only calls with all three recorded input counters qualify.
+                    {:else if session.source === 'pi'}
+                      The provider and API must also be supported.
+                    {:else if session.source === 'vscode-copilot'}
+                      Only matched traces record cache reads, not session totals.
+                    {:else if session.source === 'codex'}
+                      Calls with positive cache writes are excluded.
+                    {/if}
+                  </InfoPopover>{/if}
               </dt>
               <dd>
-                {economics.cacheReadRatio === 0
-                  ? '0%'
-                  : formatPercent(economics.cacheReadRatio)}{partialCacheShare ? ' · Partial' : ''}
+                {#if unknownCachePolicy}Unsupported policy{:else}{economics.cacheReadRatio === 0
+                    ? '0%'
+                    : formatPercent(economics.cacheReadRatio)}{partialCacheShare
+                    ? ' · Partial'
+                    : ''}{/if}
               </dd>
             </div>
           </dl>

@@ -43,9 +43,16 @@ describe('assertCompactionDetails', () => {
     ).not.toThrow();
   });
 
+  it('omits unfamiliar triggers and rules', () => {
+    const event = compaction({ trigger: 'scheduled' as never, rule: 'guess' as never });
+    assertCompactionDetails(event, calls);
+    const panel = compactionPanel(event, 'pi', new Map());
+    expect(panel.rule).toBeNull();
+    expect(panel.rows.some((row) => row.label === 'Started')).toBe(false);
+  });
   it.each([
-    ['an unknown trigger', { trigger: 'scheduled' as CompactionDetails['trigger'] }],
-    ['an unknown rule', { rule: 'guess' as CompactionDetails['rule'] }],
+    ['an invalid trigger or rule', { trigger: {} as never }],
+    ['an invalid trigger or rule', { rule: [] as never }],
     ['a start after it is applied', { startedBeforeModelCall: 5 }],
     ['an unknown summary call', { summaryCall: 9 }],
     ['an invalid messagesRemoved', { messagesRemoved: -1 }],

@@ -4,6 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { costAssessmentOf, costSummaryFor, testAnalysis } from '../context-river/test-data';
 import { formatInteger } from '../context-river/format';
 import SessionSummary from './SessionSummary.svelte';
+import failed from '../../../../fixtures/analysis/failed-usage.json';
+import { indexAnalysis } from '../analysis';
+import type { WireSessionAnalysis } from '../types';
 
 describe('SessionSummary', () => {
   it('does not show zero as the average when all turns are automated', () => {
@@ -137,6 +140,35 @@ describe('SessionSummary', () => {
     expect(metric).toHaveTextContent('covered by a subscription');
     expect(metric?.querySelector('b')).toHaveTextContent(cost.querySelector('b')!.textContent);
     expect(details).not.toHaveTextContent('Price data');
+  });
+
+  it('retains the supplied subtotal without claiming no call has a cost for unfamiliar rules', () => {
+    const input = structuredClone(failed) as WireSessionAnalysis;
+    for (const call of input.modelCalls)
+      if (call.costAssessment.amount !== null)
+        call.costAssessment.classificationRule = 'newRule' as never;
+    const indexed = indexAnalysis(input);
+    const { container } = render(SessionSummary, { props: { indexed } });
+    const cost = container.querySelectorAll('.primary-metrics > div')[3];
+    expect(indexed.analysis.session.costSummary.apiEquivalent.low).toBeCloseTo(0.00111, 8);
+    expect(cost).toHaveTextContent('<$0.01');
+    expect(cost).toHaveTextContent('4 calls');
+    expect(cost).not.toHaveTextContent('No call has a known or estimated cost');
+    expect(cost).toHaveTextContent(/classification.*unavailable/i);
+    expect(cost).not.toHaveTextContent(/subscription|billed per token/i);
+  });
+
+  it('does not infer a billing split when only some classifications are understood', () => {
+    const analysis = testAnalysis();
+    analysis.modelCalls[0].costAssessment = costAssessmentOf('apiEquivalent', 1);
+    analysis.modelCalls[0].costAssessment.billingMode = 'future' as never;
+    analysis.session.costSummary = costSummaryFor(analysis.modelCalls);
+    const { container } = render(SessionSummary, {
+      props: { indexed: indexTestAnalysis(analysis) },
+    });
+    const metric = container.querySelector('.cost-metric');
+    expect(metric).toHaveTextContent(/classification.*unavailable/i);
+    expect(metric).not.toHaveTextContent(/subscription|billed per token/i);
   });
 
   it('shows an unknown cost when no call has one', () => {
@@ -381,10 +413,17 @@ describe('SessionSummary in a narrow view', () => {
     (maxFirstCall) => {
       const analysis = testAnalysis();
       const row = { count: 1, average: 0, median: 0, p90: 0, max: 0, maxFirstCall };
-      analysis.userTurnStats = { calls: row, costUsd: row, elapsedMs: row, estimatedTimes: 0 };
+      const indexed = indexTestAnalysis(analysis);
+      // Exercise the component's fallback independently of wire validation.
+      indexed.analysis.userTurnStats = {
+        calls: row,
+        costUsd: row,
+        elapsedMs: row,
+        estimatedTimes: 0,
+      };
       const { container } = render(SessionSummary, {
         props: {
-          indexed: indexTestAnalysis(analysis),
+          indexed,
           onInspectCall: maxFirstCall === 1 ? undefined : () => {},
         },
       });

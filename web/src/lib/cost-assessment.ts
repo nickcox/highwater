@@ -56,7 +56,7 @@ const BASIS_TEXT: Record<NonNullable<CostAssessment['rate']>['startBasis'], stri
 
 export function costRateLine(cost: CostAssessment): string | null {
   const rate = cost.rate;
-  if (!rate) return null;
+  if (!rate || !Object.prototype.hasOwnProperty.call(BASIS_TEXT, rate.startBasis)) return null;
   const from = rate.validFrom
     ? `from ${dateFormat.format(new Date(rate.validFrom))}`
     : 'its first listed rate';
@@ -74,8 +74,16 @@ export function recordedByHarnessLine(cost: CostAssessment, source: string): str
   return `Recorded by ${agentName(source)}: ${formatCost(cost.recordedByHarness)}`;
 }
 
+export function classificationUnavailable(cost: CostAssessment): boolean {
+  return (
+    cost.kind === 'unknown' &&
+    !['failedAttempt', 'missingTime', 'noPrice', 'missingUsage'].includes(cost.classificationRule)
+  );
+}
+
 export function costRuleText(cost: CostAssessment, source: string): string {
   const harness = agentName(source);
+  if (classificationUnavailable(cost)) return 'Cost classification is unavailable.';
   switch (cost.classificationRule) {
     case 'recordedCost':
       return source === 'vscode-copilot' || source === 'copilot'
@@ -103,6 +111,8 @@ export function costRuleText(cost: CostAssessment, source: string): string {
       return 'No price is known for this model at the time.';
     case 'missingUsage':
       return 'Token counts needed to estimate the cost were not recorded.';
+    default:
+      return 'Cost classification is unavailable.';
   }
 }
 
@@ -116,6 +126,15 @@ export function sessionCostCopy(
   source: string,
   calls: readonly { costAssessment: CostAssessment }[],
 ) {
+  // A newer reader may include prices in the subtotal that we cannot explain per call.
+  if (calls.some(({ costAssessment }) => classificationUnavailable(costAssessment)))
+    return {
+      label: 'Cost (USD)',
+      help: 'Cost classification is unavailable for some calls. Any total shown comes from the session summary.',
+      showPrices: false,
+      estimated: false,
+      showSplit: false,
+    };
   const kinds = new Set(calls.map(({ costAssessment }) => costAssessment.kind));
   const recorded = kinds.has('recorded');
   const estimated = kinds.has('estimated');
@@ -139,7 +158,13 @@ export function sessionCostCopy(
   }
   if (kinds.has('free')) help.push('Calls at a listed price of $0 count as free.');
   if (!help.length) help.push('No call has a known or estimated cost.');
-  return { label, help: help.join(' '), showPrices: api || kinds.has('free'), estimated };
+  return {
+    label,
+    help: help.join(' '),
+    showPrices: api || kinds.has('free'),
+    estimated,
+    showSplit: true,
+  };
 }
 
 export function sessionCostValue(cost: SessionCostLine | null, partial: boolean): string {

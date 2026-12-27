@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { indexTestAnalysis } from './testing/wire-analysis';
 import { AnalysisValidationError } from './analysis';
+import { assertCallTiming } from '../../tests/contract/timing-validation';
 import { testAnalysis } from './context-river/test-data';
 
 function timed() {
@@ -41,7 +42,9 @@ describe('VS Code Copilot trace span timing', () => {
     if (kind === 'other-reader-basis') analysis.session.callTimingBasis = 'pi-message-timestamps';
     if (kind === 'mismatch') call.timing.recordedAtMs! += 1;
     if (kind === 'wrong-rate') call.timing.effectiveOutputTokensPerSecond = 100;
-    expect(() => indexTestAnalysis(analysis)).toThrow(AnalysisValidationError);
+    expect(() => assertCallTiming(call, analysis.session.callTimingBasis)).toThrow(
+      AnalysisValidationError,
+    );
   });
 });
 
@@ -67,7 +70,7 @@ describe('call timing boundary validation', () => {
     'mismatch',
     'unsupported-api',
     'other-reader-basis',
-    'invalid-basis',
+    'malformed-basis',
     'negative-rate',
     'nonfinite-rate',
     'wrong-rate',
@@ -82,13 +85,30 @@ describe('call timing boundary validation', () => {
     if (kind === 'mismatch') call.timing.recordedAtMs! += 1;
     if (kind === 'unsupported-api') call.api = 'custom-api';
     if (kind === 'other-reader-basis') analysis.session.callTimingBasis = 'copilot-usage-duration';
-    if (kind === 'invalid-basis') call.timing.basis = 'unknown' as never;
+    if (kind === 'malformed-basis') call.timing.basis = {} as never;
     if (kind === 'negative-rate') call.timing.effectiveOutputTokensPerSecond = -1;
     if (kind === 'nonfinite-rate') call.timing.effectiveOutputTokensPerSecond = Infinity;
     if (kind === 'wrong-rate') call.timing.effectiveOutputTokensPerSecond = 100;
     if (kind === 'aborted-rate') call.stopReason = 'aborted';
     if (kind === 'missing-basis') call.timing.basis = null;
-    expect(() => indexTestAnalysis(analysis)).toThrow(AnalysisValidationError);
+    if (
+      ['mismatch', 'unsupported-api', 'other-reader-basis', 'wrong-rate', 'aborted-rate'].includes(
+        kind,
+      )
+    )
+      expect(() => assertCallTiming(call, analysis.session.callTimingBasis)).toThrow(
+        AnalysisValidationError,
+      );
+    else expect(() => indexTestAnalysis(analysis)).toThrow(AnalysisValidationError);
+  });
+  it('does not interpret a new timing basis', () => {
+    const analysis = timed();
+    analysis.modelCalls[0].timing.basis = 'future' as never;
+    expect(indexTestAnalysis(analysis).analysis.modelCalls[0].timing).toMatchObject({
+      basis: null,
+      durationMs: null,
+      effectiveOutputTokensPerSecond: null,
+    });
   });
   it('keeps unknown or unsuccessful rates unavailable and preserves genuine zero output', () => {
     const analysis = timed();

@@ -78,12 +78,17 @@ const COPILOT_COPY: CostBasisCopy = {
   note: 'Copilot app and CLI record what they charged for each call in credits, in the session file. Calls without a record are priced from the price table.',
 };
 
+export function knownCostBasis(basis: string): basis is EconomicsCostBasis {
+  return Object.prototype.hasOwnProperty.call(COST_BASIS_COPY, basis);
+}
+
 export function describeCostBasis(basis: EconomicsCostBasis, source?: string): CostBasisCopy {
+  if (!knownCostBasis(basis)) return COST_BASIS_COPY.unknown;
   if (source === 'claude-code') return CLAUDE_CODE_COPY;
   if (source === 'codex') return CODEX_COPY;
   if (source === 'vscode-copilot') return VSCODE_COPILOT_COPY;
   if (source === 'copilot') return COPILOT_COPY;
-  return COST_BASIS_COPY[basis] ?? COST_BASIS_COPY.unknown;
+  return COST_BASIS_COPY[basis];
 }
 
 export function isPiSource(source: string): boolean {

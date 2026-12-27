@@ -1,5 +1,5 @@
 import type { EconomicsCostBasis } from './types';
-import { describeCostBasis, isPiSource, RECORDED_ZERO_NOTE } from './cost-basis';
+import { describeCostBasis, isPiSource, knownCostBasis, RECORDED_ZERO_NOTE } from './cost-basis';
 
 export interface EconomicsExplanation {
   title: string;
@@ -59,6 +59,7 @@ export function describeEconomicsCode(
   costBasis: EconomicsCostBasis = 'piModelRates',
   source = 'pi',
 ): EconomicsExplanation | null {
+  if (!knownCostBasis(costBasis) && code.endsWith('CostBasis')) return null;
   if (code === 'unknownCostBasis' && source === 'claude-code') {
     return {
       title: 'Claude Code records no cost',

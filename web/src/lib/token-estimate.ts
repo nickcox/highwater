@@ -16,7 +16,10 @@ export function tokenizerNote(
       ? 'Gemma 4 vocabulary; Gemini 4 counts differ slightly, especially for code and whitespace'
       : 'Gemma 4 vocabulary, which matches Gemini 3 counts closely';
   }
-  const generation = profile ? CLAUDE_GENERATIONS[profile.tokenizerFamily] : undefined;
+  const generation =
+    profile && Object.prototype.hasOwnProperty.call(CLAUDE_GENERATIONS, profile.tokenizerFamily)
+      ? CLAUDE_GENERATIONS[profile.tokenizerFamily]
+      : undefined;
   if (!profile || !generation) return null;
   if (profile.rule === 'assumed-latest-claude-ctok') {
     return `Reconstructed tokenizer (ctok) for the newest measured generation, ${generation}; this model has not been measured`;
@@ -35,5 +38,10 @@ export function estimateMethodLabel(
   method: string | null | undefined,
   unavailable = 'Unavailable estimate method',
 ): string {
-  return (method && METHOD_LABELS[method as TokenizationMethod]) || unavailable;
+  return (
+    (method &&
+      Object.prototype.hasOwnProperty.call(METHOD_LABELS, method) &&
+      METHOD_LABELS[method as TokenizationMethod]) ||
+    unavailable
+  );
 }

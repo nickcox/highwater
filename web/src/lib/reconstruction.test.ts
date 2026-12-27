@@ -34,12 +34,21 @@ describe('source reconstruction coverage', () => {
     };
     expect(() => assertReconstruction(analysis)).not.toThrow();
   });
-  it('rejects invalid, unknown, duplicated, and empty qualifications', () => {
+  it('shows one generic warning for unfamiliar reconstruction limits', () => {
+    const analysis = testAnalysis();
+    analysis.reconstruction = {
+      status: 'partial',
+      explanationCodes: ['constructor', 'toString', '__proto__', 'future'],
+    };
+    render(SessionSummary, { props: { indexed: indexTestAnalysis(analysis) } });
+    expect(screen.getAllByText(/only partially reconstructed/)).toHaveLength(1);
+  });
+  it('rejects invalid, duplicated, and empty qualifications', () => {
     for (const codes of [
       [],
-      ['arbitrary'],
+      [''],
       ['unknownOutputAccounting', 'unknownOutputAccounting'],
-      ['__proto__'],
+      [{} as never],
     ]) {
       const analysis = testAnalysis();
       analysis.reconstruction = { status: 'partial', explanationCodes: codes };

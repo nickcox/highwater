@@ -77,12 +77,20 @@ function coveredElsewhere(code: string, analysis: SessionAnalysis): boolean {
 export function estimateSummary(indexed: IndexedAnalysis): EstimateSummary {
   const { analysis } = indexed;
   const { tokenAnalysis } = analysis;
-  const reasons = (analysis.reconstruction?.explanationCodes ?? [])
-    .map((code) => reconstructionLimitLabels[code])
-    .filter((reason): reason is string => Boolean(reason));
+  const reasons = [
+    ...new Set(
+      (analysis.reconstruction?.explanationCodes ?? []).map((code) =>
+        Object.prototype.hasOwnProperty.call(reconstructionLimitLabels, code)
+          ? reconstructionLimitLabels[code]
+          : 'The session was only partially reconstructed. This viewer does not recognise the reported limitation.',
+      ),
+    ),
+  ];
 
   if (analysis.displayWeightUnit === 'unavailable') {
-    const fallback = UNAVAILABLE_REASONS[tokenAnalysis.fallbackReason ?? ''];
+    const code = tokenAnalysis.fallbackReason ?? '';
+    const fallback =
+      Object.prototype.hasOwnProperty.call(UNAVAILABLE_REASONS, code) && UNAVAILABLE_REASONS[code];
     return {
       level: 'unavailable',
       label: 'Estimates: unavailable',
@@ -109,7 +117,8 @@ export function estimateSummary(indexed: IndexedAnalysis): EstimateSummary {
   }
   const methods = Object.keys(tokenAnalysis.tokenizerMethods);
   for (const method of methods) {
-    const reason = METHOD_REASONS[method];
+    const reason =
+      Object.prototype.hasOwnProperty.call(METHOD_REASONS, method) && METHOD_REASONS[method];
     if (reason) reasons.push(reason);
   }
   for (const code of sessionWideExplanationCodes(analysis)) {
@@ -136,5 +145,5 @@ export function estimateSummary(indexed: IndexedAnalysis): EstimateSummary {
     lead =
       'No call has reported input to compare against, so this is based on how the tokens were counted.';
   }
-  return { level, label: `Estimates: ${level}`, lead, reasons };
+  return { level, label: `Estimates: ${level}`, lead, reasons: [...new Set(reasons)] };
 }

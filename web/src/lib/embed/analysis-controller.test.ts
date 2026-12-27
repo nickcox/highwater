@@ -19,6 +19,27 @@ function deferred() {
 }
 
 describe('embedded analysis controller', () => {
+  it('rejects malformed initial and replacement analyses without publishing them', async () => {
+    const bad = result();
+    if (bad.status === 'ok') bad.analysis.modelCalls[0].tokenAnalysis.age = null!;
+    const controller = createAnalysisController(
+      vi
+        .fn<() => Promise<AnalysisFetchResult>>()
+        .mockResolvedValueOnce(bad)
+        .mockResolvedValueOnce(result())
+        .mockResolvedValueOnce(bad),
+    );
+    await controller.refresh();
+    expect(get(controller).indexed).toBeNull();
+    expect(get(controller).error).not.toBe('');
+    await controller.refresh();
+    const previous = get(controller).indexed;
+    expect(previous).not.toBeNull();
+    await controller.refresh();
+    expect(get(controller).error).not.toBe('');
+    expect(get(controller).indexed).toBe(previous);
+    controller.dispose();
+  });
   it('loads, validates and indexes the first selection', async () => {
     const load = vi.fn(async () => result());
     const controller = createAnalysisController(load);

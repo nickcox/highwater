@@ -5,15 +5,6 @@ import { agentName } from './agent-names';
 import type { CompactionDetails, CompactionEvent, ModelCall } from './types';
 
 const TRIGGERS = new Set(['automatic', 'manual']);
-const RULES = new Set([
-  'keptFromEntry',
-  'recentExchange',
-  'preservedSegment',
-  'summaryOnly',
-  'replacementHistory',
-  'keptLastMessages',
-  'inferredFromInput',
-]);
 const COUNTS = [
   'durationMs',
   'messagesBefore',
@@ -54,8 +45,9 @@ export function assertCompactionDetails(
     throw new AnalysisValidationError(`Compaction ${compaction.id} has ${what}`);
   };
   if (!details || typeof details !== 'object') return fail('no details');
-  if (details.trigger !== null && !TRIGGERS.has(details.trigger)) fail('an unknown trigger');
-  if (details.rule !== null && !RULES.has(details.rule)) fail('an unknown rule');
+  for (const code of [details.trigger, details.rule])
+    if (code !== null && (typeof code !== 'string' || !code.trim()))
+      fail('an invalid trigger or rule');
   if (details.instructions !== null && typeof details.instructions !== 'string')
     fail('invalid instructions');
   for (const key of COUNTS) {
@@ -125,7 +117,7 @@ export function compactionPanel(
   const details = compaction.details;
   const harness = agentName(source);
   const rows: CompactionRow[] = [];
-  if (details.trigger)
+  if (details.trigger && TRIGGERS.has(details.trigger))
     rows.push({
       label: 'Started',
       value:

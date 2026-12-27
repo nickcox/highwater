@@ -80,14 +80,13 @@ export function assertReconstruction(analysis: SessionAnalysis): void {
   if (coverage === undefined) return;
   if (
     !coverage ||
+    Array.isArray(coverage) ||
     coverage.status !== 'partial' ||
     !Array.isArray(coverage.explanationCodes) ||
     coverage.explanationCodes.length === 0 ||
     coverage.explanationCodes.length > 32 ||
-    coverage.explanationCodes.some(
-      (code) =>
-        typeof code !== 'string' ||
-        !Object.prototype.hasOwnProperty.call(reconstructionLimitLabels, code),
+    Array.from(coverage.explanationCodes).some(
+      (code) => typeof code !== 'string' || !code.trim(),
     ) ||
     new Set(coverage.explanationCodes).size !== coverage.explanationCodes.length
   )
