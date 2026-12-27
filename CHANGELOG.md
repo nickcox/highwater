@@ -1,8 +1,26 @@
 # Changelog
 
-## Unreleased
+## 1.2.1 – 2026-12-27
 
-- Session analysis JSON no longer includes unused churn, addition and removal shares, token totals by age, missing provider usage counts or duplicate reconciliation and token-turn figures. The viewer and `report --json` output are unchanged. Highwater recalculates cached session figures and daily statistics after the upgrade.
+- **Home** shows progress while reading sessions, then lists sessions even when figures are unavailable. Refreshes keep your place in the list and charts. Continuous writes can still delay updates.
+
+- Home highlights matching prompt text and tells you when search results are incomplete. You can navigate session titles with the keyboard, see session duration and branch history, and list child sessions individually.
+
+- Home remembers your sort order and grouping. Choose **Last 90 days** or clear filters without changing the date range.
+
+- Highwater no longer counts Codex usage twice when the running total repeats. It marks tool calls as failed when Codex reports an error in the result. In OpenCode sessions, bb messages remain visible without counting as user turns.
+
+- Highwater detects session folders created after startup and picks up changes to VS Code traces and OpenCode sessions more reliably.
+
+- In the River, you can select adjacent compactions separately. Their markers stay aligned as you zoom or resize the window.
+
+- Prices now include Claude Opus 5.6, Claude Sonnet 5.6, Gemini Helium and GPT-6.3 Astra through OpenCode.
+
+- The bb plugin installs Highwater in the background, shows when a download is taking longer than ten seconds and offers **Retry** if installation fails. It accepts session lists up to 64 MiB. If you set **Highwater binary** yourself, choose version 0.9.0 or later.
+
+- If another server is using the session cache, Highwater warns you and uses memory until you restart it. Rebuilding session figures and prompt search can take longer and use more memory.
+
+- Session analysis JSON (version 24) no longer includes unused churn, addition and removal shares, token totals by age, missing provider usage counts or duplicate reconciliation and token-turn figures. This does not change what the viewer shows or the format of `report --json`. Highwater recalculates cached session figures and daily statistics after the upgrade.
 
 ## 1.2.0 – 2026-12-26
 
