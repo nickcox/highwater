@@ -106,6 +106,132 @@ describe('session controller', () => {
     expect(get(controller).indexed).toBe(previous);
     controller.dispose();
   });
+  it('keeps a Home selection through pending discovery, repeated failure and Retry', async () => {
+    const held = deferred<void>();
+    const fetchSessions = vi
+      .fn(async () => sessionList(0n, generationA, ['one', 'two']))
+      .mockImplementationOnce(async () => {
+        await held.promise;
+        throw new Error('offline');
+      })
+      .mockRejectedValueOnce(new Error('still offline'));
+    const h = harness({ fetchSessions });
+    const controller = createSessionController({
+      dependencies: h.dependencies,
+      catalogueOnly: true,
+    });
+    controller.start();
+    controller.select('two');
+    expect(get(controller)).toMatchObject({
+      catalogueReady: false,
+      loading: true,
+      selectedSessionId: 'two',
+    });
+    held.resolve();
+    await waitFor(() => !get(controller).refreshing);
+    expect(get(controller).sessionListError).toBe('offline');
+    controller.retry();
+    await waitFor(() => !get(controller).refreshing);
+    expect(get(controller)).toMatchObject({
+      catalogueReady: false,
+      loading: false,
+      selectedSessionId: 'two',
+      sessionListError: 'still offline',
+    });
+    expect(h.dependencies.fetchAnalysis).not.toHaveBeenCalled();
+    controller.retry();
+    await waitFor(() => !get(controller).refreshing);
+    expect(get(controller)).toMatchObject({
+      catalogueReady: true,
+      selectedSessionId: 'two',
+      sessionListError: '',
+    });
+    expect(vi.mocked(h.dependencies.fetchAnalysis).mock.calls.map(([id]) => id)).toEqual(['two']);
+    controller.dispose();
+  });
+
+  it.each([[], ['one']].map((ids) => ({ ids })))(
+    'reports a missing Home selection after discovery returns $ids',
+    async ({ ids }) => {
+      const initial = sessionList(0n, generationA, ids);
+      const fetchSessions = vi
+        .fn<SessionControllerDependencies['fetchSessions']>()
+        .mockResolvedValueOnce(initial)
+        .mockResolvedValueOnce({ ...initial, status: 'notModified' })
+        .mockResolvedValueOnce(sessionList(1n, generationA, ['one', 'other']));
+      const h = harness({ fetchSessions });
+      const controller = createSessionController({
+        dependencies: h.dependencies,
+        catalogueOnly: true,
+      });
+      controller.start();
+      controller.select('two');
+      await waitFor(() => !get(controller).refreshing);
+      expect(get(controller)).toMatchObject({
+        catalogueReady: true,
+        selectedRemoved: true,
+        loading: false,
+      });
+      h.events()?.onOpen();
+      await waitFor(() => !get(controller).refreshing);
+      expect(get(controller).selectedRemoved).toBe(true);
+      h.events()?.onCatalogue({ generation: generationA, revision: 1n });
+      await waitFor(() => !get(controller).refreshing);
+      expect(fetchSessions).toHaveBeenCalledTimes(3);
+      expect(get(controller)).toMatchObject({ selectedRemoved: true, selectedSessionId: null });
+      expect(h.dependencies.fetchAnalysis).not.toHaveBeenCalled();
+      controller.open('other');
+      await waitFor(() => !get(controller).refreshing);
+      expect(get(controller)).toMatchObject({ selectedRemoved: false, selectedSessionId: 'other' });
+      expect(get(controller).indexed).not.toBeNull();
+      controller.dispose();
+    },
+  );
+
+  it.each([
+    ['gone', 'two'],
+    ['three', 'three'],
+    ['two', 'two'],
+  ])('keeps the selection until discovery verifies history target %s', async (target, expected) => {
+    const h = harness({
+      fetchSessions: async () => sessionList(0n, generationA, ['one', 'two', 'three']),
+    });
+    const controller = createSessionController({
+      dependencies: h.dependencies,
+      catalogueOnly: true,
+    });
+    controller.start();
+    controller.select('two');
+    controller.open('one');
+    controller.open(target);
+    expect(get(controller).selectedSessionId).toBe('two');
+    expect(h.dependencies.fetchAnalysis).not.toHaveBeenCalled();
+    await waitFor(() => !get(controller).refreshing);
+    expect(get(controller).indexed?.analysis.session.id).toBe(expected);
+    expect(vi.mocked(h.dependencies.fetchAnalysis).mock.calls.map(([id]) => id)).toEqual([
+      expected,
+    ]);
+    controller.dispose();
+  });
+
+  it('keeps the last successful Home catalogue usable after a failed refresh', async () => {
+    const h = harness();
+    const controller = createSessionController({
+      dependencies: h.dependencies,
+      catalogueOnly: true,
+    });
+    controller.start();
+    await waitFor(() => !get(controller).refreshing);
+    vi.mocked(h.dependencies.fetchSessions).mockRejectedValueOnce(new Error('offline'));
+    controller.retry();
+    await waitFor(() => !get(controller).refreshing);
+    controller.select('one');
+    await waitFor(() => !get(controller).refreshing);
+    expect(get(controller).indexed).not.toBeNull();
+    expect(get(controller).catalogueWarning).toContain('offline');
+    controller.dispose();
+  });
+
   it('keeps discovery live on Home without accepting a delayed analysis or reopening it', async () => {
     const held = deferred<ReturnType<typeof analysisResult>>();
     const h = harness({ fetchAnalysis: vi.fn(() => held.promise) });

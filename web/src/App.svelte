@@ -261,19 +261,12 @@
     const storedDisplay = readPresentationPreferences().river.display;
     const parsed = parseViewLink(lastReadHash, storedDisplay);
     viewLinkNotice = parsed.notice;
-    if (wasHome || !$sessionController.selectedSessionId)
-      sessionController.open(parsed.state?.session);
+    sessionController.open(parsed.state?.session);
     pendingViewLink =
       parsed.state ??
       ($sessionController.selectedSessionId
         ? defaultView($sessionController.selectedSessionId, storedDisplay)
         : null);
-    if (
-      pendingViewLink &&
-      $sessionController.sessions.some((session) => session.id === pendingViewLink!.session) &&
-      pendingViewLink.session !== $sessionController.selectedSessionId
-    )
-      sessionController.select(pendingViewLink.session);
   }
 
   function queueViewRestore(): void {
@@ -288,7 +281,7 @@
   }
 
   function restoreLinkedView(snapshot: SessionControllerSnapshot): void {
-    if (!pendingViewLink) return;
+    if (!pendingViewLink || !snapshot.catalogueReady) return;
     let requested = pendingViewLink;
     if (!snapshot.sessions.some((session) => session.id === requested.session)) {
       viewLinkNotice =
@@ -520,12 +513,12 @@
     </section>
   {/if}
   {#if atHome}
-    {#if !$sessionController.sessions.length && !$sessionController.loading && !$sessionController.sessionListError}
+    {#if $sessionController.catalogueReady && !$sessionController.sessions.length && !$sessionController.loading}
       <section class="state"><EmptyCatalogue /></section>
     {:else if home}{#key home}<HomePanel {home} open={selectSession} />{/key}{/if}
   {:else if $sessionController.sessionListError}
     <!-- Catalogue errors are shown above on both routes. -->
-  {:else if $sessionController.sessions.length === 0 && !$sessionController.loading}
+  {:else if $sessionController.catalogueReady && $sessionController.sessions.length === 0 && !$sessionController.loading}
     {#if $sessionController.selectedRemoved}
       <section class="state">
         <h2>Selected session is no longer available</h2>

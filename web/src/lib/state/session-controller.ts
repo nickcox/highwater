@@ -11,6 +11,7 @@ import { AnalysisValidationError, indexAnalysis } from '../analysis';
 import type { IndexedAnalysis } from '../types';
 
 export interface SessionControllerSnapshot {
+  catalogueReady: boolean;
   sessions: SessionListItem[];
   selectedSessionId: string | null;
   indexed: IndexedAnalysis | null;
@@ -65,6 +66,7 @@ const DEFAULT_DEPENDENCIES: SessionControllerDependencies = {
 };
 
 const INITIAL_SNAPSHOT: SessionControllerSnapshot = {
+  catalogueReady: false,
   sessions: [],
   selectedSessionId: null,
   indexed: null,
@@ -97,7 +99,6 @@ export function createSessionController(
   let appliedRevision: bigint | null = null;
   let latestObservedRevision: bigint | null = null;
   let listEtag: string | null = null;
-  let listInitialized = false;
   let catalogueOnly = options.catalogueOnly;
   let requestedId = options.initialSessionId;
   let listRequest: { controller: AbortController } | null = null;
@@ -235,7 +236,7 @@ export function createSessionController(
       }
 
       if (result.status === 'notModified') {
-        if (!listInitialized || !listEtag || result.etag !== listEtag) {
+        if (!snapshot.catalogueReady || !listEtag || result.etag !== listEtag) {
           throw new ApiError(
             'Server returned not modified without the matching catalogue',
             304,
@@ -244,9 +245,9 @@ export function createSessionController(
         }
       } else {
         update({
+          catalogueReady: true,
           sessions: result.sessions,
         });
-        listInitialized = true;
       }
       if (generationChanged || availabilityRevision === requestAvailabilityRevision) {
         reportedAvailability = result.availability;
@@ -259,17 +260,16 @@ export function createSessionController(
         sessionListError: '',
         catalogueWarning: '',
       });
-      if (catalogueOnly) {
+      const target = linkTarget(requestedId);
+      requestedId = undefined;
+      // A removed selection is not a request to open the first session.
+      if (catalogueOnly || snapshot.selectedRemoved) {
         update({ loading: false });
       } else if (snapshot.sessions.length === 0) {
-        requestedId = undefined;
         if (snapshot.selectedSessionId !== null) removeSelectedSession();
         update({ loading: false });
-      } else if (snapshot.selectedSessionId === null) {
-        update({ loading: true });
-        const initial = snapshot.sessions.find((session) => session.id === requestedId);
-        requestedId = undefined;
-        select(initial ? initial.id : snapshot.sessions[0].id);
+      } else if (target && snapshot.selectedSessionId !== target.id) {
+        select(target.id);
       } else if (!snapshot.sessions.some((session) => session.id === snapshot.selectedSessionId)) {
         removeSelectedSession();
       } else {
@@ -283,7 +283,7 @@ export function createSessionController(
     } catch (error) {
       if (isDisposed() || controller.signal.aborted || listRequest !== request) return;
       const message = error instanceof Error ? error.message : String(error);
-      if (!listInitialized) {
+      if (!snapshot.catalogueReady) {
         update({ sessionListError: message, loading: false });
       } else {
         update({
@@ -340,15 +340,28 @@ export function createSessionController(
     catalogueOnly = true;
     requestedId = undefined;
     removeSelectedSession();
-    update({ selectedRemoved: false, loading: !listInitialized && !snapshot.sessionListError });
+    update({
+      selectedRemoved: false,
+      loading: !snapshot.catalogueReady && !snapshot.sessionListError,
+    });
+  }
+
+  function linkTarget(sessionId?: string): SessionListItem | undefined {
+    const linked = sessionId && snapshot.sessions.find((session) => session.id === sessionId);
+    // Only an initial link can fall back to the first session. History keeps
+    // the current selection if its target is missing.
+    if (linked) return linked;
+    if (snapshot.selectedSessionId === null && !snapshot.selectedRemoved)
+      return snapshot.sessions[0];
   }
 
   function open(sessionId?: string): void {
     catalogueOnly = false;
-    requestedId = sessionId;
-    if (!listInitialized) return;
-    const target =
-      snapshot.sessions.find((session) => session.id === sessionId) ?? snapshot.sessions[0];
+    if (!snapshot.catalogueReady) {
+      requestedId = sessionId;
+      return;
+    }
+    const target = linkTarget(sessionId);
     if (target && snapshot.selectedSessionId !== target.id) select(target.id);
   }
 
@@ -361,13 +374,18 @@ export function createSessionController(
     if (previousSessionId !== sessionId) {
       options.onSelectionChanged?.({ previousSessionId, selectedSessionId: sessionId });
     }
+    // Home statistics can arrive before discovery. Reconciliation checks that
+    // the selected session still exists before requesting its analysis.
+    if (!snapshot.catalogueReady) {
+      update({ selectedSessionId: sessionId, loading: !snapshot.sessionListError });
+      return;
+    }
     const cached = indexedCache.get(sessionId);
     if (cached) cacheAnalysis(sessionId, cached);
     update({
       selectedSessionId: sessionId,
       indexed: cached?.indexed ?? null,
       loading: cached === undefined,
-      sessionListError: '',
       analysisError: '',
       analysisWarning: '',
       selectedRemoved: false,
