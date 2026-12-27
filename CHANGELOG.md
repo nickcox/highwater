@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Session analysis JSON no longer includes unused churn, addition and removal shares, token totals by age, missing provider usage counts or duplicate reconciliation and token-turn figures. The viewer and `report --json` output are unchanged. Highwater recalculates cached session figures and daily statistics after the upgrade.
+
 ## 1.2.0 – 2026-12-26
 
 - **Home** shows cost, tokens, cost per prompt and cache-read share across sessions. Compare days, weeks or months, group by project, agent, model or provider, and select an interval to see which sessions contributed. You can define your own project groups and copy a link to a view.

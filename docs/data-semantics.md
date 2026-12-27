@@ -149,7 +149,7 @@ Modern OpenCode has no assistant parent links. Highwater estimates turns in stor
 
 Integers in the analysis are limited to `Number.MAX_SAFE_INTEGER`, and invalid required values or counts are rejected before a response is sent. A total that would exceed that limit is `null`, never a partial figure.
 
-Three more version numbers identify cached results inside the server and are not part of the response: the output version (23), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
+Three more version numbers identify cached results inside the server and are not part of the response: the output version (24), the tokenisation profile version (profile IDs start `profile-v1-`) and the payload fingerprint version (1). Each source identifies a session's content differently:
 
 - **Pi and Claude Code** files by their size and modification time. A rewrite that keeps both can go unnoticed, and file system races are not completely ruled out. Claude Code transcripts add the file kind (main session or subagent). A file being appended to is analysed as it was when the read started, and a response read while the file changed has an ETag that is never repeated (see [Reading a file that is being written](architecture.md#reading-a-file-that-is-being-written)).
 - **OpenCode** sessions by their database, native session ID and a digest of their content, read in one committed transaction.
@@ -188,6 +188,8 @@ Analysis output version 19 adds `economics.cacheReadMeasured` to each call. The 
 Analysis output version 22 counts standalone Pi `usage` entries as model calls. The public schema remains at version 1.
 
 Analysis output version 23 excludes repeated Codex usage, marks failed Codex tool calls and excludes bb messages from OpenCode user turns. The public schema remains at version 1.
+
+Analysis output version 24 removes `additionShare`, `removalShare` and `churn` from each call's `tokenAnalysis`. Its `age` still counts items at least 5, 10 and 20 calls old but no longer totals their tokens. The session's `reconciliationComparableCalls`, `reconciliationCompleteCalls`, `calculatedTokenTurns` and `calculatedTokenTurnsCoverage` are no longer duplicated under `tokenAnalysis`. The analysis also omits `tokenAnalysis.callsMissingProviderUsage` and `session.missingProviderUsageCalls`. Reported usage coverage is unchanged. The schema remains at version 1.
 
 Each model call has a `costAssessment`, and the session has a `costSummary` that keeps cost for calls billed per token separate from cost for calls covered by a subscription. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
 
