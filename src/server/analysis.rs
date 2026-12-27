@@ -674,7 +674,12 @@ impl FileIdentity {
 
 /// Local opaque validator: native path bytes are not a portable storage format.
 pub(super) fn etag_for_key(key: &AnalysisCacheKey) -> String {
+    etag_with_prices(key, crate::pricing::embedded_digest())
+}
+
+fn etag_with_prices(key: &AnalysisCacheKey, prices: blake3::Hash) -> String {
     let mut hasher = blake3::Hasher::new();
+    hasher.update(prices.as_bytes());
     let (tokenization, schema, output, compact) = match key {
         AnalysisCacheKey::File(key) => {
             hasher.update(b"file");

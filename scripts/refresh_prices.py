@@ -7,7 +7,6 @@ import json
 import os
 from pathlib import Path
 import re
-import shutil
 import subprocess
 import tarfile
 import tempfile
@@ -19,59 +18,13 @@ ROOT = prices.REPOSITORY
 DATA = 'data/prices/'
 TABLE = DATA + 'prices.json'
 IMPORTED = DATA + 'amendments/imported-model-prices.toml'
-VERSION = 'src/analysis/mod.rs'
-PARITY = 'src/analysis/parity.rs'
-CONTRACT = 'web/tests/contract/backend.test.ts'
-FIXTURES = ('copilot-economics', 'failed-tool', 'failed-usage', 'system-context')
-OUTPUTS = (TABLE, IMPORTED, DATA + 'README.md', VERSION, PARITY, CONTRACT,
-           *(f'fixtures/analysis/{name}.json' for name in FIXTURES))
+OUTPUTS = (TABLE, IMPORTED, DATA + 'README.md')
 
 
-def replace(path, pattern, value, expected=None):
+def replace(path, pattern, value):
     text = path.read_text()
     match, = re.finditer(pattern, text, re.MULTILINE)
-    require(expected is None or match[1] == expected)
     path.write_text(text[:match.start(1)] + value + text[match.end(1):])
-
-
-def generate(project, work, report):
-    report['step'] = 'checking build prerequisites'
-    for command in ('cargo', 'bash', 'npm'):
-        require(shutil.which(command), f'{command} not found on PATH')
-    require((ROOT / 'web/node_modules').is_dir(), 'missing web dependencies: run scripts/npm-install.sh web')
-    report['step'] = 'updating the pinned analysis version'
-    version = r'^pub\(crate\) const ANALYSIS_OUTPUT_VERSION: u32 = ([0-9]+);$'
-    old = re.search(version, (project / VERSION).read_text(), re.MULTILINE)[1]
-    new = str(int(old) + 1)
-    replace(project / VERSION, version, new)
-    replace(project / CONTRACT, r'^    expect\(manifest.outputVersion\).toBe\(([0-9]+)\);$', new, old)
-    report['outputVersion'] = int(new)
-    export = work / 'export'
-    export.mkdir()
-    digest = work / 'digest'
-    env = dict(os.environ, CARGO_NET_OFFLINE='true', CARGO_TARGET_DIR=str(ROOT / 'target/price-cargo'),
-               HIGHWATER_CONTRACT_DIR=str(export), HIGHWATER_DIGEST_FILE=str(digest), TMPDIR=str(work))
-
-    def test(name, *args):
-        report['step'] = 'cargo test --locked ' + name
-        result = subprocess.run(['cargo', 'test', '--locked', name, '--', *args], cwd=project,
-                                env=env, check=True, capture_output=True)
-        require(re.search(rb'test result: ok\. [1-9][0-9]* passed;', result.stdout), 'no matching tests ran')
-
-    test('analysis::parity::export_fixture_digest', '--exact', '--ignored')
-    value = digest.read_text()
-    require(re.fullmatch('[a-f0-9]{64}', value))
-    replace(project / PARITY, r'^        "([a-f0-9]{64})"$', value)
-    test('analysis::parity::fixture_outputs_match_pinned_digest', '--exact')
-    test('pricing::')
-    test('analysis::contract::export_live_contract', '--exact')
-    require(json.loads((export / 'manifest.json').read_bytes())['outputVersion'] == int(new))
-    for name in FIXTURES:
-        shutil.copyfile(export / f'fixture-{name}-auto.json', project / f'fixtures/analysis/{name}.json')
-    report['step'] = 'scripts/check-contract.sh'
-    (project / 'web/node_modules').symlink_to(ROOT / 'web/node_modules', target_is_directory=True)
-    subprocess.run(['bash', 'scripts/check-contract.sh'], cwd=project, env=env,
-                   check=True, capture_output=True)
 
 
 def stage(args, project, work, report):
@@ -102,7 +55,6 @@ def stage(args, project, work, report):
     (project / TABLE).write_text(prices.serialize(table))
     pins = f"models.dev `{args.models_dev_sha[:12]}` and model-prices `{args.model_prices_sha[:12]}`."
     replace(project / DATA / 'README.md', r'^Embedded inputs: (models.dev `[0-9a-f]{12}` and model-prices `[0-9a-f]{12}`\.)$', pins)
-    generate(project, work, report)
 
 
 def publish(path, content):
@@ -170,7 +122,7 @@ def failure_reason(error):
     if isinstance(error, OverflowError):
         return 'price or date outside the supported range'
     if isinstance(error, subprocess.CalledProcessError):
-        return f'command exited with status {error.returncode}; check prerequisites and rerun the named check'
+        return f'Git exited with status {error.returncode}; check the local repositories and commit IDs'
     if isinstance(error, OSError):
         return 'file or command unavailable: check dependencies, permissions and disk space'
     if isinstance(error, (prices.PriceDataError, ValueError, KeyError, TypeError, AttributeError)):
@@ -195,7 +147,7 @@ def run(args=None):
             work = Path(directory)
             project = work / 'project'
             report['step'] = 'reading committed base'
-            with tarfile.open(fileobj=io.BytesIO(git(ROOT, 'archive', base))) as archive:
+            with tarfile.open(fileobj=io.BytesIO(git(ROOT, 'archive', base, DATA))) as archive:
                 archive.extractall(project, filter='data')
             original = {name: (project / name).read_bytes() for name in OUTPUTS}
             stage(args, project, work, report)
@@ -227,11 +179,15 @@ def arguments():
     return parser.parse_args()
 
 
-if __name__ == '__main__':
+def isolate_git():
     # Do not inherit Git overrides, alternates, external diffs or user configuration.
     for key in list(os.environ):
         if key.startswith('GIT_'):
             del os.environ[key]
     os.environ.update(GIT_CONFIG_NOSYSTEM='1', GIT_CONFIG_GLOBAL=os.devnull,
                       GIT_NO_REPLACE_OBJECTS='1', GIT_ALLOW_PROTOCOL='', GIT_TERMINAL_PROMPT='0')
+
+
+if __name__ == '__main__':
+    isolate_git()
     raise SystemExit(run())

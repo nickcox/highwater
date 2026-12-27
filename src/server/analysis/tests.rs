@@ -802,6 +802,10 @@ fn typed_key_equality_and_encoding_cover_every_input() {
     for (index, key) in keys.iter().enumerate() {
         assert_eq!(key, &key.clone());
         assert_eq!(etag_for_key(key), etag_for_key(&key.clone()));
+        assert_ne!(
+            etag_for_key(key),
+            super::etag_with_prices(key, blake3::hash(b"old prices"))
+        );
         for other in &keys[index + 1..] {
             assert_ne!(key, other);
             assert_ne!(etag_for_key(key), etag_for_key(other));

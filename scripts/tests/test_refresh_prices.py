@@ -1,4 +1,4 @@
-"""Offline price refresh tests. The integration cases stub only the Rust/TS build."""
+"""Offline price refresh tests."""
 
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
@@ -133,10 +133,6 @@ class Changes(unittest.TestCase):
                 check_model({'schema': 2, 'cost': {'multipliers': [
                     {'when': {'date': {'gt': '2025-01-01'}}, 'factor': factor}]}}, b'')
 
-    def test_missing_prerequisite_names_command(self):
-        with patch.object(refresh.shutil, 'which', return_value=None), self.assertRaisesRegex(ValueError, 'cargo'):
-            refresh.generate(None, None, {})
-
     def test_summary_is_bounded_plain_text(self):
         hostile = '@team\n::warning::<script>[link](url)\x1b' * 200
         diff = compare(effective(table()), effective(table(2)))
@@ -191,7 +187,6 @@ class Refresh(unittest.TestCase):
         self.args = SimpleNamespace(models_dev=models, models_dev_sha=commit(models),
                                     model_prices=source, model_prices_sha=commit(source), apply=True)
         self.enterContext(patch.object(refresh, 'ROOT', self.root))
-        self.generate = self.enterContext(patch.object(refresh, 'generate'))
         self.enterContext(redirect_stdout(StringIO()))
 
     def invoke(self, status):
@@ -241,7 +236,6 @@ class Refresh(unittest.TestCase):
             self.assertEqual(result['effectiveSha256'], result['baseEffectiveSha256'])
             self.assertFalse(result['changes']['rates'])
             self.assertEqual(initial, self.snapshot())
-        self.generate.assert_not_called()
 
     def assert_blocked(self, reason, model=None):
         initial = self.snapshot()
@@ -250,7 +244,6 @@ class Refresh(unittest.TestCase):
         for ext in ('json', 'md'):
             (target / f'price-refresh.{ext}').write_text('stale success')
         self.args.apply = True
-        self.generate.reset_mock()
         result = self.invoke('failed')
         self.assertIn(reason, result['reason'])
         if model:
@@ -260,7 +253,6 @@ class Refresh(unittest.TestCase):
         self.assertNotIn('stale success', summary)
         self.assertIn(result['reason'], summary)
         self.assertEqual(initial, self.snapshot())
-        self.generate.assert_not_called()
         return summary
 
     def test_resolved_schema_and_parent_changes(self):
@@ -392,13 +384,10 @@ class Refresh(unittest.TestCase):
     def test_validation_failure_does_not_log_subprocess_output(self):
         initial = self.snapshot()
 
-        def fail(project, work, report):
-            report['step'] = 'scripts/check-contract.sh'
-            raise subprocess.CalledProcessError(1, ['bad', '@team'], stderr=b'::error::secret')
-
-        self.generate.side_effect = fail
-        result = self.invoke('failed')
-        self.assertEqual(result['error'], 'scripts/check-contract.sh')
+        error = subprocess.CalledProcessError(1, ['bad', '@team'], stderr=b'::error::secret')
+        with patch.object(refresh, 'pinned', side_effect=error):
+            result = self.invoke('failed')
+        self.assertEqual(result['error'], 'checking model-prices history and corrections')
         self.assertIn('status 1', result['reason'])
         self.assertNotIn('secret', json.dumps(result))
         self.assertNotIn('@team', json.dumps(result))
@@ -411,7 +400,6 @@ class Refresh(unittest.TestCase):
             self.args.apply = False
             result = self.invoke(status)
             self.assertEqual(result['losses'], count - 1)
-        self.generate.assert_called_once()
 
     def test_bad_revision_missing_history_and_unsafe_input(self):
         initial = self.snapshot()
@@ -429,17 +417,11 @@ class Refresh(unittest.TestCase):
         (self.args.model_prices / '.git/shallow').write_text(self.args.model_prices_sha)
         self.invoke('failed')
         self.assertEqual(initial, self.snapshot())
-        self.generate.assert_not_called()
 
-    def test_generation_failure_and_protected_edits(self):
-        initial = self.snapshot()
-        self.generate.side_effect = RuntimeError('::warning::@team')
-        self.invoke('failed')
-        self.assertEqual(initial, self.snapshot())
-        self.generate.side_effect = None
-        path = self.root / refresh.PARITY
+    def test_protected_edits(self):
+        path = self.root / refresh.IMPORTED
         path.write_text('edited')
-        self.assertIn(refresh.PARITY, self.invoke('failed')['reason'])
+        self.assertIn(refresh.IMPORTED, self.invoke('failed')['reason'])
         self.assertEqual(path.read_text(), 'edited')
         path.unlink()
         path.symlink_to(self.model)

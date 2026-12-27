@@ -45,7 +45,7 @@ use validate::{validate_normalized_session, ValidatedSession};
 pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
-// Bump this when serialized analysis output can change without a schema change.
+// Bump for output changes without a schema change. ETags track embedded prices separately.
 pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 23;
 
 #[derive(Debug, Clone, Copy)]

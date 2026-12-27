@@ -48,13 +48,13 @@ An initial symlink inherits the target's history, including amendments, for call
 
 Embedded inputs: models.dev `0ace32995e9e` and model-prices `dd82c7704edb`.
 
-Use a trusted checkout at the clean base commit, not a previous refresh branch. Prepare the [development dependencies](../../docs/development.md#requirements), including cached locked Rust dependencies and `scripts/npm-install.sh web`, before going offline. Use Python 3.12 or newer. Supply ordinary full SHA-1 clones with `.git` directories (no checkout needed), and independently record the full commit IDs from models.dev `dev` and model-prices. Neither clone's HEAD, configuration nor working files select the data. The command copies Git objects, checks their integrity and reads the pinned histories without fetching, running upstream code or using a local price catalogue.
+Use a clean checkout with Git and Python 3.12 or newer. Supply full clones of both price histories and the exact commits to compare.
 
 ```sh
 python3 scripts/refresh_prices.py --models-dev ../models.dev --models-dev-sha 0ace32995e9ef016522bb02f5d7dd1b4b3b6232f --model-prices ../model-prices --model-prices-sha dd82c7704edb75210589d3102e387b33d3ca60eb
 ```
 
-This previews against committed HEAD without changing tracked files. Add `--apply` to generate, validate and then replace only the snapshot, imported amendments, these pins, analysis output version, contract version, parity digest and four browser fixtures. The version is always HEAD's version plus one. Repeating the same apply accepts an identical result, not partially edited or staged output. Run one refresh at a time without concurrent edits. Ordinary write failures roll back; after interruption check `git diff` before retrying. Nothing commits or publishes.
+The script compares against committed HEAD. With `--apply` it updates only `prices.json`, `amendments/imported-model-prices.toml` and the recorded revisions in this README. Repeating the same apply accepts an identical result, not partially edited or staged output. Run one refresh at a time without concurrent edits. Ordinary write failures roll back; after interruption check `git diff` before retrying. Nothing commits or publishes.
 
 Review `target/price-refresh.md` and `target/price-refresh.json`. Require exit code zero and status `preview`, `applied` or `unchanged` for the expected base and both source SHAs. Treat JSON strings as data, not as Markdown or commands. Reproduce by running on that base with those SHAs. `effectiveSha256` identifies the candidate's rates, coverage, lab links and ordered billing rules. Equivalent adjacent periods, source dates, commits, notes and citations do not trigger a refresh. Compare this identity for pending updates on the same base, not the raw file hashes.
 
@@ -63,7 +63,7 @@ The report counts changes to the rates Highwater uses, not changes to raw price 
 - `changes.rates` lists existing IDs with different effective prices, free classifications or coverage, including temporary gaps. Starts are inclusive UTC, ends exclusive and null endpoints unbounded. Check cache and tier changes as well as input and output. A change of at least 25% of the old rate, including a move to or from zero, warrants review. `significant` uses the effective rate above each prompt threshold (`-1` means the base rate).
 - Inspect added and removed IDs, lost and gained coverage, removed or retargeted lab links and billing changes. More than 25 distinct IDs losing rates in **any** interval blocks apply. There is no override. Existing dangling links are tolerated only in the baseline.
 - `diagnostics` includes historical unsupported time conditions. The summary groups identical rules and shows rare examples first so recurring peak hours and conditional prices do not obscure other rules. Three known unreadable historical blobs retain their existing gaps. New parse failures stop the refresh.
-- A failed run reports the failing step and a reason. Malformed pricing rules, invalid boundaries and out-of-range scaled rates block a refresh, unlike valid unsupported schedules. For a model validation error, inspect the named model at the reported commit (unsafe characters in the ID are replaced with `?`). For a failed command, verify dependencies and rerun the named check in a trusted checkout. The report deliberately omits subprocess output. Correct the inputs or importer and retry. Do not publish a failed or incomplete run. Review the tracked diff, especially any fixture changes beyond price metadata. The command runs pricing, parity and live contract checks for changed data. Rerun `python3 -m unittest discover -s scripts/tests` and `scripts/check.sh --full` on the applied result before publishing. CI must run the normal project checks, not rely on the report alone.
+- A failed run reports the failing step and a reason. Malformed pricing rules, invalid boundaries and out-of-range scaled rates block a refresh, unlike valid unsupported schedules. For a model validation error, inspect the named model at the reported commit (unsafe characters in the ID are replaced with `?`). If Git fails, check that both clones have full histories and contain the requested commits. The report deliberately omits subprocess output. Correct the inputs or importer and retry. Do not publish a failed or incomplete run. Review the tracked diff and run `scripts/check.sh --full` before merging. The contract tests ignore the price revision when comparing fixtures but fail if a fixture's cost changes. Investigate any such change before updating expected costs.
 
 ### Lower-level importer commands
 
@@ -75,7 +75,7 @@ For manual investigation with trusted, checked-out inputs:
    python3 -m unittest discover -s scripts/tests
    ```
 
-These commands do not regenerate the analysis fixtures or version. `prices.json` records the models.dev commit in `modelsDev.commit` and the model-prices commit in `amendmentsImportedFrom.commit`.
+`prices.json` records the models.dev commit in `modelsDev.commit` and the model-prices commit in `amendmentsImportedFrom.commit`.
 
 Start with the committed `prices.json` unchanged. Before writing, `build` compares the new table with the existing file and reports IDs that lose a price for any period, grouped by provider and source commit where available. This includes temporary gaps and IDs missing from the new table. If more than 25 provider/model IDs lose a price, `build` fails without writing. Review the reported losses and use `--allow-price-loss` only if they are expected.
 

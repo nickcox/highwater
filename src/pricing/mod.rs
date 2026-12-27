@@ -19,7 +19,8 @@ use crate::domain::{Harness, ReportedUsage};
 const EMBEDDED: &str = include_str!("../../data/prices/prices.json");
 
 pub(crate) fn embedded_digest() -> blake3::Hash {
-    blake3::hash(EMBEDDED.as_bytes())
+    static DIGEST: OnceLock<blake3::Hash> = OnceLock::new();
+    *DIGEST.get_or_init(|| blake3::hash(EMBEDDED.as_bytes()))
 }
 
 /// The generated table is checked by tests. A parse failure is a build defect.

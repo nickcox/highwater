@@ -257,11 +257,6 @@ describe('live production Rust -> indexAnalysis contract', () => {
   });
   it('indexes Copilot Responses three-bucket economics without inventing missing writes', () => {
     const a = output('fixture-copilot-economics-auto');
-    expect(
-      JSON.parse(
-        readFileSync(join(process.cwd(), '../fixtures/analysis/copilot-economics.json'), 'utf8'),
-      ),
-    ).toEqual(rawOutput('fixture-copilot-economics-auto'));
     const indexed = indexTestAnalysis(a);
     expect(indexed.analysis.modelCalls[1].economics).toMatchObject({
       policyId: 'github-copilot-responses-cache-v1',
@@ -317,19 +312,26 @@ describe('live production Rust -> indexAnalysis contract', () => {
     expect(raw.turns![0].summary).not.toHaveProperty('mostRunTools');
     expect(raw.turns![0].summary).not.toHaveProperty('toolCalls');
     expect(raw.turns![0].summary).not.toHaveProperty('failedToolCalls');
-    const captured = JSON.parse(
-      readFileSync(join(process.cwd(), '../fixtures/analysis/failed-tool.json'), 'utf8'),
-    );
-    expect(captured).toEqual(raw);
     expect(raw.modelCalls.some((call) => call.toolCallsAfter.some((tool) => tool.failed))).toBe(
       true,
     );
   });
-  it('keeps the browser system-context fixture equal to the production Rust response', () => {
-    const captured = JSON.parse(
-      readFileSync(join(process.cwd(), '../fixtures/analysis/system-context.json'), 'utf8'),
-    );
-    expect(captured).toEqual(rawOutput('fixture-system-context-auto'));
+  it.each(['copilot-economics', 'failed-tool', 'failed-usage', 'system-context'])(
+    'matches the %s fixture apart from the price data revision',
+    (name) => {
+      const withoutRevision = (value: unknown) =>
+        JSON.parse(JSON.stringify(value, (key, item) => (key === 'priceData' ? undefined : item)));
+      const captured = JSON.parse(readFileSync(`../fixtures/analysis/${name}.json`, 'utf8'));
+      expect(withoutRevision(rawOutput(`fixture-${name}-auto`))).toEqual(withoutRevision(captured));
+    },
+  );
+  it('reports the embedded price revisions', () => {
+    const prices = JSON.parse(readFileSync('../data/prices/prices.json', 'utf8'));
+    expect(rawOutput('fixture-simple-auto').session.costSummary.priceData).toEqual({
+      modelsDevCommit: prices.modelsDev.commit,
+      modelsDevCommittedAt: prices.modelsDev.committedAt,
+      amendmentsImportedFrom: prices.amendmentsImportedFrom.commit,
+    });
   });
   it.each(manifest.cases)('accepts and indexes $name without repairs', ({ name }) => {
     const analysis = output(name);

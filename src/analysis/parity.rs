@@ -66,15 +66,8 @@ fn transitions_borrow_shared_ids_in_context_order() {
 fn fixture_outputs_match_pinned_digest() {
     assert_eq!(
         fixture_digest(),
-        "cf53a548714c34d40e0fcbbce4b553f41ae0fb0555f8ae78ae7afd24c70982c7"
+        "eb7e18863b93358527bbb8850f56599250e1bc4e9aea5fdbe5d0d52d4330e803"
     );
-}
-
-#[test]
-#[ignore = "only run by scripts/refresh_prices.py in a staged project"]
-fn export_fixture_digest() {
-    let path = std::env::var_os("HIGHWATER_DIGEST_FILE").expect("digest destination");
-    std::fs::write(path, fixture_digest()).expect("export parity digest");
 }
 
 fn fixture_digest() -> String {
@@ -181,7 +174,18 @@ fn fixture_digest() -> String {
                 strip(&timed),
                 "timing changed non-timing fields: {fixture}"
             );
-            let json = serde_json::to_string(&output).expect("JSON");
+            let mut value = serde_json::to_value(&output).expect("JSON");
+            value["session"]["costSummary"]
+                .as_object_mut()
+                .unwrap()
+                .remove("priceData");
+            for turn in value["turns"].as_array_mut().expect("turns") {
+                turn["summary"]["costSummary"]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("priceData");
+            }
+            let json = value.to_string();
             digest.update(&(json.len() as u64).to_le_bytes());
             digest.update(json.as_bytes());
         }
