@@ -1,4 +1,7 @@
-use std::time::{Duration, Instant};
+use std::time::Duration;
+use tokio::time::Instant;
+
+pub(super) const FALLBACK_INTERVAL: Duration = Duration::from_secs(4);
 
 pub(crate) const DEBOUNCE_QUIET: Duration = Duration::from_millis(200);
 pub(crate) const DEBOUNCE_MAX: Duration = Duration::from_secs(1);
@@ -19,6 +22,7 @@ pub(crate) enum FailureDisposition {
 /// in the coordinator; this type only composes deadlines and transitions.
 #[derive(Debug)]
 pub(crate) struct ScanScheduler {
+    fallback: Option<Instant>,
     pending_work: bool,
     quiet_deadline: Option<Instant>,
     maximum_deadline: Option<Instant>,
@@ -34,6 +38,7 @@ pub(crate) struct ScanScheduler {
 impl ScanScheduler {
     pub(crate) fn new(watcher_healthy: bool) -> Self {
         Self {
+            fallback: None,
             pending_work: false,
             quiet_deadline: None,
             maximum_deadline: None,
@@ -44,6 +49,22 @@ impl ScanScheduler {
             watcher_healthy,
             degraded: !watcher_healthy,
             shutdown: false,
+        }
+    }
+
+    pub(super) fn enable_fallback(&mut self, installed: Instant) {
+        self.fallback = Some(installed + FALLBACK_INTERVAL);
+    }
+
+    pub(super) fn refresh_due(&self, now: Instant) -> bool {
+        !self.shutdown && !self.degraded && self.fallback.is_some_and(|due| now >= due)
+    }
+
+    pub(super) fn worker_deadline(&self, active: bool, subscribed: bool) -> Option<Instant> {
+        if subscribed && !active && !self.pending_work && !self.shutdown && !self.degraded {
+            self.fallback
+        } else {
+            self.next_deadline()
         }
     }
 
@@ -157,6 +178,9 @@ impl ScanScheduler {
     }
 
     pub(crate) fn scan_succeeded(&mut self, changed: bool) -> bool {
+        if self.fallback.is_some() {
+            self.enable_fallback(Instant::now());
+        }
         let was_degraded = self.degraded;
         self.retry_index = 0;
         self.retry_deadline = None;
@@ -201,6 +225,39 @@ impl ScanScheduler {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test(start_paused = true)]
+    async fn fallback_needs_idle_demand_and_counts_from_installation() {
+        let start = Instant::now();
+        let mut scheduler = ScanScheduler::new(true);
+        assert_eq!(scheduler.worker_deadline(false, true), None);
+        assert!(!scheduler.refresh_due(start + FALLBACK_INTERVAL));
+        scheduler.enable_fallback(start);
+        assert_eq!(scheduler.worker_deadline(false, false), None);
+        assert_eq!(
+            scheduler.worker_deadline(false, true),
+            Some(start + FALLBACK_INTERVAL)
+        );
+        tokio::time::advance(Duration::from_secs(1)).await;
+        scheduler.hint(Instant::now());
+        assert_eq!(
+            scheduler.worker_deadline(false, true),
+            Some(Instant::now() + DEBOUNCE_QUIET)
+        );
+        tokio::time::advance(DEBOUNCE_QUIET).await;
+        scheduler.timer(Instant::now());
+        assert!(scheduler.try_start(Instant::now(), false));
+        assert_eq!(scheduler.worker_deadline(true, true), None);
+        tokio::time::advance(FALLBACK_INTERVAL).await;
+        assert!(scheduler.refresh_due(Instant::now()));
+        scheduler.scan_succeeded(false);
+        let due = Instant::now() + FALLBACK_INTERVAL;
+        assert!(!scheduler.refresh_due(due - Duration::from_nanos(1)));
+        assert!(scheduler.refresh_due(due));
+        scheduler.shutdown();
+        assert!(!scheduler.refresh_due(due));
+        assert_eq!(scheduler.worker_deadline(false, true), None);
+    }
 
     fn at(milliseconds: u64) -> Instant {
         Instant::now() + Duration::from_millis(milliseconds)

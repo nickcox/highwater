@@ -209,7 +209,10 @@ fn app_state(entries: Vec<SessionFile>, service: Arc<AnalysisService>) -> AppSta
         catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),
         live_state,
         shutdown,
-        coordinator: Arc::new(ScanCoordinator { controls }),
+        coordinator: Arc::new(ScanCoordinator {
+            controls,
+            fallback: None,
+        }),
         config: config(),
         analysis: service,
     }
@@ -466,7 +469,10 @@ async fn background_prompts_survive_commits_and_fill_new_sessions() {
         catalog: Arc::clone(&catalog),
         live_state: live.clone(),
         shutdown: shutdown.clone(),
-        coordinator: Arc::new(ScanCoordinator { controls }),
+        coordinator: Arc::new(ScanCoordinator {
+            controls,
+            fallback: None,
+        }),
         config: config(),
         analysis: Arc::new(AnalysisService::new(Arc::new(execute_analysis))),
     });
@@ -1195,6 +1201,7 @@ async fn transient_database_health_recovers_and_lost_watchers_still_refresh() {
     let worker_scanner = Arc::clone(&scanner);
     let worker = tokio::spawn(scan_worker(
         ScanWorkerContext {
+            fallback: None,
             root: PathBuf::new(),
             catalog: Arc::clone(&catalog),
             live_state: live_state.clone(),

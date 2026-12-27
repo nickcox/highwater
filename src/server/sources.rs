@@ -844,6 +844,17 @@ impl MixedScanner {
             .then(operation)
     }
 
+    #[cfg(test)]
+    pub(super) fn pi_listing_reads(&self) -> usize {
+        self.state
+            .lock()
+            .unwrap()
+            .pi
+            .iter()
+            .map(|source| source.listings.reads)
+            .sum()
+    }
+
     /// The scanner mutex never crosses an await because source reads run on a blocking worker.
     pub fn scan(&self, cancelled: Arc<AtomicBool>) -> Result<Vec<SessionFile>, ScanError> {
         let mut state = self

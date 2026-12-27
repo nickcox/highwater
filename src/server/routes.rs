@@ -5,7 +5,7 @@ use super::{
     events::{self, LiveAvailability},
     prompt_index,
     sources::{SearchLocation, SOURCES_HELP_URL},
-    AppState, SessionFile, DEGRADED_SCAN_DEADLINE,
+    AppState, SessionFile,
 };
 use axum::{
     extract::{Path, Query, State},
@@ -81,12 +81,10 @@ async fn search_sessions(
 }
 
 async fn sessions(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, AppError> {
-    if state.live_state.borrow().availability == LiveAvailability::Degraded {
-        tokio::time::timeout(DEGRADED_SCAN_DEADLINE, state.coordinator.ensure_fresh())
-            .await
-            .map_err(|_| AppError::CatalogRefreshUnavailable)?
-            .map_err(|_| AppError::CatalogRefreshUnavailable)?;
-    }
+    state
+        .refresh_catalogue()
+        .await
+        .map_err(|_| AppError::CatalogRefreshUnavailable)?;
     let snapshot = state.catalog.snapshot()?;
     let availability = state.live_state.borrow().availability;
     let response = list_response(&snapshot, &state.projects, availability, &headers)?;

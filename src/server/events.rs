@@ -40,6 +40,9 @@ pub(crate) async fn handler(
     // between these two operations can be marked as already observed and
     // never reach this client.
     let mut receiver = state.live_state.subscribe();
+    if let Some(signals) = &state.coordinator.fallback {
+        signals.wake.notify_one();
+    }
     let initial = receiver.borrow_and_update().clone();
     let mut shutdown = state.shutdown.subscribe();
     let shutdown_closed = *shutdown.borrow_and_update();

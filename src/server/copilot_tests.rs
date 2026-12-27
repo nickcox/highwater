@@ -156,7 +156,10 @@ async fn a_session_has_matching_catalogue_and_analysis_costs() {
         catalog: Arc::clone(&catalog),
         live_state: live_state.clone(),
         shutdown: shutdown.clone(),
-        coordinator: Arc::new(ScanCoordinator { controls }),
+        coordinator: Arc::new(ScanCoordinator {
+            controls,
+            fallback: None,
+        }),
         config: AnalysisConfig {
             tokenization: TokenizationPolicy::Heuristic,
             perf_diagnostics: false,

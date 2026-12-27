@@ -14,6 +14,8 @@
 
 - Highwater detects session folders created after startup and picks up changes to VS Code traces and OpenCode sessions more reliably.
 
+- On macOS, the viewer and bb now check for session changes even when file notifications arrive late.
+
 - In the River, you can select adjacent compactions separately. Their markers stay aligned as you zoom or resize the window.
 
 - In **Cache & cost**, **Zoom to these calls** ignores compactions after the last call. The button is disabled if those are the only events in the group.

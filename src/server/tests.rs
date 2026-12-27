@@ -1,3 +1,4 @@
+mod fallback;
 use super::*;
 use crate::{analysis::analyze, api::Analysis, domain::SourceError, pi};
 use futures_util::StreamExt;
@@ -329,7 +330,10 @@ pub(super) fn test_state_with_executor(
         catalog,
         live_state,
         shutdown,
-        coordinator: Arc::new(ScanCoordinator { controls }),
+        coordinator: Arc::new(ScanCoordinator {
+            controls,
+            fallback: None,
+        }),
         config,
         analysis: Arc::new(AnalysisService::with_state(
             analysis_cache,
@@ -383,6 +387,14 @@ struct ScanHarness {
 }
 
 fn scan_harness(scanner: Arc<ScanOperation>) -> ScanHarness {
+    worker_harness(scanner, Arc::default(), None)
+}
+
+fn worker_harness(
+    scanner: Arc<ScanOperation>,
+    signals: Arc<watcher::WatchSignals>,
+    fallback: Option<Instant>,
+) -> ScanHarness {
     let generation = "0123456789abcdef0123456789abcdef".to_owned();
     let catalog = Arc::new(SessionCatalog::new(generation.clone(), Vec::new(), true));
     let (live_state, _live_receiver) = watch::channel(LiveState {
@@ -391,12 +403,12 @@ fn scan_harness(scanner: Arc<ScanOperation>) -> ScanHarness {
         availability: LiveAvailability::Active,
     });
     let (shutdown, shutdown_receiver) = watch::channel(false);
-    let signals = Arc::new(watcher::WatchSignals::default());
     let (hints, hint_receiver) = mpsc::channel(32);
     let (controls, control_receiver) = mpsc::channel(32);
     let diagnostics = Arc::new(Diagnostics::default());
     let worker = tokio::spawn(scan_worker(
         ScanWorkerContext {
+            fallback,
             root: PathBuf::from("."),
             catalog: Arc::clone(&catalog),
             live_state: live_state.clone(),
@@ -546,15 +558,16 @@ async fn successful_scans_stay_degraded_until_a_watcher_starts() {
     let harness = scan_harness(Arc::new(|_, _| Ok(Vec::new())));
     let coordinator = ScanCoordinator {
         controls: harness.controls.clone(),
+        fallback: None,
     };
     harness.signals.no_watchers.store(true, Ordering::Release);
-    coordinator.ensure_fresh().await.unwrap();
+    coordinator.refresh(ScanControl::EnsureFresh).await.unwrap();
     assert_eq!(
         harness.live_state.borrow().availability,
         LiveAvailability::Degraded
     );
     harness.signals.no_watchers.store(false, Ordering::Release);
-    coordinator.ensure_fresh().await.unwrap();
+    coordinator.refresh(ScanControl::EnsureFresh).await.unwrap();
     assert_eq!(
         harness.live_state.borrow().availability,
         LiveAvailability::Active
@@ -728,7 +741,10 @@ async fn injected_watcher_failure_keeps_degraded_http_usable() {
         availability: LiveAvailability::Degraded,
     });
     let (controls, mut requests) = mpsc::channel(1);
-    state.coordinator = Arc::new(ScanCoordinator { controls });
+    state.coordinator = Arc::new(ScanCoordinator {
+        controls,
+        fallback: None,
+    });
     let responder = tokio::spawn(async move {
         if let Some(ScanControl::EnsureFresh(waiter)) = requests.recv().await {
             let _ = waiter.send(Ok(()));

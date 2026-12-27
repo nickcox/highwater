@@ -6,10 +6,9 @@ mod tests;
 
 use super::{
     catalog::CatalogSnapshot,
-    events::LiveAvailability,
     projects, prompt_index,
     totals::{self, StatisticsError},
-    AppState, SessionFile, DEGRADED_SCAN_DEADLINE,
+    AppState, SessionFile,
 };
 use crate::{
     domain::Harness,
@@ -170,12 +169,7 @@ async fn serve(
         }
     })?;
     request.validate()?;
-    if state.live_state.borrow().availability == LiveAvailability::Degraded {
-        tokio::time::timeout(DEGRADED_SCAN_DEADLINE, state.coordinator.ensure_fresh())
-            .await
-            .map_err(|_| "unavailable")?
-            .map_err(|_| "unavailable")?;
-    }
+    state.refresh_catalogue().await.map_err(|_| "unavailable")?;
     // Queue before taking the snapshot so waiting tabs don't retain old publications.
     static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let permit = SLOTS.acquire().await.map_err(|_| "unavailable")?;

@@ -63,6 +63,8 @@ Search, last-changed and cost filters affect only the list. Search checks catalo
 
 When sessions change, Home keeps your page in the session list, expanded child lists and chart. If a page disappears, its list returns to the first page. A chart showing the latest intervals keeps following them.
 
+On macOS, file notifications can arrive late. If you use file sources without OpenCode, Highwater also checks for changes four seconds after the last scan while the viewer is connected. This uses some CPU even in a background tab. Home and session list requests, including those from bb, can also start an overdue check. A slow scan can take longer, so you may not see the change until a later refresh.
+
 If Home loses its connection, it keeps the figures and rows that still match your view and warns that they may be out of date. If you change the search, sort, list filters or page, the rows disappear until Home can load the new list. Choose **Retry** or wait for the next automatic check. If sessions change several times during a refresh, Home keeps the last matching results and tries again on the next check. Home clears those figures if the server restarts or says it cannot provide them.
 
 Home shows **Reading sessions** while it waits for the first results. You can use the list before Highwater finishes reading every session. Rows and their order can change as more results arrive.

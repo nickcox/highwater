@@ -64,11 +64,12 @@ use std::{
         atomic::{AtomicBool, AtomicU64, Ordering},
         Arc,
     },
-    time::{Duration, Instant},
+    time::Duration,
 };
 use tokio::{
     sync::{mpsc, oneshot, watch},
     task::JoinHandle,
+    time::Instant,
 };
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -190,18 +191,44 @@ struct Diagnostics {
 #[derive(Debug)]
 struct ScanCoordinator {
     controls: mpsc::Sender<ScanControl>,
+    fallback: Option<Arc<watcher::WatchSignals>>,
 }
 
+type ScanWaiter = oneshot::Sender<Result<(), String>>;
+
 enum ScanControl {
-    EnsureFresh(oneshot::Sender<Result<(), String>>),
+    EnsureFresh(ScanWaiter),
+    RefreshIfDue(ScanWaiter),
     Shutdown,
 }
 
+impl AppState {
+    async fn refresh_catalogue(&self) -> Result<(), String> {
+        if self.live_state.borrow().availability == LiveAvailability::Degraded {
+            return tokio::time::timeout(
+                DEGRADED_SCAN_DEADLINE,
+                self.coordinator.refresh(ScanControl::EnsureFresh),
+            )
+            .await
+            .map_err(|_| "catalogue refresh timed out".to_owned())?;
+        }
+        if self.coordinator.fallback.is_some() {
+            // Bound both queueing and waiting. A slow scan continues for other clients.
+            let _ = tokio::time::timeout(
+                HEALTHY_SCAN_BUDGET,
+                self.coordinator.refresh(ScanControl::RefreshIfDue),
+            )
+            .await;
+        }
+        Ok(())
+    }
+}
+
 impl ScanCoordinator {
-    async fn ensure_fresh(&self) -> Result<(), String> {
+    async fn refresh(&self, request: fn(ScanWaiter) -> ScanControl) -> Result<(), String> {
         let (sender, receiver) = oneshot::channel();
         self.controls
-            .send(ScanControl::EnsureFresh(sender))
+            .send(request(sender))
             .await
             .map_err(|_| "catalogue refresh is unavailable".to_owned())?;
         receiver
@@ -329,6 +356,7 @@ fn discovery_summary(sessions: &[SessionFile]) -> String {
 }
 
 const HINT_CHANNEL_CAPACITY: usize = 256;
+const HEALTHY_SCAN_BUDGET: Duration = Duration::from_secs(1);
 const DEGRADED_SCAN_DEADLINE: Duration = Duration::from_secs(5);
 const SCAN_SHUTDOWN_DRAIN: Duration = Duration::from_secs(2);
 const ANALYSIS_CONCURRENCY_LIMIT: usize = 2;
@@ -571,7 +599,9 @@ async fn run_with_watcher(
         !signals.sources_degraded.load(Ordering::Acquire),
         !args.no_session_figures,
     ));
-    let (live_state, _live_receiver) = watch::channel(LiveState {
+    let fallback = discovery_fallback(cfg!(target_os = "macos"), &sources).then(Instant::now);
+    // Only SSE streams should hold receivers, even while the server is idle.
+    let (live_state, _) = watch::channel(LiveState {
         generation: generation.clone(),
         revision: 0,
         availability: if !signals.watcher_failed.load(Ordering::Acquire)
@@ -612,6 +642,7 @@ async fn run_with_watcher(
     let (control_sender, control_receiver) = mpsc::channel(32);
     let coordinator = Arc::new(ScanCoordinator {
         controls: control_sender,
+        fallback: fallback.map(|_| Arc::clone(&signals)),
     });
     let worker_catalog = Arc::clone(&catalog);
     let worker_live_state = live_state.clone();
@@ -622,6 +653,7 @@ async fn run_with_watcher(
     let worker_scanner = Arc::clone(&scanner);
     let worker = tokio::spawn(scan_worker(
         ScanWorkerContext {
+            fallback,
             root: worker_root,
             catalog: worker_catalog,
             live_state: worker_live_state,
@@ -857,7 +889,7 @@ fn handle_scan_failure(
     diagnostics: &Diagnostics,
     catalog: &SessionCatalog,
     live_state: &watch::Sender<LiveState>,
-    waiters: &mut Vec<oneshot::Sender<Result<(), String>>>,
+    waiters: &mut Vec<ScanWaiter>,
     message: String,
 ) {
     diagnostics
@@ -912,7 +944,22 @@ async fn drain_active_scan_with_timeout(
     }
 }
 
+fn discovery_fallback(macos: bool, sources: &sources::SourceSet) -> bool {
+    macos
+        && sources.databases.is_empty()
+        && [
+            &sources.pi_roots,
+            &sources.claude_roots,
+            &sources.codex_homes,
+            &sources.copilot_homes,
+            &sources.vscode_user_dirs,
+        ]
+        .iter()
+        .any(|paths| !paths.is_empty())
+}
+
 struct ScanWorkerContext {
+    fallback: Option<Instant>,
     root: PathBuf,
     catalog: Arc<SessionCatalog>,
     live_state: watch::Sender<LiveState>,
@@ -928,6 +975,7 @@ async fn scan_worker(
     mut controls: mpsc::Receiver<ScanControl>,
 ) {
     let ScanWorkerContext {
+        fallback,
         root,
         catalog,
         live_state,
@@ -939,7 +987,13 @@ async fn scan_worker(
     let cancelled = Arc::new(AtomicBool::new(false));
     let mut active: Option<JoinHandle<Result<Vec<SessionFile>, ScanError>>> = None;
     let mut scheduler = ScanScheduler::new(true);
-    let mut waiters: Vec<oneshot::Sender<Result<(), String>>> = Vec::new();
+    if let Some(installed) = fallback {
+        scheduler.enable_fallback(installed);
+        if live_state.borrow().availability == LiveAvailability::Degraded {
+            scheduler.sources_failed();
+        }
+    }
+    let mut waiters: Vec<ScanWaiter> = Vec::new();
 
     loop {
         if *shutdown.borrow() {
@@ -975,7 +1029,12 @@ async fn scan_worker(
             }
         }
 
-        if scheduler.try_start(Instant::now(), active.is_some()) {
+        // Recheck demand after every wake, including an expired subscriber timer.
+        let now = Instant::now();
+        if scheduler.refresh_due(now) && live_state.receiver_count() > 0 {
+            scheduler.request(now, active.is_some());
+        }
+        if scheduler.try_start(now, active.is_some()) {
             diagnostics
                 .watch_refreshes_started
                 .fetch_add(1, Ordering::Relaxed);
@@ -994,11 +1053,12 @@ async fn scan_worker(
             }));
         }
 
-        let next_deadline = scheduler.next_deadline();
+        let next_deadline =
+            scheduler.worker_deadline(active.is_some(), live_state.receiver_count() > 0);
         let mut timer = Box::pin(async move {
             match next_deadline {
                 Some(deadline) => {
-                    tokio::time::sleep_until(tokio::time::Instant::from_std(deadline)).await;
+                    tokio::time::sleep_until(deadline).await;
                 }
                 None => std::future::pending::<()>().await,
             }
@@ -1093,6 +1153,22 @@ async fn scan_worker(
             }
             control = controls.recv() => {
                 match control {
+                    Some(ScanControl::RefreshIfDue(waiter)) => {
+                        // A busy HTTP queue can keep winning over hints and timers.
+                        // Process one queued hint before checking expired deadlines,
+                        // so a simultaneous edit can extend the debounce window.
+                        let now = Instant::now();
+                        if let Ok(watcher::WatchHint::Filesystem) = hints.try_recv() {
+                            scheduler.hint(now);
+                        }
+                        scheduler.timer(now);
+                        if scheduler.refresh_due(now) {
+                            waiters.push(waiter);
+                            scheduler.request(now, active.is_some());
+                        } else {
+                            let _ = waiter.send(Ok(()));
+                        }
+                    }
                     Some(ScanControl::EnsureFresh(waiter)) => {
                         waiters.push(waiter);
                         let degraded = scheduler.is_degraded();

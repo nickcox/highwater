@@ -163,7 +163,10 @@ async fn a_session_is_analysed_with_a_coverage_notice() {
         catalog: Arc::new(SessionCatalog::new("0".repeat(32), entries, true)),
         live_state,
         shutdown,
-        coordinator: Arc::new(ScanCoordinator { controls }),
+        coordinator: Arc::new(ScanCoordinator {
+            controls,
+            fallback: None,
+        }),
         config: AnalysisConfig {
             tokenization: TokenizationPolicy::Heuristic,
             perf_diagnostics: false,
