@@ -1,5 +1,35 @@
 import { defaultHome, grainPreference, homeHash, parseHome } from './home-link';
 import { Home, visit, type Visit } from './home.svelte';
+import { restore, storageKey } from '../session-browser';
+import type { HomeView, ListControls } from '../api/statistics';
+
+function newVisit(view: HomeView) {
+  const initial = visit(view);
+  try {
+    const { sort, includeChildren } = restore(localStorage.getItem(storageKey));
+    initial.list.sort = sort.key === 'harness' ? 'agent' : sort.key;
+    initial.list.ascending = sort.direction === 'asc';
+    initial.list.tree = !includeChildren;
+  } catch {
+    // Storage is optional.
+  }
+  return initial;
+}
+
+function saveList({ sort, ascending, tree }: ListControls) {
+  try {
+    localStorage.setItem(
+      storageKey,
+      JSON.stringify({
+        version: 1,
+        sort: { key: sort === 'agent' ? 'harness' : sort, direction: ascending ? 'asc' : 'desc' },
+        includeChildren: !tree,
+      }),
+    );
+  } catch {
+    // Keep the preference for this visit even if storage is blocked.
+  }
+}
 
 /** History contains only an entry ID and the public Home fragment. A reload loses the private fields. */
 export function homeHistory() {
@@ -8,12 +38,12 @@ export function homeHistory() {
   let activeEntry = '';
   const prefix = Math.random().toString(36);
   let sequence = 0;
-  const fresh = () => visit(defaultHome(preference.read()));
+  const fresh = () => newVisit(defaultHome(preference.read()));
   function read(): Visit | undefined {
     const { entry, origin } = history.state ?? {};
     if (typeof entry === 'string' && entries.has(entry)) return entries.get(entry);
     const view = typeof origin === 'string' && parseHome(origin, preference.read());
-    return view ? visit(view) : undefined;
+    return view ? newVisit(view) : undefined;
   }
   function state(origin?: Visit, reuse = false) {
     if (!origin) return { entry: '' };
@@ -35,6 +65,14 @@ export function homeHistory() {
     const home = new Home(
       initial,
       (next, push) => {
+        const previous = entries.get(activeEntry)?.list;
+        if (
+          previous &&
+          (previous.sort !== next.list.sort ||
+            previous.ascending !== next.list.ascending ||
+            previous.tree !== next.list.tree)
+        )
+          saveList(next.list);
         if (push) record(next, true);
         else entries.set(activeEntry, next);
       },
@@ -65,7 +103,7 @@ export function homeHistory() {
   }
   function parse(hash: string) {
     const view = parseHome(hash, preference.read());
-    return view ? visit(view) : undefined;
+    return view ? newVisit(view) : undefined;
   }
   return { fresh, read, state, start, leave, move, parse };
 }

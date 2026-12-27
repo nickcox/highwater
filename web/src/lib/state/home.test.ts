@@ -39,6 +39,65 @@ function harness(initial = visit(defaultHome('day'))) {
 }
 afterEach(() => vi.useRealTimers());
 
+it.each([false, true])('remembers only sort and grouping (storage blocked: %s)', (blocked) => {
+  const key = 'highwater.sessionBrowser.v1';
+  const storage = new Map([
+    [
+      key,
+      JSON.stringify({
+        version: 1,
+        sort: { key: 'harness', direction: 'asc' },
+        includeChildren: true,
+        search: 'private',
+        project: 'old',
+        cost: 'over1',
+      }),
+    ],
+  ]);
+  const available = () => {
+    if (blocked) throw new Error('blocked');
+    return storage;
+  };
+  vi.stubGlobal('localStorage', {
+    getItem: (k: string) => available().get(k),
+    setItem: (k: string, v: string) => available().set(k, v),
+  });
+  vi.stubGlobal('fetch', async () => Response.json(report()));
+  const visits = homeHistory();
+  const home = visits.start(visits.fresh(), vi.fn());
+  try {
+    expect(home.current.list).toEqual(
+      blocked
+        ? { sort: 'changed', ascending: false, tree: true, text: '' }
+        : { sort: 'agent', ascending: true, tree: false, text: '' },
+    );
+    home.setList({
+      sort: 'cost',
+      ascending: false,
+      tree: !home.current.list.tree,
+      text: 'secret',
+      over: 5,
+    });
+    expect(home.current.list.sort).toBe('cost');
+    if (!blocked) {
+      expect(JSON.parse(storage.get(key)!)).toEqual({
+        version: 1,
+        sort: { key: 'cost', direction: 'desc' },
+        includeChildren: false,
+      });
+      expect(homeHistory().parse(homeHash(home.current.view))?.list).toEqual({
+        sort: 'cost',
+        ascending: false,
+        tree: true,
+        text: '',
+      });
+    }
+  } finally {
+    home.dispose();
+    vi.unstubAllGlobals();
+  }
+});
+
 it('keeps own cost and date filters on child requests', async () => {
   const { home, finish, latest } = harness();
   await finish();

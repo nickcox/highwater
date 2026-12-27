@@ -259,6 +259,25 @@ fn prompt_only_and_child_only_matches() {
 }
 
 #[test]
+fn missing_parent_is_indicated_without_disclosing_the_reference() {
+    let f = Fixture::new(0);
+    fs::write(f.sources.pi_roots[0].join("child.jsonl"), dated()).unwrap();
+    let scanner = f.scanner();
+    let mut sessions = scan(&scanner);
+    sessions[0].parent_reference = Some("private-missing-parent".into());
+    let c = Client::new(sessions);
+    c.load(&mut f.worker(), &scanner);
+    for tree in [false, true] {
+        let result = c.query(json!({"period":"all","list":{"tree":tree}}));
+        let row = &result["sessions"]["items"][0];
+        assert_eq!(row["metadata"]["isChild"], true);
+        assert_eq!(row["parent"], Value::Null);
+        assert!(!result.to_string().contains("private-missing-parent"));
+        near(&row["direct"]["bounds"][0], 0.6);
+    }
+}
+
+#[test]
 fn model_sort_and_pages_use_only_matching_calls_in_the_branch() {
     let f = Fixture::new(0);
     for (i, (a, b)) in [("aa", "ab"), ("zz", "zz"), ("zz", "zz"), ("mm", "mm")]

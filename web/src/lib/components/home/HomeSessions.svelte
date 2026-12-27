@@ -335,6 +335,8 @@
         {/if}
         <small class="note">
           {[
+            !list.tree && row.parent && `Parent: ${row.parent}`,
+            !list.tree && !row.parent && row.metadata.isChild && 'Parent unavailable',
             !row.matched && 'Navigation only',
             combined
               ? `Combined · ${row.children} ${row.children === 1 ? 'child' : 'children'}`
@@ -481,10 +483,19 @@
       >
         {list.ascending ? '↑' : '↓'}
       </button>
+      <select
+        aria-label="Child sessions"
+        value={list.tree ? 'grouped' : 'individual'}
+        onchange={(e) => home.setList({ tree: e.currentTarget.value === 'grouped' })}
+      >
+        <option value="grouped">Group children with parents</option>
+        <option value="individual">List sessions individually</option>
+      </select>
     </div>
     <div>
-      Matching calls · {undated ? 'Undated' : dates ? formatDates(dates) : 'Selected dates'} · Expand
-      for own figures · Last changed and duration are session metadata
+      Matching calls · {undated ? 'Undated' : dates ? formatDates(dates) : 'Selected dates'} · {list.tree
+        ? 'Expand for own figures'
+        : 'Own figures'} · Last changed and duration are session metadata
     </div>
     {#if index && home.sessions}
       {#if index.status === 'enabled'}

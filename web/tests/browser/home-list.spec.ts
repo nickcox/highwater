@@ -46,6 +46,12 @@ async function setup(page: Page) {
       matches: q.list?.text || !items.length ? items.length : 102,
       total: q.list?.parent === 'child' || q.list?.text || !items.length ? items.length : 51,
     };
+    if (q.list?.tree === false) {
+      const individual = [{ ...child, children: 0, combined: null }, nested].filter(
+        (session) => !q.list?.over || session.direct!.bounds![0] > q.list.over,
+      );
+      r.sessions = { items: individual, matches: individual.length, total: individual.length };
+    }
     if (phase === 'loading' || phase === 'empty') {
       r.status = 'loading';
       Object.assign(r.progress, { total: 2, checked: 0 });
@@ -88,6 +94,39 @@ async function setup(page: Page) {
   };
 }
 for (const width of [1280, 390]) {
+  test(`individual children show only their own matching figures at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const { posts, change } = await setup(page);
+    change((report, q) => {
+      if (q.list?.tree === false && report.sessions.items.length) {
+        const orphan = report.sessions.items[1];
+        orphan.parent = null;
+        orphan.metadata.isChild = true;
+      }
+    });
+    const mode = page.getByLabel('Child sessions', { exact: true });
+    await page.getByLabel('Show 51 children of Atlas parent').click();
+    await expect(page.getByText('Other project')).toBeVisible();
+    await mode.selectOption('individual');
+    await expect(page.getByText('2 matching sessions', { exact: true })).toBeVisible();
+    const rows = page.locator('tr.entry');
+    await expect(rows).toHaveCount(2);
+    await expect(rows.nth(0)).toContainText('Parent: root');
+    await expect(rows.nth(0)).toContainText('$0.40');
+    await expect(rows.nth(1)).toContainText('Parent unavailable');
+    await expect(rows.nth(1)).toContainText('$0.80');
+    await expect(rows.locator('.expand')).toHaveCount(0);
+    await page.getByLabel('Session cost').selectOption('1');
+    await expect(page.getByText('0 matching sessions')).toBeVisible();
+    expect(posts[posts.length - 1]?.list).toMatchObject({ tree: false, over: 1 });
+    await page.getByLabel('Session cost').selectOption('');
+    await mode.selectOption('grouped');
+    await expect(page.getByText('$1.20')).toBeVisible();
+    await expect(page.getByText('Other project')).toHaveCount(0);
+    expect(posts.filter((q) => q.list?.parent)).toHaveLength(1);
+  });
   test(`Japanese composition commits once on the title or search field at ${width}px`, async ({
     page,
   }) => {

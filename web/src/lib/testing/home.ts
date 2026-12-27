@@ -43,6 +43,7 @@ export function row(id: string, title: string): SessionRow {
     metadata: {
       title,
       firstPrompt: null,
+      isChild: false,
       gitBranch: null,
       gitBranches: [],
       moreBranches: 0,

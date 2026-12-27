@@ -156,11 +156,11 @@ for (const width of [1280, 360])
     await page.reload();
     await expect(search).toHaveValue('');
     if (width > 760)
-      await expect(page.getByRole('columnheader', { name: /Last changed/ })).toHaveAttribute(
+      await expect(page.getByRole('columnheader', { name: /Cost/ })).toHaveAttribute(
         'aria-sort',
         'descending',
       );
-    else await expect(page.getByLabel('Sort by')).toHaveValue('changed');
+    else await expect(page.getByLabel('Sort by')).toHaveValue('cost');
   });
 
 test('Back restores the page, expanded rows and scroll after a new publication', async ({
