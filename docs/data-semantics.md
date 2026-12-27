@@ -197,7 +197,7 @@ Each model call has a `costAssessment`, and the session has a `costSummary` that
 | Per token | The recorded cost is $0 or missing, and the provider listed the model at $0 then | `free` | $0 |
 | Per token | The recorded cost is $0 or missing, and the provider listed a price then | `estimated` | Token counts × the provider's rate on that date |
 | Subscription | Any | `apiEquivalent` | Token counts × the lab's API rate on that date |
-| Any | No price, time or token counts, or a failed attempt | `unknown` | None |
+| Any | Missing provider, model or call time, missing rates or token counts needed for an estimate, or a failed attempt with [placeholder counters](#usage-and-missing-values) | `unknown` | None |
 
 - **Billing mode** comes from `data/prices/billing-modes.toml`. Pi's `openai-codex` provider is a ChatGPT-plan subscription. GitHub Copilot was a subscription (charged per request) before 1 June 2026, and per token from then. OpenCode records a ChatGPT-plan login under the plain `openai` provider, so an OpenCode `openai` call recorded at $0, at a time when models.dev lists a price for that model, is treated as a subscription, and the call details say so. Claude Code transcripts do not record whether a session used a subscription or an API key. Its `anthropic` calls are treated as a subscription (`apiEquivalent`) and priced at Anthropic's API rate, which is also what an API key pays, so the amount is the same either way; the interface shows them at the API rate without saying which applies. The session summary shows one cost and splits it into per-token and subscription amounts only when a session has both. It labels the amount **Estimated cost (USD)** when API estimates account for the entire amount, including subscription calls. Diagnostics shows the separate total recorded by the agent, if available, and its coverage.
 - **Prices** come from `data/prices/prices.json`, generated from models.dev's git history plus amendments, including corrections converted from wakamex/model-prices; see [data/prices/README.md](../data/prices/README.md). Each rate records when it started and how that date is known: documented, first seen on a pricing page, or the date of a models.dev commit, which can be days after the provider's change. A call before a model's first listed price uses that first price. Highwater never downloads prices.
@@ -220,6 +220,49 @@ The session cache-read share divides total reads by total input on the same qual
 [Pi's session cache-read share](sources/pi.md#cache-read-share) can include OpenRouter and GitHub Copilot Completions calls even though their per-call economics remain unsupported. This does not change chart ratios, discontinuities or pricing.
 
 Pi's cost-component rules were checked against Pi 0.78.0's provider adapters and may not hold for other versions.
+
+## Home statistics
+
+[Home](user-guide.md#dates-and-chart) counts each matching model call once in its own session, including calls from child sessions, retries, automated work and recorded compactions. If a [source reader](#sources) reports several calls as one entry, it counts once. Expanding a parent row does not change the totals. **No project** follows the same rules as any named project.
+
+Dates use the time zone of the machine running Highwater. The whole call counts on the date of [`recordedAtMs`](#timing), falling back to `startedAtMs`. Each prompt counts on the date the source recorded it. If neither call time is usable, the call is **Undated**. A prompt without a usable time is also **Undated**. Neither takes its date from the other or from the last file change.
+
+A session is **active** if it has a matching call. A prompt alone can affect Cost per prompt without making the session active. A session active on several days or in several groups counts only once overall.
+
+### Cost, tokens and cache reads
+
+- **Cost (USD)** combines [recorded charges, estimates and subscription API equivalents](#cost-assessment). It is not a bill. Known free calls contribute zero. Highwater adds the unrounded lower and upper amounts separately. An exact price contributes the same amount to both totals. The chart, ranking and Cost per prompt use the lower total. **Coverage & dates** shows the range and the amounts by category.
+- **Tokens** is the sum of full reported input and [normalised output](#usage-and-missing-values) for calls with both values. Input includes cache reads and writes. Output counts reasoning once when known. If either value is missing, neither contributes. The separate input and output totals in a session or [report](report.md#json) can cover different calls, so adding them can give a different result. Home does not use local context estimates.
+- **Cache-read share** uses the [session summary rules](#cache-and-cost-policies), not the River's per-call display. It divides total explicit cache reads by total input on the same qualifying calls. With positive input, zero recorded reads give 0%. Missing reads do not count as zero. If calls match but none qualify or their total input is zero, the share is **Unknown**.
+
+The details for each figure, interval and group count qualifying calls and exclusions by reason. Failed attempts with [placeholder counters](#usage-and-missing-values) count as calls but contribute to none of the four figures. A failed call with measured usage can still contribute.
+
+Home keeps known subtotals, even zero, when other calls lack measurements. **Unknown** means there is no usable value, for example when no matching call has a price or a token sum exceeds the safe integer range. **No activity** means no calls matched, not that calls were free. Home reports missing session data separately.
+
+### Cost per prompt
+
+Home divides the known cost of matching calls by the number of eligible prompts in the selection. Prompts count even if their session has no matching calls or none of its calls have a price. With at least one prompt, a measured cost of zero gives $0 per prompt. With no prompts or no measured cost there is no ratio. When combining days or groups, Highwater adds costs and counts prompts before dividing, including contributions from days or groups with no ratio of their own.
+
+Only sessions without a recognised parent contribute prompts. A fork contributes its own prompts, not inherited history. Parent tasks and recognised automation do not count.
+
+Each message or command the reader identifies as typed counts once, including queued and steering messages. Two submissions count twice even if the text and time match. Highwater does not count individual lines, text parts, [turns](#user-turns) or [search hits](#prompt-search-api). The count depends on what the reader can recover: an unanswered message may be absent and unmarked automation may look like user input.
+
+For [OpenCode](sources/opencode.md), Home reads prompts and calls in the same SQLite transaction. It combines each legacy user message's text parts, excluding synthetic and ignored parts. For modern messages it reads the inline text. In both layouts it skips blank text and recognised bb messages, and dates each prompt by the message's `time.created`, not the database row's creation time.
+
+- **Project or Agent:** each group uses its own prompt count. For **Other**, Home adds the included groups' costs and divides by the sum of their prompt counts.
+- **Model or Provider:** Home divides each group's cost by the same prompt count for the selected dates, projects and agents. The result is a contribution to the overall cost per prompt, not an average for prompts sent to that model or provider. Filtering by model or provider changes the cost, not the prompt count. For **Other**, Home divides the combined cost by the shared count once.
+
+### Worked example
+
+A session without a parent records one prompt on Monday and none on Tuesday. In the server's local time, the call to model A at 23:58 on Monday records 100 input tokens and 0 output tokens. The call to model B at 00:02 on Tuesday records 300 input tokens and 5 output tokens.
+
+| Selection | Cost | Tokens | Cost per prompt | Cache-read share |
+| --- | ---: | ---: | ---: | ---: |
+| Monday (A) | $0.20 | 100 | $0.20 / 1 = $0.20 | 80 / 100 = 80% |
+| Tuesday (B) | $0.40 | 305 | No prompts | 20 / 300 ≈ 6.7% |
+| Both days | $0.60 | 405 | $0.60 / 1 = $0.60 | 100 / 400 = 25% |
+
+Across both days there is one active session. Grouped by **Model**, A contributes $0.20 per prompt and B contributes $0.40. Filtering to B alone gives $0.40 per prompt across both days. Neither day has a ratio on its own: Monday has the prompt but no matching call, and Tuesday has the call but no prompt.
 
 ## Session catalogue
 

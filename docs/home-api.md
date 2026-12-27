@@ -1,6 +1,6 @@
 # Home statistics API
 
-This is the local client contract for [Home](user-guide.md#home), the default page in the standalone viewer. A session link or a bare address with `--latest` or `HIGHWATER_LATEST=1` opens a session without requesting statistics. The embedded viewer and bb Context do not use this API. See the [design](statistics-design.md) for metric definitions and [live updates](architecture.md#live-updates) for catalogue and index refresh behaviour.
+This is the local client contract for [Home](user-guide.md#home), the default page in the standalone viewer. A session link or a bare address with `--latest` or `HIGHWATER_LATEST=1` opens a session without requesting statistics. The embedded viewer and bb Context do not use this API. See [Home statistics](data-semantics.md#home-statistics) for metric definitions and [live updates](architecture.md#live-updates) for catalogue and index refresh behaviour.
 
 ## Request
 
@@ -68,7 +68,7 @@ Keep a request sequence per view and remember the complete inputs including sele
 - `groups`: `{group, figures}` items ranked for the selection, including individual groups in Other. Ties use the stable group key. Use the same interval selection with `chart.limit` set to 0 to inspect all groups for an interval.
 - `sessions`: list results described below. List-only changes do not affect the other collections or measurements.
 
-For the [worked example](statistics-design.md#worked-example), the selected Tuesday has the following `figures` (one recorded charge, 300 input, 20 cache reads and, in this example, 5 output tokens):
+Selecting Tuesday in the [worked example](data-semantics.md#worked-example) returns these `figures`:
 
 ```json
 {
@@ -85,11 +85,11 @@ For the [worked example](statistics-design.md#worked-example), the selected Tues
 }
 ```
 
-`active` counts distinct sessions with matching calls. `prompts` counts independently dated eligible prompts. `missing.calls` and `missing.prompts` count sessions whose corresponding eligible data could not be included, including pending reads. A recognised child can have missing calls but never missing eligible prompts. Its prompts cannot enter the denominator, even when the read fails. A fork without a recognised parent remains eligible. This does not change raw read progress, session status or typed search. These exclusions apply to every date. For project and agent they are group-specific. For model and provider they cover the selected projects and agents because missing calls cannot be assigned to a target. Conflicts are reported separately. A zero count with missing reads is not confirmation of no activity. Display recovered counts as incomplete. With no usable measurements, show unknown or pending, not a measured zero.
+`active` counts distinct sessions with matching calls. `prompts` counts independently dated eligible prompts. `missing.calls` and `missing.prompts` count sessions whose corresponding eligible data could not be included, including pending reads. A recognised child can have missing calls but never missing [eligible prompts](data-semantics.md#cost-per-prompt). This does not change raw read progress, session status or typed search. Missing reads apply to every date. For project and agent they are group-specific. For model and provider they cover the selected projects and agents because missing calls cannot be assigned to a target. Conflicts are reported separately. A zero count with missing reads is not confirmation of no activity. Display recovered counts as incomplete. With no usable measurements, show unknown or pending, not a measured zero.
 
 `details.calls` includes failed placeholders and counts each combined entry once. With no calls there is no call activity; with calls but no usable value the metric is null. A numeric zero is measured. Cost is the lower of the unrounded USD `bounds`. `recorded`, `estimated` and `apiEquivalent` give qualifying counts and bounds by category. Add `free` for the total priced call count. Unpriced calls are `missingTime + missingUsage + noPrice`. Show `failedPlaceholders` separately for every metric. Bounds can be null with qualifying calls if the sum is unsafe.
 
-`tokens` and `cache` samples each have counts by exclusion reason and paired `sums` for qualifying calls only. The first value is full input; the second is output or explicit cache reads respectively. `missingInput`, `missingSecond` and `missingBoth` count calls missing only the first value, only the second or both respectively. `unavailable` includes rejected pairs. Null sums with qualifying calls mean overflow. `cacheShare` is a fraction, not a percentage. Zero input gives no share. `perPrompt` needs both measured cost and at least one prompt. Model and provider values are contributions with one shared denominator, including Other. Use the returned ratios and distinct counts, never sums or averages of displayed ratios or daily counts.
+`tokens` and `cache` samples each have counts by exclusion reason and paired `sums` for qualifying calls only. The first value is full input; the second is output or explicit cache reads respectively. `missingInput`, `missingSecond` and `missingBoth` count calls missing only the first value, only the second or both respectively. `unavailable` includes rejected pairs. Null sums with qualifying calls mean overflow. `cacheShare` is a fraction, not a percentage. Use the returned ratios and distinct counts, never sums or averages of displayed ratios or daily counts.
 
 ## Session list
 

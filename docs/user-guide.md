@@ -25,15 +25,17 @@ Choose **Cost**, **Tokens**, **Cost per prompt** or **Cache-read share** to chan
 
 **Group by** changes how the chart and breakdown divide the results. Select a breakdown row to filter by that group. Project and agent filters apply to calls and prompts. Model and provider filters apply only to calls.
 
-**Cost per prompt** divides the known cost of calls, including estimates, by the number of recorded user prompts in the selection. It is not the cost of answering a particular prompt. A prompt just before midnight and a call just after midnight count on different days. Model and provider contributions use the same prompt count. With no prompts or no measured cost there is no ratio.
+**Cost per prompt** compares the known cost of calls, including estimates, with how often you prompted the agent. It is not the cost of answering a particular prompt. A prompt just before midnight and a call just after midnight count on different days, so you can see a gap in the line even on a day with spending. See [how Home calculates the figures](data-semantics.md#home-statistics) and the [worked example](data-semantics.md#worked-example).
 
 An amber warning beside **Coverage & dates** indicates missing measurements. Open it to check pricing, dates and undated activity. Unpriced calls are left out of cost, not counted as free. A partial cost can therefore be too low. **Unknown** is different from a measured zero or no activity. Amounts are in US dollars. See [cost assessment](data-semantics.md#cost-assessment) and [usage and missing values](data-semantics.md#usage-and-missing-values).
 
 ### Project grouping
 
-Home, the session heading and the catalogue use the same project rules. Highwater normally uses the last folder in the recorded working directory. Folders with the same name and case form one group, even in unrelated repositories. Sessions without a recorded directory and those matching [bundled patterns](../src/server/projects.json), including temporary workspaces, count as **No project**.
+Home, the session heading and the catalogue use the same project rules. Each session uses its own recorded working directory, not its parent's. A collapsed parent row can therefore include costs that the chart assigns to another project.
 
-To group different folders together, create `highwater/projects.json` under `$XDG_CONFIG_HOME` (otherwise `~/.config`) on macOS or Linux, or under `%APPDATA%` on Windows. `--projects-file <path>` overrides `HIGHWATER_PROJECTS_FILE`, which overrides the default location. Restart Highwater after editing the file.
+If no rule matches, Highwater uses the last folder name. Folders with the same name and case form one group, even in unrelated repositories. Sessions with no folder name and those excluded by [bundled rules](../src/server/projects.json), including temporary workspaces, count as **No project**.
+
+To group different folders together, create `highwater/projects.json` under `$XDG_CONFIG_HOME` on macOS or Linux, or under `%APPDATA%` on Windows. If `$XDG_CONFIG_HOME` is unset or not an absolute path, use `~/.config` instead. `--projects-file <path>` overrides `HIGHWATER_PROJECTS_FILE`, which overrides the default location. Restart Highwater after editing the file.
 
 ```json
 {
@@ -45,7 +47,11 @@ To group different folders together, create `highwater/projects.json` under `$XD
 }
 ```
 
-The first matching rule wins, including for subfolders. `*` matches one folder. `null` assigns **No project**. You can restrict a rule to one agent, for example with `"agent": "pi"`. Your rules come before the bundled rules. Add `"disableDefaults": true` beside `mappings` to use only your rules.
+Each mapping requires a `path` (absolute or starting at `~`, your home directory) and a `project` (a non-empty, case-sensitive name or `null` for **No project**). A `*` in place of a folder name matches one folder. You can restrict a rule to one agent, for example with `"agent": "pi"`.
+
+The first matching rule wins, including for subfolders. Your rules come before the bundled rules. Add `"disableDefaults": true` beside `mappings` to use only your rules.
+
+One invalid mapping makes the whole file invalid. If the file is invalid or unreadable, Highwater shows a warning, ignores the file and uses the bundled defaults. If the file is missing, Highwater uses the defaults and warns only if you explicitly selected the file.
 
 ### Opening a session
 
@@ -87,7 +93,7 @@ If you pan or zoom until the newest call marker is out of view, **Follow latest*
 
 Pinning another call stops following, and the panel then shows the pinned call. While following, Escape and the wide view’s **Clear selection** clear only a selected item. The newest call stays pinned. Closing the pinned call stops following. Select **Follow latest** to resume. **Follow latest** is highlighted while it is on, with a green dot when the view is up to date and an amber dot while it updates. Selecting it again stops following without changing the pinned call. When you edit a message or clear the thread's context, the plugin looks up the session for that thread again.
 
-Analyses include session previews and travel through the bb server to your client. The download service receives no session content. Standalone theme controls and view links do not apply to the embedded tab. The [plugin README](../integrations/bb/README.md) describes platform validation and remote-access limitations. It also lists the limits on analysis size, the size of each piece sent through bb and how long a transfer stays open.
+Analyses include session previews and travel through the bb server to your client. The download service receives no session content. Standalone theme controls and view links do not apply to the embedded tab. See the plugin README for [remote access](../integrations/bb/README.md#server-behaviour) and [download options and transfer limits](../integrations/bb/README.md#host-behaviour).
 
 ## Theme
 
