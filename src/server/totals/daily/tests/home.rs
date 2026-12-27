@@ -875,6 +875,33 @@ fn validation_opt_out_and_calendar_change() {
     let disabled = c.query(json!({}));
     assert_eq!(disabled["status"], "disabled");
     assert!(disabled.get("figures").is_none());
+    assert!(disabled.get("sessions").is_none());
+    let rows = c.query(
+        json!({"allowCatalogueFallback":true,"includeFilterOptions":true,"list":{"sort":"cost"}}),
+    );
+    assert_eq!(rows["catalogueOnly"], "disabled");
+    assert_eq!(rows["index"]["status"], "disabled");
+    assert!(rows.get("chart").is_none());
+    assert!(rows["sessions"]["items"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|row| row["id"] == id && row["direct"].is_null()));
+    let agent = &rows["filterOptions"]["agent"]["items"][0]["ref"];
+    assert!(agent.is_string());
+    for filter in [
+        json!({"model":"saved"}),
+        json!({"provider":"saved"}),
+        json!({"list":{"over":0}}),
+        json!({"list":{"unknownCost":true}}),
+    ] {
+        let mut request = filter;
+        request["agent"] = agent.clone();
+        request["allowCatalogueFallback"] = json!(true);
+        assert_eq!(c.query(request).get("sessions"), Some(&Value::Null));
+    }
+    let filtered = c.query(json!({"allowCatalogueFallback":true,"agent":agent,"list":{"tree":true,"text":"nevermatchthisxyz"}}));
+    assert_eq!(filtered["sessions"]["matches"], 0);
     assert_eq!(c.catalog().snapshot().unwrap().statistics_scan, None);
     c.get("/api/sessions");
     c.get(&format!("/api/sessions/{id}/analysis"));
@@ -961,6 +988,70 @@ fn unread_children_affect_calls_but_not_eligible_prompt_coverage() {
     assert_eq!(filtered["figures"]["missing"], atlas);
     assert_eq!(filtered["groups"]["items"][0]["figures"]["missing"], atlas);
     assert_eq!(filtered["chart"]["items"][0]["figures"]["missing"], atlas);
+}
+
+#[test]
+fn unsafe_counts_only_replace_the_report_for_opted_in_requests() {
+    let f = Fixture::new(1);
+    let scanner = f.scanner();
+    let c = Client::new(scan(&scanner));
+    c.load(&mut f.worker(), &scanner);
+    let daily = c.catalog().snapshot().unwrap().statistics.unwrap();
+    let mut rows = daily.rows.clone();
+    rows[0].1 = Some(Ok(Arc::new(Daily {
+        calls: Some(vec![crate::statistics::CallSubtotal {
+            date: None,
+            model: None,
+            provider: None,
+            totals: crate::statistics::Totals {
+                calls: 1 << 53,
+                ..Default::default()
+            },
+        }]),
+        prompts: None,
+    })));
+    publish_as_first_reads(c.catalog(), &daily, rows);
+    assert_eq!(
+        c.request(json!({"period":"all"}), 503)["error"],
+        "unavailable"
+    );
+    let mut request = json!({"period":"all","allowCatalogueFallback":true});
+    let result = c.query(request.clone());
+    assert_eq!(result["catalogueOnly"], "calculation");
+    assert_eq!(result["sessions"]["total"], 1);
+    assert!(result.get("figures").is_none());
+    request["revision"] = result["revision"].clone();
+    assert_eq!(c.query(request.clone())["sessions"], result["sessions"]);
+    let poll = c.query(json!({"statusOnly":true,"allowCatalogueFallback":true}));
+    assert_eq!(result["pollRevision"], poll["revision"]);
+    assert_eq!(result["pollListRevision"], poll["listRevision"]);
+    assert_ne!(result["listRevision"], poll["listRevision"]);
+    request["revision"] = poll["revision"].clone();
+    assert_eq!(c.request(request, 409)["error"], "staleRevision");
+}
+
+#[test]
+fn disabled_home_pages_distinct_sessions_and_groups_children() {
+    let f = Fixture::new(5);
+    let mut files = scan(&f.scanner());
+    let parent = files[0].id.clone();
+    files[1].parent_reference = Some(parent.clone());
+    files[4].id = files[3].id.clone();
+    files.push(files[0].clone());
+    let mut c = Client::new(Vec::new());
+    c.state.catalog = Arc::new(SessionCatalog::with_figures(
+        "off".into(),
+        files,
+        true,
+        false,
+    ));
+    let flat = c.query(json!({"allowCatalogueFallback":true,"sessions":{"offset":1,"limit":1}}));
+    assert_eq!(flat["progress"]["conflicts"], 1);
+    assert_eq!(flat["sessions"]["total"], 3);
+    assert_eq!(flat["sessions"]["items"].as_array().unwrap().len(), 1);
+    let scoped = c.query(json!({"allowCatalogueFallback":true,"revision":flat["revision"],"listRevision":flat["listRevision"],"list":{"tree":true,"parent":parent}}));
+    assert_eq!(scoped["sessions"]["total"], 1);
+    assert_eq!(scoped["sessions"]["items"][0]["parent"], parent);
 }
 
 #[test]

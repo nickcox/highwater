@@ -146,20 +146,24 @@ impl SessionCatalog {
 
     /// Activate once, then poll without waiting for source reads. Calendar checks
     /// involve system files, so keep them off the async executor.
+    #[cfg(test)]
     pub(super) async fn statistics(&self) -> Result<CatalogSnapshot, AppError> {
-        let current = self.snapshot()?;
-        if !current.figures_enabled {
-            return Ok(current);
-        }
-        drop(current);
+        self.home_snapshot().await.map(|(snapshot, _)| snapshot)
+    }
+
+    pub(super) async fn home_snapshot(
+        &self,
+    ) -> Result<(CatalogSnapshot, Option<daily::Calendar>), AppError> {
         let calendar = tokio::task::spawn_blocking(daily::local)
             .await
-            .ok()
-            .flatten();
+            .map_err(|_| AppError::Message("calendar worker failed".into()))?;
         let mut snapshot = self
             .snapshot
             .write()
             .map_err(|_| AppError::Message("session catalogue is unavailable".into()))?;
+        if !snapshot.figures_enabled {
+            return Ok((snapshot.clone(), calendar));
+        }
         snapshot.statistics_scan.get_or_insert(0);
         if snapshot
             .statistics
@@ -168,15 +172,10 @@ impl SessionCatalog {
         {
             snapshot.invalidate_statistics();
         }
-        if calendar.is_none() {
-            return Err(AppError::Message(
-                "local reporting calendar is unavailable".into(),
-            ));
-        }
-        if snapshot.statistics.is_none() {
+        if calendar.is_some() && snapshot.statistics.is_none() {
             self.sessions_changed.notify_one();
         }
-        Ok(snapshot.clone())
+        Ok((snapshot.clone(), calendar))
     }
 
     pub(super) fn publish_statistics(&self, scan: u64, result: Option<Arc<daily::Snapshot>>) {

@@ -80,12 +80,127 @@ fn changed_today_uses_the_reporting_day_across_both_dst_transitions() {
         assert_ne!(midnight.date_naive(), today);
         let next = midnight + chrono::Duration::hours(hours);
         let ms = chrono::Duration::milliseconds(1);
-        assert!(!list.matches_change(None, today));
-        assert!(!list.matches_change(Some(midnight - ms), today));
-        assert!(list.matches_change(Some(midnight), today));
-        assert!(list.matches_change(Some(next - ms), today));
-        assert!(!list.matches_change(Some(next), today));
-        assert!(list.matches_change(Some(next), today.succ_opt().unwrap()));
+        assert!(!list.matches_change(None, Some(today)));
+        assert!(!list.matches_change(Some(midnight - ms), Some(today)));
+        assert!(list.matches_change(Some(midnight), Some(today)));
+        assert!(list.matches_change(Some(next - ms), Some(today)));
+        assert!(!list.matches_change(Some(next), Some(today)));
+        assert!(list.matches_change(Some(next), today.succ_opt()));
+    }
+}
+
+#[cfg(any(unix, windows))]
+#[tokio::test]
+async fn disabled_without_a_calendar_keeps_the_legacy_date_only_for_non_opt_in_requests() {
+    let state = server::tests::test_state_with_executor(
+        Vec::new(),
+        AnalysisConfig {
+            tokenization: TokenizationPolicy::Off,
+            perf_diagnostics: false,
+        },
+        Arc::default(),
+        Arc::new(server::execute_analysis),
+    );
+    let mut snapshot = state.catalog.snapshot().unwrap();
+    snapshot.figures_enabled = false;
+    for status_only in [false, true] {
+        for allow_catalogue_fallback in [false, true] {
+            let before = system_day().unwrap();
+            let request = Request {
+                status_only,
+                allow_catalogue_fallback,
+                list: serde_json::from_value(json!({"changedToday":true})).unwrap(),
+                ..Default::default()
+            };
+            let reply = response(
+                &state,
+                &snapshot,
+                &request,
+                None,
+                || None,
+                || panic!("must not convert with missing reporting rules"),
+            )
+            .unwrap();
+            let bytes = axum::body::to_bytes(reply.into_body(), 65536)
+                .await
+                .unwrap();
+            let result: Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(result["status"], "disabled");
+            assert_eq!(result.get("zone"), Some(&Value::Null));
+            assert_eq!(
+                result.get("sessions").is_some(),
+                allow_catalogue_fallback && !status_only
+            );
+            if allow_catalogue_fallback {
+                assert_eq!(result.get("today"), Some(&Value::Null));
+                if !status_only {
+                    assert_eq!(result.get("sessions"), Some(&Value::Null));
+                }
+            } else {
+                let today = result["today"].as_str().unwrap().parse::<Date>().unwrap();
+                assert!(today == before || today == system_day().unwrap());
+            }
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_missing_calendar_never_reads_local_time_even_after_serialisation() {
+    let state = server::tests::test_state_with_executor(
+        vec![server::tests::opencode_session("missing-calendar")],
+        AnalysisConfig {
+            tokenization: TokenizationPolicy::Off,
+            perf_diagnostics: false,
+        },
+        Arc::default(),
+        Arc::new(server::execute_analysis),
+    );
+    let snapshot = state.catalog.snapshot().unwrap();
+    let no_clock = || -> Date { panic!("local date requested without a calendar") };
+    for body in [
+        r#"{"allowCatalogueFallback":true}"#,
+        r#"{"allowCatalogueFallback":true,"list":{"changedToday":true}}"#,
+        r#"{"allowCatalogueFallback":true,"statusOnly":true}"#,
+    ] {
+        let request: Request = serde_json::from_str(body).unwrap();
+        let checked = std::cell::Cell::new(false);
+        let reply = response(
+            &state,
+            &snapshot,
+            &request,
+            None,
+            || {
+                checked.set(true);
+                None
+            },
+            no_clock,
+        )
+        .unwrap();
+        assert!(checked.get());
+        assert_eq!(reply.status(), StatusCode::OK);
+        let bytes = axum::body::to_bytes(reply.into_body(), 65536)
+            .await
+            .unwrap();
+        let result: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(result["status"], "calendarUnavailable");
+        assert_eq!(result.get("today"), Some(&Value::Null));
+        if request.status_only {
+            assert!(result.get("sessions").is_none());
+        } else if body.contains("changedToday") {
+            assert_eq!(result.get("sessions"), Some(&Value::Null));
+        } else {
+            assert_eq!(result["sessions"]["total"], 1);
+        }
+        let restored = || {
+            Some(totals::daily::Calendar {
+                zone: "Test".into(),
+                metadata: "restored".into(),
+            })
+        };
+        assert!(matches!(
+            response(&state, &snapshot, &request, None, restored, no_clock),
+            Err("staleRevision")
+        ));
     }
 }
 
@@ -103,15 +218,32 @@ fn midnight_and_restart_expire_tokens_without_a_catalogue_edit() {
     let mut snapshot = state.catalog.snapshot().unwrap();
     let today = Date::from_ymd_opt(2026, 6, 1).unwrap();
     let mut request = Request::default();
-    let first = query(&state, &snapshot, &request, today).unwrap();
+    let calendar = totals::daily::local().unwrap();
+    assert_eq!(query(&state, &snapshot, &request, None), Err("unavailable"));
+    request.allow_catalogue_fallback = true;
+    let unavailable = query(&state, &snapshot, &request, None).unwrap();
+    assert_eq!(unavailable["catalogueOnly"], "calendar");
+    let day = Some((&calendar, today));
+    request.revision = Some(unavailable["revision"].as_str().unwrap().into());
+    assert_eq!(
+        query(&state, &snapshot, &request, day),
+        Err("staleRevision")
+    );
+    request.revision = None;
+    let first = query(&state, &snapshot, &request, day).unwrap();
     request.revision = Some(first["revision"].as_str().unwrap().to_owned());
     assert_eq!(
-        query(&state, &snapshot, &request, today.succ_opt().unwrap()),
+        query(
+            &state,
+            &snapshot,
+            &request,
+            Some((&calendar, today.succ_opt().unwrap()))
+        ),
         Err("staleRevision")
     );
     snapshot.generation = "restart".into();
     assert_eq!(
-        query(&state, &snapshot, &request, today),
+        query(&state, &snapshot, &request, day),
         Err("staleRevision")
     );
 }

@@ -25,7 +25,7 @@ enum Sort {
     Duration,
 }
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 pub(super) struct Controls {
     pub text: String,
@@ -43,6 +43,18 @@ pub(super) struct Controls {
     pub models: Page,
 }
 impl Controls {
+    pub fn for_catalogue(&mut self, calendar: bool) -> bool {
+        self.catalogue = true;
+        if matches!(
+            self.sort,
+            Sort::Model | Sort::Calls | Sort::Cost | Sort::Peak
+        ) {
+            self.sort = Sort::Changed;
+            self.ascending = false;
+        }
+        self.over.is_none() && !self.unknown_cost && (calendar || !self.changed_today)
+    }
+
     pub fn validate(&self) -> Result<()> {
         if (self.changed_today && self.since.is_some())
             || self.over.is_some_and(|x| self.unknown_cost || x < 0.)
@@ -61,11 +73,12 @@ impl Controls {
     pub(super) fn matches_change(
         &self,
         modified: Option<chrono::DateTime<chrono::Utc>>,
-        today: Date,
+        today: Option<Date>,
     ) -> bool {
         if self.changed_today {
-            return modified.and_then(|at| crate::statistics::local_date(at.timestamp_millis()))
-                == Some(today);
+            return today.is_some()
+                && modified.and_then(|at| crate::statistics::local_date(at.timestamp_millis()))
+                    == today;
         }
         self.since
             .is_none_or(|since| modified.is_some_and(|at| at >= since))
@@ -77,7 +90,7 @@ impl Controls {
         row: Option<&Row>,
         hits: &HashMap<String, String>,
         words: &[String],
-        today: Date,
+        today: Option<Date>,
     ) -> bool {
         let s = e.file;
         if !self.matches_change(s.modified_at, today) {
@@ -220,7 +233,7 @@ pub(super) fn page(
     filters: &Filters,
     rows: &[Row],
     hits: &HashMap<String, String>,
-    today: Date,
+    today: Option<Date>,
 ) -> Result<Value> {
     let list = &r.list;
     let by_id: HashMap<_, _> = entries

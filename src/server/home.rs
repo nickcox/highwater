@@ -43,12 +43,13 @@ fn object<'de, D: serde::Deserializer<'de>, T: serde::de::DeserializeOwned>(
 #[serde(transparent)]
 pub(super) struct Body(#[serde(deserialize_with = "object")] Request);
 
-#[derive(Deserialize, Default)]
+#[derive(Clone, Deserialize, Default)]
 #[serde(default, deny_unknown_fields, rename_all = "camelCase")]
 struct Request {
     revision: Option<String>,
     list_revision: Option<String>,
     status_only: bool,
+    allow_catalogue_fallback: bool,
     period: Option<String>,
     from: Option<Date>,
     to: Option<Date>,
@@ -178,9 +179,9 @@ async fn serve(
     // Queue before taking the snapshot so waiting tabs don't retain old publications.
     static SLOTS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(2);
     let permit = SLOTS.acquire().await.map_err(|_| "unavailable")?;
-    let snapshot = state
+    let (snapshot, calendar) = state
         .catalog
-        .statistics()
+        .home_snapshot()
         .await
         .map_err(|_| "unavailable")?;
     // Like daily_batch, use a fresh thread: chrono::Local can otherwise use
@@ -189,21 +190,36 @@ async fn serve(
     std::thread::Builder::new()
         .spawn(move || {
             let _permit = permit;
-            let _ = send.send(response(&state, &snapshot, &request));
+            let _ = send.send(response(
+                &state,
+                &snapshot,
+                &request,
+                calendar,
+                totals::daily::local,
+                || chrono::Local::now().date_naive(),
+            ));
         })
         .map_err(|_| "unavailable")?;
     receive.await.map_err(|_| "unavailable")?
 }
 
-fn response(state: &AppState, snapshot: &CatalogSnapshot, request: &Request) -> Result<Response> {
-    let today = chrono::Local::now().date_naive();
-    let response = Json(query(state, snapshot, request, today)?).into_response();
-    if let Some(d) = &snapshot.statistics {
-        if totals::daily::local().as_ref() != Some(&d.calendar)
-            || chrono::Local::now().date_naive() != today
-        {
-            return Err("staleRevision");
-        }
+fn response(
+    state: &AppState,
+    snapshot: &CatalogSnapshot,
+    request: &Request,
+    calendar: Option<totals::daily::Calendar>,
+    current_calendar: impl FnOnce() -> Option<totals::daily::Calendar>,
+    local_today: impl Fn() -> Date,
+) -> Result<Response> {
+    // On Windows, Chrono may panic converting UTC to local time when the
+    // reporting rules are unavailable. Neither check should request a date then.
+    let reporting_day = calendar.as_ref().map(|rules| (rules, local_today()));
+    let response = Json(query(state, snapshot, request, reporting_day)?).into_response();
+    if (snapshot.statistics.is_some() || request.allow_catalogue_fallback)
+        && (current_calendar() != calendar
+            || reporting_day.is_some_and(|(_, today)| local_today() != today))
+    {
+        return Err("staleRevision");
     }
     Ok(response)
 }
@@ -233,6 +249,7 @@ fn entries<'a>(
     s: &'a CatalogSnapshot,
     progress: &mut Progress,
     status_only: bool,
+    catalogue: bool,
 ) -> Vec<Entry<'a>> {
     type Read<'d> = std::result::Result<&'d crate::statistics::Daily, StatisticsError>;
     let mut entries = Vec::new();
@@ -275,7 +292,7 @@ fn entries<'a>(
             .as_ref()
             .is_some_and(|d| d.unreadable_traces.contains(&i));
         progress.unreadable_traces += usize::from(trace);
-        if status_only || s.statistics.is_none() {
+        if status_only || (!catalogue && s.statistics.is_none()) {
             return;
         }
         let file = &s.sessions[i];
@@ -305,6 +322,10 @@ fn entries<'a>(
     if let Some(daily) = &s.statistics {
         for (i, result) in daily.rows() {
             visit(i, result)
+        }
+    } else if catalogue {
+        for (i, conflict) in totals::distinct_sessions(s.sessions.iter().enumerate()) {
+            visit(i, conflict.then_some(Err(StatisticsError::Conflict)))
         }
     } else {
         for (i, conflict) in totals::selections(s) {
@@ -414,13 +435,62 @@ impl<'a> Choices<'a> {
     }
 }
 
-fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Result<Value> {
+// Legacy disabled responses promise a date, not rules for filtering sessions.
+// Ask the OS for its local day without Chrono's reporting-zone conversion.
+#[cfg(unix)]
+fn system_day() -> Option<Date> {
+    let mut local = std::mem::MaybeUninit::<libc::tm>::uninit();
+    // SAFETY: time accepts a null output pointer. localtime_r writes to our
+    // private buffer and we read it only when the conversion succeeds.
+    let local = unsafe {
+        let now = libc::time(std::ptr::null_mut());
+        if now == -1 || libc::localtime_r(&now, local.as_mut_ptr()).is_null() {
+            return None;
+        }
+        local.assume_init()
+    };
+    Date::from_yo_opt(local.tm_year + 1900, (local.tm_yday + 1) as u32)
+}
+
+#[cfg(windows)]
+fn system_day() -> Option<Date> {
+    use windows_sys::Win32::{Foundation::SYSTEMTIME, System::SystemInformation::GetLocalTime};
+    let mut local = SYSTEMTIME::default();
+    // SAFETY: GetLocalTime writes to a valid, writable SYSTEMTIME.
+    unsafe { GetLocalTime(&mut local) };
+    Date::from_ymd_opt(local.wYear.into(), local.wMonth.into(), local.wDay.into())
+}
+
+#[cfg(not(any(unix, windows)))]
+fn system_day() -> Option<Date> {
+    None
+}
+
+fn query(
+    state: &AppState,
+    s: &CatalogSnapshot,
+    r: &Request,
+    reporting_day: Option<(&totals::daily::Calendar, Date)>,
+) -> Result<Value> {
+    let (calendar, today) = reporting_day.unzip();
+    let today = if calendar.is_none() && !r.allow_catalogue_fallback {
+        if s.figures_enabled {
+            return Err("unavailable");
+        }
+        Some(system_day().ok_or("unavailable")?)
+    } else {
+        today
+    };
+    let catalogue = r.allow_catalogue_fallback && (!s.figures_enabled || calendar.is_none());
     let daily = s.statistics.as_deref();
     let mut progress = Progress::default();
-    let entries = entries(state, s, &mut progress, r.status_only);
-    let pending = !s.complete || daily.is_none() || progress.checked < progress.total;
+    let entries = entries(state, s, &mut progress, r.status_only, catalogue);
+    let pending =
+        !s.complete || (!catalogue && (daily.is_none() || progress.checked < progress.total));
     let status = if !s.figures_enabled {
         "disabled"
+    } else if calendar.is_none() {
+        "calendarUnavailable"
     } else if daily.is_none() {
         "pending"
     } else if pending {
@@ -437,13 +507,16 @@ fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Res
             s.prompt_revision,
             s.statistics_scan,
             daily.map(|d| d.revision),
-            today,
+            today.map(|date| date.to_string()).unwrap_or_default(),
             s.complete
         )
         .as_bytes(),
     );
-    if let Some(d) = daily {
-        revision.update(d.calendar.metadata.as_bytes());
+    if catalogue {
+        revision.update(status.as_bytes());
+    }
+    if let Some(c) = calendar.filter(|_| catalogue || daily.is_some()) {
+        revision.update(c.metadata.as_bytes());
     }
     let mut result = json!({
         "status": status,
@@ -452,29 +525,42 @@ fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Res
         "promptRevision": s.prompt_revision.to_string(),
         "catalogComplete": s.complete,
         "progress": progress,
-        "zone": daily.map(|d| &d.calendar.zone),
+        "zone": calendar.filter(|_| catalogue || daily.is_some()).map(|c| &c.zone),
         "today": today,
     });
     let mut list_revision = revision.clone();
     let revision = revision.finalize().to_hex().to_string();
-    if r.revision.as_ref().is_some_and(|old| *old != revision) {
+    // A calculation failure is only known after running this selection. Check the
+    // snapshot now and the result kind before returning any pages.
+    let stale = |old: &String, current: &str| {
+        old != current
+            && !(r.allow_catalogue_fallback
+                && !catalogue
+                && daily.is_some()
+                && !r.status_only
+                && old.strip_suffix(":catalogue") == Some(current))
+    };
+    if r.revision.as_ref().is_some_and(|old| stale(old, &revision)) {
         return Err("staleRevision");
     }
     let hits = search(state, s, r, &mut result, &mut list_revision)?;
     let list_revision = list_revision.finalize().to_hex().to_string();
     if r.list_revision
         .as_ref()
-        .is_some_and(|old| *old != list_revision)
+        .is_some_and(|old| stale(old, &list_revision))
     {
         return Err("staleRevision");
     }
     result["listRevision"] = json!(list_revision);
     result["revision"] = json!(revision);
-    if r.status_only || !s.figures_enabled || daily.is_none() {
+    if r.status_only || (!catalogue && (!s.figures_enabled || daily.is_none())) {
         return Ok(result);
     }
     let choices = Choices::new(&entries, r.choices);
     let mut resolve = |dim, key: &str, id: &Option<String>| -> Result<_> {
+        if catalogue && matches!(dim, Dimension::Model | Dimension::Provider) {
+            return Ok(None);
+        }
         if id.is_none() && !r.include_filter_options {
             return Ok(None);
         }
@@ -530,18 +616,70 @@ fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Res
         .iter()
         .map(|e| Session { ..e.session })
         .collect::<Vec<_>>();
-    let report = query
-        .run(&sessions, today, r.chart.offset, r.chart.limit)
-        .map_err(|e| match e {
-            q::Error::InvalidSelection if pending && matches!(query.period, Period::All) => {
-                "pendingReference"
+    let report = if catalogue {
+        None
+    } else {
+        match query.run(
+            &sessions,
+            today.ok_or("unavailable")?,
+            r.chart.offset,
+            r.chart.limit,
+        ) {
+            Ok(report) => Some(report),
+            Err(q::Error::UnsafeCount) if r.allow_catalogue_fallback => {
+                // Polls identify the publication and search, not the outcome of this calculation.
+                result["pollRevision"] = json!(revision);
+                result["pollListRevision"] = json!(list_revision);
+                result["revision"] = json!(format!("{revision}:catalogue"));
+                result["listRevision"] = json!(format!("{list_revision}:catalogue"));
+                None
             }
-            q::Error::InvalidSelection => "invalidInterval",
-            q::Error::InvalidRange => "invalidRange",
-            _ => "unavailable",
-        })?;
-    output::report(r, &report, &mut result)?;
-    result["sessions"] = list::page(r, &entries, &query.filters, &report.rows, &hits, today)
+            Err(e) => {
+                return Err(match e {
+                    q::Error::InvalidSelection
+                        if pending && matches!(query.period, Period::All) =>
+                    {
+                        "pendingReference"
+                    }
+                    q::Error::InvalidSelection => "invalidInterval",
+                    q::Error::InvalidRange => "invalidRange",
+                    _ => "unavailable",
+                })
+            }
+        }
+    };
+    if r.revision
+        .as_ref()
+        .is_some_and(|v| result["revision"] != *v)
+        || r.list_revision
+            .as_ref()
+            .is_some_and(|v| result["listRevision"] != *v)
+    {
+        return Err("staleRevision");
+    }
+    let mut fallback;
+    let (request, rows) = if let Some(report) = &report {
+        output::report(r, report, &mut result)?;
+        (r, report.rows.as_slice())
+    } else {
+        result["catalogueOnly"] = json!(if !s.figures_enabled {
+            "disabled"
+        } else if calendar.is_none() {
+            "calendar"
+        } else {
+            "calculation"
+        });
+        fallback = r.clone();
+        if !fallback.list.for_catalogue(calendar.is_some())
+            || r.model.is_some()
+            || r.provider.is_some()
+        {
+            result["sessions"] = Value::Null;
+            return Ok(result);
+        }
+        (&fallback, &[][..])
+    };
+    result["sessions"] = list::page(request, &entries, &query.filters, rows, &hits, today)
         .map_err(|code| {
             if pending && code == "unknownReference" {
                 "pendingReference"

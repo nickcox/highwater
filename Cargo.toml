@@ -43,9 +43,12 @@ ruzstd = "0.9.1"
 # includes o200k as well.
 cortexkit-tokens = { version = "=0.2.1", default-features = false, features = ["gemma"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [target.'cfg(windows)'.dependencies]
 same-file = "1"
-windows-sys = { version = "0.61", features = ["Win32_System_Time"] }
+windows-sys = { version = "0.61", features = ["Win32_System_Time", "Win32_System_SystemInformation"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["test-util"] }

@@ -1,5 +1,5 @@
 use super::*;
-use calendar::Calendar;
+pub(in crate::server) use calendar::Calendar;
 use tokio::time::Instant as Deadline;
 
 #[cfg(test)]
