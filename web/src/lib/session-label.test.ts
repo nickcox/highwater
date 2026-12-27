@@ -61,6 +61,15 @@ describe('session labels', () => {
     expect(labels.get('opencode-c')).toBe('[OpenCode] Fix tests · Highwater · child session');
   });
 
+  it('uses the resolved project, including an explicit No project', () => {
+    const labels = sessionLabels(
+      [session({ id: 'a', project: 'Mapped' }), session({ id: 'b', project: null })],
+      false,
+    );
+    expect(labels.get('a')).toContain(' · Mapped');
+    expect(labels.get('b')).toContain(' · No project');
+  });
+
   it('describes the selected session in one line', () => {
     const line = sessionDetailLine(
       session({ startedAt: new Date(2026, 9, 9, 15, 27).toISOString(), byteSize: 2048 }),

@@ -89,7 +89,7 @@ async fn sessions(State(state): State<AppState>, headers: HeaderMap) -> Result<R
     }
     let snapshot = state.catalog.snapshot()?;
     let availability = state.live_state.borrow().availability;
-    let response = list_response(&snapshot, availability, &headers)?;
+    let response = list_response(&snapshot, &state.projects, availability, &headers)?;
     if response.status() == StatusCode::OK {
         state.catalog.first_list_served.notify_one();
     }
@@ -117,6 +117,7 @@ struct FiguresProgress {
 struct ListedSession<'a> {
     #[serde(flatten)]
     session: &'a SessionFile,
+    project: Option<&'a str>,
     #[serde(rename = "lastActivityAt", skip_serializing_if = "Option::is_none")]
     last_activity_at: Option<chrono::DateTime<chrono::Utc>>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -133,6 +134,7 @@ fn etag_matches(headers: &HeaderMap, etag: &str) -> bool {
 }
 fn list_response(
     snapshot: &CatalogSnapshot,
+    projects: &super::projects::Projects,
     availability: LiveAvailability,
     headers: &HeaderMap,
 ) -> Result<Response, AppError> {
@@ -185,6 +187,7 @@ fn list_response(
                 };
             ListedSession {
                 session,
+                project: projects.resolve(session.harness, session.working_directory.as_deref()),
                 last_activity_at: session.last_activity_at.or(worker_activity),
                 total,
                 calls,

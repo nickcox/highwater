@@ -41,6 +41,17 @@ export function pickerTitle(s: SessionListItem): string {
   });
 }
 
+export function projectOf(session: SessionListItem): string | null {
+  // Older servers only send the directory. An explicit null means No project.
+  if (session.project !== undefined) return session.project;
+  return (
+    session.workingDirectory
+      ?.replace(/[\\/]+$/, '')
+      .split(/[\\/]/)
+      .pop() || null
+  );
+}
+
 /** Use the sort time in the label and append file names if needed to distinguish sessions. */
 export function sessionLabels(
   sessions: readonly SessionListItem[],
@@ -49,10 +60,7 @@ export function sessionLabels(
 ): Map<string, string> {
   const base = new Map(
     sessions.map((session) => {
-      const project = session.workingDirectory
-        ?.replace(/[\\/]+$/, '')
-        .split(/[\\/]/)
-        .pop();
+      const project = session.project === null ? 'No project' : projectOf(session);
       const parts = [pickerTitle(session)];
       if (project) parts.push(project);
       const changed = formatSessionTime(session.modifiedAt, now);

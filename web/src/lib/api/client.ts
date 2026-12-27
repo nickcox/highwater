@@ -15,6 +15,7 @@ export interface SessionListItem {
   gitBranches?: string[];
   displayName: string;
   workingDirectory: string | null;
+  project?: string | null;
   startedAt: string | null;
   lastActivityAt?: string;
   byteSize: number | null;

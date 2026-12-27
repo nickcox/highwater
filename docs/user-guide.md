@@ -31,7 +31,7 @@ An amber warning beside **Coverage & dates** indicates missing measurements. Ope
 
 ### Project grouping
 
-Highwater normally uses the last folder in the recorded working directory. Folders with the same name and case form one group, even in unrelated repositories. Sessions without a recorded directory and those matching [bundled patterns](../src/server/projects.json), including temporary workspaces, count as **No project**.
+Home, the session heading and the catalogue use the same project rules. Highwater normally uses the last folder in the recorded working directory. Folders with the same name and case form one group, even in unrelated repositories. Sessions without a recorded directory and those matching [bundled patterns](../src/server/projects.json), including temporary workspaces, count as **No project**.
 
 To group different folders together, create `highwater/projects.json` under `$XDG_CONFIG_HOME` (otherwise `~/.config`) on macOS or Linux, or under `%APPDATA%` on Windows. `--projects-file <path>` overrides `HIGHWATER_PROJECTS_FILE`, which overrides the default location. Restart Highwater after editing the file.
 

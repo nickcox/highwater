@@ -204,7 +204,7 @@ impl Projects {
         {
             return mapping.project.as_deref();
         }
-        // Same basename rule as projectOf() in web/src/lib/session-browser.ts.
+        // Same basename rule as projectOf() in web/src/lib/session-label.ts.
         directory
             .trim_end_matches(['/', '\\'])
             .rsplit(['/', '\\'])

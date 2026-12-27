@@ -25,7 +25,7 @@ fn listed_pi() -> SessionFile {
         path: "/private/first.jsonl".into(),
         file_name: "first.jsonl".into(),
         display_name: "first".into(),
-        working_directory: None,
+        working_directory: Some("/code/example".into()),
         started_at: None,
         last_activity_at: None,
         byte_size: Some(1),
@@ -65,9 +65,16 @@ async fn growing_session_with_previous_figures_still_counts_as_checked() {
     catalog.install(vec![session], true).unwrap();
     let snapshot = catalog.snapshot().unwrap();
     assert!(!snapshot.has_exact_figures());
-    let response = list_response(&snapshot, LiveAvailability::Active, &HeaderMap::new()).unwrap();
+    let response = list_response(
+        &snapshot,
+        &Default::default(),
+        LiveAvailability::Active,
+        &HeaderMap::new(),
+    )
+    .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body(response).await).unwrap();
     assert_eq!(json["figures"]["checked"], 1);
+    assert_eq!(json["sessions"][0]["project"], "example");
     assert_eq!(json["sessions"][0]["calls"]["count"], 1);
 }
 
@@ -135,28 +142,48 @@ async fn catalogue_etags_track_generation_and_revision_while_availability_header
     snapshot.revision = 4;
     let original_etag = list_etag(&snapshot);
     let headers = conditional(&format!("\"other\", {original_etag}"));
-    let response =
-        list_response(&snapshot, LiveAvailability::Active, &HeaderMap::new()).expect("list");
+    let response = list_response(
+        &snapshot,
+        &Default::default(),
+        LiveAvailability::Active,
+        &HeaderMap::new(),
+    )
+    .expect("list");
     assert_eq!(response.headers()["X-Highwater-Catalog-Revision"], "4");
     assert_eq!(
         body(response).await,
         br#"{"promptRevision":"0","figures":{"enabled":true,"checked":0,"total":0},"sessions":[]}"#
             .as_slice()
     );
-    let response = list_response(&snapshot, LiveAvailability::Degraded, &headers)
-        .expect("conditional degraded list");
+    let response = list_response(
+        &snapshot,
+        &Default::default(),
+        LiveAvailability::Degraded,
+        &headers,
+    )
+    .expect("conditional degraded list");
     assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
     assert_eq!(response.headers()["X-Highwater-Live-Updates"], "degraded");
     assert!(body(response).await.is_empty());
     snapshot.revision += 1;
-    let response =
-        list_response(&snapshot, LiveAvailability::Active, &headers).expect("changed revision");
+    let response = list_response(
+        &snapshot,
+        &Default::default(),
+        LiveAvailability::Active,
+        &headers,
+    )
+    .expect("changed revision");
     assert_eq!(response.status(), StatusCode::OK);
     assert_ne!(response.headers()[header::ETAG], original_etag);
     snapshot.revision = 4;
     snapshot.generation = "new-generation".into();
-    let response =
-        list_response(&snapshot, LiveAvailability::Active, &headers).expect("changed generation");
+    let response = list_response(
+        &snapshot,
+        &Default::default(),
+        LiveAvailability::Active,
+        &headers,
+    )
+    .expect("changed generation");
     assert_eq!(response.status(), StatusCode::OK);
     assert_ne!(response.headers()[header::ETAG], original_etag);
 }

@@ -8,7 +8,7 @@ import {
 import type { CostTotals } from './types';
 import type { SessionListItem as Session } from './api/client';
 import { sessionTree, withAncestors } from './session-links';
-import { sessionDetailLine } from './session-label';
+import { projectOf, sessionDetailLine } from './session-label';
 import { formatInteger } from './context-river/format';
 export interface SessionBrowserState {
   scrollTop?: number;
@@ -79,14 +79,7 @@ export function restore(raw: string | null): SessionBrowserState {
   }
   return state;
 }
-export function projectOf(s: Session): string | null {
-  return (
-    s.workingDirectory
-      ?.replace(/[\\/]+$/, '')
-      .split(/[\\/]/)
-      .pop() || null
-  );
-}
+export { projectOf };
 export function harnessOf(s: Session): NonNullable<Session['harness']> {
   return (
     s.harness ??
