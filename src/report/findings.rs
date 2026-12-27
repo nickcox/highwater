@@ -5,7 +5,7 @@ use super::{
         cache_lifetime_ms, compaction_call_ids, has_output_limit, inherited, pause_ms, ItemCost,
         LIMITABLE_FAMILIES,
     },
-    text::plural,
+    text::{agent_name, compact_tokens, plural, usd},
     types::{CarriedContext, Finding, FindingCost, ItemRef, SessionReport, Thresholds, ToolRun},
 };
 use crate::{
@@ -857,7 +857,7 @@ fn fixed_overheads(reports: &[SessionReport], thresholds: &Thresholds) -> Vec<Fi
                 share.map(|share| format!("{:.1}% of {of}", share * 100.0))
             };
             let shares: Vec<String> = [
-                percent(share_of_input, "input"),
+                percent(share_of_input, "input cost"),
                 percent(share_of_cost, "all cost"),
             ]
             .into_iter()
@@ -866,20 +866,26 @@ fn fixed_overheads(reports: &[SessionReport], thresholds: &Thresholds) -> Vec<Fi
             let amount = |cost: FindingCost| {
                 cost.usd.map_or_else(
                     || format!("{} token-turns", grouped(cost.token_turns)),
-                    |usd| format!("${usd:.2}"),
+                    usd,
                 )
             };
             let largest: Vec<String> = parts
                 .iter()
                 .take(ITEM_LIMIT)
-                .map(|part| format!("{} ({})", part.label, amount(part.cost)))
+                .map(|part| {
+                    // Match the precision of estimatedCost in the part facts.
+                    let mut cost = part.cost;
+                    cost.usd = super::figures::rounded(cost.usd);
+                    format!("{} ({})", part.label, amount(cost))
+                })
                 .collect();
+            let agent = agent_name(harness);
             let start = median_first_call.map_or_else(
-                || format!("{harness} sessions' fixed overhead"),
+                || format!("{agent} sessions' fixed overhead"),
                 |tokens| {
                     format!(
-                        "{harness} sessions start with a median of {} tokens before any work; this part",
-                        grouped(tokens)
+                        "{agent} sessions start with a median of {} tokens before any work; this part",
+                        compact_tokens(tokens)
                     )
                 },
             );
@@ -895,7 +901,7 @@ fn fixed_overheads(reports: &[SessionReport], thresholds: &Thresholds) -> Vec<Fi
                     } else {
                         format!(" ({})", shares.join(", "))
                     },
-                    sessions.len(),
+                    grouped(sessions.len() as u64),
                     largest.join(", ")
                 ),
                 items: parts

@@ -1265,15 +1265,12 @@ fn fixed_overhead_is_reported_for_each_harness_with_several_sessions() {
     assert!(facts["parts"][0].get("usedInSessions").is_none());
     let mut output = report_of(reports.remove(0));
     output.across_sessions = findings;
-    assert!(output.across_sessions[0]
-        .summary
-        .starts_with("codex sessions"));
-    output.across_sessions[0].summary = "JSON-only wording".into();
-    let text = report_text(&output);
-    assert!(text.contains("Codex sessions start with a median of 2K tokens"));
-    assert!(text.contains("15.0% of input cost, 10.0% of all cost"));
-    assert!(text.contains("Largest: System prompt ($3.00), codex_app.read_thread ($1.50)"));
-    assert!(!text.contains("JSON-only wording"));
+    let summary = "Codex sessions start with a median of 2K tokens before any work; this part \
+                   cost $4.50 (15.0% of input cost, 10.0% of all cost) over 3 sessions. \
+                   Largest: System prompt ($3.00), codex_app.read_thread ($1.50)";
+    let json = serde_json::to_value(&output).expect("report JSON");
+    assert_eq!(json["acrossSessions"][0]["summary"], summary);
+    assert!(report_text(&output).contains(summary));
 }
 
 #[test]

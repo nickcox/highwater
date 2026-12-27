@@ -488,12 +488,11 @@ fn write_finding(
     session: Option<&str>,
     sources: &ShowSources<'_>,
 ) -> io::Result<()> {
-    let summary = (finding.pattern == "fixedOverhead").then(|| fixed_overhead_summary(finding));
     writeln!(
         out,
         "  {:>8}  {}",
         cost(&finding.estimated_cost),
-        summary.as_deref().unwrap_or(&finding.summary)
+        finding.summary
     )?;
     let mut recorded = false;
     for item in &finding.items {
@@ -517,62 +516,6 @@ fn write_finding(
         writeln!(out, "            Use session show with the reference and item ID from the JSON report. Repeat the source options for just that session's location.")?;
     }
     Ok(())
-}
-
-fn fixed_overhead_summary(finding: &Finding) -> String {
-    let facts = &finding.facts;
-    let agent = agent_name(facts["harness"].as_str().expect("fixed overhead agent"));
-    let start = facts["medianFirstCallTokens"].as_u64().map_or_else(
-        || format!("{agent} sessions' fixed overhead"),
-        |tokens| {
-            format!(
-                "{agent} sessions start with a median of {} tokens before any work; this part",
-                compact_tokens(tokens)
-            )
-        },
-    );
-    let shares = [("shareOfInput", "input cost"), ("shareOfCost", "all cost")]
-        .into_iter()
-        .filter_map(|(key, label)| {
-            facts[key]
-                .as_f64()
-                .map(|share| format!("{:.1}% of {label}", share * 100.0))
-        })
-        .collect::<Vec<_>>();
-    let shares = if shares.is_empty() {
-        String::new()
-    } else {
-        format!(" ({})", shares.join(", "))
-    };
-    let amount = |usd_value: Option<f64>, tokens| {
-        usd_value.map_or_else(|| format!("{} token-turns", grouped(tokens)), usd)
-    };
-    let largest = facts["parts"]
-        .as_array()
-        .expect("fixed overhead parts")
-        .iter()
-        .take(3)
-        .map(|part| {
-            let label = part["label"].as_str().expect("part label");
-            let part_cost = &part["estimatedCost"];
-            format!(
-                "{label} ({})",
-                amount(
-                    part_cost["usd"].as_f64(),
-                    part_cost["tokenTurns"].as_u64().expect("part token-turns")
-                )
-            )
-        })
-        .collect::<Vec<_>>()
-        .join(", ");
-    format!(
-        "{start} cost {}{shares} over {} sessions. Largest: {largest}",
-        amount(
-            finding.estimated_cost.usd,
-            finding.estimated_cost.token_turns
-        ),
-        json_count(&facts["sessions"])
-    )
 }
 
 pub(super) fn starter_label(starter: &str) -> &str {
