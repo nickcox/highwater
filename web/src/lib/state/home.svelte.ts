@@ -205,7 +205,25 @@ export class Home {
     this.current = { ...this.current, ...next };
     this.changed(this.current, push);
   }
-  setView(patch: Partial<HomeView>) {
+  clearFilters() {
+    const reset = {
+      text: '',
+      changedToday: undefined,
+      since: undefined,
+      over: undefined,
+      unknownCost: undefined,
+    };
+    if (!Object.values(this.current.view.filters).some(Boolean)) {
+      this.setList(reset);
+      return;
+    }
+    // Clear shared and list filters in one history entry and one request.
+    this.invalidSearch = false;
+    const { text, changedToday, since, over, unknownCost } = this.current.list;
+    if (text || changedToday || since || over !== undefined || unknownCost) this.removeRows();
+    this.setView({ filters: {} }, { ...this.current.list, ...reset });
+  }
+  setView(patch: Partial<HomeView>, controls = this.current.list) {
     const previous = this.current.view;
     const view = { ...previous, ...patch };
     if (homeHash(previous) === homeHash(view)) return;
@@ -217,12 +235,13 @@ export class Home {
       return;
     }
     const selectionOnly = keys.every((key) => key === 'selection');
-    const list = { ...this.current.list };
+    const list = { ...controls };
     if (view.filters.model || view.filters.provider) delete list.catalogue;
     this.remember(
       {
         view,
         list,
+        ...(list.text !== this.current.list.text ? { listRevision: undefined } : {}),
         offset: 0,
         expanded: [],
         scroll: 0,
@@ -286,9 +305,12 @@ export class Home {
     this.changeList();
   }
   // The user asked for different rows, so do not leave the old ones up.
-  private changeList() {
+  private removeRows() {
     this.sessions = undefined;
     this.pages = this.keptPages('list');
+  }
+  private changeList() {
+    this.removeRows();
     void this.load('list');
   }
   expand(parent: string) {

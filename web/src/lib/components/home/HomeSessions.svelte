@@ -229,8 +229,15 @@
       : list.since
         ? Date.now() - Date.parse(list.since) < 14 * 86400000
           ? '7'
-          : '30'
+          : Date.now() - Date.parse(list.since) < 60 * 86400000
+            ? '30'
+            : '90'
         : '',
+  );
+  let filterCount = $derived(
+    [...Object.values(home.current.view.filters), period, list.unknownCost || list.over].filter(
+      Boolean,
+    ).length,
   );
 </script>
 
@@ -450,7 +457,7 @@
         >
           <option value="">Any time</option><option value="today">Today</option><option value="7">
             Last 7 days
-          </option><option value="30">Last 30 days</option>
+          </option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
         </select>
       </label>
       <label>
@@ -467,6 +474,19 @@
             </option>{/each}<option value="?">Unknown</option>
         </select>
       </label>
+      {#if filterCount || list.text}
+        {#if filterCount}<span>
+            {filterCount} active {filterCount === 1 ? 'filter' : 'filters'}
+          </span>{/if}
+        <button
+          onclick={() => {
+            search.focus();
+            home.clearFilters();
+          }}
+        >
+          Clear all filters
+        </button>
+      {/if}
     </div>
     {#if restricted}Clear model and provider filters to include the catalogue.{/if}
     <div class="line">
@@ -520,10 +540,14 @@
         <div role="status">
           {#if list.text.trim() && index.status === 'enabled' && index.truncated}
             None of the catalogue results or the first 200 prompt matches fit these filters.
+          {:else if list.text.trim()}
+            {filterCount
+              ? 'No sessions match this search and these filters.'
+              : 'No sessions match this search.'}
+          {:else if filterCount}
+            No sessions match these filters.
           {:else}
-            {list.text.trim()
-              ? 'No sessions match this search.'
-              : 'No sessions match these filters.'}
+            {list.catalogue ? 'No sessions found.' : 'No sessions are active in this selection.'}
           {/if}
         </div>
       {/if}

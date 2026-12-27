@@ -98,6 +98,33 @@ it.each([false, true])('remembers only sort and grouping (storage blocked: %s)',
   }
 });
 
+it('clears filters in one request without changing the selected interval or list preferences', async () => {
+  const initial = visit(defaultHome('day'));
+  initial.view.selection = { interval: '2026-06-02' };
+  initial.view.filters = { agent: 'a', project: 'p', model: 'm', provider: 'v' };
+  initial.list = {
+    text: 'query',
+    sort: 'agent',
+    ascending: true,
+    tree: false,
+    changedToday: true,
+    unknownCost: true,
+  };
+  const { home, finish, calls, latest } = harness(initial);
+  await finish();
+  const before = calls.length;
+  expect(home.sessions).toBeDefined();
+  const choices = home.report?.options;
+  home.clearFilters();
+  expect(home.sessions).toBeUndefined();
+  expect(home.report?.options).toBe(choices);
+  expect(calls).toHaveLength(before + 1);
+  expect(home.current.view).toEqual({ ...initial.view, filters: {} });
+  expect(latest().request.interval).toBe('2026-06-02');
+  expect(latest().request.list).toEqual({ text: '', sort: 'agent', ascending: true, tree: false });
+  home.dispose();
+});
+
 it('keeps own cost and date filters on child requests', async () => {
   const { home, finish, latest } = harness();
   await finish();

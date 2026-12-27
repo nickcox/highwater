@@ -94,6 +94,64 @@ async function setup(page: Page) {
   };
 }
 for (const width of [1280, 390]) {
+  test(`clearing a shared filter and search removes actionable results immediately at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const { delay, posts } = await setup(page);
+    const search = page.getByRole('searchbox');
+    await search.fill('fork');
+    await expect(page.getByText('1 matching session', { exact: true })).toBeVisible();
+    const before = posts.length;
+    const length = await page.evaluate(() => history.length);
+    const release = delay();
+    try {
+      const remaining = await page
+        .getByRole('button', { name: 'Clear all filters' })
+        .evaluate(async (button: HTMLButtonElement) => {
+          button.click();
+          await Promise.resolve();
+          return document.querySelectorAll('tr.entry').length;
+        });
+      expect(remaining).toBe(0);
+      await expect(search).toBeFocused();
+      await search.press('ArrowDown');
+      await expect(search).toBeFocused();
+    } finally {
+      release();
+    }
+    await expect(page.getByText('Atlas parent')).toBeVisible();
+    expect(posts.slice(before).filter((q) => q.list)).toHaveLength(1);
+    expect(await page.evaluate(() => history.length)).toBe(length + 1);
+    await page.goBack();
+    await expect(search).toHaveValue('fork');
+    await expect(page).toHaveURL(/project=p7k2/);
+  });
+  test(`clear search and shared and list filters without changing dates at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const { posts } = await setup(page);
+    const changed = page.getByLabel('Last changed', { exact: true });
+    await changed.selectOption('90');
+    await expect(changed).toHaveValue('90');
+    await page.getByLabel('Session cost').selectOption('1');
+    const search = page.getByRole('searchbox');
+    await search.fill('missing');
+    await expect(page.getByText('No sessions match this search and these filters.')).toBeVisible();
+    await expect(page.getByText('3 active filters')).toBeVisible();
+    const before = posts[posts.length - 1];
+    expect(Date.now() - Date.parse(before.list!.since!)).toBeCloseTo(90 * 86400000, -5);
+    await page.getByRole('button', { name: 'Clear all filters' }).press('Enter');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await expect(changed).toHaveValue('');
+    await expect(page.getByText('Atlas parent')).toBeVisible();
+    const after = [...posts].reverse().find((q) => q.list)!;
+    expect(after.project).toBeUndefined();
+    expect(after.period).toBe('30d');
+    expect(after.list).toEqual({ text: '', sort: 'changed', ascending: false, tree: true });
+  });
   test(`individual children show only their own matching figures at ${width}px`, async ({
     page,
   }) => {
@@ -456,7 +514,7 @@ test('prompt matches are text, disappear on a new search and leave the first pro
   await expect(page.getByText(/No sessions match/)).toHaveCount(0);
   release();
   await expect(page.getByText(/Prompt search is unavailable/)).toBeVisible();
-  await expect(page.getByText('No sessions match this search.')).toBeVisible();
+  await expect(page.getByText('No sessions match this search and these filters.')).toBeVisible();
   await search.clear();
   await expect(page.getByText('Atlas parent')).toBeVisible();
   await expect(page.getByText(/Prompt search is/)).toHaveCount(0);
