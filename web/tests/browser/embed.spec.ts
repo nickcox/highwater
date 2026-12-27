@@ -164,8 +164,72 @@ test('compaction IDs a and a-close keep keyboard focus in the active embed', asy
   }
 });
 
+for (const width of [960, 240]) {
+  test(`terminal compaction zoom uses only real calls at ${width}px`, async ({ page }) => {
+    const analysis = sessionScenario('terminalCompaction');
+    // At 240px this target change clusters with the boundaries before calls 3 and 5.
+    if (width === 240) analysis.modelCalls[3].model = 'other';
+    await mountPayload(page, toWireAnalysis(analysis));
+    const app = page.locator('#embed');
+    await app.evaluate((el, w) => (el.style.width = `${w}px`), width);
+    const toggle = app.getByRole('button', { name: 'Cache & cost', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    const zoom = app.getByRole('button', { name: 'Zoom to these calls' });
+    if (width === 960) {
+      await app.getByRole('button', { name: /Compaction before call 5/ }).press('Enter');
+      await expect(zoom).toBeDisabled();
+    } else {
+      await app.locator('.track-event-cluster').press('Enter');
+      await expect(app.getByText('3 events · calls 3, 4, 5')).toBeVisible();
+      await zoom.click();
+      await expect(app.getByTestId('visible-call-range')).toHaveText('Showing 3–4');
+    }
+  });
+}
+
 const contractDir = process.env.HIGHWATER_CONTRACT_DIR;
 if (contractDir) {
+  for (const input of ['pointer', 'keyboard']) {
+    test(`OpenCode adjacent cluster zooms to calls 3–4 by ${input}`, async ({ page }) => {
+      const data = JSON.parse(
+        await readFile(`${contractDir}/opencode-modern-adjacent-auto.json`, 'utf8'),
+      );
+      await mountPayload(page, data);
+      const app = page.locator('#embed');
+      await app.evaluate((el) => (el.style.width = '240px'));
+      const toggle = app.getByRole('button', { name: 'Cache & cost', exact: true });
+      if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+      const cluster = app.locator('.track-event-cluster');
+      if (input === 'keyboard') await cluster.press('Enter');
+      else await cluster.locator('.event-hit').click();
+      const dialog = app.getByRole('dialog', { name: 'Cache & cost event breakdown' });
+      await expect(dialog).toContainText('5 events · calls 3, 4, 5');
+      await expect(dialog).toContainText('Compaction before call 5');
+      await expect(dialog.getByRole('button', { name: 'Compaction details' })).toHaveCount(3);
+      const zoom = dialog.getByRole('button', { name: 'Zoom to these calls' });
+      if (input === 'keyboard') await zoom.press('Enter');
+      else await zoom.click();
+      await expect(app.locator('.zoom-level')).toHaveText('3.0×');
+      await expect(app.getByTestId('visible-call-range')).toHaveText('Showing 3–4');
+    });
+  }
+
+  test('OpenCode terminal compaction keeps details but cannot zoom', async ({ page }) => {
+    const data = JSON.parse(
+      await readFile(`${contractDir}/opencode-modern-terminal-auto.json`, 'utf8'),
+    );
+    await mountPayload(page, data);
+    const app = page.locator('#embed');
+    const toggle = app.getByRole('button', { name: 'Cache & cost', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    await app.getByRole('button', { name: /Compaction before call 4/ }).press('Enter');
+    const dialog = app.getByRole('dialog', { name: 'Cache & cost event breakdown' });
+    await expect(dialog).toContainText('Compaction before call 4');
+    await expect(dialog.getByRole('button', { name: 'Zoom to these calls' })).toBeDisabled();
+    await dialog.getByRole('button', { name: 'Compaction details' }).click();
+    await expect(app.getByText('1 removed · 0 kept', { exact: true })).toBeVisible();
+  });
+
   test('OpenCode adjacent checkpoints retain source sequences at both widths', async ({ page }) => {
     const data = JSON.parse(
       await readFile(`${contractDir}/opencode-modern-adjacent-auto.json`, 'utf8'),

@@ -1239,8 +1239,13 @@
     if (breakdown === null) economicsBreakdownStyle = '';
   }
 
+  // A terminal compaction has a boundary after the last navigable call.
+  let navigableEventCalls = $derived(
+    economicsEventBreakdown?.callIndices.filter((index) => indexed.callByIndex.has(index)) ?? [],
+  );
+
   function zoomEconomicsEvents(): void {
-    const calls = economicsEventBreakdown?.callIndices ?? [];
+    const calls = navigableEventCalls;
     if (calls.length === 0) return;
     const start = Math.min(...calls);
     const end = Math.max(...calls);
@@ -2162,7 +2167,7 @@
       breakdown={economicsEventBreakdown}
       bind:element={economicsBreakdownElement}
       positionStyle={economicsBreakdownStyle}
-      {canZoomIn}
+      canZoomIn={canZoomIn && navigableEventCalls.length > 0}
       onClose={() => closeEconomicsBreakdown()}
       onZoom={() => userZoom(zoomEconomicsEvents)}
       onInspect={inspectEconomicsEvent}

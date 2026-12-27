@@ -54,12 +54,7 @@
       ×
     </button>
   </div>
-  <button
-    type="button"
-    class="zoom-events-button"
-    disabled={!canZoomIn || breakdown.callIndices.length === 0}
-    onclick={onZoom}
-  >
+  <button type="button" class="zoom-events-button" disabled={!canZoomIn} onclick={onZoom}>
     Zoom to these calls
   </button>
   <ul>
