@@ -219,33 +219,45 @@ pub(crate) fn compact_prompt_with_limit(text: &str, mut remaining: usize) -> Opt
 mod prompt_tests {
     use super::compact_prompt;
 
-    fn old_compact_prompt(text: &str) -> Option<String> {
-        let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
-        if text.is_empty() {
-            return None;
-        }
-        let mut result: String = text.chars().take(300).collect();
-        if text.chars().count() > 300 {
-            result.push('…');
-        }
-        Some(result)
+    #[test]
+    fn compact_prompt_collapses_whitespace_only() {
+        assert_eq!(compact_prompt(""), None);
+        assert_eq!(compact_prompt(" \t\n\r\u{a0}\u{2003}\u{3000}"), None);
+        assert_eq!(
+            compact_prompt(" \t hello \r\n\u{2003} world\u{a0}again \t ").as_deref(),
+            Some("hello world again")
+        );
+        let text = "中文 😀 cafe\u{301}\u{200b}ine";
+        assert_eq!(compact_prompt(text).as_deref(), Some(text));
     }
 
     #[test]
-    fn compact_prompt_matches_the_previous_normalisation() {
-        for text in [
-            "",
-            " \t\n\r\u{a0}\u{2003}\u{3000}",
-            " \t hello \r\n\u{2003} world\u{a0}again \t ",
-            "中文 😀 cafe\u{301}\u{200b}ine",
+    fn compact_prompt_counts_300_unicode_scalars_after_collapsing_whitespace() {
+        let prefix = "e\u{301}".repeat(149);
+        assert_eq!(
+            compact_prompt(&format!("{prefix}\t x")),
+            Some(format!("{prefix} x"))
+        );
+
+        for prefix in [
+            "a".repeat(299),
+            "😀".repeat(299),
+            format!("{}e", "e\u{301}".repeat(149)),
         ] {
-            assert_eq!(compact_prompt(text), old_compact_prompt(text));
-        }
-        for prefix in ["a", "😀", "e\u{301}"] {
-            let prefix = prefix.repeat(299 / prefix.chars().count());
-            for suffix in ["", "a", "ab", "abc", "a \t\u{a0}", "\t x", "a\n\u{2003}y"] {
+            for (suffix, expected) in [
+                ("", ""),
+                ("a", "a"),
+                ("ab", "a…"),
+                ("abc", "a…"),
+                ("a \t\u{a0}", "a"),
+                ("\t x", " …"),
+                ("a\n\u{2003}y", "a…"),
+                ("😀x", "😀…"),
+                ("e\u{301}", "e…"),
+                ("\u{301}x", "\u{301}…"),
+            ] {
                 let text = format!(" \u{3000}{prefix}{suffix}");
-                assert_eq!(compact_prompt(&text), old_compact_prompt(&text));
+                assert_eq!(compact_prompt(&text), Some(format!("{prefix}{expected}")));
             }
         }
     }

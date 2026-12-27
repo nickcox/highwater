@@ -11,6 +11,7 @@ import {
   rankCompositionItems,
 } from './composition';
 import { compositionScenario } from './testing/composition-scenarios';
+import { testAnalysis } from './context-river/test-data';
 import { liveAppendReplacementScenario, sessionScenario } from './testing/session-scenarios';
 
 function denseIndexed(allZero = false) {
@@ -209,6 +210,12 @@ describe('call-specific Composition projection and treemap', () => {
     expect(persistent.unavailableCoverageContributionCount).toBe(1);
     expect(persistent.estimateCoverage).toBe('partial');
     expect(projection.unavailableCoverageItemCallCount).toBe(2);
+  });
+
+  it('counts absent calls in cumulative age when an item returns', () => {
+    const projection = projectCumulativeComposition(indexTestAnalysis(testAnalysis()), 4)!;
+    const gap = projection.items.find((item) => item.id === 'gap')!;
+    expect(gap.ageAtCall).toBe(3);
   });
 
   it('aggregates the inclusive call prefix from presence and each call profile, not lifetime age', () => {

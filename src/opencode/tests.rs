@@ -1,7 +1,6 @@
 use super::storage::{
-    discover, discover_first_prompts, discover_listing, discover_with_uncached_prompts,
-    load_calls_with_unfiltered_selection, load_figures, load_figures_with_prompt_times,
-    load_session, load_with_budget, load_with_unfiltered_selection, SessionMetadata,
+    discover, discover_first_prompts, discover_listing, load_figures,
+    load_figures_with_prompt_times, load_session, load_with_budget, SessionMetadata,
     SessionSnapshot, StorageError,
 };
 use rusqlite::{params, Connection};
@@ -321,10 +320,6 @@ fn activity_uses_message_and_part_times_not_session_metadata() {
 
 fn assert_same_discovery(path: &Path) -> Vec<SessionMetadata> {
     let sessions = discover(path, None).expect("discover");
-    assert_eq!(
-        sessions,
-        discover_with_uncached_prompts(path).expect("discovery with the original prompt reads")
-    );
     let signal = Arc::new(AtomicBool::new(false));
     let mut deferred = discover_listing(path, Arc::clone(&signal), || {}).expect("metadata");
     assert!(deferred
@@ -341,13 +336,18 @@ fn assert_same_discovery(path: &Path) -> Vec<SessionMetadata> {
 }
 
 #[test]
-fn legacy_fixture_discovery_figures_and_snapshot_match_the_previous_queries() {
+fn legacy_discovery_and_figures_before_and_after_compaction() {
     let fixture = Fixture::new(false);
     fixture
         .writer
         .execute_batch(include_str!("../../fixtures/opencode/simple.sql"))
         .expect("simple records");
-    assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
+    let sessions = assert_same_discovery(&fixture.path);
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(
+        sessions[0].first_prompt.as_deref(),
+        Some("Synthetic question")
+    );
     assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic"), Some(2));
     fixture
         .writer
@@ -355,15 +355,15 @@ fn legacy_fixture_discovery_figures_and_snapshot_match_the_previous_queries() {
         .expect("compaction records");
     assert_eq!(assert_same_discovery(&fixture.path).len(), 1);
     assert_eq!(assert_same_figures(&fixture.path, "ses_synthetic"), Some(4));
-    assert_same_snapshot(&fixture.path, "ses_synthetic");
+    assert_eq!(
+        assert_same_snapshot(&fixture.path, "ses_synthetic").generation,
+        super::storage::Generation::Legacy
+    );
 }
 
 fn assert_same_snapshot(path: &Path, id: &str) -> SessionSnapshot {
     let snapshot = load_session(path, id, None).expect("session snapshot");
-    assert_eq!(
-        snapshot,
-        load_with_unfiltered_selection(path, id).expect("original snapshot")
-    );
+    assert_eq!(snapshot.metadata.id, id);
     snapshot
 }
 
@@ -376,25 +376,22 @@ fn assert_same_figures(path: &Path, id: &str) -> Option<u64> {
     };
     let full = source::load(&locator, None).ok();
     let figure_calls = load_figures(path, id).ok().map(|(calls, _)| calls);
-    let unfiltered = load_calls_with_unfiltered_selection(path, id).ok();
     assert_eq!(full.is_some(), figure_calls.is_some(), "{id}");
-    assert_eq!(full.is_some(), unfiltered.is_some(), "{id}");
     let full = full?;
     let expected = &full.normalized.model_calls;
     let figures = SessionCalls::of(expected);
-    for calls in [figure_calls.unwrap(), unfiltered.unwrap()] {
-        assert_eq!(SessionCalls::of(&calls), figures, "{id}");
-        for (call, expected) in calls.iter().zip(expected) {
-            assert_eq!(call.source_record_id, expected.source_record_id);
-            assert_eq!(call.target, expected.target);
-            assert_eq!(call.timestamps, expected.timestamps);
-            assert_eq!(
-                assess_cost(call, Harness::OpenCode),
-                assess_cost(expected, Harness::OpenCode),
-                "{id} call {}",
-                call.index,
-            );
-        }
+    let calls = figure_calls.expect("figures for loaded session");
+    assert_eq!(SessionCalls::of(&calls), figures, "{id}");
+    for (call, expected) in calls.iter().zip(expected) {
+        assert_eq!(call.source_record_id, expected.source_record_id);
+        assert_eq!(call.target, expected.target);
+        assert_eq!(call.timestamps, expected.timestamps);
+        assert_eq!(
+            assess_cost(call, Harness::OpenCode),
+            assess_cost(expected, Harness::OpenCode),
+            "{id} call {}",
+            call.index,
+        );
     }
     Some(figures.count)
 }

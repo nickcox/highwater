@@ -883,25 +883,6 @@ fn discover_with_prompt(
     Ok(sessions)
 }
 
-#[cfg(test)]
-pub(super) fn discover_with_uncached_prompts(
-    path: &Path,
-) -> Result<Vec<SessionMetadata>, StorageError> {
-    discover_with_prompt(path, None, |tx, generation, id, _| {
-        let sql = match generation {
-            Generation::Legacy => LEGACY_FIRST_PROMPT,
-            Generation::Modern => MODERN_FIRST_PROMPT,
-        };
-        let mut statement = tx.prepare(sql)?;
-        let texts = statement
-            .query_map([id], |row| row.get::<_, Option<String>>(0))?
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(crate::discovery::compact_prompt(
-            &texts.into_iter().flatten().collect::<Vec<_>>().join(" "),
-        ))
-    })
-}
-
 type Figures = (Vec<NormalizedModelCall>, Option<i64>);
 type PromptTimes = Result<Vec<Option<i64>>, StorageError>;
 
@@ -936,21 +917,6 @@ pub(crate) fn load_figures_with_prompt_times(
         true,
         MAX_SNAPSHOT_BYTES,
     )
-}
-
-#[cfg(test)]
-pub(super) fn load_calls_with_unfiltered_selection(
-    path: &Path,
-    native_id: &str,
-) -> Result<Vec<NormalizedModelCall>, StorageError> {
-    load_figures_with_selection(
-        path,
-        native_id,
-        SessionSelection::All,
-        false,
-        MAX_SNAPSHOT_BYTES,
-    )
-    .map(|read| read.calls)
 }
 
 #[cfg(test)]
@@ -1070,21 +1036,6 @@ fn load_with_limits(
         max_rows,
         max_bytes,
         SessionSelection::ById,
-    )
-}
-
-#[cfg(test)]
-pub(super) fn load_with_unfiltered_selection(
-    path: &Path,
-    native_id: &str,
-) -> Result<SessionSnapshot, StorageError> {
-    load_with_selection(
-        path,
-        native_id,
-        None,
-        MAX_ROWS,
-        MAX_SNAPSHOT_BYTES,
-        SessionSelection::All,
     )
 }
 

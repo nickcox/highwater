@@ -293,39 +293,33 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pi_loading_preserves_existing_normalization_and_stats() {
-        let path = PathBuf::from("fixtures/pi/simple.jsonl");
+    fn pi_loading_reports_stats_and_no_limitations_for_simple_session() {
         let loaded = load(
             &crate::source::SessionLocator::File(crate::source::FileLocator {
-                path: path.clone(),
+                path: PathBuf::from("fixtures/pi/simple.jsonl"),
                 reader: crate::source::FileReader::Pi,
             }),
             None,
         )
         .expect("source loading");
-        let expected = pi::parse(&mut std::io::BufReader::new(
-            std::fs::File::open(path).expect("fixture"),
-        ))
-        .expect("Pi baseline");
-        assert_eq!(loaded.normalized.id, expected.id);
+        assert_eq!(loaded.normalized.id, "fixture-simple");
+        assert_eq!(loaded.normalized.model_calls.len(), 2);
+        let ids = loaded
+            .normalized
+            .context_items
+            .iter()
+            .map(|item| item.id.as_ref())
+            .collect::<Vec<_>>();
         assert_eq!(
-            loaded.normalized.model_calls.len(),
-            expected.model_calls.len()
+            ids,
+            [
+                "pi:fixture-simple:entry:u1",
+                "pi:fixture-simple:entry:a1",
+                "pi:fixture-simple:entry:u2"
+            ]
         );
-        assert_eq!(
-            loaded
-                .normalized
-                .context_items
-                .iter()
-                .map(|item| &item.id)
-                .collect::<Vec<_>>(),
-            expected
-                .context_items
-                .iter()
-                .map(|item| &item.id)
-                .collect::<Vec<_>>()
-        );
-        assert!(loaded.stats.records >= loaded.stats.selected_records);
+        assert_eq!(loaded.stats.records, 5);
+        assert_eq!(loaded.stats.selected_records, 4);
         assert!(loaded.limitations.is_empty());
     }
 }

@@ -814,7 +814,13 @@ fn mixed_generation_selection_is_consistent_deduplicated_and_never_blends_rows()
                '{"type":"step-finish","cost":0.125}')"#,
         )
         .expect("legacy charge");
-    assert_eq!(assert_same_discovery(&f.path).len(), 1);
+    let sessions = assert_same_discovery(&f.path);
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].title, "Synthetic modern task");
+    assert_eq!(
+        sessions[0].first_prompt.as_deref(),
+        Some("Synthetic modern question")
+    );
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(3));
     let times = || {
         load_figures_with_prompt_times(&f.path, "ses_modern")
@@ -871,26 +877,31 @@ fn scoped_reads_preserve_mixed_selection_with_an_unrelated_null_id() {
         .execute_batch(include_str!("../../../fixtures/opencode/simple.sql"))
         .expect("legacy records");
     assert_eq!(assert_same_figures(&f.path, "ses_synthetic"), Some(2));
-    assert_same_snapshot(&f.path, "ses_synthetic");
+    assert_eq!(
+        assert_same_snapshot(&f.path, "ses_synthetic").generation,
+        Generation::Legacy
+    );
     f.writer
         .execute_batch(
             "INSERT INTO session_v2 VALUES (NULL, NULL, '/synthetic', NULL, '2.0.20', 1, 100, NULL, NULL)",
         )
         .expect("nullable primary key");
-    for result in [
-        load_calls_with_unfiltered_selection(&f.path, "ses_synthetic"),
-        load_figures(&f.path, "ses_synthetic").map(|(calls, _)| calls),
-    ] {
-        assert!(matches!(result, Err(StorageError::NotFound)));
-    }
-    for result in [
-        load_with_unfiltered_selection(&f.path, "ses_synthetic"),
+    let sessions = assert_same_discovery(&f.path);
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].id, "ses_modern");
+    assert!(matches!(
+        load_figures(&f.path, "ses_synthetic"),
+        Err(StorageError::NotFound)
+    ));
+    assert!(matches!(
         load_session(&f.path, "ses_synthetic", None),
-    ] {
-        assert!(matches!(result, Err(StorageError::NotFound)));
-    }
+        Err(StorageError::NotFound)
+    ));
     assert_eq!(assert_same_figures(&f.path, "ses_modern"), Some(3));
-    assert_same_snapshot(&f.path, "ses_modern");
+    assert_eq!(
+        assert_same_snapshot(&f.path, "ses_modern").generation,
+        Generation::Modern
+    );
 }
 
 #[test]
