@@ -61,6 +61,26 @@ fn session_turns_labels_bb_system_in_text_only() {
 }
 
 #[test]
+fn report_includes_the_line_and_cause_of_invalid_json() {
+    let home = tempfile::tempdir().unwrap();
+    std::fs::write(
+        home.path().join("damaged.jsonl"),
+        concat!(include_str!("../fixtures/pi/simple.jsonl"), "!\n"),
+    )
+    .unwrap();
+    let output = cli(home.path())
+        .args(["report", "--all", "--no-default-sources", "--pi-root"])
+        .arg(home.path())
+        .output()
+        .unwrap();
+    let report = String::from_utf8(output.stdout).unwrap();
+    assert!(
+        report.contains("invalid JSON on line 6: expected value"),
+        "{report}"
+    );
+}
+
+#[test]
 fn report_show_commands_work_with_custom_and_default_sources() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join("Pi's sessions");

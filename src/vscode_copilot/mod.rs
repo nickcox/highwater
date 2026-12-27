@@ -10,36 +10,17 @@ mod tests;
 #[cfg(test)]
 mod trace_tests;
 
-use crate::domain::{Limitation, NormalizedSession, SourceError};
-use std::{collections::BTreeSet, fs::File, io::BufReader, path::Path};
+use crate::{
+    domain::{Limitation, SourceError},
+    source::{LoadStats, LoadedSession},
+};
+use std::path::Path;
 
-#[derive(Debug)]
-pub(crate) struct Loaded {
-    pub session: NormalizedSession,
-    pub limitations: BTreeSet<Limitation>,
-    pub records: usize,
-}
-
-/// Run this synchronous loader on a bounded blocking worker.
-#[cfg(test)]
-pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
-    load_path(path, true)
-}
-
-pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
-    load_path(path, false)
-}
-
-fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
-    let file = File::open(path).map_err(SourceError::Io)?;
-    load_reader(path, BufReader::new(file), track_context)
-}
-
-pub(crate) fn load_reader(
+pub(crate) fn load(
     path: &Path,
     reader: impl std::io::BufRead,
     track_context: bool,
-) -> Result<Loaded, SourceError> {
+) -> Result<LoadedSession, SourceError> {
     let replayed = change_log::replay(reader)?;
     // `<workspace>/chatSessions/<id>.jsonl`; empty-window sessions have no folder.
     let working_directory = path
@@ -86,9 +67,9 @@ pub(crate) fn load_reader(
         Some(Limitation::TraceRecordsIncomplete)
     };
     reconstruction.limitations.extend(trace_limitation);
-    Ok(Loaded {
-        session: reconstruction.session,
+    Ok(LoadedSession {
+        normalized: reconstruction.session,
         limitations: reconstruction.limitations,
-        records: replayed.changes,
+        stats: LoadStats::all(replayed.changes),
     })
 }

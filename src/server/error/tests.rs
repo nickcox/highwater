@@ -25,6 +25,14 @@ async fn typed_causes_remain_inspectable_but_shared_http_and_diagnostics_are_red
             "SESSION_PARSE_FAILED",
         ),
         (
+            FlightError::from(crate::source::LoadError::File {
+                harness: crate::domain::Harness::Pi,
+                source: SourceError::InvalidStructure("private /tmp/session".into()),
+            }),
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "SESSION_PARSE_FAILED",
+        ),
+        (
             FlightError::Analysis(AnalysisError::InvalidSession("private invariant".into())),
             StatusCode::INTERNAL_SERVER_ERROR,
             "SESSION_ANALYSIS_FAILED",

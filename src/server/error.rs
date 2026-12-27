@@ -13,7 +13,7 @@ pub(super) enum FlightError {
     #[error("source session is invalid")]
     Source(#[source] SourceError),
     #[error("source session cannot be loaded")]
-    SourceLoad(#[source] crate::source::LoadError),
+    SourceLoad(#[from] crate::source::LoadError),
     #[error("cannot read session")]
     Io(#[source] std::io::Error),
     #[error("session changed while it was being analysed")]
@@ -28,17 +28,6 @@ pub(super) enum FlightError {
     Task(#[source] tokio::task::JoinError),
     #[error("analysis service is unavailable")]
     Unavailable,
-}
-
-impl From<crate::source::LoadError> for FlightError {
-    fn from(error: crate::source::LoadError) -> Self {
-        match error {
-            crate::source::LoadError::Pi(error) | crate::source::LoadError::ClaudeCode(error) => {
-                Self::Source(error)
-            }
-            other => Self::SourceLoad(other),
-        }
-    }
 }
 
 #[cfg(test)]
@@ -83,17 +72,13 @@ fn source_details(error: &SourceError) -> Details {
 fn load_details(error: &crate::source::LoadError) -> Details {
     use crate::{opencode::storage::StorageError, source::LoadError};
     match error {
-        LoadError::Pi(error) => source_details(error),
+        LoadError::File { source, .. } => source_details(source),
         LoadError::Replay(crate::opencode::replay::ReplayError::UnsupportedHistory) => (
             StatusCode::UNPROCESSABLE_ENTITY,
             "SESSION_REPLAY_UNSUPPORTED",
             "source history uses unsupported replay semantics",
         ),
         LoadError::Replay(_) => INVALID_SOURCE,
-        LoadError::ClaudeCode(error)
-        | LoadError::VsCodeCopilot(error)
-        | LoadError::Codex(error)
-        | LoadError::Copilot(error) => source_details(error),
         LoadError::Storage(error) => match error {
             StorageError::NotFound => NOT_FOUND,
             StorageError::Busy | StorageError::Cancelled => (

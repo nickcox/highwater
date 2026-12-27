@@ -27,6 +27,16 @@ pub(crate) enum FileReader {
     Copilot,
 }
 
+#[cfg(test)]
+impl FileReader {
+    pub(crate) fn load_path(self, path: &std::path::Path) -> Result<LoadedSession, SourceError> {
+        load_file(&FileLocator {
+            path: path.to_owned(),
+            reader: self,
+        })
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct FileLocator {
     pub path: PathBuf,
@@ -117,6 +127,15 @@ pub(crate) struct LoadStats {
     pub selected_records: usize,
 }
 
+impl LoadStats {
+    pub(crate) fn all(records: usize) -> Self {
+        Self {
+            records,
+            selected_records: records,
+        }
+    }
+}
+
 #[derive(Debug)]
 pub(crate) struct LoadedSession {
     pub normalized: NormalizedSession,
@@ -126,20 +145,15 @@ pub(crate) struct LoadedSession {
 
 #[derive(Debug, Error)]
 pub(crate) enum LoadError {
-    #[error("pi session cannot be loaded")]
-    Pi(#[from] SourceError),
+    #[error("{} session cannot be loaded: {source}", harness.as_str())]
+    File {
+        harness: Harness,
+        source: SourceError,
+    },
     #[error("opencode storage cannot be loaded")]
     Storage(#[from] StorageError),
     #[error("opencode conversation cannot be reconstructed")]
     Replay(#[from] ReplayError),
-    #[error("claude code transcript cannot be loaded")]
-    ClaudeCode(#[source] SourceError),
-    #[error("vs code copilot session cannot be loaded")]
-    VsCodeCopilot(#[source] SourceError),
-    #[error("codex session cannot be loaded")]
-    Codex(#[source] SourceError),
-    #[error("copilot session cannot be loaded")]
-    Copilot(#[source] SourceError),
 }
 
 /// The record excludes the line ending. Pi also needs its original key order.
@@ -183,7 +197,10 @@ pub(crate) fn load(
     cancelled: Option<Arc<AtomicBool>>,
 ) -> Result<LoadedSession, LoadError> {
     match locator {
-        SessionLocator::File(file) => load_file(file),
+        SessionLocator::File(file) => load_file(file).map_err(|source| LoadError::File {
+            harness: locator.harness(),
+            source,
+        }),
         SessionLocator::OpenCode {
             database,
             native_id,
@@ -197,133 +214,51 @@ pub(crate) fn load(
             let reconstructed = replay::reconstruct(snapshot)?;
             Ok(LoadedSession {
                 normalized: reconstructed.session,
-                stats: LoadStats {
-                    records,
-                    selected_records: records,
-                },
+                stats: LoadStats::all(records),
                 limitations: reconstructed.limitations,
             })
         }
     }
 }
 
-/// Preserve the reader's distinction between absent and unreadable traces.
 pub(crate) fn load_file_for_statistics(
     locator: &FileLocator,
-) -> Result<(NormalizedSession, bool), LoadError> {
-    if locator.reader == FileReader::VsCodeCopilot {
-        let loaded = crate::vscode_copilot::load_for_figures(&locator.path)
-            .map_err(LoadError::VsCodeCopilot)?;
-        return Ok((
-            loaded.session,
-            loaded
-                .limitations
-                .contains(&Limitation::TraceRecordsUnreadable),
-        ));
-    }
-    load_file_for_figures(locator).map(|session| (session, false))
+) -> Result<(NormalizedSession, bool), SourceError> {
+    let loaded = open_file(locator, false)?;
+    let unreadable = loaded
+        .limitations
+        .contains(&Limitation::TraceRecordsUnreadable);
+    Ok((loaded.normalized, unreadable))
 }
 
-pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedSession, LoadError> {
-    match locator.reader {
-        FileReader::Pi => {
-            let file = File::open(&locator.path).map_err(SourceError::Io)?;
-            Ok(pi::parse_figures(&mut BufReader::new(file))?)
-        }
-        FileReader::ClaudeCode(kind) => crate::claude_code::load_for_figures(&locator.path, kind)
-            .map(|loaded| loaded.session)
-            .map_err(LoadError::ClaudeCode),
-        FileReader::Codex => crate::codex::load_for_figures(&locator.path)
-            .map(|loaded| loaded.session)
-            .map_err(LoadError::Codex),
-        FileReader::Copilot => crate::copilot::load_for_figures(&locator.path)
-            .map(|loaded| loaded.session)
-            .map_err(LoadError::Copilot),
-        FileReader::VsCodeCopilot => crate::vscode_copilot::load_for_figures(&locator.path)
-            .map(|loaded| loaded.session)
-            .map_err(LoadError::VsCodeCopilot),
-    }
+pub(crate) fn load_file_for_figures(
+    locator: &FileLocator,
+) -> Result<NormalizedSession, SourceError> {
+    open_file(locator, false).map(|loaded| loaded.normalized)
 }
 
-pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadError> {
-    let file = File::open(&locator.path).map_err(|error| {
-        let error = SourceError::Io(error);
-        match locator.reader {
-            FileReader::Pi => LoadError::Pi(error),
-            FileReader::ClaudeCode(_) => LoadError::ClaudeCode(error),
-            FileReader::VsCodeCopilot => LoadError::VsCodeCopilot(error),
-            FileReader::Codex => LoadError::Codex(error),
-            FileReader::Copilot => LoadError::Copilot(error),
-        }
-    })?;
-    load_file_from(locator, &mut BufReader::new(file))
+pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, SourceError> {
+    open_file(locator, true)
+}
+
+fn open_file(locator: &FileLocator, track_context: bool) -> Result<LoadedSession, SourceError> {
+    let file = File::open(&locator.path).map_err(SourceError::Io)?;
+    load_file_from(locator, &mut BufReader::new(file), track_context)
 }
 
 /// Files beside the session are still read from their paths.
 pub(crate) fn load_file_from(
     locator: &FileLocator,
     input: &mut dyn BufRead,
-) -> Result<LoadedSession, LoadError> {
+    track_context: bool,
+) -> Result<LoadedSession, SourceError> {
     let path = &locator.path;
     match locator.reader {
-        FileReader::Pi => {
-            let (normalized, stats) = pi::parse_with_stats(input)?;
-            Ok(LoadedSession {
-                normalized,
-                stats: LoadStats {
-                    records: stats.entries,
-                    selected_records: stats.selected_entries,
-                },
-                limitations: BTreeSet::new(),
-            })
-        }
-        FileReader::ClaudeCode(kind) => {
-            let loaded = crate::claude_code::load_reader(input, kind, true)
-                .map_err(LoadError::ClaudeCode)?;
-            Ok(LoadedSession {
-                normalized: loaded.session,
-                stats: LoadStats {
-                    records: loaded.records,
-                    selected_records: loaded.selected_records,
-                },
-                limitations: loaded.limitations,
-            })
-        }
-        FileReader::VsCodeCopilot => {
-            let loaded = crate::vscode_copilot::load_reader(path, input, true)
-                .map_err(LoadError::VsCodeCopilot)?;
-            Ok(LoadedSession {
-                normalized: loaded.session,
-                stats: LoadStats {
-                    records: loaded.records,
-                    selected_records: loaded.records,
-                },
-                limitations: loaded.limitations,
-            })
-        }
-        FileReader::Codex => {
-            let loaded = crate::codex::load_reader(path, input, true).map_err(LoadError::Codex)?;
-            Ok(LoadedSession {
-                normalized: loaded.session,
-                stats: LoadStats {
-                    records: loaded.records,
-                    selected_records: loaded.records,
-                },
-                limitations: loaded.limitations,
-            })
-        }
-        FileReader::Copilot => {
-            let loaded =
-                crate::copilot::load_reader(path, input, true).map_err(LoadError::Copilot)?;
-            Ok(LoadedSession {
-                normalized: loaded.session,
-                stats: LoadStats {
-                    records: loaded.records,
-                    selected_records: loaded.records,
-                },
-                limitations: loaded.limitations,
-            })
-        }
+        FileReader::Pi => pi::load(input, track_context),
+        FileReader::ClaudeCode(kind) => crate::claude_code::load(input, kind, track_context),
+        FileReader::VsCodeCopilot => crate::vscode_copilot::load(path, input, track_context),
+        FileReader::Codex => crate::codex::load(path, input, track_context),
+        FileReader::Copilot => crate::copilot::load(path, input, track_context),
     }
 }
 

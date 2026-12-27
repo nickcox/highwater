@@ -4,6 +4,7 @@ use crate::{
     claude_code::reconstruct::assistant_label,
     domain::label::{bounded_label, display_path_argument, first_nonempty_line},
     domain::{prompt::PromptRecord, *},
+    source::{LoadStats, LoadedSession},
 };
 use serde_json::Value;
 use std::{
@@ -13,12 +14,6 @@ use std::{
 
 #[cfg(test)]
 mod repeated_usage_tests;
-
-pub(crate) struct Reconstruction {
-    pub session: NormalizedSession,
-    pub limitations: BTreeSet<Limitation>,
-    pub records: usize,
-}
 
 struct OpenResponse {
     call: usize,
@@ -70,7 +65,7 @@ struct State {
 }
 
 #[cfg(test)]
-pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstruction, SourceError> {
+pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<LoadedSession, SourceError> {
     replay(text.as_bytes(), fallback_id, true)
 }
 
@@ -78,7 +73,7 @@ pub(super) fn replay(
     reader: impl std::io::BufRead,
     fallback_id: &str,
     track_context: bool,
-) -> Result<Reconstruction, SourceError> {
+) -> Result<LoadedSession, SourceError> {
     let mut state = State {
         track_context,
         limitations: [Limitation::MissingHistoricalToolDefinitions].into(),
@@ -101,9 +96,9 @@ pub(super) fn replay(
         .version
         .clone()
         .unwrap_or_else(|| "unknown".to_owned());
-    Ok(Reconstruction {
+    Ok(LoadedSession {
         limitations: std::mem::take(&mut state.limitations),
-        session: state.finish(
+        normalized: state.finish(
             thread_id,
             working_directory,
             SourceDescriptor {
@@ -112,7 +107,7 @@ pub(super) fn replay(
                 cost_basis: CostBasis::Unknown,
             },
         ),
-        records,
+        stats: LoadStats::all(records),
     })
 }
 
@@ -1471,7 +1466,9 @@ mod tests {
             r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"t2"}}"#,
             r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Still running"}]}}"#,
         ];
-        let session = reconstruct(&records.join("\n"), "session").unwrap().session;
+        let session = reconstruct(&records.join("\n"), "session")
+            .unwrap()
+            .normalized;
         assert_eq!(session.model_calls.len(), 2);
         assert_eq!(session.turns.len(), 2);
         assert_eq!(session.turns[1].status, Some(TurnStatus::Unfinished));
@@ -1488,7 +1485,7 @@ mod tests {
             r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}"#,
             r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Working"}]}}"#,
         ];
-        let session = reconstruct(&records.join("\n"), "test").unwrap().session;
+        let session = reconstruct(&records.join("\n"), "test").unwrap().normalized;
         assert_eq!(session.turns.len(), 1);
         let turn = &session.turns[0];
         assert_eq!(turn.prompt, None);
@@ -1506,7 +1503,7 @@ mod tests {
             r#"{"type":"event_msg","payload":{"type":"task_started","turn_id":"t2"}}"#,
             r#"{"type":"response_item","payload":{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Working"}]}}"#,
         ];
-        let session = reconstruct(&records.join("\n"), "test").unwrap().session;
+        let session = reconstruct(&records.join("\n"), "test").unwrap().normalized;
         assert_eq!(session.turns.len(), 2);
         let first = &session.turns[0];
         assert_eq!((first.first_call, first.last_call), (1, 1));
@@ -1524,7 +1521,7 @@ mod tests {
         let start = r#"{"timestamp":"2026-10-01T00:00:00Z","type":"event_msg","payload":{"type":"task_started","turn_id":"t"}}"#;
         assert!(reconstruct(&format!("{start}\n"), "test")
             .unwrap()
-            .session
+            .normalized
             .turns
             .is_empty());
         let prompt = r#"{"type":"event_msg","payload":{"type":"user_message","message":"Try it"}}"#;
@@ -1532,7 +1529,7 @@ mod tests {
         let latest = r#"{"timestamp":"2026-10-01T00:00:05Z","type":"event_msg","payload":{"type":"notice"}}"#;
         let session = reconstruct(&format!("{start}\n{prompt}\n{call}\n{latest}\n"), "test")
             .unwrap()
-            .session;
+            .normalized;
         let turn = &session.turns[0];
         assert_eq!(turn.prompt.as_deref(), Some("Try it"));
         assert_eq!(turn.duration_ms, Some(5000));
@@ -1561,7 +1558,7 @@ mod tests {
         ];
         reconstruct(&(lines.join("\n") + "\n"), "thread")
             .expect("reconstructs")
-            .session
+            .normalized
     }
 
     fn second_call_has_thinking(session: &NormalizedSession) -> bool {
@@ -1596,7 +1593,7 @@ mod tests {
             ),
         )
     }
-    fn read(lines: &[String]) -> Reconstruction {
+    fn read(lines: &[String]) -> LoadedSession {
         reconstruct(&(lines.join("\n") + "\n"), "thread").expect("reconstructs")
     }
 
@@ -1606,7 +1603,7 @@ mod tests {
             "../../fixtures/typed-prompts/codex/sessions/2026/11/01/rollout-typed.jsonl"
         );
         let loaded = reconstruct(log, "typed").unwrap();
-        let analysis = crate::analysis::analyze_without_tokenization(loaded.session);
+        let analysis = crate::analysis::analyze_without_tokenization(loaded.normalized);
         assert_eq!(
             analysis.model_calls[0].economics.cache_read_ratio,
             Some(0.0)
@@ -1639,7 +1636,7 @@ mod tests {
                 record("event_msg", &event.to_string()),
             ]);
         }
-        let analysis = crate::analysis::analyze_without_tokenization(read(&lines).session);
+        let analysis = crate::analysis::analyze_without_tokenization(read(&lines).normalized);
         for (index, call) in analysis.model_calls.iter().enumerate() {
             assert_eq!(call.economics.cache_read_measured, index < 2);
         }
@@ -1663,7 +1660,8 @@ mod tests {
                 message("assistant", "Two"),
                 usage(input),
             ]);
-            let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+            let summary =
+                crate::analysis::analyze_without_tokenization(loaded.normalized).economics;
             assert_eq!(summary.cache_read_eligible_calls, 2);
             assert_eq!(summary.cache_read_ratio, None);
             assert_eq!(summary.cache_read_prompt_tokens, (input == 0).then_some(0));
@@ -1677,7 +1675,7 @@ mod tests {
             r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Process exited with code 0\nOutput:\n"}}"#,
             r#"{"type":"compacted","payload":{"replacement_history":[{"type":"function_call_output","call_id":"a","output":"Process exited with code 1\nOutput:\n"}]}}"#,
         ].join("\n");
-        let session = reconstruct(&text, "test").unwrap().session;
+        let session = reconstruct(&text, "test").unwrap().normalized;
         assert!(!session.model_calls[0].tool_calls_after[0].failed);
     }
 
@@ -1688,7 +1686,7 @@ mod tests {
             r#"{"type":"response_item","payload":{"type":"function_call","call_id":"b","name":"exec_command"}}"#,
             r#"{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Process exited with code 1\nOutput:\n"}}"#,
         ].join("\n");
-        let session = reconstruct(&text, "test").unwrap().session;
+        let session = reconstruct(&text, "test").unwrap().normalized;
         let tools = &session.model_calls[0].tool_calls_after;
         assert!(tools[0].failed);
         assert!(!tools[1].failed);
@@ -1710,13 +1708,13 @@ mod tests {
             message("assistant", "Welcome"),
             usage(1200),
         ]);
-        let calls = &loaded.session.model_calls;
+        let calls = &loaded.normalized.model_calls;
         assert_eq!(
             calls[0].stop_reason.as_deref(),
             Some("web-search-aggregate")
         );
         assert_eq!(calls[1].stop_reason, None);
-        let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+        let summary = crate::analysis::analyze_without_tokenization(loaded.normalized).economics;
         assert_eq!(summary.cache_read_eligible_calls, 2);
         assert_eq!(summary.cache_read_prompt_tokens, Some(10_200));
         assert_eq!(summary.cache_read_ratio, Some(0.0));
@@ -1739,7 +1737,7 @@ mod tests {
             message("assistant", "Reply"),
             usage(500),
         ]);
-        let call = &loaded.session.model_calls[0];
+        let call = &loaded.normalized.model_calls[0];
         assert_eq!(
             call.context_item_ids.len(),
             2,
@@ -1750,13 +1748,13 @@ mod tests {
             .limitations
             .contains(&Limitation::InferredUnsentHistory));
         assert!(loaded
-            .session
+            .normalized
             .context_items
             .iter()
             .all(|item| !item.label.contains("xxxx")));
     }
 
-    fn reset_session(second_input: u64) -> Reconstruction {
+    fn reset_session(second_input: u64) -> LoadedSession {
         let long = "x".repeat(40_000);
         read(&[
             record("session_meta", r#"{"id":"thread"}"#),
@@ -1774,7 +1772,7 @@ mod tests {
     #[test]
     fn a_turn_whose_input_falls_far_below_the_context_starts_after_a_reset() {
         let loaded = reset_session(400);
-        let session = &loaded.session;
+        let session = &loaded.normalized;
         assert_eq!(session.compactions.len(), 1);
         let compaction = &session.compactions[0];
         assert_eq!(compaction.before_model_call, 2);
@@ -1796,7 +1794,7 @@ mod tests {
             .contains(&Limitation::InferredContextReset));
 
         let normal = reset_session(12_200);
-        assert!(normal.session.compactions.is_empty());
+        assert!(normal.normalized.compactions.is_empty());
         assert!(!normal
             .limitations
             .contains(&Limitation::InferredContextReset));
@@ -1820,7 +1818,7 @@ mod tests {
             message("assistant", "Two"),
             usage(900),
         ]);
-        let session = &loaded.session;
+        let session = &loaded.normalized;
         assert_eq!(session.model_calls.len(), 3);
         let call = &session.model_calls[1];
         assert_eq!(call.stop_reason.as_deref(), Some("compaction-call"));
@@ -1843,7 +1841,7 @@ mod tests {
             .limitations
             .contains(&Limitation::MissingCompactionUsage));
 
-        let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+        let summary = crate::analysis::analyze_without_tokenization(loaded.normalized).economics;
         assert_eq!(summary.cache_read_eligible_calls, 3);
         assert_eq!(summary.cache_read_tokens, Some(4900));
         assert_eq!(summary.cache_read_prompt_tokens, Some(9900));
@@ -1864,8 +1862,8 @@ mod tests {
             message("assistant", "Two"),
             usage(900),
         ]);
-        assert_eq!(without.session.model_calls.len(), 2);
-        assert!(without.session.compactions[0]
+        assert_eq!(without.normalized.model_calls.len(), 2);
+        assert!(without.normalized.compactions[0]
             .details
             .summary_call
             .is_none());

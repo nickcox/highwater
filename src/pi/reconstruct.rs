@@ -17,17 +17,12 @@ use crate::domain::{
     prompt::bb_harness_metadata,
     *,
 };
+use crate::source::{LoadStats, LoadedSession};
 use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     io::BufRead,
 };
-
-#[derive(Debug, Clone, Copy)]
-pub(crate) struct PiParseStats {
-    pub entries: usize,
-    pub selected_entries: usize,
-}
 
 struct ToolInvocation<'a> {
     name: Option<&'a str>,
@@ -36,42 +31,37 @@ struct ToolInvocation<'a> {
 
 #[cfg(test)]
 pub(crate) fn parse(input: &mut dyn BufRead) -> Result<NormalizedSession, SourceError> {
-    replay(input, true).map(|(session, _)| session)
+    load(input, true).map(|loaded| loaded.normalized)
 }
 
+#[cfg(test)]
 pub(crate) fn parse_figures(input: &mut dyn BufRead) -> Result<NormalizedSession, SourceError> {
-    replay(input, false).map(|(session, _)| session)
-}
-
-pub(crate) fn parse_with_stats(
-    input: &mut dyn BufRead,
-) -> Result<(NormalizedSession, PiParseStats), SourceError> {
-    replay(input, true)
+    load(input, false).map(|loaded| loaded.normalized)
 }
 
 #[cfg(test)]
 pub(crate) fn parse_path_with_stats(
     path: &std::path::Path,
-) -> Result<(NormalizedSession, PiParseStats), SourceError> {
-    let file = std::fs::File::open(path).map_err(SourceError::Io)?;
-    parse_with_stats(&mut std::io::BufReader::new(file))
+) -> Result<(NormalizedSession, LoadStats), SourceError> {
+    let loaded = crate::source::FileReader::Pi.load_path(path)?;
+    Ok((loaded.normalized, loaded.stats))
 }
 
-fn replay(
+pub(crate) fn load(
     input: &mut dyn BufRead,
     track_context: bool,
-) -> Result<(NormalizedSession, PiParseStats), SourceError> {
+) -> Result<LoadedSession, SourceError> {
     let entries = parse_reader(input)?;
     let selected = select_branch(&entries)?;
-    let selected_entries = selected.len();
-    let session = reconstruct_selected(&entries, selected, track_context)?;
-    Ok((
-        session,
-        PiParseStats {
-            entries: entries.len(),
-            selected_entries,
-        },
-    ))
+    let stats = LoadStats {
+        records: entries.len(),
+        selected_records: selected.len(),
+    };
+    Ok(LoadedSession {
+        normalized: reconstruct_selected(&entries, selected, track_context)?,
+        stats,
+        limitations: Default::default(),
+    })
 }
 
 fn reconstruct_selected(

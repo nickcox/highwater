@@ -4,12 +4,10 @@ pub(crate) mod discovery;
 mod prompt;
 mod reconstruct;
 
-pub(crate) use reconstruct::Reconstruction as Loaded;
-
 #[cfg(test)]
 mod tests;
 
-use crate::domain::SourceError;
+use crate::{domain::SourceError, source::LoadedSession};
 use ruzstd::decoding::{FrameDecoder, StreamingDecoder};
 use std::{
     fs::File,
@@ -40,26 +38,11 @@ fn text_reader<'a>(path: &Path, mut input: impl BufRead + 'a) -> io::Result<Box<
     )))))
 }
 
-/// Run this synchronous reader on a bounded blocking worker.
-#[cfg(test)]
-pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
-    load_path(path, true)
-}
-
-pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
-    load_path(path, false)
-}
-
-fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
-    let file = File::open(path).map_err(SourceError::Io)?;
-    load_reader(path, BufReader::new(file), track_context)
-}
-
-pub(crate) fn load_reader(
+pub(crate) fn load(
     path: &Path,
     input: impl BufRead,
     track_context: bool,
-) -> Result<Loaded, SourceError> {
+) -> Result<LoadedSession, SourceError> {
     // `rollout-<start time>-<thread ID>.jsonl`, for a session whose first line is unfinished.
     let name = path
         .file_name()

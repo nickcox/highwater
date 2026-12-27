@@ -1,8 +1,9 @@
-use super::{change_log, discovery, load, reconstruct::tool_action};
+use super::{change_log, discovery, reconstruct::tool_action};
 use crate::domain::{
     AssistantContentBlock, ContentPart, ContextItemKind, Harness, Limitation, SourceError,
     TokenizationPayload, ToolAction,
 };
+use crate::source::FileReader;
 use serde_json::json;
 use std::{fs, path::PathBuf};
 
@@ -276,8 +277,10 @@ fn listing_cache_rereads_only_changed_files() {
 
 #[test]
 fn each_round_is_a_model_call_and_a_cancelled_request_is_left_out() {
-    let loaded = load(&agent_session()).expect("load");
-    let session = &loaded.session;
+    let loaded = FileReader::VsCodeCopilot
+        .load_path(&agent_session())
+        .expect("load");
+    let session = &loaded.normalized;
     assert_eq!(session.id, "11111111-agent");
     assert_eq!(session.source.kind, Harness::VsCodeCopilot);
     assert_eq!(session.source.version, "0.54.0");
@@ -316,7 +319,7 @@ fn each_round_is_a_model_call_and_a_cancelled_request_is_left_out() {
         session.model_calls[0].timestamps.recorded_at_ms,
         Some(1_790_000_002_000)
     );
-    assert_eq!(loaded.records, 13);
+    assert_eq!(loaded.stats.records, 13);
     assert!(loaded
         .limitations
         .contains(&Limitation::MissingHistoricalSystemPrompt));
@@ -324,7 +327,10 @@ fn each_round_is_a_model_call_and_a_cancelled_request_is_left_out() {
 
 #[test]
 fn a_call_sees_earlier_messages_responses_and_tool_results_but_not_its_own() {
-    let session = load(&agent_session()).expect("load").session;
+    let session = FileReader::VsCodeCopilot
+        .load_path(&agent_session())
+        .expect("load")
+        .normalized;
     let ids = |call: usize| {
         session.model_calls[call]
             .context_item_ids
@@ -384,7 +390,10 @@ fn a_call_sees_earlier_messages_responses_and_tool_results_but_not_its_own() {
 
 #[test]
 fn the_message_as_sent_thinking_and_tool_results_become_items() {
-    let session = load(&agent_session()).expect("load").session;
+    let session = FileReader::VsCodeCopilot
+        .load_path(&agent_session())
+        .expect("load")
+        .normalized;
     let item = |id: &str| {
         session
             .context_items
@@ -429,7 +438,10 @@ fn the_message_as_sent_thinking_and_tool_results_become_items() {
 
 #[test]
 fn usage_is_the_requests_input_on_its_last_call_and_reasoning_per_round() {
-    let session = load(&agent_session()).expect("load").session;
+    let session = FileReader::VsCodeCopilot
+        .load_path(&agent_session())
+        .expect("load")
+        .normalized;
     let usage = |call: usize| &session.model_calls[call].reported_usage;
     assert_eq!(usage(0).input_total, None);
     assert_eq!(usage(0).reasoning, Some(120));
@@ -453,15 +465,16 @@ fn usage_is_the_requests_input_on_its_last_call_and_reasoning_per_round() {
 #[test]
 fn attachments_without_the_message_as_sent_are_a_limitation() {
     let path = user_dir().join("workspaceStorage/4e5f6a7b/chatSessions/22222222-remote.jsonl");
-    let loaded = load(&path).expect("load");
+    let loaded = FileReader::VsCodeCopilot.load_path(&path).expect("load");
     assert!(loaded
         .limitations
         .contains(&Limitation::UnrenderedAttachments));
     assert_eq!(
-        loaded.session.model_calls[0].reported_usage.output,
+        loaded.normalized.model_calls[0].reported_usage.output,
         Some(25)
     );
-    assert!(!load(&agent_session())
+    assert!(!FileReader::VsCodeCopilot
+        .load_path(&agent_session())
         .expect("load")
         .limitations
         .contains(&Limitation::UnrenderedAttachments));
@@ -470,8 +483,8 @@ fn attachments_without_the_message_as_sent_are_a_limitation() {
 #[test]
 fn a_request_without_rounds_uses_its_markdown_response() {
     let path = user_dir().join("workspaceStorage/4e5f6a7b/chatSessions/22222222-remote.jsonl");
-    let loaded = load(&path).expect("load");
-    let session = loaded.session;
+    let loaded = FileReader::VsCodeCopilot.load_path(&path).expect("load");
+    let session = loaded.normalized;
     // The stopped second request made several calls but saved no rounds, so it counts as one.
     assert_eq!(session.model_calls.len(), 2);
     assert!(loaded.limitations.contains(&Limitation::UnrecordedRounds));
@@ -488,10 +501,10 @@ fn a_request_without_rounds_uses_its_markdown_response() {
         session.working_directory.as_deref(),
         Some("vscode-remote://ssh-remote%2Bbuildbox/home/dev/service")
     );
-    let window =
-        load(&user_dir().join("globalStorage/emptyWindowChatSessions/33333333-window.jsonl"))
-            .expect("load")
-            .session;
+    let window = FileReader::VsCodeCopilot
+        .load_path(&user_dir().join("globalStorage/emptyWindowChatSessions/33333333-window.jsonl"))
+        .expect("load")
+        .normalized;
     assert_eq!(window.working_directory, None);
     assert_eq!(window.title, None);
     // The second request failed before any response, so it adds no call.
@@ -504,7 +517,10 @@ fn a_request_without_rounds_uses_its_markdown_response() {
 
 #[test]
 fn request_credits_are_attributed_only_to_single_call_requests() {
-    let session = load(&agent_session()).expect("load").session;
+    let session = FileReader::VsCodeCopilot
+        .load_path(&agent_session())
+        .expect("load")
+        .normalized;
     let cost = |call: usize| session.model_calls[call].reported_usage.cost.total;
     // The first request's credits cover both calls, so neither gets an individual cost.
     assert_eq!(cost(0), None);

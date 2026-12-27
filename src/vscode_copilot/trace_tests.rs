@@ -1,7 +1,7 @@
 //! The fixture database uses Copilot's table layout and contains only synthetic records.
 
-use super::{load, Loaded};
 use crate::domain::{ContentPart, ContextItemKind, Limitation, TokenizationPayload};
+use crate::source::{FileReader, LoadedSession};
 use rusqlite::Connection;
 use serde_json::{json, Value};
 use std::{fs, path::Path};
@@ -231,15 +231,15 @@ fn gpt_spans(tool_call: &'static str) -> Vec<Span> {
     ]
 }
 
-fn loaded(path: &Path) -> Loaded {
-    load(path).expect("load")
+fn loaded(path: &Path) -> LoadedSession {
+    FileReader::VsCodeCopilot.load_path(path).expect("load")
 }
 
 #[test]
 fn trace_records_give_matched_calls_their_usage_timing_and_loadout() {
     let (_directory, path) = user_folder(&gpt_session(), &gpt_spans("call_read"));
     let loaded = loaded(&path);
-    let calls = &loaded.session.model_calls;
+    let calls = &loaded.normalized.model_calls;
     assert_eq!(calls.len(), 3);
     let usage = &calls[0].reported_usage;
     assert_eq!(
@@ -258,7 +258,7 @@ fn trace_records_give_matched_calls_their_usage_timing_and_loadout() {
     );
     let item = |id: &str| {
         loaded
-            .session
+            .normalized
             .context_items
             .iter()
             .find(|item| item.id.as_ref() == id)
@@ -301,7 +301,7 @@ fn turns_use_request_timestamps_without_traces_but_not_synthesised_cancel_times(
             json!({"value": if i == 0 { 1 } else { 2 }, "completedAt": start + 2000});
     }
     let (_directory, path) = user_folder(&records, &[]);
-    let session = loaded(&path).session;
+    let session = loaded(&path).normalized;
     assert_eq!(session.turns.len(), 2);
     assert_eq!(
         (session.turns[0].first_call, session.turns[0].last_call),
@@ -323,7 +323,7 @@ fn turns_use_request_timestamps_without_traces_but_not_synthesised_cancel_times(
 fn cache_share_requires_measured_reads_on_matched_traces_but_not_a_known_api() {
     let analyze = |spans: &[Span]| {
         let (_directory, path) = user_folder(&gpt_session(), spans);
-        crate::analysis::analyze_without_tokenization(loaded(&path).session)
+        crate::analysis::analyze_without_tokenization(loaded(&path).normalized)
     };
     for spans in [vec![], gpt_spans("call_other")] {
         let summary = analyze(&spans).economics;
@@ -378,7 +378,7 @@ fn cache_share_accepts_absent_writes_but_excludes_a_null_write_attribute() {
         [],
     ).expect("null write attribute");
 
-    let analysis = crate::analysis::analyze_without_tokenization(loaded(&path).session);
+    let analysis = crate::analysis::analyze_without_tokenization(loaded(&path).normalized);
     assert_eq!(
         analysis.model_calls[1].economics.cache_read_ratio,
         Some(0.9)
@@ -393,7 +393,7 @@ fn trace_records_that_do_not_match_the_rounds_are_not_used() {
     let (_directory, path) = user_folder(&gpt_session(), &gpt_spans("call_other"));
     let loaded = loaded(&path);
     assert!(loaded
-        .session
+        .normalized
         .model_calls
         .iter()
         .all(|call| call.timestamps.started_at_ms.is_none()));
@@ -409,7 +409,7 @@ fn trace_records_that_do_not_match_the_rounds_are_not_used() {
 fn a_session_without_a_trace_database_still_loads_with_a_coverage_notice() {
     let (_directory, path) = user_folder(&gpt_session(), &[]);
     let loaded = loaded(&path);
-    assert_eq!(loaded.session.model_calls.len(), 3);
+    assert_eq!(loaded.normalized.model_calls.len(), 3);
     assert!(loaded
         .limitations
         .contains(&Limitation::TraceRecordsUnavailable));
@@ -433,7 +433,7 @@ fn an_unreadable_trace_database_is_a_limitation() {
     assert!(!loaded
         .limitations
         .contains(&Limitation::TraceRecordsUnavailable));
-    assert_eq!(loaded.session.model_calls.len(), 3);
+    assert_eq!(loaded.normalized.model_calls.len(), 3);
 }
 
 /// A Claude request stopped after three calls: it recorded no rounds, and Copilot
@@ -517,7 +517,7 @@ fn claude_spans() -> Vec<Span> {
 fn a_stopped_request_is_split_into_its_traced_calls() {
     let (_directory, path) = user_folder(&claude_session(), &claude_spans());
     let loaded = loaded(&path);
-    let session = &loaded.session;
+    let session = &loaded.normalized;
     assert_eq!(session.model_calls.len(), 3);
     assert!(!loaded.limitations.contains(&Limitation::UnrecordedRounds));
     let usage = &session.model_calls[0].reported_usage;
@@ -529,7 +529,7 @@ fn a_stopped_request_is_split_into_its_traced_calls() {
         session.model_calls[0].tool_calls_after[0].name,
         "run_in_terminal"
     );
-    let summary = crate::analysis::analyze_without_tokenization(loaded.session).economics;
+    let summary = crate::analysis::analyze_without_tokenization(loaded.normalized).economics;
     assert_eq!(summary.cache_read_eligible_calls, 3);
     assert_eq!(summary.cache_read_prompt_tokens, Some(3100));
     assert_eq!(summary.cache_read_ratio, Some(0.0));
@@ -538,7 +538,7 @@ fn a_stopped_request_is_split_into_its_traced_calls() {
 #[test]
 fn deferred_tools_are_not_in_context() {
     let (_directory, path) = user_folder(&claude_session(), &claude_spans());
-    let session = loaded(&path).session;
+    let session = loaded(&path).normalized;
     let tools: Vec<&str> = session
         .context_items
         .iter()
@@ -551,7 +551,7 @@ fn deferred_tools_are_not_in_context() {
 #[test]
 fn a_tool_result_is_the_text_the_model_was_sent() {
     let (_directory, path) = user_folder(&claude_session(), &claude_spans());
-    let session = loaded(&path).session;
+    let session = loaded(&path).normalized;
     let result = session
         .context_items
         .iter()
@@ -566,7 +566,7 @@ fn a_tool_result_is_the_text_the_model_was_sent() {
 #[test]
 fn a_conversation_summary_in_a_calls_input_is_a_compaction() {
     let (_directory, path) = user_folder(&claude_session(), &claude_spans());
-    let session = loaded(&path).session;
+    let session = loaded(&path).normalized;
     assert_eq!(session.compactions.len(), 1);
     let compaction = &session.compactions[0];
     assert_eq!(
@@ -599,7 +599,7 @@ fn a_conversation_summary_in_a_calls_input_is_a_compaction() {
 #[test]
 fn a_traced_call_has_the_cost_copilot_recorded_and_its_retry() {
     let (_directory, path) = user_folder(&gpt_session(), &gpt_spans("call_read"));
-    let calls = loaded(&path).session.model_calls;
+    let calls = loaded(&path).normalized.model_calls;
     let cost = calls[0].reported_usage.cost.total.expect("recorded cost");
     assert!((cost - 0.004_540_555).abs() < 1e-12);
     assert!(calls[0].retried);

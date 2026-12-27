@@ -9,9 +9,11 @@ mod records;
 #[cfg(test)]
 mod tests;
 
-use crate::domain::{Limitation, NormalizedSession, SourceError};
+use crate::{
+    domain::{Limitation, SourceError},
+    source::{LoadStats, LoadedSession},
+};
 use serde_json::Value;
-use std::{collections::BTreeSet, fs::File, io::BufReader, path::Path};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum FileKind {
@@ -19,34 +21,11 @@ pub(crate) enum FileKind {
     Subagent,
 }
 
-#[derive(Debug)]
-pub(crate) struct Loaded {
-    pub session: NormalizedSession,
-    pub limitations: BTreeSet<Limitation>,
-    pub records: usize,
-    pub selected_records: usize,
-}
-
-/// Run this synchronous reader on a bounded blocking worker.
-#[cfg(test)]
-pub(crate) fn load(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
-    load_path(path, kind, true)
-}
-
-pub(crate) fn load_for_figures(path: &Path, kind: FileKind) -> Result<Loaded, SourceError> {
-    load_path(path, kind, false)
-}
-
-fn load_path(path: &Path, kind: FileKind, track_context: bool) -> Result<Loaded, SourceError> {
-    let file = File::open(path).map_err(SourceError::Io)?;
-    load_reader(BufReader::new(file), kind, track_context)
-}
-
-pub(crate) fn load_reader(
+pub(crate) fn load(
     reader: impl std::io::BufRead,
     kind: FileKind,
     track_context: bool,
-) -> Result<Loaded, SourceError> {
+) -> Result<LoadedSession, SourceError> {
     let records = records::parse(reader)?;
     let branch = branch::select(&records)?;
     let text = |key: &str| {
@@ -77,10 +56,12 @@ pub(crate) fn load_reader(
         prompt_reader.read(&records[index].value, |prompt| prompts.push(prompt));
     }
     prompt_reader.finish(|prompt| prompts.push(prompt));
-    Ok(Loaded {
-        session: reconstruction.session,
+    Ok(LoadedSession {
+        normalized: reconstruction.session,
         limitations: reconstruction.limitations,
-        records: records.len(),
-        selected_records,
+        stats: LoadStats {
+            records: records.len(),
+            selected_records,
+        },
     })
 }

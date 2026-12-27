@@ -8,18 +8,13 @@ use crate::{
         prompt::{bb_message_starter, PromptExclusion, PromptRecord},
         *,
     },
+    source::{LoadStats, LoadedSession},
 };
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet, HashMap, HashSet},
     sync::Arc,
 };
-
-pub(crate) struct Reconstruction {
-    pub session: NormalizedSession,
-    pub limitations: BTreeSet<Limitation>,
-    pub records: usize,
-}
 
 struct OpenCall {
     call: usize,
@@ -197,7 +192,7 @@ struct State {
 }
 
 #[cfg(test)]
-pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstruction, SourceError> {
+pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<LoadedSession, SourceError> {
     replay(text.as_bytes(), fallback_id, true)
 }
 
@@ -205,7 +200,7 @@ pub(super) fn replay(
     reader: impl std::io::BufRead,
     fallback_id: &str,
     track_context: bool,
-) -> Result<Reconstruction, SourceError> {
+) -> Result<LoadedSession, SourceError> {
     let mut state = State {
         track_context,
         // Copilot records how many tokens its tool definitions took, but not the definitions.
@@ -227,9 +222,9 @@ pub(super) fn replay(
         .version
         .clone()
         .unwrap_or_else(|| "unknown".to_owned());
-    Ok(Reconstruction {
+    Ok(LoadedSession {
         limitations: std::mem::take(&mut state.limitations),
-        session: state.finish(
+        normalized: state.finish(
             id,
             working_directory,
             SourceDescriptor {
@@ -238,7 +233,7 @@ pub(super) fn replay(
                 cost_basis: CostBasis::Unknown,
             },
         ),
-        records,
+        stats: LoadStats::all(records),
     })
 }
 

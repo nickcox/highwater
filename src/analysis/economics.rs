@@ -816,15 +816,13 @@ mod tests {
 
     #[test]
     fn claude_code_usage_gets_cache_figures_without_cost_interpretation() {
-        let calls = crate::claude_code::load(
-            std::path::Path::new(
+        let calls = crate::source::FileReader::ClaudeCode(crate::claude_code::FileKind::Main)
+            .load_path(std::path::Path::new(
                 "fixtures/claude-code/projects/-synthetic-project/compaction.jsonl",
-            ),
-            crate::claude_code::FileKind::Main,
-        )
-        .unwrap()
-        .session
-        .model_calls;
+            ))
+            .unwrap()
+            .normalized
+            .model_calls;
         let (derived, summary) = derive_usage_only(&calls, Harness::ClaudeCode);
         let second = &derived[1];
         assert_eq!(

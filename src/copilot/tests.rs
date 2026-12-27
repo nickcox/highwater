@@ -3,6 +3,7 @@ use super::reconstruct::tool_action;
 use crate::domain::{
     ContextItemKind, Harness, Limitation, NormalizedSession, ToolAction, TurnStatus,
 };
+use crate::source::{FileReader, LoadedSession};
 use serde_json::json;
 use std::{fs, path::PathBuf};
 
@@ -21,8 +22,10 @@ fn events(number: &str) -> PathBuf {
         .join("events.jsonl")
 }
 
-fn load(number: &str) -> super::Loaded {
-    super::load(&events(number)).expect("loads")
+fn load(number: &str) -> LoadedSession {
+    FileReader::Copilot
+        .load_path(&events(number))
+        .expect("loads")
 }
 
 fn labels(session: &NormalizedSession, call: usize) -> Vec<String> {
@@ -52,7 +55,7 @@ fn turn_log(events: &[(&str, serde_json::Value)]) -> NormalizedSession {
     }).collect::<Vec<_>>().join("\n");
     super::reconstruct::reconstruct(&log, "synthetic")
         .expect("turn log")
-        .session
+        .normalized
 }
 
 #[test]
@@ -141,11 +144,11 @@ fn cache_share_distinguishes_missing_reads_from_explicit_zero_with_writes() {
 
 #[test]
 fn cache_share_counts_the_app_compaction_once_and_preserves_cli_zero() {
-    let app = crate::analysis::analyze_without_tokenization(load("001").session);
+    let app = crate::analysis::analyze_without_tokenization(load("001").normalized);
     assert_eq!(app.economics.cache_read_eligible_calls, 5);
     assert_eq!(app.economics.cache_read_tokens, Some(3730));
     assert_eq!(app.economics.cache_read_prompt_tokens, Some(6950));
-    let cli = crate::analysis::analyze_without_tokenization(load("002").session);
+    let cli = crate::analysis::analyze_without_tokenization(load("002").normalized);
     assert_eq!(cli.economics.cache_read_eligible_calls, 1);
     assert_eq!(cli.economics.cache_read_prompt_tokens, Some(1100));
     assert_eq!(cli.economics.cache_read_ratio, Some(0.0));
@@ -156,7 +159,7 @@ fn app_turns_skip_background_compaction_and_link_the_prompt_in_analysis() {
     use crate::analysis::{analyze, AnalysisConfig, TokenizationPolicy};
 
     let analysis = analyze(
-        load("001").session,
+        load("001").normalized,
         AnalysisConfig {
             tokenization: TokenizationPolicy::Off,
             perf_diagnostics: false,
@@ -588,7 +591,7 @@ fn workspace_values_can_be_quoted() {
 #[test]
 fn an_app_session_has_one_call_per_assistant_turn() {
     let loaded = load("001");
-    let session = &loaded.session;
+    let session = &loaded.normalized;
     assert_eq!(session.id, session_id("001"));
     assert_eq!(session.source.kind, Harness::Copilot);
     assert_eq!(session.source.version, "1.0.106");
@@ -598,7 +601,7 @@ fn an_app_session_has_one_call_per_assistant_turn() {
         Some("/synthetic/project")
     );
     assert_eq!(session.model_calls.len(), 5);
-    assert_eq!(loaded.records, 34);
+    assert_eq!(loaded.stats.records, 34);
 
     assert_eq!(
         labels(session, 0),
@@ -621,7 +624,7 @@ fn an_app_session_has_one_call_per_assistant_turn() {
 
 #[test]
 fn usage_records_give_each_call_its_usage_cost_target_and_timing() {
-    let session = load("001").session;
+    let session = load("001").normalized;
     let first = &session.model_calls[0];
     let usage = &first.reported_usage;
     assert_eq!(usage.input, Some(200));
@@ -659,7 +662,7 @@ fn usage_records_give_each_call_its_usage_cost_target_and_timing() {
 
 #[test]
 fn reported_reasoning_is_kept_before_its_response() {
-    let session = load("001").session;
+    let session = load("001").normalized;
     let thinking = session
         .context_items
         .iter()
@@ -674,7 +677,7 @@ fn reported_reasoning_is_kept_before_its_response() {
 #[test]
 fn a_compaction_keeps_the_last_messages_from_when_it_started() {
     let loaded = load("001");
-    let session = &loaded.session;
+    let session = &loaded.normalized;
     assert_eq!(session.compactions.len(), 1);
     let compaction = &session.compactions[0];
     assert_eq!(compaction.before_model_call, 5);
@@ -742,7 +745,7 @@ fn a_compaction_keeps_the_last_messages_from_when_it_started() {
 #[test]
 fn a_compaction_records_its_details_and_its_own_call() {
     use crate::domain::{CompactionDetails, CompactionRule, CompactionTrigger};
-    let session = load("001").session;
+    let session = load("001").normalized;
     let compaction = &session.compactions[0];
     assert_eq!(
         compaction.details,
@@ -808,7 +811,7 @@ fn a_compaction_without_message_counts_keeps_only_its_summary() {
         + "\n";
     let loaded = super::reconstruct::reconstruct(&text, "x").expect("reconstructs");
     assert_eq!(
-        labels(&loaded.session, 0),
+        labels(&loaded.normalized, 0),
         ["System prompt", "Compaction summary", "User · Two"]
     );
     assert!(loaded
@@ -819,9 +822,9 @@ fn a_compaction_without_message_counts_keeps_only_its_summary() {
 #[test]
 fn an_unfinished_last_line_is_skipped() {
     let loaded = load("002");
-    assert_eq!(loaded.session.model_calls.len(), 1);
-    assert_eq!(loaded.session.title, None);
-    assert_eq!(loaded.session.source.version, "1.0.91");
+    assert_eq!(loaded.normalized.model_calls.len(), 1);
+    assert_eq!(loaded.normalized.title, None);
+    assert_eq!(loaded.normalized.source.version, "1.0.91");
     assert_eq!(
         loaded.limitations,
         [Limitation::MissingHistoricalToolDefinitions].into()
@@ -869,7 +872,7 @@ fn truncation_and_clearing_remove_messages_without_a_summary() {
         + "\n";
     let session = super::reconstruct::reconstruct(&text, "x")
         .expect("reconstructs")
-        .session;
+        .normalized;
     assert_eq!(labels(&session, 0), ["System prompt", "User · One"]);
     assert_eq!(
         labels(&session, 1),
@@ -901,7 +904,7 @@ fn call(id: &str, reasoning: u64) -> String {
     .join("\n")
 }
 
-fn read(lines: &[String]) -> super::Loaded {
+fn read(lines: &[String]) -> LoadedSession {
     super::reconstruct::reconstruct(&(lines.join("\n") + "\n"), "x").expect("reconstructs")
 }
 
@@ -918,7 +921,7 @@ fn truncation_keeps_the_reasoning_of_the_next_response() {
         call("b", 0),
     ]);
     assert_eq!(
-        labels(&loaded.session, 1),
+        labels(&loaded.normalized, 1),
         [
             "System prompt",
             "Thinking · 7 reported tokens",
@@ -947,7 +950,7 @@ fn a_compaction_counts_from_where_it_started_after_a_truncation() {
         call("a", 0),
     ]);
     assert_eq!(
-        labels(&loaded.session, 0),
+        labels(&loaded.normalized, 0),
         [
             "System prompt",
             "Compaction summary",
@@ -960,7 +963,7 @@ fn a_compaction_counts_from_where_it_started_after_a_truncation() {
 #[test]
 fn a_usage_record_without_a_duration_has_no_start_time() {
     let loaded = read(&[line("user.message", r#"{"content":"One"}"#), call("a", 0)]);
-    let timestamps = &loaded.session.model_calls[0].timestamps;
+    let timestamps = &loaded.normalized.model_calls[0].timestamps;
     assert_eq!(timestamps.started_at_ms, None);
 }
 
@@ -1085,7 +1088,7 @@ fn standalone_user_tag_label() {
         .join("\n");
     let session = super::reconstruct::reconstruct(&source, "synthetic")
         .unwrap()
-        .session;
+        .normalized;
     assert!(session
         .context_items
         .iter()

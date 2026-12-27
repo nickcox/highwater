@@ -10,13 +10,13 @@ use std::{
 
 const ATTEMPTS: usize = 3;
 
-/// Calls `load` with the bytes the file holds when it is opened, and that length. The result is
+/// Calls `load` with the bytes the file holds when it is opened. The result is
 /// returned only if those bytes are still the start of the file afterwards, so appended records
 /// are left for a later read and a truncated, replaced or rewritten file is read again. The bytes
 /// are compared by hash even when a replacement has the same size and modification time.
 pub(super) fn read<T>(
     path: &Path,
-    mut load: impl FnMut(&mut dyn BufRead, u64) -> Result<T, FlightError>,
+    mut load: impl FnMut(&mut dyn BufRead) -> Result<T, FlightError>,
 ) -> Result<(T, FileStamp), FlightError> {
     for _ in 0..ATTEMPTS {
         let file = File::open(path).map_err(FlightError::Io)?;
@@ -28,7 +28,7 @@ pub(super) fn read<T>(
                 hasher: blake3::Hasher::new(),
             },
         );
-        let result = load(&mut input, stamp.byte_size);
+        let result = load(&mut input);
         let read = input.into_inner().hasher;
         let file = File::open(path).map_err(FlightError::Io)?;
         // A failure, or a read that stopped early, is only reliable if the file did not change.

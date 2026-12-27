@@ -1,5 +1,6 @@
 use super::reconstruct::tool_action;
 use crate::discovery::DiscoveryError;
+use crate::source::{FileReader, LoadedSession};
 
 use super::{
     discovery::{find_files, read_listing, ListingCache, TranscriptFile},
@@ -358,8 +359,10 @@ fn calls_context_and_compactions_match_the_expected_results() {
     assert_eq!(expected_fixtures().len(), 17);
     for (name, expected) in expected_fixtures() {
         let path = fixture_root().join(expected["fixture"].as_str().expect("fixture"));
-        let loaded = super::load(&path, fixture_kind(&expected)).expect("load");
-        let session = &loaded.session;
+        let loaded = FileReader::ClaudeCode(fixture_kind(&expected))
+            .load_path(&path)
+            .expect("load");
+        let session = &loaded.normalized;
         assert_eq!(session.source.kind, Harness::ClaudeCode, "{name}");
         assert_eq!(
             session.working_directory.as_deref(),
@@ -487,7 +490,7 @@ fn calls_context_and_compactions_match_the_expected_results() {
         assert_eq!(limitations, expected_limitations, "{name} limitations");
 
         crate::analysis::analyze(
-            loaded.session,
+            loaded.normalized,
             crate::analysis::AnalysisConfig {
                 tokenization: crate::analysis::TokenizationPolicy::Heuristic,
                 perf_diagnostics: false,
@@ -497,11 +500,8 @@ fn calls_context_and_compactions_match_the_expected_results() {
     }
 }
 
-fn load_text(text: &str) -> Result<super::Loaded, crate::domain::SourceError> {
-    let directory = tempfile::tempdir().expect("temporary directory");
-    let path = directory.path().join("session.jsonl");
-    fs::write(&path, text).expect("write");
-    super::load(&path, FileKind::Main)
+fn load_text(text: &str) -> Result<LoadedSession, crate::domain::SourceError> {
+    super::load(text.as_bytes(), FileKind::Main, true)
 }
 
 const HEADER: &str = r#""sessionId":"s","cwd":"/synthetic","timestamp":"2026-10-01T00:00:00.000Z""#;
@@ -539,7 +539,7 @@ fn turn_duration_matches_its_branch_without_requiring_the_marker_on_the_branch()
         marker("late-end2", "a2", 9000),
     ];
     let loaded = load_text(&records.join("\n")).expect("turns");
-    let turns = &loaded.session.turns;
+    let turns = &loaded.normalized.turns;
     assert_eq!(turns.len(), 3);
     assert_eq!((turns[0].first_call, turns[0].last_call), (1, 1));
     assert_eq!(turns[0].prompt.as_deref(), Some("hi"));
@@ -588,7 +588,7 @@ fn turn_test_load(records: &[serde_json::Value]) -> crate::domain::NormalizedSes
             .join("\n"),
     )
     .expect("turns")
-    .session
+    .normalized
 }
 
 #[test]
@@ -778,7 +778,7 @@ fn turns_are_estimated_from_timestamps_without_duration_records() {
         tool_result("r6", "a6", 44, "tool-a6"),
     ];
     let loaded = load_text(&records.join("\n")).expect("turns");
-    let turns = &loaded.session.turns;
+    let turns = &loaded.normalized.turns;
     let summary: Vec<_> = turns
         .iter()
         .map(|turn| {
@@ -822,7 +822,7 @@ fn an_estimated_turn_without_a_prompt_timestamp_has_no_duration() {
         r#"{"type":"assistant","uuid":"a1","parentUuid":"u1","sessionId":"s","cwd":"/synthetic","timestamp":"2026-10-01T00:00:05.000Z","message":{"id":"a1","role":"assistant","model":"claude-sonnet-4-6","stop_reason":"end_turn","content":[{"type":"text","text":"Done"}]}}"#,
     ];
     let loaded = load_text(&records.join("\n")).expect("turn");
-    let turns = &loaded.session.turns;
+    let turns = &loaded.normalized.turns;
     assert_eq!(turns.len(), 1);
     assert_eq!(turns[0].duration_ms, None);
     assert!(turns[0].duration_estimated);
@@ -831,13 +831,11 @@ fn an_estimated_turn_without_a_prompt_timestamp_has_no_duration() {
 #[test]
 fn tool_references_become_their_own_content_part() {
     use crate::domain::{ContentPart, TokenizationPayload};
-    let loaded = super::load(
-        &fixture_root().join("-synthetic-project/content-kinds.jsonl"),
-        FileKind::Main,
-    )
-    .expect("content kinds");
+    let loaded = FileReader::ClaudeCode(FileKind::Main)
+        .load_path(&fixture_root().join("-synthetic-project/content-kinds.jsonl"))
+        .expect("content kinds");
     let references: Vec<&str> = loaded
-        .session
+        .normalized
         .context_items
         .iter()
         .filter_map(|item| match &item.payload {
@@ -875,7 +873,7 @@ fn a_boundary_naming_a_later_record_continues_from_the_record_before_it() {
     );
     let before = load_text(&original).expect("original");
     let after = load_text(&rewritten).expect("rewritten");
-    assert_eq!(after.selected_records, before.selected_records);
+    assert_eq!(after.stats.selected_records, before.stats.selected_records);
     assert!(after
         .limitations
         .contains(&Limitation::RepairedCompactionLink));
@@ -885,12 +883,12 @@ fn a_boundary_naming_a_later_record_continues_from_the_record_before_it() {
     assert!(!after
         .limitations
         .contains(&Limitation::UnverifiedCompactionRetention));
-    let summary = |loaded: &super::Loaded| {
-        let compaction = &loaded.session.compactions[0];
+    let summary = |loaded: &LoadedSession| {
+        let compaction = &loaded.normalized.compactions[0];
         (
             compaction.retained_item_ids.clone(),
             compaction.source_item_ids.clone(),
-            loaded.session.model_calls.len(),
+            loaded.normalized.model_calls.len(),
         )
     };
     assert_eq!(summary(&after), summary(&before));
@@ -910,16 +908,16 @@ fn a_boundary_naming_a_missing_record_continues_from_the_record_before_it() {
     assert_ne!(rewritten, original);
     let before = load_text(&original).expect("original");
     let after = load_text(&rewritten).expect("rewritten");
-    assert_eq!(after.selected_records, before.selected_records);
+    assert_eq!(after.stats.selected_records, before.stats.selected_records);
     assert!(after
         .limitations
         .contains(&Limitation::RepairedCompactionLink));
-    let summary = |loaded: &super::Loaded| {
-        let compaction = &loaded.session.compactions[0];
+    let summary = |loaded: &LoadedSession| {
+        let compaction = &loaded.normalized.compactions[0];
         (
             compaction.retained_item_ids.clone(),
             compaction.source_item_ids.clone(),
-            loaded.session.model_calls.len(),
+            loaded.normalized.model_calls.len(),
         )
     };
     assert_eq!(summary(&after), summary(&before));
@@ -966,9 +964,11 @@ fn malformed_lines_and_unsafe_counters_are_rejected() {
 #[test]
 fn labels_name_tools_commands_and_attachments() {
     let label = |fixture: &str, item: &str| {
-        let loaded = super::load(&fixture_root().join(fixture), FileKind::Main).expect("load");
+        let loaded = FileReader::ClaudeCode(FileKind::Main)
+            .load_path(&fixture_root().join(fixture))
+            .expect("load");
         loaded
-            .session
+            .normalized
             .context_items
             .iter()
             .find(|candidate| item_key(&candidate.id) == item)
@@ -1012,13 +1012,11 @@ fn labels_name_tools_commands_and_attachments() {
 #[test]
 fn claude_code_calls_are_priced_at_the_api_rate() {
     use crate::analysis::{analyze, AnalysisConfig, TokenizationPolicy};
-    let loaded = super::load(
-        &fixture_root().join("-synthetic-project/compaction.jsonl"),
-        FileKind::Main,
-    )
-    .expect("load");
+    let loaded = FileReader::ClaudeCode(FileKind::Main)
+        .load_path(&fixture_root().join("-synthetic-project/compaction.jsonl"))
+        .expect("load");
     let subscription = analyze(
-        loaded.session,
+        loaded.normalized,
         AnalysisConfig {
             tokenization: TokenizationPolicy::Heuristic,
             perf_diagnostics: false,
@@ -1047,13 +1045,11 @@ fn claude_code_calls_are_priced_at_the_api_rate() {
 #[test]
 fn thinking_is_sized_by_reported_reasoning_for_the_model_that_produced_it() {
     use crate::domain::{ContextItemKind, TokenizationPayload};
-    let loaded = super::load(
-        &fixture_root().join("-synthetic-project/split-response.jsonl"),
-        FileKind::Main,
-    )
-    .expect("load");
+    let loaded = FileReader::ClaudeCode(FileKind::Main)
+        .load_path(&fixture_root().join("-synthetic-project/split-response.jsonl"))
+        .expect("load");
     let thinking = loaded
-        .session
+        .normalized
         .context_items
         .iter()
         .find(|item| item.kind == ContextItemKind::Thinking)
@@ -1064,7 +1060,7 @@ fn thinking_is_sized_by_reported_reasoning_for_the_model_that_produced_it() {
         TokenizationPayload::ReportedThinking { tokens: 7, .. }
     ));
     let response = loaded
-        .session
+        .normalized
         .context_items
         .iter()
         .find(|item| item.id.as_ref() == "claude-code:assistant:msg_s2_1")
@@ -1077,7 +1073,7 @@ fn thinking_is_sized_by_reported_reasoning_for_the_model_that_produced_it() {
         }
     ));
     let analysis = crate::analysis::analyze(
-        loaded.session,
+        loaded.normalized,
         crate::analysis::AnalysisConfig {
             tokenization: crate::analysis::TokenizationPolicy::Auto,
             perf_diagnostics: false,
@@ -1099,9 +1095,10 @@ fn compactions_record_their_trigger_rule_duration_and_figures() {
     use crate::domain::{CompactionRule, CompactionTrigger};
     let details = |name: &str| {
         let path = fixture_root().join(format!("-synthetic-project/{name}.jsonl"));
-        super::load(&path, FileKind::Main)
+        FileReader::ClaudeCode(FileKind::Main)
+            .load_path(&path)
             .expect("fixture")
-            .session
+            .normalized
             .compactions[0]
             .details
             .clone()
@@ -1139,9 +1136,10 @@ fn a_manual_compaction_reads_its_focus_text_from_the_queued_command() {
     let directory = tempfile::tempdir().expect("temporary directory");
     let path = directory.path().join("focus.jsonl");
     fs::write(&path, lines.join("\n") + "\n").expect("transcript");
-    let session = super::load(&path, FileKind::Main)
+    let session = FileReader::ClaudeCode(FileKind::Main)
+        .load_path(&path)
         .expect("transcript")
-        .session;
+        .normalized;
     assert_eq!(
         session.compactions[0].details.instructions.as_deref(),
         Some("keep the open questions")
@@ -1227,21 +1225,23 @@ fn listing_first_prompt_is_a_skill_command_as_typed() {
 #[test]
 fn copied_history_is_context_even_without_the_source_file() {
     let path = Path::new("fixtures/claude-code/copied.jsonl");
-    let loaded = super::load(path, FileKind::Main).unwrap();
-    assert_eq!(loaded.session.model_calls.len(), 1);
+    let loaded = FileReader::ClaudeCode(FileKind::Main)
+        .load_path(path)
+        .unwrap();
+    assert_eq!(loaded.normalized.model_calls.len(), 1);
     let inherited: Vec<_> = loaded
-        .session
+        .normalized
         .context_items
         .iter()
         .filter(|item| item.metadata.get("inherited").map(String::as_str) == Some("true"))
         .collect();
     assert_eq!(inherited.len(), 2);
     for item in inherited {
-        assert!(loaded.session.model_calls[0]
+        assert!(loaded.normalized.model_calls[0]
             .context_item_ids
             .contains(&item.id));
     }
-    assert_eq!(loaded.session.turns.len(), 1);
+    assert_eq!(loaded.normalized.turns.len(), 1);
     let records =
         super::records::parse(std::io::BufReader::new(fs::File::open(path).unwrap())).unwrap();
     let copied = &records[..2];
@@ -1300,7 +1300,7 @@ fn bb_message_labels_and_starters() {
             })
             .collect::<Vec<_>>()
             .join("\n");
-        let session = load_text(&source).unwrap().session;
+        let session = load_text(&source).unwrap().normalized;
 
         let items: Vec<_> = session
             .context_items

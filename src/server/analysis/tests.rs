@@ -583,7 +583,7 @@ fn a_file_rewritten_while_partly_read_never_yields_a_mixture() {
 fn a_reader_that_stops_early_succeeds_when_the_file_is_unchanged() {
     let (_directory, locator) = pi_session(PI_LOG);
     let mut attempts = 0;
-    let (byte, _) = snapshot::read(&locator.path, |input, _| {
+    let (byte, _) = snapshot::read(&locator.path, |input| {
         attempts += 1;
         let mut byte = [0];
         input.read_exact(&mut byte).map_err(FlightError::Io)?;
@@ -601,7 +601,7 @@ fn check_rewrite(new_size: usize) {
     fs::write(&path, &old).expect("session");
     let modified = fs::metadata(&path).unwrap().modified().unwrap();
     let mut attempts = 0;
-    let (text, stamp) = snapshot::read(&path, |input, _| {
+    let (text, stamp) = snapshot::read(&path, |input| {
         attempts += 1;
         let mut text = vec![0; 100_000];
         input.read_exact(&mut text).expect("first half");
@@ -885,7 +885,7 @@ fn a_file_that_is_briefly_short_is_read_again() {
     let path = directory.path().join("session.jsonl");
     fs::write(&path, "a".repeat(200_000)).expect("session");
     let mut attempts = 0;
-    let (length, stamp) = snapshot::read(&path, |input, _| {
+    let (length, stamp) = snapshot::read(&path, |input| {
         attempts += 1;
         if attempts == 1 {
             fs::write(&path, "b".repeat(100_000)).expect("shorten");

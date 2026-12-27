@@ -320,7 +320,7 @@ fn reader_and_path_stats_share_reconstruction() {
     let reader_session = fixture("simple");
     let (path_session, stats) =
         parse_path_with_stats(Path::new("fixtures/pi/simple.jsonl")).expect("path fixture");
-    assert!(stats.entries >= stats.selected_entries);
+    assert!(stats.records >= stats.selected_records);
     assert_eq!(reader_session.id, path_session.id);
     assert_eq!(
         reader_session.model_calls.len(),

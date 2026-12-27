@@ -1,5 +1,6 @@
 use super::discovery::{find_files, read_listing, ChildThread, ListingCache, TitleIndex};
 use crate::domain::{Harness, Limitation};
+use crate::source::{FileReader, LoadedSession};
 use std::{fs, io::Read, path::PathBuf};
 
 fn home() -> PathBuf {
@@ -46,7 +47,7 @@ fn activity_uses_conversation_records_not_session_or_turn_metadata() {
             serde_json::json!({"timestamp": at, "type": kind, "payload": {"type": payload_kind}});
         let session = super::reconstruct::replay(record.to_string().as_bytes(), "synthetic", false)
             .unwrap()
-            .session;
+            .normalized;
         assert_eq!(
             session.last_activity_ms,
             counted.then_some(milliseconds),
@@ -142,7 +143,7 @@ fn turn_timing_uses_the_matching_end_event_when_duration_is_absent() {
             .join("\n");
         let session = super::reconstruct::reconstruct(&source, "synthetic")
             .unwrap()
-            .session;
+            .normalized;
         assert_eq!(session.turns.len(), 1);
         let turn = &session.turns[0];
         assert_eq!(turn.status, Some(status));
@@ -302,8 +303,10 @@ fn a_missing_home_reads_as_empty() {
     assert_eq!(titles.title(&thread("001")), None);
 }
 
-fn loaded(number: &str) -> super::Loaded {
-    super::load(&file_for(number).path).expect("loads")
+fn loaded(number: &str) -> LoadedSession {
+    FileReader::Codex
+        .load_path(&file_for(number).path)
+        .expect("loads")
 }
 
 fn context(session: &crate::domain::NormalizedSession, call: usize) -> Vec<(String, String)> {
@@ -329,7 +332,7 @@ fn pair(kind: &str, label: &str) -> (String, String) {
 #[test]
 fn calls_start_at_a_response_and_take_their_usage_from_the_next_token_count() {
     let loaded = loaded("007");
-    let session = &loaded.session;
+    let session = &loaded.normalized;
     assert_eq!(session.source.kind, Harness::Codex);
     assert_eq!(session.id, thread("007"));
     assert_eq!(
@@ -368,7 +371,7 @@ fn calls_start_at_a_response_and_take_their_usage_from_the_next_token_count() {
 
 #[test]
 fn reasoning_stays_for_the_rest_of_its_turn() {
-    let session = loaded("007").session;
+    let session = loaded("007").normalized;
     let second = context(&session, 2);
     assert!(second.contains(&pair("thinking", "Thinking · 120 reported tokens")));
     assert!(second.contains(&pair("toolResult", "exec_command result · cargo test")));
@@ -383,7 +386,7 @@ fn reasoning_stays_for_the_rest_of_its_turn() {
 #[test]
 fn a_compaction_keeps_repeated_items_and_adds_an_encrypted_summary() {
     let loaded = loaded("007");
-    let session = &loaded.session;
+    let session = &loaded.normalized;
     assert_eq!(session.compactions.len(), 1);
     let compaction = &session.compactions[0];
     assert_eq!(compaction.before_model_call, 5);
@@ -434,7 +437,7 @@ fn a_compaction_keeps_repeated_items_and_adds_an_encrypted_summary() {
 #[test]
 fn a_fork_starts_with_the_parent_history_but_not_its_calls() {
     let loaded = loaded("008");
-    let session = &loaded.session;
+    let session = &loaded.normalized;
     assert_eq!(
         session.model_calls.len(),
         2,
@@ -461,7 +464,7 @@ fn a_fork_starts_with_the_parent_history_but_not_its_calls() {
 #[test]
 fn an_empty_compaction_and_the_history_after_it_are_one_compaction() {
     let loaded = loaded("008");
-    let session = &loaded.session;
+    let session = &loaded.normalized;
     assert_eq!(session.compactions.len(), 1);
     assert_eq!(
         session.model_calls[1].compaction_before.as_deref(),
@@ -538,7 +541,7 @@ fn local_codex_sessions_load_and_analyse() {
     let (mut loaded, mut analysed, mut gaps, mut aggregates) = (0, 0, Vec::new(), 0);
     let mut inferred = std::collections::BTreeMap::new();
     for file in &files {
-        let session = match super::load(&file.path) {
+        let session = match FileReader::Codex.load_path(&file.path) {
             Ok(session) => session,
             Err(error) => {
                 println!("load failed: {error}");
@@ -558,7 +561,7 @@ fn local_codex_sessions_load_and_analyse() {
             tokenization: TokenizationPolicy::Auto,
             perf_diagnostics: false,
         };
-        match analyze(session.session, config) {
+        match analyze(session.normalized, config) {
             Ok(analysis) => {
                 analysed += 1;
                 for call in &analysis.model_calls {
@@ -650,7 +653,7 @@ fn bb_message_labels_and_starters() {
             .join("\n");
         let session = super::reconstruct::reconstruct(&source, "synthetic")
             .unwrap()
-            .session;
+            .normalized;
         let items: Vec<_> = session
             .context_items
             .iter()

@@ -13,7 +13,6 @@ use crate::{
     discovery::FileStamp,
     domain::prompt::{append_prompt, typed_prompt_times, typed_prompts},
     domain::{Harness, NormalizedModelCall, NormalizedSession},
-    pi,
     session_totals::SessionCalls,
     source::{FileLocator, FileReader, SessionLocator},
     statistics::{calculate_with_cost, Daily},
@@ -22,7 +21,7 @@ use serde::{Deserialize, Serialize};
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
-    io::{Cursor, Read as _},
+    io::Read as _,
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
@@ -243,31 +242,8 @@ impl TotalKey {
             return None;
         }
         let end = bytes.iter().rposition(|byte| *byte == b'\n')?;
-        bytes.truncate(end + 1);
-        let loaded = match file.reader {
-            FileReader::Pi => pi::parse_figures(&mut Cursor::new(&bytes)).ok()?,
-            FileReader::ClaudeCode(kind) => {
-                crate::claude_code::load_reader(bytes.as_slice(), kind, false)
-                    .ok()?
-                    .session
-            }
-            FileReader::VsCodeCopilot => {
-                crate::vscode_copilot::load_reader(&file.path, bytes.as_slice(), false)
-                    .ok()?
-                    .session
-            }
-            FileReader::Codex => {
-                crate::codex::load_reader(&file.path, bytes.as_slice(), false)
-                    .ok()?
-                    .session
-            }
-            FileReader::Copilot => {
-                crate::copilot::load_reader(&file.path, bytes.as_slice(), false)
-                    .ok()?
-                    .session
-            }
-        };
-        Some(file_figures(Some(&loaded)))
+        let loaded = crate::source::load_file_from(file, &mut &bytes[..=end], false).ok()?;
+        Some(file_figures(Some(&loaded.normalized)))
     }
 }
 

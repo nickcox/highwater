@@ -18,7 +18,7 @@ fn reading(total: Value) -> Value {
     json!({"type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":counts(100,20),"total_token_usage":total}}})
 }
 
-fn run(lines: &[Value], full: bool) -> Reconstruction {
+fn run(lines: &[Value], full: bool) -> LoadedSession {
     let text = lines
         .iter()
         .map(Value::to_string)
@@ -45,7 +45,7 @@ fn repeated_total_without_a_usage_record_closes_the_response() {
         assert!(!reconstruction
             .limitations
             .contains(&Limitation::InferredContextReset));
-        let session = reconstruction.session;
+        let session = reconstruction.normalized;
         let calls = &session.model_calls;
         assert_eq!(calls.len(), 3);
         assert_eq!(calls[0].reported_usage.total_tokens, Some(120));
@@ -96,7 +96,7 @@ fn unchanged_totals_repeat_across_tasks_rollbacks_and_web_searches() {
             item("reasoning"),
             reading(counts(100, 20)),
         ];
-        let session = run(&lines, true).session;
+        let session = run(&lines, true).normalized;
         assert_eq!(session.model_calls.len(), 2);
         assert_eq!(session.model_calls[1].reported_usage.output, None);
     }
@@ -112,7 +112,7 @@ fn only_the_running_total_has_to_match() {
         item("reasoning"),
         next,
     ];
-    let calls = run(&lines, true).session.model_calls;
+    let calls = run(&lines, true).normalized.model_calls;
     assert_eq!(calls[1].reported_usage.output, None);
 }
 
@@ -125,7 +125,7 @@ fn a_total_first_seen_without_an_open_response_is_available_to_the_next_call() {
         item("reasoning"),
         reading(counts(200, 40)),
     ];
-    let calls = run(&lines, true).session.model_calls;
+    let calls = run(&lines, true).normalized.model_calls;
     assert_eq!(calls.len(), 2);
     assert_eq!(calls[1].reported_usage.output, Some(20));
 }
@@ -147,7 +147,7 @@ fn missing_or_changed_totals_do_not_suppress_usage() {
             item("web_search_call"),
             reading(second),
         ];
-        let calls = run(&lines, true).session.model_calls;
+        let calls = run(&lines, true).normalized.model_calls;
         assert_eq!(calls[1].reported_usage.output, Some(20));
     }
 }
@@ -163,7 +163,7 @@ fn inherited_totals_do_not_belong_to_the_child() {
         item("reasoning"),
         reading(counts(100, 20)),
     ];
-    let calls = run(&lines, true).session.model_calls;
+    let calls = run(&lines, true).normalized.model_calls;
     assert_eq!(calls.len(), 1);
     assert_eq!(calls[0].reported_usage.output, Some(20));
 }
@@ -178,7 +178,7 @@ fn compaction_has_its_own_usage_but_does_not_advance_the_running_total() {
         reading(counts(100, 20)),
     ];
     for full in [true, false] {
-        let calls = run(&lines, full).session.model_calls;
+        let calls = run(&lines, full).normalized.model_calls;
         assert_eq!(calls.len(), 3);
         assert_eq!(calls[1].stop_reason.as_deref(), Some("compaction-call"));
         assert_eq!(calls[1].reported_usage.total_tokens, Some(92));
