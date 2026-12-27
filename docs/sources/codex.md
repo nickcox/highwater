@@ -71,4 +71,4 @@ With the system prompt recorded, most of each call's input is in the file. Over 
 
 The catalogue scans until it finds usage and the first eligible prompt or parent task. A fork’s first prompt shows up to 100 characters of the first inherited prompt, then ` → ` and the fork’s own first prompt. If the fork has no prompt of its own, the catalogue shows the shortened inherited prompt alone. A spawned subagent shows the parent’s task when its text is visible. When Codex records only a routing header and encrypted task text, the catalogue uses the fork’s prompts. Guardian reviews have no first prompt.
 
-The session table's estimated cost and its **Model**, **Calls** and **Peak recorded input** come from the same full load of each file, in the background.
+Highwater reads each session file in full in the background. On Home, **Cost (USD)**, **Model**, **Calls** and **Peak input** cover calls that match the selected dates and filters.

@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { chooseSession, showAgent, openCatalogueWithoutStatistics } from './home-catalogue';
+import { chooseSession, showAgent } from './home-catalogue';
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
@@ -140,11 +140,8 @@ test('integrated OpenCode mixed catalogue, harness filters, links and WAL refres
   await expect(page.locator('.item-details').getByText(/Synthetic revision/)).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(heading).toBeVisible();
-  const catalogue = await openCatalogueWithoutStatistics(page);
-  const harness = catalogue.getByRole('combobox', { name: 'Agent' });
-  await expect(harness).toBeHidden();
-  await page.getByRole('button', { name: /^Filters \(/ }).click();
-  await expect(harness).toBeVisible();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Agent' })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     .toBe(true);

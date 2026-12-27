@@ -16,6 +16,7 @@ import { timingExplanation } from '../../src/lib/components/call-timing';
 import { compositionScenario } from '../../src/lib/testing/composition-scenarios';
 import { sessionScenario } from '../../src/lib/testing/session-scenarios';
 import { generation, mockApi } from './mock-api';
+import { catalogueResponse } from '../../src/lib/testing/home';
 import { economicsScenario } from './economics-scenario';
 import { expectThemePreference, selectTheme } from './theme-picker';
 
@@ -352,6 +353,9 @@ test('keyboard Retry recovers an analysis failure without switching sessions', a
 test('the session heading fits a narrow header and Home has the only search', async ({ page }) => {
   test.skip(integrated, 'Mocked API only.');
   await mockApi(page);
+  await page.route('**/api/statistics', (route) =>
+    route.fulfill({ json: catalogueResponse(route.request().postDataJSON()) }),
+  );
   await page.goto('/#/session/browser-smoke');
   const control = page.locator('.session-label');
   const label = await control.innerText();
@@ -361,9 +365,9 @@ test('the session heading fits a narrow header and Home has the only search', as
   expect(bounds.x).toBeGreaterThanOrEqual(0);
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390);
   await page.getByRole('link', { name: 'Home', exact: true }).click();
-  const search = page.getByRole('textbox', { name: 'Search sessions' });
-  await search.fill('no session has this title');
-  await expect(page.getByText('No sessions found.')).toBeVisible();
+  const search = page.getByRole('searchbox', { name: 'Search sessions' });
+  await search.fill('nonexistent');
+  await expect(page.getByText('No sessions match this search.')).toBeVisible();
   await page.goBack();
   await expect(control).toContainText(label);
 });

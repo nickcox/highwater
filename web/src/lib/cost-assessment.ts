@@ -119,9 +119,6 @@ export function costRuleText(cost: CostAssessment, source: string): string {
 export const RANGE_EXPLANATION =
   'A range because the agent did not record whether its output count already includes reasoning tokens.';
 
-export const SESSION_COST_EXPLANATION =
-  'Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription.';
-
 export function sessionCostCopy(
   source: string,
   calls: readonly { costAssessment: CostAssessment }[],

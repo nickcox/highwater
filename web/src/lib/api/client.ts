@@ -1,4 +1,4 @@
-import type { CostTotals, WireSessionAnalysis } from '../types';
+import type { WireSessionAnalysis } from '../types';
 import type { KnownAgent } from '../agent-names';
 import {
   parseAvailability,
@@ -24,20 +24,6 @@ export interface SessionListItem {
   parentReference?: string | null;
   forkedFromReference?: string;
   subagentType?: string;
-  /** Absent before lookup or when disabled; null if no total was available. */
-  total?: { kind: 'estimate'; summary: CostTotals } | null;
-  /** Absent before lookup or when disabled; null if no figures were available. */
-  calls?: {
-    count: number;
-    peakInput: number | null;
-    models: { model: string; calls: number }[];
-  } | null;
-}
-
-export interface FiguresProgress {
-  enabled: boolean;
-  checked: number;
-  total: number;
 }
 
 interface CatalogueResponseMetadata {
@@ -49,8 +35,6 @@ interface CatalogueResponseMetadata {
 
 interface CatalogueBody {
   sessions: SessionListItem[];
-  promptRevision?: string;
-  figures?: FiguresProgress;
 }
 
 export type SessionListResult = CatalogueResponseMetadata &
@@ -162,59 +146,8 @@ export async function fetchSessions(
       'INVALID_CATALOG_BODY',
     );
   }
-  const { sessions, promptRevision, figures } = body;
-  return { ...metadata, status: 'ok', sessions, promptRevision, figures };
-}
-
-export interface PromptSearchResult {
-  indexed: number;
-  truncated: boolean;
-  total: number;
-  results: { id: string; score: number; snippet: string }[];
-}
-
-function isCount(value: unknown): value is number {
-  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
-}
-
-/** A null response means the server has prompt search turned off. */
-export async function fetchPromptSearch(
-  text: string,
-  signal: AbortSignal,
-): Promise<PromptSearchResult | null> {
-  const query = new URLSearchParams({ q: text });
-  const response = await fetch(`/api/sessions/search?${query}`, { signal, cache: 'no-store' });
-  if (response.status === 404) return null;
-  const body = await responseJson<Partial<PromptSearchResult> | null>(response);
-  if (
-    !body ||
-    !isCount(body.indexed) ||
-    !isCount(body.total) ||
-    body.indexed > body.total ||
-    typeof body.truncated !== 'boolean' ||
-    !Array.isArray(body.results) ||
-    body.results.length > 200 ||
-    !body.results.every(
-      (hit) =>
-        hit &&
-        typeof hit.id === 'string' &&
-        hit.id.length > 0 &&
-        Number.isFinite(hit.score) &&
-        typeof hit.snippet === 'string',
-    )
-  ) {
-    throw new ApiError(
-      'Server returned an invalid prompt search response',
-      response.status,
-      'INVALID_PROMPT_SEARCH',
-    );
-  }
-  return {
-    indexed: body.indexed,
-    total: body.total,
-    truncated: body.truncated,
-    results: body.results,
-  };
+  const { sessions } = body;
+  return { ...metadata, status: 'ok', sessions };
 }
 
 export type AnalysisFetchResult =

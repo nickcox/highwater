@@ -1,6 +1,5 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { printableKey, withoutHeadingMarker } from '../../session-browser';
   import { sessionPageSize, type Home } from '../../state/home.svelte';
   import { errors, type SessionRow, type Sort, type Sessions } from '../../api/statistics';
   import { formatSessionDuration, formatSessionTime } from '../../session-label';
@@ -15,8 +14,18 @@
   export function focusSearch() {
     search.focus({ preventScroll: true });
   }
-  export function hasFocus() {
-    return section.contains(document.activeElement);
+  function printableKey(event: KeyboardEvent) {
+    return (
+      !event.isComposing &&
+      !event.ctrlKey &&
+      !event.metaKey &&
+      !event.altKey &&
+      !event.shiftKey &&
+      Array.from(event.key).length === 1
+    );
+  }
+  function withoutHeadingMarker(text: string) {
+    return text.replace(/^\s*#{1,6}[ \t]+/, '');
   }
   let table: HTMLTableElement;
   let beforeComposition: string | undefined;
@@ -127,7 +136,7 @@
       matches = home.sessions?.matches;
     change = home.viewChange;
     // Noted before the rows are removed or replaced.
-    if ((home.sessions || home.busy) && document.activeElement instanceof HTMLElement) {
+    if (document.activeElement instanceof HTMLElement) {
       restore = document.activeElement.dataset.sessionControl ?? restore;
     }
   });
@@ -151,6 +160,8 @@
   }
   $effect(() => {
     if (!home.sessions || !table) {
+      // A failed refresh can remove the focused row before a replacement arrives.
+      if (home.error && restore && document.activeElement === document.body) focusSearch();
       if (!home.busy || home.error) cancelFocus();
       return;
     }

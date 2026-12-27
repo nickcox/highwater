@@ -1,11 +1,5 @@
 import { writable, type Readable } from 'svelte/store';
-import {
-  ApiError,
-  fetchAnalysis,
-  fetchSessions,
-  type FiguresProgress,
-  type SessionListItem,
-} from '../api/client';
+import { ApiError, fetchAnalysis, fetchSessions, type SessionListItem } from '../api/client';
 import type { LiveAvailability } from '../api/catalogue-metadata';
 import {
   connectEvents,
@@ -18,9 +12,6 @@ import type { IndexedAnalysis } from '../types';
 
 export interface SessionControllerSnapshot {
   sessions: SessionListItem[];
-  promptRevision: string;
-  serverGeneration: string;
-  figures?: FiguresProgress;
   selectedSessionId: string | null;
   indexed: IndexedAnalysis | null;
   loading: boolean;
@@ -75,8 +66,6 @@ const DEFAULT_DEPENDENCIES: SessionControllerDependencies = {
 
 const INITIAL_SNAPSHOT: SessionControllerSnapshot = {
   sessions: [],
-  promptRevision: '',
-  serverGeneration: '',
   selectedSessionId: null,
   indexed: null,
   loading: true,
@@ -256,9 +245,6 @@ export function createSessionController(
       } else {
         update({
           sessions: result.sessions,
-          figures: result.figures,
-          promptRevision: result.promptRevision ?? '',
-          serverGeneration: result.generation,
         });
         listInitialized = true;
       }

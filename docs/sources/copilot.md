@@ -12,7 +12,7 @@ The app and the CLI keep their data under `$COPILOT_HOME` (default `~/.copilot`)
 - **Titles and folders:** `workspace.yaml` beside the event log, a flat list of `key: value` lines. Highwater reads `id`, `cwd`, `name` (the title), `client_name` and `created_at`, and only from a regular file, not a symbolic link. Highwater analyses the session again when `workspace.yaml` changes, for example when the session is renamed.
 - Only `session-state` is watched for changes; the rest of the folder holds databases and logs. A session with no call of the main agent (a usage record inside an assistant turn, as below) has nothing to chart and is not listed. Most of these are sessions the app opens for its own use. The CLI sessions surveyed (versions 1.0.64 to 1.0.91) record no usage either, so they are not listed. A session found in more than one home folder is listed once, from the copy changed most recently. References are `copilot-…`, a hash of the session ID.
 
-The session table reads `data.context.branch` from `session.start` and `session.resume` during discovery, cached by file stamp. Resume events can record a newer branch, so discovery scans through the file. It shows the last recorded branch other than `HEAD`, with every distinct branch in first-use order in the tooltip. A resume with no branch does not erase an earlier recorded branch.
+The session table reads `data.context.branch` from `session.start` and `session.resume` during discovery, cached by file stamp. Resume events can record a newer branch, so discovery scans through the file. It shows the last recorded branch other than `HEAD`. If there are several, expand **Branch history** to see the first 20 distinct branches in first-use order and the number omitted. A resume with no branch does not erase an earlier recorded branch.
 
 ## Typed prompts
 
@@ -82,4 +82,4 @@ With the system prompt and the skills' text recorded, almost all of each call's 
 
 For the first prompt, the catalogue takes `data.content` from the first `user.message` event in the main agent's conversation.
 
-The session table's **Model**, **Calls** and **Peak recorded input** come from loading each session file in full in the background. The cost uses the same calls.
+Highwater reads each session file in full in the background. On Home, **Model**, **Calls**, **Peak input** and **Cost (USD)** cover calls that match the selected dates and filters.

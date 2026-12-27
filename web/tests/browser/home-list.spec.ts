@@ -482,6 +482,63 @@ for (const width of [1280, 390])
     await delayed(group, () => page.clock.runFor(2500), '305');
   });
 
+for (const control of [
+  'Atlas parent',
+  'Show 51 children of Atlas parent',
+  'Next sessions',
+  'Daily',
+]) {
+  test(`failed poll restores focus only for removed controls: ${control}`, async ({ page }) => {
+    await stopClock(page);
+    await setup(page);
+    const target = page.getByRole('button', { name: control, exact: true });
+    await target.focus();
+    await expect(target).toBeFocused();
+    await page.route('**/api/statistics', (route) =>
+      route.fulfill({ status: 503, json: { error: 'unavailable' } }),
+    );
+    await advanceTime(page, 5000);
+    await expect(page.getByText(/could not load the session list/)).toBeVisible();
+    await expect(page.getByText('Atlas parent')).toHaveCount(0);
+    await expect(control === 'Daily' ? target : page.getByRole('searchbox')).toBeFocused();
+  });
+}
+
+test('Back restores an editable oversized search without repeating rejected requests', async ({
+  page,
+}) => {
+  await stopClock(page);
+  await setup(page);
+  const text = 'x'.repeat(17_000);
+  let rejected = 0;
+  await page.route('**/api/statistics', (route) => {
+    if ((route.request().postDataBuffer()?.length ?? 0) <= 16 * 1024) return route.fallback();
+    rejected++;
+    return route.fulfill({ status: 413, json: { error: 'tooLarge' } });
+  });
+  const search = page.getByRole('searchbox');
+  await search.fill(text);
+  await settleHome(page);
+  const error = page.getByText(/request is too large/);
+  await expect(error).toBeVisible();
+  await page.getByRole('button', { name: '7 days' }).click();
+  await settleHome(page);
+  await page.goBack();
+  await settleHome(page);
+  await expect(error).toBeVisible();
+  await expect(search).toHaveCount(1);
+  await expect(search).toHaveValue(text);
+  await expect(page.locator('tr.entry')).toHaveCount(0);
+  const before = rejected;
+  await page.getByRole('button', { name: 'Retry statistics' }).click();
+  await advanceTime(page, 11000);
+  expect(rejected).toBe(before);
+  await expect(page.locator('tr.entry')).toHaveCount(0);
+  await search.fill('fork');
+  await expect(page.getByText('Separate fork')).toBeVisible();
+  await expect(error).toHaveCount(0);
+});
+
 test('prompt matches are text, disappear on a new search and leave the first prompt intact', async ({
   page,
 }) => {
@@ -490,9 +547,11 @@ test('prompt matches are text, disappear on a new search and leave the first pro
     if (q.list?.text === 'apple') {
       r.index = { status: 'enabled', indexed: 1, total: 1, truncated: false };
       const match = r.sessions.items[0];
-      match.metadata.firstPrompt = 'Plan the orchard';
+      match.metadata.firstPrompt = '### Plan the orchard';
       match.promptMatch = true;
       match.promptSnippet = '<img src=x> \uE000Apple\uE001 and \uE000apple\uE001';
+    } else if (q.list?.text === '123') {
+      r.sessions.items[0].metadata.firstPrompt = '#123';
     } else if (q.list?.text) {
       r.index = { status: 'unavailable' };
       r.sessions = { items: [], matches: 0, total: 0 };
@@ -515,6 +574,8 @@ test('prompt matches are text, disappear on a new search and leave the first pro
   release();
   await expect(page.getByText(/Prompt search is unavailable/)).toBeVisible();
   await expect(page.getByText('No sessions match this search and these filters.')).toBeVisible();
+  await search.fill('123');
+  await expect(page.locator('.first-prompt')).toHaveText('#123');
   await search.clear();
   await expect(page.getByText('Atlas parent')).toBeVisible();
   await expect(page.getByText(/Prompt search is/)).toHaveCount(0);
@@ -624,7 +685,7 @@ test('refresh restores the focused row without moving the viewport', async ({ pa
   expect(await page.evaluate(() => scrollY)).toBe(1000);
 });
 
-test('catalogue is available during first load, pending results and an unresolved reference', async ({
+test('pending startup never shows unrelated sessions for an unresolved reference', async ({
   page,
 }) => {
   await mockApi(page);
@@ -647,19 +708,24 @@ test('catalogue is available during first load, pending results and an unresolve
   await page.goto('/#/home?project=p7k2');
   await first;
   await page.clock.runFor(500);
-  const search = page.getByRole('textbox', { name: 'Search sessions' });
-  await expect(search).toBeVisible();
+  const reading = page
+    .getByRole('region', { name: 'Home', exact: true })
+    .getByRole('status')
+    .filter({ hasText: /^Reading sessions$/ });
+  await expect(reading).toBeVisible();
+  await expect(page.getByLabel('Search sessions')).toHaveCount(0);
   release();
   await advanceTime(page, 1000);
   await expect(page.getByTestId('live-status')).not.toHaveText(/^Reading sessions:/);
   await advanceTime(page, 1000);
   await expect(page.getByTestId('live-status')).toHaveText(/^Reading sessions:/);
-  await expect(search).toBeVisible();
+  await expect(reading).toBeVisible();
   missing = true;
   status.revision = 'next';
   await advanceTime(page, 2500);
   await expect(page.getByText(/selected group is unavailable/)).toBeVisible();
-  await expect(search).toBeVisible();
+  await expect(reading).toHaveCount(0);
+  await expect(page.getByLabel('Search sessions')).toHaveCount(0);
 });
 
 test('following a child starts at the top and leaves scroll history intact', async ({ page }) => {

@@ -1,6 +1,4 @@
 <script lang="ts">
-  import { tick, untrack, type Snippet } from 'svelte';
-  import type SessionBrowser from '../SessionBrowser.svelte';
   import type { Home } from '../../state/home.svelte';
   import { errors } from '../../api/statistics';
   import HomeFilter from './HomeFilter.svelte';
@@ -9,15 +7,9 @@
   import HomeSessions from './HomeSessions.svelte';
   let {
     home,
-    hasSessions,
     open,
-    catalogue,
-    browser,
   }: {
-    catalogue: Snippet;
-    browser?: SessionBrowser;
     home: Home;
-    hasSessions: boolean;
     open: (id: string) => void;
   } = $props();
   let panel: HTMLElement;
@@ -27,7 +19,6 @@
   $effect.pre(() => {
     if (home.offline || document.activeElement !== retry) return;
     if (sessions) sessions.focusSearch();
-    else if (browser) browser.focusSearch();
     else panel.focus({ preventScroll: true });
   });
   let change = 0;
@@ -48,38 +39,12 @@
     else if (home.busy) panel.style.minHeight = `${panel.getBoundingClientRect().height}px`;
   });
   let sessions = $state<HomeSessions>();
-  let useCatalogue = $state<boolean>();
-  let retained = untrack(() => !!home.current.catalogue);
-  let showButton = $state<HTMLButtonElement>();
-  const ready = $derived(!!home.publication || home.error === 'invalidSearch');
-  // Do not expose the startup list while a filter that needs figures or the calendar is unresolved.
-  const restricted = $derived(home.blocked.length > 0 || home.current.list.changedToday);
+  // Keep the same search field through slow refreshes, errors and recovery.
+  let started = $state(false);
   $effect.pre(() => {
-    // Leave an existing list mounted during a refresh. On first load, wait for the
-    // response or the slow request timer before offering a search field.
-    if (home.busy && (!home.slow || useCatalogue !== undefined)) return;
-    if (restricted) {
-      retained = false;
-      useCatalogue = !ready;
-    } else if (!ready) {
-      if (sessions?.hasFocus() || document.activeElement === showButton)
-        void tick().then(() => browser?.focusSearch());
-      useCatalogue = true;
-    } else {
-      retained ||= untrack(() => !!browser?.inUse());
-      useCatalogue = retained;
-    }
+    if (home.publication || home.error === 'invalidSearch' || home.error === 'tooLarge')
+      started = true;
   });
-  async function showSelection() {
-    if (!browser || !ready) return;
-    const text = browser.snapshot().search;
-    retained = false;
-    useCatalogue = false;
-    home.current = { ...home.current, catalogue: undefined };
-    if (text !== home.current.list.text) home.setList({ text });
-    await tick();
-    sessions?.focusSearch();
-  }
   function cancel(event: Event) {
     if (
       event instanceof KeyboardEvent &&
@@ -91,9 +56,9 @@
   }
   $effect(() => {
     const scroll = home.pendingScroll;
-    if (!scroll || (useCatalogue ? !hasSessions : !home.sessions)) return;
+    if (!scroll || !home.sessions) return;
     const { expanded } = home.current;
-    const settled = useCatalogue || home.listSettled;
+    const settled = home.listSettled;
     const waiting = expanded.some((id) => {
       const page = home.pages[`children:${id}`];
       // A provisional page may not include the parent or its matching children yet.
@@ -146,29 +111,16 @@
       {#if home.catalogue.zone === null}Today is unavailable without the reporting calendar.{/if}
       {#if !home.error}<button onclick={() => home.retry()}>Retry statistics</button>{/if}
     </div>
-    {#if !useCatalogue}
-      <HomeFilter {home} dimension="project" />
-      <HomeFilter {home} dimension="agent" />
-    {/if}
+    <HomeFilter {home} dimension="project" />
+    <HomeFilter {home} dimension="agent" />
   {:else if home.status?.status !== 'disabled'}
     <HomeControls {home} />
     <HomeChart {home} />
   {/if}
-  {#if useCatalogue && hasSessions && !restricted && home.error !== 'disconnected'}
-    <div class="catalogue-title">
-      <h2>All sessions · all dates</h2>
-      {#if ready || (home.busy && showButton)}<button
-          bind:this={showButton}
-          aria-disabled={!ready}
-          onclick={showSelection}
-        >
-          {home.catalogue
-            ? 'Switch to session list (keep search only)'
-            : 'Show sessions in selection'}
-        </button>{/if}
-    </div>
-    <div class="catalogue">{@render catalogue()}</div>
-  {:else if useCatalogue === false}
+  {#if !home.error && !home.offline && (home.status?.status === 'pending' || (!started && home.slow))}
+    <p role="status">Reading sessions</p>
+  {/if}
+  {#if started}
     <HomeSessions bind:this={sessions} {home} {open} />
   {/if}
 </section>
@@ -189,26 +141,6 @@
     background: var(--surface-raised);
     border: 1px solid var(--warning);
     border-radius: 8px;
-  }
-  .catalogue {
-    /* Keep room below the search field when a query returns few rows. */
-    min-height: min(60vh, 400px);
-  }
-  .catalogue-title {
-    min-height: 36px;
-    padding-top: 10px;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 8px;
-  }
-  .catalogue-title button {
-    font-size: var(--text-sm);
-    padding-inline: 6px;
-  }
-  .catalogue-title h2 {
-    margin: 0;
-    font-size: var(--text-lg);
   }
   [role='status'] {
     overflow: hidden;

@@ -18,12 +18,10 @@ import {
 } from '../api/statistics';
 import { homeHash } from './home-link';
 import { Reading } from './home-reading.svelte';
-import type { SessionBrowserState } from '../session-browser';
 
 export interface Visit {
   view: HomeView;
   list: ListControls;
-  catalogue?: SessionBrowserState;
   offset: number;
   chartOffset?: number;
   /** The chart page the user chose, or Infinity for the latest. */
@@ -156,7 +154,7 @@ export class Home {
   private requests = new Map<string, AbortController>();
   private timer?: ReturnType<typeof setInterval>;
   private active = false;
-  private invalidSearch = false;
+  private invalidSearch?: 'invalidSearch' | 'tooLarge';
   private lastPending?: Status;
   // A poll can overtake a slow root request, including one with a new search.
   private observed?: Status;
@@ -254,7 +252,7 @@ export class Home {
       return;
     }
     // Clear shared and list filters in one history entry and one request.
-    this.invalidSearch = false;
+    this.invalidSearch = undefined;
     const { text, changedToday, since, over, unknownCost } = this.current.list;
     if (text || changedToday || since || over !== undefined || unknownCost) this.removeRows();
     this.setView({ filters: {} }, { ...this.current.list, ...reset });
@@ -325,7 +323,7 @@ export class Home {
     const { model, provider } = this.current.view.filters;
     if (model || provider) delete list.catalogue;
     const search = list.text !== this.current.list.text;
-    if (search) this.invalidSearch = false;
+    if (search) this.invalidSearch = undefined;
     this.remember({
       list,
       offset: 0,
@@ -378,6 +376,14 @@ export class Home {
     this.settle();
     this.busy = false;
   }
+  private rejectSearch(code: Failure) {
+    if (this.invalidSearch || (code !== 'invalidSearch' && code !== 'tooLarge')) return false;
+    if (code === 'tooLarge' && !this.current.list.text) return false;
+    // Retry without the list only once. Polls must also omit the rejected text until it changes.
+    this.invalidSearch = code;
+    this.sessions = undefined;
+    return true;
+  }
   // Automatic children inherit the retry budget of the load
   // that started them. An explicit user action always has its own retry.
   private fail(code: Failure, canRetry: boolean) {
@@ -419,7 +425,7 @@ export class Home {
       this.pages = this.keptPages('list');
       this.sessions = undefined;
     }
-    this.error = this.invalidSearch ? 'invalidSearch' : undefined;
+    this.error = this.invalidSearch;
     if (this.invalidSearch && refresh === 'list') {
       this.settle();
       this.busy = false;
@@ -574,11 +580,7 @@ export class Home {
         void this.load(refresh, canRetry);
         return;
       }
-      if (code === 'invalidSearch' && !this.invalidSearch) {
-        // Never publish unfiltered rows as search results. Only ask for aggregates
-        // until the user corrects the text, including after a publication change.
-        this.invalidSearch = true;
-        this.sessions = undefined;
+      if (this.rejectSearch(code)) {
         void this.load(refresh, canRetry);
         return;
       }
@@ -718,6 +720,7 @@ export class Home {
             'disconnected',
             'staleRevision',
             'invalidSearch',
+            'tooLarge',
           ].includes(this.error)
         ) {
           this.offline = false;
@@ -747,9 +750,7 @@ export class Home {
         return;
       }
       const code = error instanceof StatisticsError ? error.code : 'disconnected';
-      if (code === 'invalidSearch' && !this.invalidSearch) {
-        this.invalidSearch = true;
-        this.sessions = undefined;
+      if (this.rejectSearch(code)) {
         void this.load('list');
       } else this.fail(code, false);
     } finally {

@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { SessionListItem } from './api/client';
 import {
   formatByteSize,
+  harnessName,
+  pickerTitle,
+  projectOf,
   formatSessionTime,
   sessionDetailLine,
   sessionLabels,
@@ -21,6 +24,15 @@ const session = (overrides: Partial<SessionListItem>): SessionListItem => ({
 });
 
 describe('session labels', () => {
+  it('uses Pi for a missing agent even when the reference looks like another agent', () => {
+    expect(harnessName(session({ id: 'vscode-copilot-example', harness: undefined }))).toBe('Pi');
+  });
+
+  it('handles Windows paths and missing directories when no project was supplied', () => {
+    expect(projectOf(session({ workingDirectory: 'C:\\code\\project\\' }))).toBe('project');
+    expect(projectOf(session({ workingDirectory: null }))).toBeNull();
+  });
+
   it('formats start times in local time, with the year only when it differs', () => {
     const thisYear = new Date(2026, 9, 9, 15, 27).toISOString();
     const lastYear = new Date(2025, 0, 2, 8, 5).toISOString();
@@ -29,6 +41,13 @@ describe('session labels', () => {
     expect(formatSessionTime(lastYear, now)).toMatch(/2025/);
     expect(formatSessionTime(null, now)).toBeNull();
     expect(formatSessionTime('not a date', now)).toBeNull();
+  });
+
+  it('counts repeated fork markers but preserves a single marker', () => {
+    expect(pickerTitle(session({ displayName: 'Review (fork) (fork) (fork)' }))).toBe(
+      'Review (fork ×3)',
+    );
+    expect(pickerTitle(session({ displayName: 'Review (fork)' }))).toBe('Review (fork)');
   });
 
   it('formats file sizes', () => {

@@ -8,7 +8,6 @@
   import ThemeSelector from './lib/components/ThemeSelector.svelte';
   import EmptyCatalogue from './lib/components/EmptyCatalogue.svelte';
   import SessionView from './lib/components/SessionView.svelte';
-  import SessionBrowser from './lib/components/SessionBrowser.svelte';
   import { fetchItemContent } from './lib/api/client';
   import { themeController } from './lib/theme/controller';
   import {
@@ -43,7 +42,6 @@
   const startHome = opensHome(window.location.hash);
   let atHome = $state(startHome);
   let home = $state.raw<Home>();
-  let browser = $state<SessionBrowser>();
   const homeProgress = $derived(
     home?.reading.message ??
       (home && !home.status && !home.error ? 'Loading statistics…' : undefined),
@@ -193,7 +191,7 @@
     copyLinkNotice = '';
     fallbackViewUrl = '';
   }
-  function enterHome(hash: string, saved?: Visit, catalogue?: Visit['catalogue']) {
+  function enterHome(hash: string, saved?: Visit) {
     atHome = true;
     pendingViewLink = null;
     viewState = null;
@@ -204,7 +202,7 @@
       initial = visits.fresh();
     }
     const matching = saved && homeHash(saved.view) === homeHash(initial.view) ? saved : initial;
-    home = visits.start({ ...matching, catalogue: matching.catalogue ?? catalogue }, writeHome);
+    home = visits.start(matching, writeHome);
   }
   function returnVisit(project: boolean): Visit {
     const previous = home?.current ?? origin ?? visits.fresh();
@@ -249,13 +247,12 @@
     replaceNextUrl = false;
     if (home && isHome(lastReadHash) && visits.move(home)) return;
     const saved = visits.read();
-    const catalogue = browser?.inUse() ? browser.snapshot() : undefined;
     if (home) {
-      origin = visits.leave(home, catalogue);
+      origin = visits.leave(home);
       home = undefined;
     }
     if (opensHome(lastReadHash)) {
-      enterHome(lastReadHash, saved, catalogue);
+      enterHome(lastReadHash, saved);
       return;
     }
     const wasHome = atHome;
@@ -407,17 +404,15 @@
     }
   }
 
-  function selectSession(sessionId: string, catalogue?: Visit['catalogue']): void {
+  function selectSession(sessionId: string): void {
     cancelRangeUrl();
     clearCopy();
     viewLinkNotice = '';
     pendingViewLink = null;
     if (home) {
-      origin = visits.leave(home, catalogue);
+      origin = visits.leave(home);
       home = undefined;
     }
-    // The ordinary catalogue is not restricted by the Home project filter.
-    if (catalogue && origin?.view.filters.project) origin = returnVisit(false);
     atHome = false;
     lastUrlSignature = '';
     replaceNextUrl = false;
@@ -527,27 +522,7 @@
   {#if atHome}
     {#if !$sessionController.sessions.length && !$sessionController.loading && !$sessionController.sessionListError}
       <section class="state"><EmptyCatalogue /></section>
-    {:else if home}{#key home}<HomePanel
-          {home}
-          hasSessions={!!$sessionController.sessions.length}
-          open={selectSession}
-          {browser}
-        >
-          {#snippet catalogue()}
-            <SessionBrowser
-              bind:this={browser}
-              initialSearch={home?.current.list.text}
-              sessions={$sessionController.sessions}
-              figures={home?.status?.status === 'disabled'
-                ? { enabled: false, checked: 0, total: 0 }
-                : $sessionController.figures}
-              promptRevision={$sessionController.promptRevision}
-              serverGeneration={$sessionController.serverGeneration}
-              initial={home?.current.catalogue}
-              onSelect={selectSession}
-            />
-          {/snippet}
-        </HomePanel>{/key}{/if}
+    {:else if home}{#key home}<HomePanel {home} open={selectSession} />{/key}{/if}
   {:else if $sessionController.sessionListError}
     <!-- Catalogue errors are shown above on both routes. -->
   {:else if $sessionController.sessions.length === 0 && !$sessionController.loading}

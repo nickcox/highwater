@@ -111,6 +111,26 @@ it('clears only unsupported restrictions and retries missing catalogue rows afte
   home.dispose();
 });
 
+it.each([
+  '{',
+  'x'.repeat(4097),
+  '{"version":2,"includeChildren":true}',
+  '{"version":1,"sort":{"key":"missing","direction":"asc"}}',
+  '{"version":1,"sort":{"key":"cost","direction":"invalid"}}',
+])('ignores invalid saved session preferences (%#)', (raw) => {
+  vi.stubGlobal('localStorage', { getItem: () => raw });
+  try {
+    expect(homeHistory().fresh().list).toEqual({
+      sort: 'changed',
+      ascending: false,
+      tree: true,
+      text: '',
+    });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each([false, true])('remembers only sort and grouping (storage blocked: %s)', (blocked) => {
   const key = 'highwater.sessionBrowser.v1';
   const storage = new Map([
@@ -320,6 +340,34 @@ it('keeps the chart offset when only the session page disappeared', async () => 
   expect(latest().request.chart?.offset).toBe(128);
   await finish(longReport(128));
   expect(home.chart?.offset).toBe(128);
+  home.dispose();
+});
+
+it('stops retrying if even the request without the rejected search is too large', async () => {
+  const initial = visit(defaultHome('day'));
+  initial.list.text = 'x'.repeat(17000);
+  const { home, latest, calls, reject } = harness(initial);
+  await reject('tooLarge');
+  expect(latest().request.list).toBeUndefined();
+  expect(latest().request.sessions?.limit).toBe(0);
+  await reject('tooLarge');
+  expect(calls).toHaveLength(2);
+  expect(home.busy).toBe(false);
+  expect(home.error).toBe('tooLarge');
+  home.dispose();
+});
+
+it('a poll rejecting an oversized query stops later polls sending it', async () => {
+  const { home, latest, finish, reject } = harness();
+  await finish();
+  home.setList({ text: 'x'.repeat(17000) });
+  void home.poll();
+  await reject('tooLarge');
+  expect(home.error).toBe('tooLarge');
+  expect(home.sessions).toBeUndefined();
+  void home.poll();
+  expect(latest().request).toEqual({ statusOnly: true });
+  await finish();
   home.dispose();
 });
 

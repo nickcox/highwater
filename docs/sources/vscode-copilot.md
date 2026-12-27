@@ -117,4 +117,4 @@ Usage totals check the fingerprint independently. When a read finds different fi
 
 The catalogue takes the first request’s message text, independently of its custom title.
 
-The session table's **Model**, **Calls** and **Peak recorded input** come from loading each session file in full in the background. The cost uses the same calls.
+Highwater reads each session file in full in the background. On Home, **Model**, **Calls**, **Peak input** and **Cost (USD)** cover calls that match the selected dates and filters.

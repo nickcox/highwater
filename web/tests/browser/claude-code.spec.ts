@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { chooseSession, showAgent, openCatalogueWithoutStatistics } from './home-catalogue';
+import { chooseSession, showAgent } from './home-catalogue';
 import { appendFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -104,18 +104,9 @@ test('integrated Claude Code catalogue, coverage, costs and subagents', async ({
     'Estimated at API prices. Your subscription may cover this usage.',
   );
   await page.keyboard.press('Escape');
-  const catalogue = await openCatalogueWithoutStatistics(page);
-  const costCell = page.locator(`tbody tr[data-session-id="${withCheckpoint.id}"] td:last-child`);
-  await expect(costCell).toHaveText(amount);
-  await expect(costCell).toHaveAttribute(
-    'title',
-    /Recorded charges where the agent logs them, otherwise API prices, including for calls covered by a subscription\./,
-  );
   await page.setViewportSize({ width: 390, height: 844 });
-  const harness = catalogue.getByRole('combobox', { name: 'Agent' });
-  await expect(harness).toBeHidden();
-  await page.getByRole('button', { name: /^Filters \(/ }).click();
-  await expect(harness).toBeVisible();
+  await page.getByRole('link', { name: 'Home', exact: true }).click();
+  await expect(page.getByRole('combobox', { name: 'Agent' })).toBeVisible();
   await expect
     .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1))
     .toBe(true);

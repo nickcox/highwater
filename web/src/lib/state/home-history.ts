@@ -1,15 +1,38 @@
 import { defaultHome, grainPreference, homeHash, parseHome } from './home-link';
 import { Home, visit, type Visit } from './home.svelte';
-import { restore, storageKey } from '../session-browser';
 import type { HomeView, ListControls } from '../api/statistics';
+
+const storageKey = 'highwater.sessionBrowser.v1';
 
 function newVisit(view: HomeView) {
   const initial = visit(view);
   try {
-    const { sort, includeChildren } = restore(localStorage.getItem(storageKey));
-    initial.list.sort = sort.key === 'harness' ? 'agent' : sort.key;
-    initial.list.ascending = sort.direction === 'asc';
-    initial.list.tree = !includeChildren;
+    const raw = localStorage.getItem(storageKey);
+    if (!raw || raw.length > 4096) return initial;
+    const saved = JSON.parse(raw);
+    if (saved?.version !== 1) return initial;
+    // Ignore filters left by older versions. Only sort and grouping persist.
+    if (typeof saved.includeChildren === 'boolean') initial.list.tree = !saved.includeChildren;
+    const sort = saved.sort;
+    if (
+      [
+        'title',
+        'project',
+        'harness',
+        'model',
+        'changed',
+        'started',
+        'duration',
+        'calls',
+        'peak',
+        'cost',
+        'size',
+      ].includes(sort?.key) &&
+      ['asc', 'desc'].includes(sort.direction)
+    ) {
+      initial.list.sort = sort.key === 'harness' ? 'agent' : sort.key;
+      initial.list.ascending = sort.direction === 'asc';
+    }
   } catch {
     // Storage is optional.
   }
@@ -82,8 +105,8 @@ export function homeHistory() {
     home.start();
     return home;
   }
-  function leave(home: Home, catalogue?: Visit['catalogue']) {
-    const saved = { ...home.current, catalogue, scroll: home.pendingScroll || window.scrollY };
+  function leave(home: Home) {
+    const saved = { ...home.current, scroll: home.pendingScroll || window.scrollY };
     entries.set(activeEntry, saved);
     home.dispose();
     return saved;

@@ -3,6 +3,35 @@ import { catalogueHeaders, mockApi } from './mock-api';
 import { catalogueResponse, report } from '../../src/lib/testing/home';
 import type { StatisticsRequest } from '../../src/lib/api/statistics';
 
+test('the Copilot badge leaves room for the session title at 340px', async ({ page }) => {
+  await page.setViewportSize({ width: 340, height: 800 });
+  await mockApi(page);
+  await page.route('**/api/sessions', (route) =>
+    route.fulfill({
+      headers: catalogueHeaders('"catalog-v0"'),
+      json: {
+        sessions: [
+          {
+            id: 'browser-smoke',
+            fileName: 'browser-smoke.jsonl',
+            displayName: 'Review the release notes',
+            harness: 'copilot',
+            startedAt: null,
+            modifiedAt: null,
+            workingDirectory: null,
+            byteSize: 1,
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto('/#/session/browser-smoke');
+  const label = page.locator('.session-label');
+  await expect(label).toHaveAttribute('title', '[Copilot app and CLI] Review the release notes');
+  await expect(label).toHaveText('[Copilot] Review the release notes');
+  expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 for (const latest of [false, true]) {
   test.describe(latest ? '--latest' : 'default startup', () => {
     test.beforeEach(async ({ page }) => {
@@ -189,12 +218,14 @@ for (const width of [1280, 390])
       await page.goto('/');
       if (state === 'failed') {
         await expect(page.getByText(/Home could not load the session list/)).toBeVisible();
-        const search = page.getByRole('textbox', { name: 'Search sessions' });
-        await search.fill('sanitized');
-        await search.press('ArrowDown');
-        await expect(page.getByRole('grid')).toBeFocused();
-        await page.keyboard.press('Enter');
-      } else if (state === 'no prompt search') {
+        await expect(page.getByLabel('Search sessions')).toHaveCount(0);
+        await expect(page.getByText('Reading sessions', { exact: true })).toHaveCount(0);
+        await page.route('**/api/statistics', (route) =>
+          route.fulfill({ json: catalogueResponse(route.request().postDataJSON()) }),
+        );
+        await page.getByRole('button', { name: 'Retry statistics' }).press('Enter');
+      }
+      if (state === 'no prompt search') {
         await page.getByRole('searchbox').fill('Synthetic');
         await expect(
           page.getByText(

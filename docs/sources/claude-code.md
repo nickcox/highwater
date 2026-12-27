@@ -14,9 +14,9 @@ Transcripts are under `$CLAUDE_CONFIG_DIR/projects` (default `~/.claude/projects
 - The title is the latest `custom-title`, otherwise the latest `ai-title`. References are `claude-code-…`, a hash of the session ID (plus the agent ID for a subagent). The same session ID under two roots is rejected as ambiguous.
 - The session list and reports use the timestamp of the last record with both a top-level string `uuid` and a top-level string `timestamp` as the session's last change. Claude Code appends state records such as `mode` and `permission-mode` to old transcripts without timestamps. The file's modification time is used only when there is no such record or its timestamp is invalid.
 - The catalogue reads each transcript's listing fields again only when its size or modification time changes.
-- The session table's **Model**, **Calls** and **Peak recorded input** come from loading each transcript in full in the background, so they cover the calls on the active branch. Its cost uses those same calls.
+- Highwater reads each transcript in full in the background. On Home, **Model**, **Calls**, **Peak input** and **Cost (USD)** cover calls on the active branch that match the selected dates and filters.
 
-The session table reads `gitBranch` across the transcript during discovery. It shows the last branch other than `HEAD` and lists distinct branches in first-use order in the tooltip. A transcript with only `HEAD` has no branch shown. Records copied from another session (with `forkedFrom`) are left out, because their branch is the original session's. These fields are cached by file stamp.
+The session table reads `gitBranch` across the transcript during discovery. It shows the last branch other than `HEAD`. If there are several, expand **Branch history** to see the first 20 distinct branches in first-use order and the number omitted. A transcript with only `HEAD` has no branch shown. Records copied from another session (with `forkedFrom`) are left out, because their branch is the original session's. These fields are cached by file stamp.
 
 ## Typed prompts
 
