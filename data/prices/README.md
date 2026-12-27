@@ -46,7 +46,7 @@ An initial symlink inherits the target's history, including amendments, for call
 
 ## Updating
 
-Embedded inputs: models.dev `0ace32995e9e` and model-prices `dd82c7704edb`.
+Embedded inputs: models.dev `0d182291f9f7` and model-prices `5a0a7c9a9a3a`.
 
 Before a release, if **New model prices are available** is open, start from a clean checkout with Git and Python 3.12 or newer. For a local preview, use fresh clones under `target/`. The preview reads each clone's `HEAD`, which `git fetch` alone does not update.
 
