@@ -1337,14 +1337,12 @@
     economicsTrackComponent?.closeEventBreakdown(returnFocus);
   }
 
-  function inspectCompaction(callIndex: number): void {
-    const compaction = indexed.analysis.compactions.find(
-      (event) => event.beforeModelCall === callIndex,
-    );
+  function inspectCompaction(compactionId: string): void {
+    const compaction = indexed.compactionById.get(compactionId);
     if (!compaction) return;
     closeEconomicsBreakdown(false);
     onSelectItem(compaction.summaryItemId);
-    if (indexed.callByIndex.has(callIndex)) onPinCall(callIndex);
+    if (indexed.callByIndex.has(compaction.beforeModelCall)) onPinCall(compaction.beforeModelCall);
   }
 
   function inspectEconomicsEvent(callIndex: number): void {

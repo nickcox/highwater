@@ -1,6 +1,9 @@
 <script lang="ts">
   import { domRoot } from '../dom-root';
   let trackRoot: HTMLDivElement;
+  const viewId = $props.id();
+  const closeButtonId = `${viewId}-event-close`;
+  const triggerId = (clusterId: string) => `${viewId}-event-trigger-${clusterId}`;
   import { onDestroy, untrack } from 'svelte';
   import { createOverlayFocus } from './overlay-focus';
   import type { IndexedAnalysis } from '../types';
@@ -23,6 +26,7 @@
     type EconomicsTrackMode,
     type EconomicsTrackProjection,
     type EconomicsEventBreakdown,
+    type EconomicsEventDetailEvent as TrackEvent,
   } from './economics-track';
 
   let {
@@ -92,22 +96,12 @@
   }
 
   interface CompactionSpan {
-    callIndex: number;
+    compactionId: string;
     startX: number;
     endX: number;
     label: string;
   }
 
-  type TrackEventKind = 'compaction' | 'targetChange' | 'ratioChange';
-  interface TrackEvent {
-    id: string;
-    kind: TrackEventKind;
-    callIndex: number;
-    x: number;
-    label: string;
-    direction?: 'rise' | 'drop';
-    magnitude?: 'notable' | 'large';
-  }
   type TrackEventCluster = EconomicsEventCluster<TrackEvent>;
 
   let trackHeight = $derived(mode === 'cost' ? 190 : 262);
@@ -224,7 +218,7 @@
       if (signature === lastPublishedEventBreakdownSignature) return;
       lastPublishedEventBreakdownSignature = signature;
       const breakdown = {
-        id: openEventCluster.id,
+        closeButtonId,
         events: openEventCluster.events,
         callIndices: [...new Set(openEventCluster.events.map((event) => event.callIndex))].sort(
           (a, b) => a - b,
@@ -255,10 +249,10 @@
     markers: readonly CompactionBoundaryLayout[],
   ): CompactionSpan[] {
     const byCall = new Map(callColumns.map((column) => [column.callIndex, column.x]));
-    const markerX = new Map(markers.map((marker) => [marker.beforeModelCall, marker.x]));
+    const markerX = new Map(markers.map((marker) => [marker.compactionId, marker.x]));
     return compactions.flatMap((compaction) => {
       const start = compaction.details.startedBeforeModelCall;
-      const endX = markerX.get(compaction.beforeModelCall);
+      const endX = markerX.get(compaction.id);
       if (start === null || start >= compaction.beforeModelCall || endX === undefined) return [];
       const startCall = byCall.get(start);
       const previous = byCall.get(start - 1);
@@ -266,7 +260,7 @@
       const startX = previous !== undefined ? (previous + startCall) / 2 : startCall;
       return [
         {
-          callIndex: compaction.beforeModelCall,
+          compactionId: compaction.id,
           startX,
           endX,
           label: `Compaction ran in the background from before call ${start} to before call ${compaction.beforeModelCall}`,
@@ -311,13 +305,24 @@
     columnsByCall: ReadonlyMap<number, CallColumn>,
   ): TrackEvent[] {
     const events: TrackEvent[] = [];
-    for (const { beforeModelCall: callIndex, x } of compactionMarkers) {
+    const boundaryCounts = new Map<number, number>();
+    for (const { beforeModelCall } of compactionMarkers) {
+      boundaryCounts.set(beforeModelCall, (boundaryCounts.get(beforeModelCall) ?? 0) + 1);
+    }
+    for (const { compactionId, beforeModelCall: callIndex, x } of compactionMarkers) {
+      let label = `Compaction before call ${callIndex}`;
+      if (boundaryCounts.get(callIndex)! > 1) {
+        const compaction = indexed.compactionById.get(compactionId)!;
+        const sequence = indexed.itemById.get(compaction.summaryItemId)?.metadata.sourceSequence;
+        label += sequence ? ` (source sequence ${sequence})` : ` (ID ${compactionId})`;
+      }
       events.push({
-        id: `compaction-${callIndex}`,
+        id: `compaction-${compactionId}`,
+        compactionId,
         kind: 'compaction',
         callIndex,
         x,
-        label: `Compaction before call ${callIndex}`,
+        label,
       });
     }
     for (const marker of targetChanges) {
@@ -370,7 +375,7 @@
     const id = cluster.id;
     openEventClusterId = id;
     eventFocus.focusAfterUpdate(
-      () => domRoot(trackRoot).getElementById(`${id}-close`),
+      () => domRoot(trackRoot).getElementById(closeButtonId),
       () => openEventClusterId === id,
     );
   }
@@ -387,9 +392,9 @@
     }
   }
 
-  function eventTrigger(triggerId: string): HTMLElement | null {
+  function eventTrigger(clusterId: string): HTMLElement | null {
     return (
-      domRoot(trackRoot).getElementById(triggerId) ??
+      domRoot(trackRoot).getElementById(triggerId(clusterId)) ??
       domRoot(trackRoot).querySelector<HTMLElement>('.economics-track-header button')
     );
   }
@@ -678,7 +683,7 @@
         width={Math.max(0, width - margin.left - margin.right)}
         height={eventLaneHeight}
       />
-      {#each compactionSpans as span (span.callIndex)}
+      {#each compactionSpans as span (span.compactionId)}
         <line
           class="compaction-span"
           x1={span.startX}
@@ -692,7 +697,7 @@
       {#each eventClusters as cluster (cluster.id)}
         {@const event = cluster.events[0]!}
         <g
-          id={cluster.id}
+          id={triggerId(cluster.id)}
           class={`track-event-trigger ${cluster.events.length === 1 ? 'track-event-singleton' : 'track-event-cluster'} track-${event?.kind ?? 'cluster'} ${event?.kind === 'compaction' ? 'track-compaction-marker' : event?.kind === 'targetChange' ? 'track-target-change' : event?.kind === 'ratioChange' ? 'track-ratioChange ratio-change-marker' : ''}`}
           class:rise={event?.direction === 'rise'}
           class:large={event?.magnitude === 'large'}

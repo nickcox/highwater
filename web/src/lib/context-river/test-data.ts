@@ -440,6 +440,35 @@ export function testAnalysis(): SessionAnalysis {
   };
 }
 
+export function adjacentCompactionAnalysis(): SessionAnalysis {
+  const analysis = testAnalysis();
+  const original = analysis.compactions[0];
+  original.id = 'a-close';
+  analysis.modelCalls[2].compactionBefore = original.id;
+  const summary = analysis.contextItems.find((item) => item.id === original.summaryItemId)!;
+  analysis.contextItems.push({
+    ...structuredClone(summary),
+    id: 'other',
+    sourceRecordId: 'other-entry',
+    label: 'Other summary',
+  });
+  for (const call of analysis.modelCalls.slice(2)) {
+    call.contextItemIds.push('other');
+    if (call.index === 3) {
+      call.addedItemIds.push('other');
+      call.transitionItemCounts.added++;
+    } else call.transitionItemCounts.retained++;
+  }
+  analysis.compactions.push({
+    ...original,
+    id: 'a',
+    summaryItemId: 'other',
+    details: { ...original.details, summaryCall: 2 },
+  });
+  analysis.lineage.push({ from: 'a', to: 'other', kind: 'frameworkCompaction' });
+  return analysis;
+}
+
 /** Pi's compaction call reads only its input, so removed and kept items end before it. */
 export function compactionCallAnalysis(): SessionAnalysis {
   const analysis = testAnalysis();

@@ -12,18 +12,19 @@ export type CostMarkStatus = 'known' | 'zero' | 'partial' | 'missing';
 export type CacheCategoryAvailability =
   'available' | 'measuredZero' | 'partial' | 'missing' | 'unsupported';
 
-export interface EconomicsEventDetailEvent {
+export type EconomicsEventDetailEvent = (
+  { kind: 'compaction'; compactionId: string } | { kind: 'targetChange' | 'ratioChange' }
+) & {
   id: string;
-  kind: 'compaction' | 'targetChange' | 'ratioChange';
   callIndex: number;
   x: number;
   label: string;
   direction?: 'rise' | 'drop';
   magnitude?: 'notable' | 'large';
-}
+};
 
 export interface EconomicsEventBreakdown {
-  id: string;
+  closeButtonId: string;
   events: EconomicsEventDetailEvent[];
   callIndices: number[];
   anchorX: number;

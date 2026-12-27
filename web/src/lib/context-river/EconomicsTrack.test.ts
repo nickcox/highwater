@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/svelte';
 import { indexTestAnalysis } from '../testing/wire-analysis';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { costAssessmentOf, testAnalysis } from './test-data';
+import { adjacentCompactionAnalysis, costAssessmentOf, testAnalysis } from './test-data';
 import EconomicsTrack from './EconomicsTrack.svelte';
 import type { CompactionDetails } from '../types';
 
@@ -301,9 +301,13 @@ describe('EconomicsTrack cost scaling', () => {
 });
 
 describe('EconomicsTrack compaction span', () => {
-  function renderCompaction(details: Partial<CompactionDetails>) {
-    const analysis = testAnalysis();
-    analysis.compactions[0].details = { ...analysis.compactions[0].details, ...details };
+  function renderCompaction(details: Partial<CompactionDetails>, adjacent = false) {
+    const analysis = adjacent ? adjacentCompactionAnalysis() : testAnalysis();
+    const markers = analysis.compactions.map((compaction) => {
+      Object.assign(compaction.details, details);
+      const ownCall = compaction.details.summaryCall;
+      return { ...marker, compactionId: compaction.id, ownCall, x: ownCall === 2 ? 180 : marker.x };
+    });
     const indexed = indexTestAnalysis(analysis);
     const columns = analysis.modelCalls.map((call, index) => ({
       callIndex: call.index,
@@ -314,7 +318,7 @@ describe('EconomicsTrack compaction span', () => {
       props: {
         indexed,
         columns,
-        compactionMarkers: [details.summaryCall === 2 ? { ...marker, ownCall: 2, x: 180 } : marker],
+        compactionMarkers: markers,
         width: 600,
         mode: 'cost',
         pinnedCallIndex: null,
@@ -326,6 +330,35 @@ describe('EconomicsTrack compaction span', () => {
     });
     return container;
   }
+
+  it('labels adjacent checkpoints by source sequence rather than sorted ID position', () => {
+    const analysis = adjacentCompactionAnalysis();
+    analysis.contextItems.find((item) => item.id === 'summary')!.metadata.sourceSequence = '5';
+    analysis.contextItems.find((item) => item.id === 'other')!.metadata.sourceSequence = '6';
+    const { container } = render(EconomicsTrack, {
+      props: {
+        ...cacheTrackProps(),
+        indexed: indexTestAnalysis(analysis),
+        compactionMarkers: [
+          { ...marker, compactionId: 'a', x: 150, ownCall: 2 },
+          { ...marker, compactionId: 'a-close', x: 230 },
+        ],
+      },
+    });
+    const labels = Array.from(container.querySelectorAll('.track-compaction-marker'), (element) =>
+      element.getAttribute('aria-label'),
+    );
+    expect(labels).toEqual([
+      expect.stringContaining('source sequence 6'),
+      expect.stringContaining('source sequence 5'),
+    ]);
+  });
+
+  it('ends adjacent spans at their own markers even when the boundary is shared', () => {
+    const container = renderCompaction({ startedBeforeModelCall: 2 }, true);
+    const spans = container.querySelectorAll('line.compaction-span');
+    expect(Array.from(spans, (span) => span.getAttribute('x2')).sort()).toEqual(['180', '230']);
+  });
 
   it('draws the calls a background compaction ran over', () => {
     const container = renderCompaction({ startedBeforeModelCall: 2 });

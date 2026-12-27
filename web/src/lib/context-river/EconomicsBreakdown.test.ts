@@ -8,10 +8,11 @@ afterEach(cleanup);
 describe('EconomicsBreakdown', () => {
   it("opens a compaction's details, and inspects the call for every event", async () => {
     const breakdown = {
-      id: 'cluster-1',
+      closeButtonId: 'event-close',
       events: [
         {
-          id: 'compaction-3',
+          id: 'compaction-compact-a',
+          compactionId: 'compact-a',
           kind: 'compaction',
           callIndex: 3,
           x: 10,
@@ -44,7 +45,7 @@ describe('EconomicsBreakdown', () => {
       },
     });
     await fireEvent.click(screen.getByRole('button', { name: 'Compaction details' }));
-    expect(onInspectCompaction).toHaveBeenCalledWith(3);
+    expect(onInspectCompaction).toHaveBeenCalledWith('compact-a');
     await fireEvent.click(screen.getByRole('button', { name: 'Inspect call 4' }));
     expect(onInspect).toHaveBeenCalledWith(4);
     await fireEvent.click(screen.getByRole('button', { name: 'Inspect call 3' }));

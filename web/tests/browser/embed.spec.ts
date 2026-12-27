@@ -2,7 +2,7 @@ import { captureHeader, checkClearStyle } from './river-header';
 import { checkTurnLayout } from './turn-layout';
 import { readFile } from 'node:fs/promises';
 import { test, expect, type Locator, type Page } from '@playwright/test';
-import { testAnalysis } from '../../src/lib/context-river/test-data';
+import { adjacentCompactionAnalysis, testAnalysis } from '../../src/lib/context-river/test-data';
 import { toWireAnalysis } from '../../src/lib/testing/wire-analysis';
 import { appendRepeatedCall, sessionScenario } from '../../src/lib/testing/session-scenarios';
 import type {} from '../embed-harness';
@@ -98,6 +98,102 @@ test('malformed initial and replacement payloads do not publish a broken embed',
   await expect(app.getByRole('alert')).toContainText('Analysis is inconsistent');
   await expect(river).toBeVisible();
 });
+
+test('adjacent compactions select their own summaries in separate and clustered markers', async ({
+  page,
+}) => {
+  await open(page);
+  const app = page.locator('#embed');
+  const analysis = adjacentCompactionAnalysis();
+  await app.evaluate((el) => (el.style.width = '960px'));
+  await page.evaluate((data) => window.highwaterHarness.replace(data), toWireAnalysis(analysis));
+  const toggle = app.getByRole('button', { name: 'Cache & cost', exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+  const markers = app.locator('.track-compaction-marker');
+  const details = app.getByRole('button', { name: 'Compaction details', exact: true });
+  const selected = app.locator('#selected-item-summary');
+  await expect(markers).toHaveCount(2);
+  for (const [index, label] of ['Other summary', 'Compaction summary'].entries()) {
+    await markers.nth(index).locator('.event-hit').click();
+    await details.click();
+    await expect(selected).toContainText(label);
+  }
+  await app.evaluate((el) => (el.style.width = '240px'));
+  const cluster = app.locator('.track-event-cluster');
+  await expect(cluster).toHaveCount(1);
+  for (const [index, label] of ['Other summary', 'Compaction summary'].entries()) {
+    await cluster.press('Enter');
+    await expect(details).toHaveCount(2);
+    await details.nth(index).press('Enter');
+    await expect(selected).toContainText(label);
+  }
+  await app.locator('summary', { hasText: 'Zoom' }).click();
+  const zoomIn = app.getByRole('button', { name: 'Zoom in', exact: true });
+  for (let step = 0; step < 3; step++) await zoomIn.click();
+  await expect(markers).toHaveCount(2);
+  await markers.first().press('Enter');
+  await details.press('Enter');
+  await expect(selected).toContainText('Other summary');
+});
+
+test('compaction IDs a and a-close keep keyboard focus in the active embed', async ({ page }) => {
+  await open(page);
+  await page.evaluate((data) => {
+    window.highwaterHarness.replace(data);
+    window.highwaterHarness.mountSecond();
+  }, toWireAnalysis(adjacentCompactionAnalysis()));
+  for (const app of [page.locator('#embed'), page.locator('#second-embed')]) {
+    await app.evaluate((el) => (el.style.width = '960px'));
+    const toggle = app.getByRole('button', { name: 'Cache & cost', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    const markers = app.locator('.track-compaction-marker');
+    await expect(markers).toHaveCount(2);
+    const close = app.getByRole('button', { name: 'Close event breakdown' });
+    await expect(markers.first()).toHaveAccessibleName(/\(ID a\)/);
+    await expect(markers.last()).toHaveAccessibleName(/\(ID a-close\)/);
+    async function checkFocus(trigger: Locator) {
+      await trigger.press('Enter');
+      await expect(close).toBeFocused();
+      await close.press('Escape');
+      await expect(trigger).toBeFocused();
+    }
+    await checkFocus(markers.first());
+    await checkFocus(markers.last());
+    await app.evaluate((el) => (el.style.width = '240px'));
+    await checkFocus(app.locator('.track-event-cluster'));
+  }
+});
+
+const contractDir = process.env.HIGHWATER_CONTRACT_DIR;
+if (contractDir) {
+  test('OpenCode adjacent checkpoints retain source sequences at both widths', async ({ page }) => {
+    const data = JSON.parse(
+      await readFile(`${contractDir}/opencode-modern-adjacent-auto.json`, 'utf8'),
+    );
+    await open(page);
+    const app = page.locator('#embed');
+    await app.evaluate((el) => (el.style.width = '960px'));
+    await page.evaluate((analysis) => window.highwaterHarness.replace(analysis), data);
+    const toggle = app.getByRole('button', { name: 'Cache & cost', exact: true });
+    if ((await toggle.getAttribute('aria-expanded')) === 'false') await toggle.click();
+    const triggers = app.locator('.track-event-trigger');
+    const dialog = app.getByRole('dialog', { name: 'Cache & cost event breakdown' });
+    for (const width of [960, 240]) {
+      await app.evaluate((el, w) => (el.style.width = `${w}px`), width);
+      await expect(triggers).toHaveCount(width === 960 ? 3 : 1);
+      for (const [index, removed] of [4, 1].entries()) {
+        await triggers.nth(width === 960 ? index : 0).press('Enter');
+        await expect(dialog.getByRole('button', { name: 'Close event breakdown' })).toBeFocused();
+        const row = dialog.getByRole('listitem').filter({
+          hasText: `Compaction before call 4 (source sequence ${5 + index})`,
+        });
+        await row.getByRole('button', { name: 'Compaction details' }).click();
+        await expect(app.getByText(`${removed} removed · 0 kept`, { exact: true })).toBeVisible();
+        await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 4');
+      }
+    }
+  });
+}
 
 test('a large compaction exposes every replaced item by keyboard at both widths', async ({
   page,

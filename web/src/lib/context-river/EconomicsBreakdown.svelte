@@ -18,7 +18,7 @@
     onClose: () => void;
     onZoom: () => void;
     onInspect: (callIndex: number) => void;
-    onInspectCompaction?: (callIndex: number) => void;
+    onInspectCompaction?: (compactionId: string) => void;
   } = $props();
 
   function keydown(event: KeyboardEvent): void {
@@ -46,7 +46,7 @@
       )}
     </strong>
     <button
-      id={`${breakdown.id}-close`}
+      id={breakdown.closeButtonId}
       type="button"
       aria-label="Close event breakdown"
       onclick={onClose}
@@ -71,7 +71,7 @@
         </span>
         <span class="event-actions">
           {#if event.kind === 'compaction'}
-            <button type="button" onclick={() => onInspectCompaction(event.callIndex)}>
+            <button type="button" onclick={() => onInspectCompaction(event.compactionId)}>
               Compaction details
             </button>
           {/if}
