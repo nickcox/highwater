@@ -1,6 +1,6 @@
 """Validate schema 1 and compare prices, not the provenance of each observation."""
 
-from collections import Counter
+from datetime import UTC, datetime
 from decimal import Decimal
 import hashlib
 import importlib
@@ -162,70 +162,97 @@ def compare(base, candidate):
     return result
 
 
-def review(report):
+def counts(changes):
+    added, removed = changes['added'], changes['removed']
+    changed = (changes['rates'].keys() | changes['labs'].keys()) - added.keys() - removed.keys()
+    return f'Added: {len(added)}. Removed: {len(removed)}. Changed: {len(changed)}.'
+
+
+def review(report, *, issue_providers=()):
     """Only render bounded plain identifiers and validated numeric/date fields."""
     def safe(value):
-        return '`' + re.sub('[^a-zA-Z0-9_./+ -]', '?', str(value)[:80]) + '`'
+        return '`' + re.sub('[^a-zA-Z0-9_./+ -]', '?', value[:100]) + '`'
 
-    lines = [f"Price refresh: {report['status']}", f"Base: {report['base']}",
-             f"models.dev: {report['modelsDev']}", f"model-prices: {report['modelPrices']}"]
+    def price(rates):
+        if not rates:
+            return 'no price'
+        if rates['free']:
+            return 'free'
+
+        def amounts(row):
+            return '/'.join(str(row[field]) for field in ('input', 'output', 'cacheRead', 'cacheWrite'))
+
+        tiers = rates['tiers']
+        text = amounts(rates)
+        for tier in tiers[:4]:
+            text += f" (above {tier['above']}: {amounts(tier)})"
+        if len(tiers) > 4:
+            text += f' ({len(tiers) - 4} more tiers)'
+        return text
+
+    sources = f"models.dev: `{report['modelsDev']}`  \nmodel-prices: `{report['modelPrices']}`"
+    lines = [] if issue_providers else [f"Price refresh: {report['status']} at {report['base']}", sources]
     if 'error' in report:
         lines.append('Failed at: ' + report['error'] + '. Reason: ' + report['reason'])
     if 'changes' not in report:
         return '\n\n'.join(lines) + '\n'
     changes = report['changes']
-    intervals = [(key, change) for key, rows in changes['rates'].items() for change in rows]
-    lost = [(key, row) for key, row in intervals if not row['after']]
-    gained = [(key, row) for key, row in intervals if not row['before']]
-    large = [(key, row) for key, row in intervals if row.get('significant')]
-    zero = [(key, item) for key, row in large for item in row['significant']
-            if not item['from'] or not item['to']]
-    labs = [(key, a, b) for key, (a, b) in changes['labs'].items() if a]
-    existing_labs = changes['labs'].keys() - changes['added'].keys() - changes['removed'].keys()
-    lines += [f"Added: {len(changes['added'])}. Removed: {len(changes['removed'])}. "
-              f"Existing IDs with rate or coverage changes: {len(changes['rates'])}. "
-              f"Lab changes on existing IDs: {len(existing_labs)}. "
-              f"Billing rules {'changed' if changes['billing'] else 'unchanged'}.",
-              f"IDs losing coverage: {report['losses']} (limit {prices.MAX_PRICE_LOSSES})."]
+    added, removed, rates = changes['added'], changes['removed'], changes['rates']
+    labs = changes['labs'].keys() - added.keys() - removed.keys()
+    lines.append(counts(changes))
+    if not issue_providers and report['losses']:
+        lines.append(f"Warning: {report['losses']} models lost coverage for at least one period.")
+    if changes['billing']:
+        lines.append('Warning: billing rules changed.')
+    if not issue_providers and report['diagnostics']:
+        lines.append(f"Unsupported time conditions (including history): {len(report['diagnostics'])}.")
+    lines.append('USD per million tokens: input/output/cache read/cache write. Dates are UTC.')
+    now = datetime.now(UTC)
+    headings = ('No price in main now', 'Different prices now', 'Future changes',
+                'Lost coverage and lab links', 'Past corrections')
+    entries = []
 
-    def example(key, row):
-        return f"{safe(key)} from {row['start'] or 'beginning'} to {row['end'] or 'no end date'}"
+    def add(key, start, end, before, after, significant=False):
+        if end and timestamp(end) <= now:
+            group = 4
+        elif start and timestamp(start) > now:
+            group = 2
+        elif not after:
+            group = 3
+        else:
+            group = 1 if before else 0
+        dates = f'from {start} ' if start else ''
+        if end:
+            dates += f'until {end} '
+        warning = ' (at least 25%)' if significant else ''
+        text = f"{dates.strip()}: " if dates else ''
+        entries.append((group, key, f'{text}{price(before)} to {price(after)}{warning}'))
 
-    # Show changes that have already ended even when current prices also changed.
-    rates = sorted(((key, row) for key, row in intervals if row['before'] and row['after']),
-                   key=lambda pair: pair[1]['end'] is None)
-    reclassified = [(key, row) for key, row in rates if row['before']['free'] != row['after']['free']]
-    for title, rows in [('WARNING: gaps', lost), ('Coverage gained', gained),
-                        ('WARNING: free listing classification changed', reclassified),
-                        ('WARNING: changed rate intervals, dated ends first', rates),
-                        ('WARNING: changes of 25% or more', large)]:
-        if rows:
-            lines.append(f'{title}: {len(rows)}')
-            for key, row in rows[:4]:
-                text = example(key, row)
-                if rows is large:
-                    item = row['significant'][0]
-                    text += f" {item['field']} {item['from']} to {item['to']}"
-                lines.append('- ' + text)
-    if zero:
-        lines.append(f'WARNING: free or paid rate transitions across tiers and intervals: {len(zero)}')
-        lines.extend(f"- {safe(key)} {item['field']} {item['from']} to {item['to']}"
-                     for key, item in zero[:3])
-    for title in ('removed', 'added'):
-        if changes[title]:
-            lines.append(title.capitalize() + ' examples: ' + ', '.join(map(safe, list(changes[title])[:3])))
-    if labs:
-        lines.append(f'WARNING: lab links removed or retargeted: {len(labs)}')
-        lines.extend(f'- {safe(k)} from {safe(a)} to {safe(b or "none")}' for k, a, b in labs[:4])
-    diagnostics = report['diagnostics']
-    if diagnostics:
-        groups = Counter(d.split(': unsupported time condition ')[-1] for d in diagnostics)
-        lines.append(f'WARNING: unsupported time conditions: {len(diagnostics)} across {len(groups)} rules. '
-                     'Least frequent examples first:')
-        for rule in sorted(groups, key=lambda r: (groups[r], r))[:4]:
-            sample = next(d for d in diagnostics if d.endswith(rule))
-            # Keep condition names, dates and times readable without copying syntax.
-            words = re.findall(r'[0-9]{2}:[0-9]{2}|[a-zA-Z0-9_-]+', rule[:200])
-            description = ' '.join(words)[:80]
-            lines.append(f'- {groups[rule]} including {safe(sample.split(": unsupported")[0])}: `{description}`')
-    return '\n\n'.join(lines) + '\n'
+    for key, rows in rates.items():
+        for row in rows:
+            add(key, row['start'], row['end'], row['before'], row['after'], row.get('significant'))
+    for listings in (removed, added):
+        for key, listing in listings.items():
+            timeline = listing['rates']
+            starts = sorted(timeline, key=lambda t: timestamp(t) if t else prices.EARLIEST)
+            for start, end in zip(starts, starts[1:] + [None]):
+                if timeline[start]:
+                    before, after = (timeline[start], None) if listings is removed else (None, timeline[start])
+                    add(key, start, end, before, after)
+    for key in labs:
+        before, after = changes['labs'][key]
+        entries.append((3, key, f"lab equivalent: {safe(before or 'none')} to {safe(after or 'none')}"))
+
+    order = {provider: i for i, provider in enumerate(issue_providers)}
+    entries.sort(key=lambda row: (row[0], order.get(row[1].split('/', 1)[0], 0), row[1]))
+    body = '\n\n'.join(lines) + '\n'
+    previous = None
+    for index, (group, key, text) in enumerate(entries):
+        heading = f'\n### {headings[group]}\n\n' if group != previous else ''
+        entry = f'{heading}- {safe(key)}: {text}'
+        if len(body) + len(entry) > 24000:
+            body += f'\n{len(entries) - index} entries omitted.\n'
+            break
+        body += entry + '\n'
+        previous = group
+    return body + (f'\n{sources}\n' if issue_providers else '')

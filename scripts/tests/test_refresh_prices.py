@@ -136,7 +136,7 @@ class Changes(unittest.TestCase):
     def test_summary_is_bounded_plain_text(self):
         hostile = '@team\n::warning::<script>[link](url)\x1b' * 200
         diff = compare(effective(table()), effective(table(2)))
-        diff['added'][hostile] = {}
+        diff['added'][hostile] = diff['added'].pop('p/1')
         summary = review(dict(status='preview', base=None, modelsDev=None, modelPrices=None,
                               changes=diff, diagnostics=[hostile], losses=0))
         self.assertLess(len(summary), 2000)

@@ -13,7 +13,7 @@ The cost a harness records is often missing or misleading on its own:
 - **Pi records an API-equivalent cost for subscriptions without saying so**, because it prices its `openai-codex` (ChatGPT plan) provider at OpenAI's API rates.
 - **Claude Code records no cost per call.**
 
-So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 5.2 MB uncompressed (652 KB with gzip). The [nightly workflow](../../docs/development.md#nightly-model-prices) proposes price changes for human review. Recurring time-of-day pricing is not modelled.
+So each call is classified by its billing mode first (`billing-modes.toml`), then given a recorded, free, estimated, API-equivalent or unknown cost. Billed and API-equivalent totals are never added together. The table keeps every models.dev provider, because OpenCode can record any of them, which makes it about 5.2 MB uncompressed (652 KB with gzip). The [nightly workflow](../../docs/development.md#nightly-model-prices) keeps one issue up to date when prices for notable providers or billing rules differ from `main`. It needs Issues and Actions with GitHub-hosted Ubuntu runners, not permission to create pull requests. Recurring time-of-day pricing is not modelled.
 
 ## Files
 
@@ -48,21 +48,29 @@ An initial symlink inherits the target's history, including amendments, for call
 
 Embedded inputs: models.dev `0ace32995e9e` and model-prices `dd82c7704edb`.
 
-Use a clean checkout with Git and Python 3.12 or newer. Supply full clones of both price histories and the exact commits to compare.
+Before a release, if **New model prices are available** is open, start from a clean checkout with Git and Python 3.12 or newer. For a local preview, use fresh clones under `target/`. The preview reads each clone's `HEAD`, which `git fetch` alone does not update.
 
 ```sh
-python3 scripts/refresh_prices.py --models-dev ../models.dev --models-dev-sha 0ace32995e9ef016522bb02f5d7dd1b4b3b6232f --model-prices ../model-prices --model-prices-sha dd82c7704edb75210589d3102e387b33d3ca60eb
+git clone --single-branch --branch dev --no-checkout https://github.com/anomalyco/models.dev target/models.dev
+git clone --single-branch --no-checkout https://github.com/wakamex/model-prices target/model-prices
+python3 scripts/price_issue.py
 ```
+
+The preview writes `target/price-issue.md` without contacting GitHub. An empty file means no notable changes. The full refresh report still covers all providers.
+
+To refresh, run the command in the issue. Omit `--apply` to preview those exact commits first. The refresh checks the Git objects and works offline. Existing clones are fine if they contain both commits.
+
+To reproduce the embedded inputs instead, use the full `modelsDev.commit` and `amendmentsImportedFrom.commit` values from `prices.json` for `--models-dev-sha` and `--model-prices-sha` respectively.
 
 The script compares against committed HEAD. With `--apply` it updates only `prices.json`, `amendments/imported-model-prices.toml` and the recorded revisions in this README. Repeating the same apply accepts an identical result, not partially edited or staged output. Run one refresh at a time without concurrent edits. Ordinary write failures roll back; after interruption check `git diff` before retrying. Nothing commits or publishes.
 
-Review `target/price-refresh.md` and `target/price-refresh.json`. Require exit code zero and status `preview`, `applied` or `unchanged` for the expected base and both source SHAs. Treat JSON strings as data, not as Markdown or commands. Reproduce by running on that base with those SHAs. `effectiveSha256` identifies the candidate's rates, coverage, lab links and ordered billing rules. Equivalent adjacent periods, source dates, commits, notes and citations do not trigger a refresh. Compare this identity for pending updates on the same base, not the raw file hashes.
+Review `target/price-refresh.md` and `target/price-refresh.json`. Require exit code zero and status `preview`, `applied` or `unchanged` for the expected base and both source SHAs. Treat JSON strings as data, not as Markdown or commands. Reproduce by running on that base with those SHAs. `effectiveSha256` identifies the rates, coverage, lab links and ordered billing rules. Equivalent adjacent periods, source dates, commits, notes and citations do not trigger a refresh.
 
 The report counts changes to the rates Highwater uses, not changes to raw price fields. For each prompt size it selects the highest applicable tier, then uses each tier cache rate, the explicit standard cache rate or that prompt's input rate, in that order. For example, adding a cache read rate of 1 to an input rate of 1 makes no difference unless a tier would otherwise fall back to a different input rate. The comparison drops redundant thresholds and combines adjacent equivalent periods. It preserves the runtime's `free` classification: even a zero-priced tier prevents a listing being classified as free. These comparison rules do not rewrite the generated table.
 
 - `changes.rates` lists existing IDs with different effective prices, free classifications or coverage, including temporary gaps. Starts are inclusive UTC, ends exclusive and null endpoints unbounded. Check cache and tier changes as well as input and output. A change of at least 25% of the old rate, including a move to or from zero, warrants review. `significant` uses the effective rate above each prompt threshold (`-1` means the base rate).
 - Inspect added and removed IDs, lost and gained coverage, removed or retargeted lab links and billing changes. More than 25 distinct IDs losing rates in **any** interval blocks apply. There is no override. Existing dangling links are tolerated only in the baseline.
-- `diagnostics` includes historical unsupported time conditions. The summary groups identical rules and shows rare examples first so recurring peak hours and conditional prices do not obscure other rules. Three known unreadable historical blobs retain their existing gaps. New parse failures stop the refresh.
+- `diagnostics` includes historical unsupported time conditions. The summary gives the count. See the JSON report for individual rules and any changes omitted from the issue. Three known unreadable historical blobs retain their existing gaps. New parse failures stop the refresh.
 - A failed run reports the failing step and a reason. Malformed pricing rules, invalid boundaries and out-of-range scaled rates block a refresh, unlike valid unsupported schedules. For a model validation error, inspect the named model at the reported commit (unsafe characters in the ID are replaced with `?`). If Git fails, check that both clones have full histories and contain the requested commits. The report deliberately omits subprocess output. Correct the inputs or importer and retry. Do not publish a failed or incomplete run. Review the tracked diff and run `scripts/check.sh --full` before merging. The contract tests ignore the price revision when comparing fixtures but fail if a fixture's cost changes. Investigate any such change before updating expected costs.
 
 ### Lower-level importer commands
