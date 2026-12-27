@@ -9,6 +9,7 @@ const weekly = '#/home?from=2026-06-01&to=2026-06-30&granularity=weekly&interval
 async function setup(page: Page) {
   await mockApi(page);
   let publication = 1;
+  let parentOffset = 50;
   let loading: 'empty' | 'childless' | undefined;
   const analyses: string[] = [];
   const posts: StatisticsRequest[] = [];
@@ -25,8 +26,6 @@ async function setup(page: Page) {
     const child = { ...row('browser-smoke', 'Child session'), parent: 'root' };
     const roots = Array.from({ length: 50 }, (_, i) => row(`fixture-${i}`, `Example ${i}`));
     roots[32] = parent;
-    // A new publication moves the branch to the first page.
-    const parentOffset = revision === 'r1' ? 50 : 0;
     response.sessions = {
       items: body.list?.parent
         ? [child]
@@ -37,6 +36,8 @@ async function setup(page: Page) {
       matches: 101,
     };
     if (loading) {
+      if (body.sessions?.offset)
+        return route.fulfill({ status: 400, json: { error: 'invalidPage' } });
       response.status = 'loading';
       response.progress.total = 51;
       parent.children = 0;
@@ -54,6 +55,7 @@ async function setup(page: Page) {
     advance: (phase?: 'empty' | 'childless') => {
       publication++;
       loading = phase;
+      if (phase) parentOffset = 0;
     },
   };
 }
@@ -161,7 +163,7 @@ for (const width of [1280, 360])
     else await expect(page.getByLabel('Sort by')).toHaveValue('changed');
   });
 
-test('Back resets page offsets but restores expanded rows and scroll after a new publication', async ({
+test('Back restores the page, expanded rows and scroll after a new publication', async ({
   page,
 }) => {
   const { advance, posts } = await setup(page);
@@ -179,7 +181,7 @@ test('Back resets page offsets but restores expanded rows and scroll after a new
   await page.goBack();
   await expect(child).toBeVisible();
   await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
-  await expect(page.getByRole('button', { name: 'Previous sessions' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Previous sessions' })).toBeVisible();
   expect(posts.slice(before).filter((p) => p.list?.parent)).toEqual([
     expect.objectContaining({
       revision: 'r2',

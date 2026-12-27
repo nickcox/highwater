@@ -55,6 +55,8 @@ The list below the chart shows sessions with calls in the selection, most recent
 
 Search, last-changed and cost filters affect only the list. Search checks catalogue fields such as the title, project, directory, branch, first prompt and session ID. It also checks typed prompts from anywhere in the session, even outside the date range. Check indexing progress and any limit on matches beside the list. See [prompt search](data-semantics.md#prompt-search-api) for what is included.
 
+When sessions change, Home keeps your page in the session list, expanded child lists and chart. If a page disappears, its list returns to the first page. A chart showing the latest intervals keeps following them.
+
 While statistics are pending or unavailable, Home shows the searchable catalogue below the chart. It covers all dates. Tick **Child sessions** to include children. Press Down from search to enter the table, then use the arrow keys and Enter. If you are using the catalogue when statistics arrive, it stays open. Choose **Show sessions in selection** to apply your search to sessions in the chart selection. If statistics become unavailable, the catalogue keeps your search.
 
 In the catalogue, **Pending** means Highwater is still reading figures. **Partial** means some calls or sessions could not be included. **Unknown** means there is no usable value, not that the value is zero. **Unavailable** means Highwater could not obtain the figures. **Duration** measures time from the session start to its last recorded activity, not its last file change. See [session catalogue](data-semantics.md#session-catalogue). The browser remembers the catalogue sort order and **Child sessions** setting across visits, but not searches or filters.

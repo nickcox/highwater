@@ -21,6 +21,7 @@
   const step = pageLimit - (pageLimit % pageRows);
 
   interface Shown {
+    revision: string;
     rows: Report['groups']['items'];
     total: number;
     start: number;
@@ -33,7 +34,6 @@
   }
   let view = $derived(home.current.view);
   let key = $derived(JSON.stringify(view));
-  // As with the chart, keep the last rows on screen while their replacement loads.
   let shown = $state.raw<Shown>();
   let series = $state.raw<Series[]>([]);
   let start = $state(0);
@@ -43,7 +43,6 @@
   });
   $effect.pre(() => {
     const report = home.report;
-    const busy = home.busy;
     const fresh = home.fresh('groups');
     const page = home.pages.groups;
     const first = start;
@@ -57,10 +56,11 @@
         }
       }
       if (!report) {
-        if (!busy) shown = undefined;
+        shown = undefined;
         return;
       }
       if (!fresh) return;
+      if (shown?.revision !== report.revision) shown = undefined;
       const { total } = report.groups;
       if (first && first >= total) {
         start = Math.max(0, Math.floor((total - 1) / pageRows) * pageRows);
@@ -77,6 +77,7 @@
         return;
       }
       shown = {
+        revision: report.revision,
         rows: covering.items.slice(first - covering.offset, end - covering.offset),
         total,
         start: first,

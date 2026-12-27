@@ -1,4 +1,5 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
+import { advanceTime, stopClock } from './home-clock';
 import { mockApi } from './mock-api';
 import { report, row } from '../../src/lib/testing/home';
 import type { Figures, Report, StatisticsRequest } from '../../src/lib/api/statistics';
@@ -595,9 +596,9 @@ for (const width of [390, 1280]) {
     });
     api.state.revision = 2;
     await page.clock.fastForward(5001);
-    // The new figures have arrived but this page of the chart has not.
-    await expect(breakdown(page)).toHaveAttribute('aria-busy', 'false');
+    // The chart page and figures now arrive in the same request.
     await expect(chart(page)).toHaveAttribute('aria-busy', 'true');
+    await expect(breakdown(page)).toHaveAttribute('aria-busy', 'true');
     release();
     await expect(chart(page)).toHaveAttribute('aria-busy', 'false');
     await expect(cell(page, 261)).toBeFocused();
@@ -612,11 +613,13 @@ for (const width of [390, 1280]) {
 
   if (width === 390)
     test(`a page that stays stale is not requested without limit at ${width}`, async ({ page }) => {
-      await page.clock.install();
+      await stopClock(page);
       await page.setViewportSize({ width, height: 800 });
-      const api = await setup(page, { days: 300 });
+      const options = { days: 128 };
+      const api = await setup(page, options);
       await open(page);
-      await expect(cell(page, 299)).toBeVisible();
+      await expect(cell(page, 127)).toBeVisible();
+      options.days = 300;
       let stale = 0;
       await page.route('**/api/statistics', (route) => {
         if (route.request().postDataJSON().chart?.offset !== 172) return route.fallback();
@@ -624,16 +627,16 @@ for (const width of [390, 1280]) {
         return route.fulfill({ status: 409, json: { error: 'staleRevision' } });
       });
       api.state.revision = 2;
-      await page.clock.fastForward(5001);
+      await advanceTime(page, 5000);
       await expect(cell(page, 0)).toBeVisible();
       await expect(chart(page)).toHaveAttribute('aria-busy', 'false');
-      await page.waitForTimeout(500);
+      await advanceTime(page, 500);
       expect(stale).toBe(1);
       // A user's own request still reloads once and tries again.
       await chart(page).getByRole('button', { name: 'Retry chart page' }).click();
       await expect.poll(() => stale).toBe(2);
       await expect(cell(page, 0)).toBeVisible();
-      await page.waitForTimeout(500);
+      await advanceTime(page, 500);
       expect(stale).toBe(3);
     });
 

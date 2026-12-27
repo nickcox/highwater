@@ -289,31 +289,18 @@ export class Home {
     else this.requests.get(pageKey(page))?.abort();
   }
   invalidate() {
-    this.resetPages();
     this.retry();
   }
   retry() {
     this.lastPending = undefined;
     void this.load();
   }
-  private resetPages() {
-    this.remember({
-      offset: 0,
-      chartOffset: 0,
-      childOffsets: undefined,
-      revision: undefined,
-      listRevision: undefined,
-    });
-  }
   // Automatic children and project lookups inherit the retry budget of the load
   // that started them. An explicit user action always has its own retry.
   private fail(code: Failure, canRetry: boolean) {
-    if (code === 'staleRevision' || code === 'invalidPage') {
-      this.resetPages();
-      if (canRetry) {
-        void this.load('all', false);
-        return;
-      }
+    if (code === 'staleRevision' && canRetry) {
+      void this.load('all', false);
+      return;
     }
     if (code === 'unavailable' || code === 'staleRevision') {
       this.cancel('all');
@@ -330,7 +317,7 @@ export class Home {
     this.busy = false;
   }
   private retryList(refresh: Refresh) {
-    this.remember({ offset: 0, childOffsets: undefined, listRevision: undefined });
+    this.remember({ listRevision: undefined });
     void this.load(refresh, false);
   }
   /** The refresh that also replaces anything an unfinished one has not. */
@@ -390,7 +377,18 @@ export class Home {
       ...(!this.invalidSearch ? { list, listRevision: base ? listRevision : undefined } : {}),
     };
     try {
-      const result = await this.send(request, signal);
+      let result: Report | Status;
+      let shownOffset = chartOffset;
+      try {
+        result = await this.send(request, signal);
+      } catch (error) {
+        // invalidPage does not identify the missing page. Try chart zero without
+        // forgetting its offset in case it is the session page that disappeared.
+        if (signal.aborted || failed(error) !== 'invalidPage' || !request.chart?.offset)
+          throw error;
+        shownOffset = 0;
+        result = await this.send({ ...request, chart: { ...request.chart, offset: 0 } }, signal);
+      }
       if (signal.aborted) return;
       this.reading.note(result);
       // Replace expanded children along with the rows above them, unless that is slow.
@@ -402,8 +400,7 @@ export class Home {
         'sessions' in result &&
         result.sessions.items.some((row) => this.opened(row))
       ) {
-        const offsets =
-          listRevision === result.listRevision ? this.current.childOffsets : undefined;
+        const offsets = this.current.childOffsets;
         await Promise.race([
           this.readChildren(result, result.sessions, offsets ?? {}, children, signal),
           this.overdue,
@@ -420,15 +417,6 @@ export class Home {
         throw new StatisticsError('staleRevision');
       const changed = revision !== result.revision;
       const listChanged = changed || listRevision !== result.listRevision;
-      if (!base && ((chartOffset && changed) || (offset && listChanged))) {
-        this.remember({
-          offset: 0,
-          childOffsets: undefined,
-          ...(changed ? { chartOffset: 0 } : {}),
-        });
-        void this.load('all', canRetry);
-        return;
-      }
       if (listChanged) this.cancel('list');
       this.settle();
       this.status = result;
@@ -452,12 +440,11 @@ export class Home {
       if (refresh !== 'list') {
         const { sessions, index, listRevision, chart, ...aggregates } = result;
         this.report = aggregates;
-        if (refresh !== 'selection') this.showChart(result, chartOffset);
+        if (refresh !== 'selection') this.showChart(result, shownOffset);
       }
       this.remember({
         revision: result.revision,
         listRevision: this.invalidSearch ? undefined : result.listRevision,
-        ...(listChanged ? { childOffsets: undefined } : {}),
       });
       if (
         refresh !== 'list' &&
@@ -483,16 +470,9 @@ export class Home {
         this.retryList(refresh);
         return;
       }
-      if (code === 'invalidPage' && refresh === 'list') {
-        if (offset && canRetry) {
-          this.remember({ offset: 0, childOffsets: undefined });
-          void this.load('list', false);
-        } else {
-          this.sessions = undefined;
-          this.settle();
-          this.error = code;
-          this.busy = false;
-        }
+      if (code === 'invalidPage' && request.sessions?.offset) {
+        this.remember({ offset: 0 });
+        void this.load(refresh, canRetry);
         return;
       }
       if (code === 'invalidSearch' && !this.invalidSearch) {
@@ -558,7 +538,7 @@ export class Home {
   }
   private refreshIndex(next: Status, canRetry: boolean) {
     this.status = next;
-    this.remember({ offset: 0, listRevision: next.listRevision, childOffsets: undefined });
+    this.remember({ listRevision: next.listRevision });
     void this.load('list', canRetry);
   }
   async poll() {
@@ -595,7 +575,6 @@ export class Home {
         )
           return;
         if (this.error === 'pendingReference') this.lastPending = next;
-        this.resetPages();
         void this.load('all', this.error !== 'staleRevision');
       } else if (!this.invalidSearch && this.report && next.listRevision !== prev.listRevision) {
         this.refreshIndex(next, true);

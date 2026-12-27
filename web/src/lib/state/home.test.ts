@@ -145,6 +145,22 @@ it('recovers an invalid session offset without changing the visible chart or ref
   home.dispose();
 });
 
+it('keeps the chart offset when only the session page disappeared', async () => {
+  const { home, latest, finish } = harness({
+    ...visit(defaultHome('day')),
+    offset: 100,
+    chartOffset: 128,
+  });
+  latest().reject(new StatisticsError('invalidPage'));
+  await vi.waitFor(() => expect(latest().request.chart?.offset).toBe(0));
+  latest().reject(new StatisticsError('invalidPage'));
+  await vi.waitFor(() => expect(latest().request.sessions?.offset).toBe(0));
+  expect(latest().request.chart?.offset).toBe(128);
+  await finish(longReport(128));
+  expect(home.chart?.offset).toBe(128);
+  home.dispose();
+});
+
 it('keeps aggregate navigation and fresh publications available after invalidSearch without showing unfiltered rows', async () => {
   const { home, latest, finish } = harness();
   await finish();
@@ -296,7 +312,7 @@ it('bounds repeated automatic project lookups even when the root succeeds each t
   home.dispose();
 });
 
-it('restores nested expansion under new tokens, retains hidden parents and resets child offsets on index changes', async () => {
+it('restores nested expansion under new tokens, retains hidden parents and keeps child offsets on index changes', async () => {
   const initial = {
     ...visit(defaultHome('day')),
     revision: 'r0',
@@ -311,7 +327,7 @@ it('restores nested expansion under new tokens, retains hidden parents and reset
     list: { parent: 'parent' },
     revision: 'r1',
     listRevision: 'index1',
-    sessions: { offset: 0 },
+    sessions: { offset: 50 },
   });
   await finish(tree('r1', 'index1', 'nested'));
   expect(latest().request.list?.parent).toBe('nested');
@@ -327,7 +343,7 @@ it('restores nested expansion under new tokens, retains hidden parents and reset
   expect(latest().request).toMatchObject({
     list: { parent: 'parent' },
     listRevision: 'index2',
-    sessions: { offset: 0 },
+    sessions: { offset: 50 },
   });
   await finish(tree('r1', 'index2', 'nested'));
   expect(latest().request.list?.parent).toBe('nested');
@@ -558,9 +574,12 @@ it('keeps a later chart window mounted on selection and clear, restores it priva
   expect(back.latest().request.chart?.offset).toBe(256);
   await back.finish(longReport(256));
   expect(back.home.chart?.offset).toBe(256);
+  back.home.page(100);
+  await back.finish(longReport(256));
   void back.home.poll();
   await back.finish(report({}, 'r2'));
-  expect(back.latest().request.chart?.offset).toBe(0);
+  expect(back.latest().request.sessions?.offset).toBe(100);
+  expect(back.latest().request.chart?.offset).toBe(256);
   expect(back.home.fresh('chart')).toBe(false);
   await back.finish(report({}, 'r2'));
   void back.home.fetchPage({ kind: 'chart' }, 128);
@@ -742,7 +761,8 @@ it('retries a stale page once without tokens, not indefinitely, and can recover 
   await finish();
   home.page(50);
   latest().reject(new StatisticsError('staleRevision'));
-  await vi.waitFor(() => expect(latest().request.sessions?.offset).toBe(0));
+  await vi.waitFor(() => expect(latest().request.listRevision).toBeUndefined());
+  expect(latest().request.sessions?.offset).toBe(50);
   expect(latest().request.revision).toBe('r1');
   expect(latest().request.listRevision).toBeUndefined();
   latest().reject(new StatisticsError('staleRevision'));

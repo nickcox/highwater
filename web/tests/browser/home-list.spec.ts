@@ -62,6 +62,8 @@ async function setup(page: Page) {
     }
     edit(r, q);
     if (!q.statusOnly) await gate;
+    if (q.sessions?.offset && q.sessions.offset >= r.sessions.total)
+      return route.fulfill({ status: 400, json: { error: 'invalidPage' } });
     const { sessions, chart, groups, options, figures, undated, range, selected, ...status } = r;
     await route.fulfill({ json: q.statusOnly ? status : r });
   });
@@ -280,9 +282,9 @@ test('an empty page cannot take focus on the next publication', async ({ page })
   await expect(page.getByText('0 matching sessions')).toBeVisible();
   advance('updated');
   await page.clock.fastForward(5001);
-  const first = page.getByRole('button', { name: 'Atlas parent', exact: true });
-  await expect(first).toBeVisible();
-  await expect(first).not.toBeFocused();
+  const last = page.getByRole('button', { name: 'Last root', exact: true });
+  await expect(last).toBeVisible();
+  await expect(last).not.toBeFocused();
 });
 
 test('refresh restores the focused row without moving the viewport', async ({ page }) => {
@@ -477,9 +479,8 @@ for (const kind of ['sessions', 'children'] as const)
     await page.keyboard.press('Enter');
     await expect(previous).toBeVisible();
     await previous.focus();
-    // A new publication returns to the first page, which has no Previous button.
     await refresh(page, api, 'two');
-    await expect(next).toBeFocused();
+    await expect(previous).toBeFocused();
   });
 
 test('refresh moves focus from a removed pager to the nearest control', async ({ page }) => {
@@ -606,8 +607,8 @@ for (const width of [390, 1280])
     }
   });
 
-test('refresh moves focus from a session on a later page to the first one', async ({ page }) => {
-  await page.clock.install();
+test('refresh keeps the focused session until its page disappears', async ({ page }) => {
+  await stopClock(page);
   const api = await setup(page);
   const last = named(page, 'Last root');
   const first = named(page, 'Atlas parent');
@@ -615,13 +616,10 @@ test('refresh moves focus from a session on a later page to the first one', asyn
   await expect(last).toBeFocused();
   await expect.poll(() => page.evaluate(() => scrollY)).toBeGreaterThan(0);
   const y = await page.evaluate(() => scrollY);
-  // A new publication returns to the first page.
   await refresh(page, api, 'one');
-  await expect(first).toBeFocused();
+  await expect(last).toBeFocused();
   expect(await page.evaluate(() => scrollY)).toBe(y);
 
-  await named(page, 'Next sessions').press('Enter');
-  await expect(last).toBeFocused();
   api.change((r) => (r.sessions = { items: [], matches: 0, total: 0 }));
   await refresh(page, api, 'two');
   await expect(page.getByRole('searchbox')).toBeFocused();
@@ -638,7 +636,8 @@ test('refresh moves focus from a session on a later page to the first one', asyn
   const show = page.getByLabel('Sessions to show');
   await show.focus();
   release();
-  await expect(first).toBeVisible();
+  await settleHome(page);
+  await expect(last).toBeVisible();
   await expect(show).toBeFocused();
 });
 

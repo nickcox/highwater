@@ -69,7 +69,7 @@
     const failed = home.pages.chart?.error;
     untrack(() => {
       if (!chart) {
-        if (!busy) {
+        if (!busy || !home.report) {
           shown = undefined;
           // Otherwise the next chart would open a tooltip before there is a chart to place it in.
           hovered = focused = undefined;
@@ -87,15 +87,15 @@
         wanted === undefined
           ? defaultPage(chart.total, view.selection.interval, chart.range, view.grain)
           : Math.min(wanted, pageOffset(Infinity, chart.total));
-      // An automatic refresh returns the first page, so the page to show is asked for again.
-      // Keep what is on screen until it arrives, unless its request failed.
+      // Replacing the focused interval would drop focus, so note that the chart had it.
+      held ||= !!plot?.contains(document.activeElement);
+      // A changed range can put the chosen intervals on another page.
       if (chart.offset !== target && !failed) {
+        if (shown?.chart.revision !== chart.revision) shown = undefined;
         if (home.pages.chart?.offset !== target || home.pages.chart.data)
           void home.fetchPage({ kind: 'chart' }, target, false);
         return;
       }
-      // Replacing the focused interval would drop focus, so note that the chart had it.
-      held ||= !!plot?.contains(document.activeElement);
       const dated = JSON.stringify([view.dates, view.grain]);
       if (dated !== zoomedDates) {
         zoomedDates = dated;
@@ -111,9 +111,7 @@
   let group = $derived(shown?.group ?? view.group);
   let grain = $derived(shown?.grain ?? view.grain);
   // An older page beside newer figures is still loading, unless its request failed.
-  let busy = $derived(
-    home.busy || (!!shown && shown.chart !== home.chart && !home.pages.chart?.error),
-  );
+  let busy = $derived(home.busy || (shown?.chart !== home.chart && !home.pages.chart?.error));
   let ratio = $derived(metric === 'perPrompt' || metric === 'cacheShare');
   let contributions = $derived(
     metric === 'perPrompt' && (group === 'model' || group === 'provider'),
