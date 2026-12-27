@@ -256,20 +256,15 @@ impl TotalKey {
                     .ok()?
                     .session
             }
-            FileReader::Codex | FileReader::Copilot => {
-                let text = std::str::from_utf8(&bytes).ok()?;
-                match file.reader {
-                    FileReader::Codex => {
-                        crate::codex::load_text(&file.path, text, false)
-                            .ok()?
-                            .session
-                    }
-                    _ => {
-                        crate::copilot::load_text(&file.path, text, false)
-                            .ok()?
-                            .session
-                    }
-                }
+            FileReader::Codex => {
+                crate::codex::load_reader(&file.path, bytes.as_slice(), false)
+                    .ok()?
+                    .session
+            }
+            FileReader::Copilot => {
+                crate::copilot::load_reader(&file.path, bytes.as_slice(), false)
+                    .ok()?
+                    .session
             }
         };
         Some(file_figures(Some(&loaded)))

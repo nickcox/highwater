@@ -71,13 +71,11 @@ struct State {
 
 #[cfg(test)]
 pub(super) fn reconstruct(text: &str, fallback_id: &str) -> Result<Reconstruction, SourceError> {
-    replay(text, fallback_id, true)
+    replay(text.as_bytes(), fallback_id, true)
 }
 
-/// Split only on `\n` because records can contain U+2028. Ignore an invalid final line without `\n`
-/// because Codex may still be writing it.
 pub(super) fn replay(
-    text: &str,
+    reader: impl std::io::BufRead,
     fallback_id: &str,
     track_context: bool,
 ) -> Result<Reconstruction, SourceError> {
@@ -86,25 +84,12 @@ pub(super) fn replay(
         limitations: [Limitation::MissingHistoricalToolDefinitions].into(),
         ..State::default()
     };
-    let lines: Vec<&str> = text.split('\n').collect();
     let mut records = 0;
-    for (index, line) in lines.iter().enumerate() {
-        if line.trim().is_empty() {
-            continue;
-        }
-        let record = match serde_json::from_str::<Value>(line) {
-            Ok(record) => record,
-            Err(_) if index + 1 == lines.len() => break,
-            Err(source) => {
-                return Err(SourceError::Json {
-                    line: index + 1,
-                    source,
-                })
-            }
-        };
+    crate::source::read_json_lines(reader, |line, _, record| {
         records += 1;
-        state.apply(index + 1, &record);
-    }
+        state.apply(line, &record);
+        Ok(())
+    })?;
     state.close_response();
     let working_directory = state.working_directory.clone();
     let thread_id = state

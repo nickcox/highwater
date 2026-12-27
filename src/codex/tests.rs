@@ -44,7 +44,7 @@ fn activity_uses_conversation_records_not_session_or_turn_metadata() {
     ] {
         let record =
             serde_json::json!({"timestamp": at, "type": kind, "payload": {"type": payload_kind}});
-        let session = super::reconstruct::replay(&record.to_string(), "synthetic", false)
+        let session = super::reconstruct::replay(record.to_string().as_bytes(), "synthetic", false)
             .unwrap()
             .session;
         assert_eq!(

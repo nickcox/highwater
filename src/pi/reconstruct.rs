@@ -7,7 +7,7 @@ use state::ReconstructionState;
 
 use super::{
     branch::select_branch,
-    parser::{parse_reader, PiEntry, PiParseError},
+    parser::{parse_reader, PiEntry},
 };
 use crate::domain::{
     label::{
@@ -32,13 +32,6 @@ pub(crate) struct PiParseStats {
 struct ToolInvocation<'a> {
     name: Option<&'a str>,
     arguments: Option<&'a Value>,
-}
-
-fn source_error_from_parse(error: PiParseError) -> SourceError {
-    match error {
-        PiParseError::Io(source) => SourceError::Io(source),
-        PiParseError::Json { line, source } => SourceError::Json { line, source },
-    }
 }
 
 #[cfg(test)]
@@ -68,7 +61,7 @@ fn replay(
     input: &mut dyn BufRead,
     track_context: bool,
 ) -> Result<(NormalizedSession, PiParseStats), SourceError> {
-    let entries = parse_reader(input).map_err(source_error_from_parse)?;
+    let entries = parse_reader(input)?;
     let selected = select_branch(&entries)?;
     let selected_entries = selected.len();
     let session = reconstruct_selected(&entries, selected, track_context)?;

@@ -90,44 +90,14 @@ impl Record {
     }
 }
 
-/// Skip an invalid final line without a newline because Claude Code may still be writing it.
-pub(super) fn parse(mut reader: impl BufRead) -> Result<Vec<Record>, SourceError> {
+pub(super) fn parse(reader: impl BufRead) -> Result<Vec<Record>, SourceError> {
     let mut records = Vec::new();
-    let mut raw = Vec::new();
-    let mut line = 0_usize;
-    loop {
-        raw.clear();
-        if reader
-            .read_until(b'\n', &mut raw)
-            .map_err(SourceError::Io)?
-            == 0
-        {
-            break;
-        }
-        line += 1;
-        let terminated = raw.last() == Some(&b'\n');
-        let parsed = std::str::from_utf8(&raw)
-            .map_err(|error| {
-                SourceError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
-            })
-            .and_then(|text| {
-                let text = text.trim_end_matches(['\n', '\r']);
-                if text.trim().is_empty() {
-                    return Ok(None);
-                }
-                serde_json::from_str::<Value>(text)
-                    .map(|value| Some((text.len(), value)))
-                    .map_err(|source| SourceError::Json { line, source })
-            });
-        match parsed {
-            Ok(Some((length, value))) => records.push(Record {
-                value,
-                source_bytes: u64::try_from(length).unwrap_or(u64::MAX),
-            }),
-            Ok(None) => {}
-            Err(_) if !terminated => break,
-            Err(error) => return Err(error),
-        }
-    }
+    crate::source::read_json_lines(reader, |_, text, value| {
+        records.push(Record {
+            value,
+            source_bytes: u64::try_from(text.len()).unwrap_or(u64::MAX),
+        });
+        Ok(())
+    })?;
     Ok(records)
 }

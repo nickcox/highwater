@@ -1,6 +1,6 @@
+use crate::domain::SourceError;
 use serde_json::Value;
 use std::io::BufRead;
-use thiserror::Error;
 
 #[derive(Debug, Clone)]
 pub(crate) struct PiEntry {
@@ -14,46 +14,9 @@ pub(crate) struct PiEntry {
     pub checkpoint_section_order: Vec<String>,
 }
 
-#[derive(Debug, Error)]
-pub(crate) enum PiParseError {
-    #[error("cannot read session: {0}")]
-    Io(#[from] std::io::Error),
-    #[error("invalid JSON on line {line}: {source}")]
-    Json {
-        line: usize,
-        source: serde_json::Error,
-    },
-}
-
-/// An invalid final line without a newline may still be in progress. Skip it so the next file read
-/// can pick up the finished record.
-pub(crate) fn parse_reader<R: BufRead>(mut reader: R) -> Result<Vec<PiEntry>, PiParseError> {
+pub(crate) fn parse_reader(reader: impl BufRead) -> Result<Vec<PiEntry>, SourceError> {
     let mut entries = Vec::new();
-    let mut raw = Vec::new();
-    let mut line = 0_usize;
-    loop {
-        raw.clear();
-        let bytes_read = reader.read_until(b'\n', &mut raw)?;
-        if bytes_read == 0 {
-            break;
-        }
-        line += 1;
-        let terminated = raw.last() == Some(&b'\n');
-        let parsed = std::str::from_utf8(&raw)
-            .map_err(|error| {
-                PiParseError::Io(std::io::Error::new(std::io::ErrorKind::InvalidData, error))
-            })
-            .and_then(|text| {
-                let record = text.trim_end_matches(['\n', '\r']);
-                serde_json::from_str::<Value>(record)
-                    .map(|value| (record, value))
-                    .map_err(|source| PiParseError::Json { line, source })
-            });
-        let (record, value) = match parsed {
-            Ok(parsed) => parsed,
-            Err(_) if !terminated => break,
-            Err(error) => return Err(error),
-        };
+    crate::source::read_json_lines(reader, |line, record, value| {
         let source_bytes = u64::try_from(record.len()).unwrap_or(u64::MAX);
         let fallback_id = format!("line-{line}");
         let id = value
@@ -95,7 +58,8 @@ pub(crate) fn parse_reader<R: BufRead>(mut reader: R) -> Result<Vec<PiEntry>, Pi
             system_section_order,
             checkpoint_section_order,
         });
-    }
+        Ok(())
+    })?;
     Ok(entries)
 }
 
@@ -170,11 +134,18 @@ mod tests {
     }
 
     #[test]
+    fn blank_lines_count_towards_fallback_ids() {
+        let entries = parse_reader(&b"{}\n\n \t\r\n{}"[..]).unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[1].id, "line-4");
+    }
+
+    #[test]
     fn malformed_reusable_line_reports_one_based_line() {
         let error = parse_reader(Cursor::new(b"{}\nnot-json\n{}")).expect_err("invalid JSON");
         assert!(error.to_string().contains("line 2"));
         let error = parse_reader(Cursor::new(b"{}\n\xff\n")).expect_err("invalid UTF-8");
-        assert!(matches!(error, PiParseError::Io(_)));
+        assert!(matches!(error, SourceError::Io(_)));
     }
 
     #[test]

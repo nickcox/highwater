@@ -9,7 +9,7 @@ pub(crate) use reconstruct::Reconstruction as Loaded;
 #[cfg(test)]
 mod tests;
 
-use crate::{domain::SourceError, source::read_text};
+use crate::domain::SourceError;
 use ruzstd::decoding::{FrameDecoder, StreamingDecoder};
 use std::{
     fs::File,
@@ -46,32 +46,18 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, true)
 }
 
-/// As `load`, but reads the session file's `length` bytes from `input`.
-pub(crate) fn load_from(
-    path: &Path,
-    input: &mut dyn BufRead,
-    length: u64,
-) -> Result<Loaded, SourceError> {
-    let text = text_reader(path, input)
-        .and_then(|reader| read_text(reader, length))
-        .map_err(SourceError::Io)?;
-    load_text(path, &text, true)
-}
-
 pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, false)
 }
 
 fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
-    let text = open_text(path)
-        .and_then(|reader| read_text(reader, 0))
-        .map_err(SourceError::Io)?;
-    load_text(path, &text, track_context)
+    let file = File::open(path).map_err(SourceError::Io)?;
+    load_reader(path, BufReader::new(file), track_context)
 }
 
-pub(crate) fn load_text(
+pub(crate) fn load_reader(
     path: &Path,
-    text: &str,
+    input: impl BufRead,
     track_context: bool,
 ) -> Result<Loaded, SourceError> {
     // `rollout-<start time>-<thread ID>.jsonl`, for a session whose first line is unfinished.
@@ -81,7 +67,8 @@ pub(crate) fn load_text(
         .unwrap_or_default();
     let stem = name.trim_end_matches(".zst").trim_end_matches(".jsonl");
     let fallback = stem.get(stem.len().saturating_sub(36)..).unwrap_or(stem);
-    reconstruct::replay(text, fallback, track_context)
+    let reader = text_reader(path, input).map_err(SourceError::Io)?;
+    reconstruct::replay(reader, fallback, track_context)
 }
 
 enum Frames {

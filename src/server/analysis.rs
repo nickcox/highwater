@@ -563,10 +563,10 @@ fn execute_analysis_observed(
     mut opened: impl FnMut(),
 ) -> Result<Arc<CachedResponse>, FlightError> {
     let started = Instant::now();
-    let ((mut identity, loaded), stamp) = snapshot::read(&locator.path, |input, length| {
+    let ((mut identity, loaded), stamp) = snapshot::read(&locator.path, |input, _| {
         let identity = file_identity(&locator.path, locator.reader)?;
         opened();
-        let loaded = source::load_file_from(&locator, input, length)?;
+        let loaded = source::load_file_from(&locator, input)?;
         Ok((identity, loaded))
     })?;
     // The key describes what was read, which may be newer than what the request saw.

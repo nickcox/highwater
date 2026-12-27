@@ -12,7 +12,6 @@ use crate::domain::{
     prompt::{PromptExclusion, PromptRecord},
     SourceError,
 };
-use crate::source::read_text;
 use serde_json::Value;
 use std::{fs, path::Path};
 
@@ -35,30 +34,18 @@ pub(crate) fn load(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, true)
 }
 
-/// As `load`, but reads the session file's `length` bytes from `input`.
-pub(crate) fn load_from(
-    path: &Path,
-    input: &mut dyn std::io::BufRead,
-    length: u64,
-) -> Result<Loaded, SourceError> {
-    let text = read_text(input, length).map_err(SourceError::Io)?;
-    load_text(path, &text, true)
-}
-
 pub(crate) fn load_for_figures(path: &Path) -> Result<Loaded, SourceError> {
     load_path(path, false)
 }
 
 fn load_path(path: &Path, track_context: bool) -> Result<Loaded, SourceError> {
-    let text = fs::File::open(path)
-        .and_then(|file| read_text(file, 0))
-        .map_err(SourceError::Io)?;
-    load_text(path, &text, track_context)
+    let file = fs::File::open(path).map_err(SourceError::Io)?;
+    load_reader(path, std::io::BufReader::new(file), track_context)
 }
 
-pub(crate) fn load_text(
+pub(crate) fn load_reader(
     path: &Path,
-    text: &str,
+    reader: impl std::io::BufRead,
     track_context: bool,
 ) -> Result<Loaded, SourceError> {
     let folder = path.parent().unwrap_or(path);
@@ -68,7 +55,7 @@ pub(crate) fn load_text(
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let mut loaded = reconstruct::replay(text, &fallback, track_context)?;
+    let mut loaded = reconstruct::replay(reader, &fallback, track_context)?;
     loaded.session.title = workspace.name;
     if loaded.session.working_directory.is_none() {
         loaded.session.working_directory = workspace.cwd;

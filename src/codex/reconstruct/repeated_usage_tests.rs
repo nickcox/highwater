@@ -24,7 +24,7 @@ fn run(lines: &[Value], full: bool) -> Reconstruction {
         .map(Value::to_string)
         .collect::<Vec<_>>()
         .join("\n");
-    replay(&text, "synthetic", full).unwrap()
+    replay(text.as_bytes(), "synthetic", full).unwrap()
 }
 
 #[test]

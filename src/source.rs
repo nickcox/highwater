@@ -12,7 +12,7 @@ use crate::{
 use std::{
     collections::BTreeSet,
     fs::File,
-    io::{self, BufRead, BufReader, Read},
+    io::{self, BufRead, BufReader},
     path::PathBuf,
     sync::{atomic::AtomicBool, Arc},
 };
@@ -142,19 +142,39 @@ pub(crate) enum LoadError {
     Copilot(#[source] SourceError),
 }
 
-/// Reads a whole JSONL file as text. A file still being written can end partway through a
-/// character; that end is dropped, leaving an unfinished last line for the reader to skip.
-pub(crate) fn read_text(mut input: impl Read, length: u64) -> io::Result<String> {
-    let mut bytes = Vec::with_capacity(usize::try_from(length).unwrap_or_default());
-    input.read_to_end(&mut bytes)?;
-    String::from_utf8(bytes).or_else(|error| {
-        let utf8 = error.utf8_error();
-        let mut bytes = error.into_bytes();
-        if utf8.error_len().is_none() {
-            bytes.truncate(utf8.valid_up_to());
+/// The record excludes the line ending. Pi also needs its original key order.
+/// An invalid last line without LF may still be in progress, even mid-character.
+pub(crate) fn read_json_lines(
+    mut input: impl BufRead,
+    mut visit: impl FnMut(usize, &str, serde_json::Value) -> Result<(), SourceError>,
+) -> Result<(), SourceError> {
+    let mut raw = Vec::new();
+    for line in 1.. {
+        raw.clear();
+        if input.read_until(b'\n', &mut raw).map_err(SourceError::Io)? == 0 {
+            break;
         }
-        String::from_utf8(bytes).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-    })
+        let terminated = raw.ends_with(b"\n");
+        let record = match std::str::from_utf8(&raw) {
+            Ok(text) => text.trim_end_matches(['\n', '\r']),
+            Err(_) if !terminated => break,
+            Err(error) => {
+                return Err(SourceError::Io(io::Error::new(
+                    io::ErrorKind::InvalidData,
+                    format!("line {line}: {error}"),
+                )))
+            }
+        };
+        if record.trim().is_empty() {
+            continue;
+        }
+        match serde_json::from_str(record) {
+            Ok(value) => visit(line, record, value)?,
+            Err(_) if !terminated => break,
+            Err(source) => return Err(SourceError::Json { line, source }),
+        }
+    }
+    Ok(())
 }
 
 /// Run this synchronous loader on a bounded blocking worker.
@@ -226,30 +246,23 @@ pub(crate) fn load_file_for_figures(locator: &FileLocator) -> Result<NormalizedS
 }
 
 pub(crate) fn load_file(locator: &FileLocator) -> Result<LoadedSession, LoadError> {
-    let (file, length) = File::open(&locator.path)
-        .and_then(|file| {
-            let length = file.metadata()?.len();
-            Ok((file, length))
-        })
-        .map_err(|error| {
-            let error = SourceError::Io(error);
-            match locator.reader {
-                FileReader::Pi => LoadError::Pi(error),
-                FileReader::ClaudeCode(_) => LoadError::ClaudeCode(error),
-                FileReader::VsCodeCopilot => LoadError::VsCodeCopilot(error),
-                FileReader::Codex => LoadError::Codex(error),
-                FileReader::Copilot => LoadError::Copilot(error),
-            }
-        })?;
-    load_file_from(locator, &mut BufReader::new(file), length)
+    let file = File::open(&locator.path).map_err(|error| {
+        let error = SourceError::Io(error);
+        match locator.reader {
+            FileReader::Pi => LoadError::Pi(error),
+            FileReader::ClaudeCode(_) => LoadError::ClaudeCode(error),
+            FileReader::VsCodeCopilot => LoadError::VsCodeCopilot(error),
+            FileReader::Codex => LoadError::Codex(error),
+            FileReader::Copilot => LoadError::Copilot(error),
+        }
+    })?;
+    load_file_from(locator, &mut BufReader::new(file))
 }
 
-/// Loads a file session from `input`, which holds `length` bytes of it. Files beside the session
-/// are still read from their paths.
+/// Files beside the session are still read from their paths.
 pub(crate) fn load_file_from(
     locator: &FileLocator,
     input: &mut dyn BufRead,
-    length: u64,
 ) -> Result<LoadedSession, LoadError> {
     let path = &locator.path;
     match locator.reader {
@@ -289,7 +302,7 @@ pub(crate) fn load_file_from(
             })
         }
         FileReader::Codex => {
-            let loaded = crate::codex::load_from(path, input, length).map_err(LoadError::Codex)?;
+            let loaded = crate::codex::load_reader(path, input, true).map_err(LoadError::Codex)?;
             Ok(LoadedSession {
                 normalized: loaded.session,
                 stats: LoadStats {
@@ -301,7 +314,7 @@ pub(crate) fn load_file_from(
         }
         FileReader::Copilot => {
             let loaded =
-                crate::copilot::load_from(path, input, length).map_err(LoadError::Copilot)?;
+                crate::copilot::load_reader(path, input, true).map_err(LoadError::Copilot)?;
             Ok(LoadedSession {
                 normalized: loaded.session,
                 stats: LoadStats {

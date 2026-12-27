@@ -12,44 +12,14 @@ pub(crate) struct Replayed {
     pub changes: usize,
 }
 
-/// Skip an invalid final line without a newline because VS Code may still be writing it.
-pub(crate) fn replay(mut reader: impl BufRead) -> Result<Replayed, SourceError> {
+pub(crate) fn replay(reader: impl BufRead) -> Result<Replayed, SourceError> {
     let mut session = None;
     let mut changes = 0_usize;
-    let mut raw = Vec::new();
-    let mut line = 0_usize;
-    loop {
-        raw.clear();
-        if reader
-            .read_until(b'\n', &mut raw)
-            .map_err(SourceError::Io)?
-            == 0
-        {
-            break;
-        }
-        line += 1;
-        let terminated = raw.last() == Some(&b'\n');
-        let text = match std::str::from_utf8(&raw) {
-            Ok(text) => text.trim_end_matches(['\n', '\r']),
-            Err(_) if !terminated => break,
-            Err(error) => {
-                return Err(SourceError::Io(std::io::Error::new(
-                    std::io::ErrorKind::InvalidData,
-                    error,
-                )))
-            }
-        };
-        if text.trim().is_empty() {
-            continue;
-        }
-        let change = match serde_json::from_str::<Value>(text) {
-            Ok(change) => change,
-            Err(_) if !terminated => break,
-            Err(source) => return Err(SourceError::Json { line, source }),
-        };
+    crate::source::read_json_lines(reader, |line, _, change| {
         apply(&mut session, change, line)?;
         changes += 1;
-    }
+        Ok(())
+    })?;
     let session = session.ok_or_else(|| invalid(0, "the file has no starting state"))?;
     Ok(Replayed { session, changes })
 }
