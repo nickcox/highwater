@@ -75,10 +75,15 @@ test('integrated Home reapplies a saved model when statistics recover', async ({
     if (!data.statusOnly) expect(data.model).toBe(model);
     await route.fulfill({ response: await request.post(api, { data }) });
   });
-  await page.getByRole('button', { name: 'Retry statistics' }).click();
-  await expect(rows(page).first()).toBeVisible();
-  await expect(home(page).getByRole('combobox', { name: 'Model' })).toHaveValue(model);
-  await expect(page).toHaveURL(new RegExp(`model=${model}`));
+  try {
+    await page.getByRole('button', { name: 'Retry statistics' }).click();
+    await expect(rows(page).first()).toBeVisible();
+    await expect(home(page).getByRole('combobox', { name: 'Model' })).toHaveValue(model);
+    await expect(page).toHaveURL(new RegExp(`model=${model}`));
+  } finally {
+    // Finish forwarding statistics requests before Playwright disposes the request fixture.
+    await page.unrouteAll({ behavior: 'wait' });
+  }
 });
 
 test('integrated Home figures match the design examples', async ({ page }) => {
