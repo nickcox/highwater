@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { withoutHeadingMarker } from '../../session-browser';
+  import { printableKey, withoutHeadingMarker } from '../../session-browser';
   import { sessionPageSize, type Home } from '../../state/home.svelte';
   import { errors, type SessionRow, type Sort, type Sessions } from '../../api/statistics';
   import { formatSessionDuration, formatSessionTime } from '../../session-label';
@@ -19,6 +19,52 @@
     return section.contains(document.activeElement);
   }
   let table: HTMLTableElement;
+  let beforeComposition: string | undefined;
+  function startComposition() {
+    beforeComposition = search.value;
+    search.focus();
+  }
+  function commitOnTitle(event: CompositionEvent) {
+    // The search input normally receives the commit itself after focus moves.
+    // Append only if composition ended on the title without updating the input.
+    const previous = beforeComposition;
+    beforeComposition = undefined;
+    if (event.data && previous === search.value && previous === home.current.list.text)
+      home.setList({ text: previous + event.data });
+  }
+  function navigate(event: KeyboardEvent) {
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey)
+      return;
+    const fromSearch = event.currentTarget === search;
+    if (fromSearch && (event.key !== 'ArrowDown' || event.isComposing)) return;
+    if (event.isComposing || ['Process', 'Dead', 'Unidentified'].includes(event.key)) {
+      search.focus();
+      event.stopPropagation();
+      return;
+    }
+    if (event.key !== ' ' && printableKey(event)) {
+      event.preventDefault();
+      event.stopPropagation();
+      search.focus();
+      home.setList({ text: home.current.list.text + event.key });
+      return;
+    }
+    // Enter and Space activate the native title button. Never cross a page boundary.
+    if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+    const titles = [...table.querySelectorAll<HTMLButtonElement>('button.title')];
+    if (!titles.length) return;
+    // Let HomePanel cancel any pending Back scroll before more rows arrive.
+    event.preventDefault();
+    const at = titles.findIndex((button) => button === event.currentTarget);
+    const next =
+      event.key === 'Home'
+        ? 0
+        : event.key === 'End'
+          ? titles.length - 1
+          : at + (event.key === 'ArrowDown' ? 1 : -1);
+    if (next < 0) search.focus();
+    else titles[next]?.focus();
+  }
   let undatedButton = $state<HTMLButtonElement>();
   let restore = '';
   let paging: string | undefined;
@@ -250,6 +296,9 @@
           </button>{/if}
         <button
           class="title"
+          oncompositionstart={startComposition}
+          oncompositionend={commitOnTitle}
+          onkeydown={navigate}
           data-session-control={`title:${row.id}`}
           aria-describedby={excerpt ? `home-prompt-${row.id}` : undefined}
           onclick={() => open(row.id)}
@@ -359,6 +408,8 @@
       </span>
       <input
         bind:this={search}
+        oncompositionend={() => (beforeComposition = undefined)}
+        onkeydown={navigate}
         type="search"
         aria-label="Search sessions"
         placeholder="Search sessions and prompts"

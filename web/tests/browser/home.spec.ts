@@ -207,20 +207,48 @@ test('keyboard scrolling during provisional results replaces the previous positi
   advance('childless');
   await page.clock.fastForward(5001);
   await expect(page.getByText('50 matching sessions')).toBeVisible();
-  // Chromium ignores Home while it is still scrolling to the end.
-  await page.evaluate(() =>
-    addEventListener('scrollend', () => (document.body.dataset.scrolled = ''), { once: true }),
-  );
+  await expect(page.getByRole('button', { name: 'Parent', exact: true })).toBeFocused();
   await page.keyboard.press('End');
-  await expect(page.locator('body[data-scrolled]')).toBeAttached();
+  await expect(page.getByRole('button', { name: 'Example 49', exact: true })).toBeInViewport();
   expect(await page.evaluate(() => scrollY)).toBeGreaterThan(700);
   await page.keyboard.press('Home');
-  await expect.poll(() => page.evaluate(() => scrollY)).toBe(0);
+  const first = page.getByRole('button', { name: 'Example 0', exact: true });
+  await expect(first).toBeFocused();
+  await expect(first).toBeInViewport();
+  const position = await page.evaluate(() => scrollY);
   advance();
   await page.clock.fastForward(5001);
   await expect(child).toBeVisible();
-  expect(await page.evaluate(() => scrollY)).toBe(0);
+  expect(await page.evaluate(() => scrollY)).toBe(position);
 });
+for (const width of [1280, 390])
+  test(`title navigation cancels pending Back scroll at ${width}px`, async ({ page }) => {
+    await page.clock.install();
+    await page.setViewportSize({ width, height: 400 });
+    const { advance } = await setup(page);
+    await page.goto('/' + filtered);
+    await page.getByRole('button', { name: 'Next sessions' }).click();
+    await page.getByRole('button', { name: 'Show 1 child of Parent' }).click();
+    const child = page.getByRole('button', { name: 'Child session', exact: true });
+    await child.focus();
+    const before = await page.evaluate(() => scrollY);
+    await child.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Context River' })).toBeVisible();
+    advance('childless');
+    await page.goBack();
+    await expect(page.getByText('50 matching sessions', { exact: true })).toBeVisible();
+    await expect(child).toHaveCount(0);
+    const first = page.getByRole('button', { name: 'Example 0', exact: true });
+    await page.getByRole('button', { name: 'Example 49', exact: true }).press('Home');
+    await expect(first).toBeFocused();
+    await expect(first).toBeInViewport();
+    expect(await page.evaluate(() => scrollY)).toBeLessThan(before);
+    advance();
+    await page.clock.fastForward(5001);
+    await expect(child).toBeVisible();
+    await expect(first).toBeFocused();
+    await expect(first).toBeInViewport();
+  });
 for (const phase of ['empty', 'childless'] as const) {
   test(`Back retains expansion and scroll through ${phase} loading results`, async ({ page }) => {
     await page.clock.install();

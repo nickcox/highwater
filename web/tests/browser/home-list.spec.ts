@@ -87,6 +87,73 @@ async function setup(page: Page) {
     },
   };
 }
+for (const width of [1280, 390]) {
+  test(`Japanese composition commits once on the title or search field at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await setup(page);
+    const search = page.getByRole('searchbox');
+    await search.press('ArrowDown');
+    const root = page.getByRole('button', { name: 'Atlas parent', exact: true });
+    await root.dispatchEvent('compositionstart', { data: '' });
+    await expect(search).toBeFocused();
+    await root.evaluate((button) =>
+      button.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true, data: '日本' })),
+    );
+    await expect(search).toHaveValue('日本');
+    await expect(page.getByText('1 matching session', { exact: true })).toBeVisible();
+    await search.press('ArrowDown');
+    const title = page.getByRole('button', { name: 'Separate fork', exact: true });
+    await title.dispatchEvent('compositionstart', { data: '' });
+    await expect(search).toBeFocused();
+    await search.evaluate((input: HTMLInputElement) => input.setSelectionRange(2, 2));
+    const cdp = await page.context().newCDPSession(page);
+    await cdp.send('Input.imeSetComposition', { text: 'ご', selectionStart: 1, selectionEnd: 1 });
+    await cdp.send('Input.insertText', { text: '語' });
+    await expect(search).toHaveValue('日本語');
+    await expect(title).toBeVisible();
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('日本語');
+  });
+  test(`navigate visible titles and type back into search at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await setup(page);
+    const search = page.getByRole('searchbox');
+    const root = page.getByRole('button', { name: 'Atlas parent', exact: true });
+    const disclosure = page.getByLabel('Show 51 children of Atlas parent');
+    await disclosure.press('Enter');
+    await expect(page.getByText('Other project')).toBeVisible();
+    await disclosure.press('a');
+    await expect(disclosure).toBeFocused();
+    await search.press('ArrowDown');
+    await expect(root).toBeFocused();
+    await page.keyboard.press('ArrowDown');
+    await expect(page.getByText('Other project', { exact: true })).toBeFocused();
+    await page.keyboard.press('End');
+    await expect(page.locator('button.title').last()).toBeFocused();
+    await page.keyboard.press('Home');
+    await expect(root).toBeFocused();
+    await page.keyboard.press('ArrowUp');
+    await expect(search).toBeFocused();
+    await search.press('ArrowDown');
+    await root.press('Control+a');
+    await expect(root).toBeFocused();
+    await root.dispatchEvent('keydown', { key: 'Process', isComposing: true });
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('');
+    await search.press('ArrowDown');
+    await page.keyboard.type('fork');
+    await expect(search).toBeFocused();
+    await expect(search).toHaveValue('fork');
+    await expect(page.getByText('Atlas parent')).toHaveCount(0);
+    await expect(page.getByText('Separate fork')).toBeVisible();
+    await search.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(page).not.toHaveURL(/#\/home/);
+  });
+}
+
 test.describe('Home branch history', () => {
   test.use({ hasTouch: true });
   for (const width of [1280, 390]) {
