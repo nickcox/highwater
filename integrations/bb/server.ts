@@ -24,7 +24,7 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
       default: '',
       label: 'Highwater binary',
       description:
-        'Leave empty to use the pinned version or newer from the agent machine’s PATH, with the pinned release as a fallback.',
+        'Choose a Highwater executable (0.9.0 or later) to skip downloads. Leave empty to try the pinned version or newer on PATH, then use the cached release or download it.',
       experimental_schema: z.string().max(4096),
     },
   });
@@ -35,9 +35,18 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
     threadId: string,
     signal: AbortSignal,
     identified?: (providerThreadId: string) => void,
+    retry = false,
   ) => {
     const { binaryPath } = await settings.get();
-    return resolveThread(bb.sdk, host, threadId, binaryPath.trim() || null, signal, identified);
+    return resolveThread(
+      bb.sdk,
+      host,
+      threadId,
+      binaryPath.trim() || null,
+      signal,
+      identified,
+      retry,
+    );
   };
   function failure(error: unknown): ThreadState & { state: 'error' } {
     bb.log.warn(
@@ -62,7 +71,9 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
     session === undefined ? {} : { 'x-highwater-session': encodeURIComponent(session) };
   const forSession = <T extends ThreadSummaryResult>(result: T, session?: string): T =>
     session !== undefined &&
-    ['ok', 'notModified', 'error', 'startFailed', 'binaryMissing'].includes(result.state)
+    ['ok', 'notModified', 'error', 'startFailed', 'binaryMissing', 'installing'].includes(
+      result.state,
+    )
       ? { ...result, session }
       : result;
 
@@ -92,6 +103,7 @@ export default function highwaterPlugin(bb: BbPluginApi): void {
           parsed.data.threadId,
           signal,
           (id) => (identified = wellFormed(id)),
+          context.req.header('x-highwater-retry') === '1',
         );
         if (session.state !== 'resolved') return jsonState(session, identified);
         const result = await readAnalysis(

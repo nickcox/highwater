@@ -310,6 +310,40 @@ describe('Context tab', () => {
     await skip();
     await waitFor(() => expect(fetcher).toHaveBeenCalledTimes(3));
   });
+  it('retries installation from the embedded Retry button but not on thread events', async () => {
+    const skip = skippableTimers();
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json(fixture, { headers: { etag: '"v1"' } }))
+      .mockImplementation(async () =>
+        Response.json({ state: 'startFailed', message: 'Offline' }, { status: 409 }),
+      );
+    vi.stubGlobal('fetch', fetcher);
+    const threadId = `thr_ui${++serial}`;
+    const slot = await mount({ threadId });
+    await ready(slot);
+    const root = target(slot).shadowRoot!;
+    for (const count of [2, 3]) {
+      await slot.behavior.emitRealtime('thread-advanced', { threadId, idle: false });
+      await skip();
+      await waitFor(() => {
+        expect(fetcher).toHaveBeenCalledTimes(count);
+        expect(root.textContent).toContain('Offline');
+      });
+      expect(new Headers(fetcher.mock.calls[count - 1][1]?.headers).has('X-Highwater-Retry')).toBe(
+        false,
+      );
+    }
+    fireEvent.click(
+      [...root.querySelectorAll('button')].find(
+        (button) => button.textContent?.trim() === 'Retry',
+      )!,
+    );
+    await skip();
+    await waitFor(() =>
+      expect(new Headers(fetcher.mock.calls[3]?.[1]?.headers).get('X-Highwater-Retry')).toBe('1'),
+    );
+  });
   it('keeps the same status dot while switching between Live and Updating', async () => {
     const skip = skippableTimers();
     const pending = deferred<Response>();
@@ -356,6 +390,30 @@ describe('Context tab', () => {
       expect(target(slot).shadowRoot).toBeNull();
     },
   );
+  it('explains the first download in the tab without offering Retry', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ state: 'installing' }, { status: 409 }));
+    const slot = await mount();
+    expect(await slot.findByText('Downloading Highwater…')).toBeTruthy();
+    expect(slot.getByText(/first download can take several minutes/i)).toBeTruthy();
+    expect(slot.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+  it('only requests another download when Retry is selected', async () => {
+    const skip = skippableTimers();
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockImplementation(async () =>
+        Response.json({ state: 'startFailed', message: 'Offline' }, { status: 409 }),
+      );
+    vi.stubGlobal('fetch', fetcher);
+    const slot = await mount();
+    await slot.findByText('Offline');
+    expect(new Headers(fetcher.mock.calls[0][1]?.headers).has('X-Highwater-Retry')).toBe(false);
+    fireEvent.click(slot.getByRole('button', { name: 'Retry' }));
+    await skip();
+    await waitFor(() =>
+      expect(new Headers(fetcher.mock.calls[1]?.[1]?.headers).get('X-Highwater-Retry')).toBe('1'),
+    );
+  });
   it('uses Retry to recover from a missing binary', async () => {
     const skip = skippableTimers();
     const fetcher = vi

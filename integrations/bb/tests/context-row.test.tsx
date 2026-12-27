@@ -264,6 +264,34 @@ describe('Context row and segment', () => {
     await slot.behavior.emitRealtime('thread-advanced', { threadId, idle: false });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
+  it('explains the first download in the row', async () => {
+    vi.stubGlobal('fetch', async () =>
+      Response.json({ ok: true, result: { state: 'installing' } }),
+    );
+    const slot = await mount();
+    expect(await slot.findByText('Downloading Highwater…')).toBeTruthy();
+    expect(slot.getByTitle(/first download can take several minutes/i)).toBeTruthy();
+  });
+  it('describes a download beside earlier figures without reporting a failure', async () => {
+    const skip = skippableTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(Response.json(ok()))
+        .mockImplementation(async () =>
+          Response.json({ ok: true, result: { state: 'installing' } }),
+        ),
+    );
+    const threadId = `thr_row${++serial}`;
+    const slot = await mount('card', threadId);
+    await slot.findByText('62.4k / 200k');
+    await slot.behavior.emitRealtime('thread-advanced', { threadId, idle: false });
+    await skip();
+    const row = await slot.findByTitle(/first download can take several minutes/i);
+    expect(row.getAttribute('title')).not.toContain('failed');
+    expect(slot.getByText('62.4k / 200k')).toBeTruthy();
+  });
   it('shows a missing binary message that opens the tab', async () => {
     vi.stubGlobal(
       'fetch',

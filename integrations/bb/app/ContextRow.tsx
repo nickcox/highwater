@@ -48,10 +48,7 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
   const state = snapshot.summaryState;
   // A failed refresh keeps the last summary. States that end a session have already removed it.
   const data = snapshot.summary;
-  const stale =
-    state && data
-      ? `May be out of date. The last update failed: ${stateMessage(state).detail}`
-      : undefined;
+  const stale = state && data ? `May be out of date. ${stateMessage(state).detail}` : undefined;
   const composition = data?.summary.latestComposition;
   const segments = useContextComposition(composition);
   if (state?.state === 'unsupportedAgent' || state?.state === 'noSession') return null;

@@ -15,6 +15,7 @@ export const threadStateSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('unsupportedAgent'), providerId: z.string() }).strict(),
   z.object({ state: z.literal('noEnvironment') }).strict(),
   z.object({ state: z.literal('noSession') }).strict(),
+  z.object({ state: z.literal('installing'), session }).strict(),
   z.object({ state: z.literal('binaryMissing'), session }).strict(),
   z.object({ state: z.literal('startFailed'), message: z.string(), session }).strict(),
   z.object({ state: z.literal('sessionNotFound'), providerThreadId: z.string() }).strict(),

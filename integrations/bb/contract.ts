@@ -29,6 +29,7 @@ export const errorSchema = z
   .strict();
 export type HostErrorResult = z.infer<typeof errorSchema>;
 export const statusSchema = z.discriminatedUnion('state', [
+  z.object({ state: z.literal('installing') }).strict(),
   z.object({ state: z.literal('ready'), version: z.string() }).strict(),
   z.object({ state: z.literal('missing') }).strict(),
   z.object({ state: z.literal('failed'), message: z.string() }).strict(),
@@ -57,7 +58,11 @@ export const rpcContract = defineRpcContract({
 });
 
 export const hostContract = defineRpcContract({
-  status: { input: binary, output: statusSchema, experimental_retryable: true },
+  status: {
+    input: binary.extend({ retry: z.boolean().optional() }),
+    output: statusSchema,
+    experimental_retryable: true,
+  },
   findSession: {
     input: binary
       .extend({

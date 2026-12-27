@@ -14,13 +14,14 @@ export interface ProcessOptions {
   env?: NodeJS.ProcessEnv;
   legacyPi?: boolean;
   startTimeoutMs?: number;
+  statusWaitMs?: number;
   probeTimeoutMs?: number;
   stopGraceMs?: number;
   now?: () => number;
   provisioning?: ProvisionOptions;
 }
 export class ProcessUnavailable extends HostFailure {
-  constructor(public readonly state: Exclude<HostStatus, { state: 'ready' }>) {
+  constructor(public readonly state: Exclude<HostStatus, { state: 'ready' | 'installing' }>) {
     super(
       503,
       state.state === 'missing' ? 'binaryMissing' : state.state,
@@ -51,6 +52,8 @@ export class HighwaterProcess {
     (HighwaterServer & { child: ChildProcess; controller: AbortController; key: string }) | null =
     null;
   private tail: Promise<unknown> = Promise.resolve();
+  private automatic?: { controller: AbortController; status: Promise<HostStatus> };
+  private failedInstall?: { status: HostStatus; until: number };
   private stopping = new WeakMap<ChildProcess, Promise<void>>();
   private generation = 0;
   private binary: string | null | undefined;
@@ -76,19 +79,65 @@ export class HighwaterProcess {
     return this.child?.pid;
   }
 
-  get(binaryPath: string | null, signal?: AbortSignal): Promise<HighwaterServer> {
+  get(
+    binaryPath: string | null,
+    signal?: AbortSignal,
+    install?: { signal: AbortSignal; started(): void },
+  ): Promise<HighwaterServer> {
     const work = this.tail.then(() => {
       signal?.throwIfAborted();
-      return this.ensure(binaryPath?.trim() || null);
+      return this.ensure(binaryPath?.trim() || null, install);
     });
     this.tail = work.catch(() => {});
     return waitFor(work, signal);
   }
-  async status(binaryPath: string | null, signal?: AbortSignal): Promise<HostStatus> {
+  async status(
+    binaryPath: string | null,
+    signal?: AbortSignal,
+    retry = false,
+    retain?: () => { dispose(): Promise<void> },
+  ): Promise<HostStatus> {
+    signal?.throwIfAborted();
+    if (binaryPath?.trim()) {
+      this.automatic?.controller.abort();
+      this.automatic = this.failedInstall = undefined;
+      return waitFor(this.asStatus(this.get(binaryPath)), signal);
+    }
+    if (this.automatic) return waitFor(this.automatic.status, signal);
+    const now = this.options.now ?? Date.now;
+    if (!retry && this.failedInstall && now() < this.failedInstall.until)
+      return this.failedInstall.status;
+    if (this.failedInstall) this.failures = 0;
+    this.failedInstall = undefined;
+    const lease = !this.running ? retain?.() : undefined;
+    const controller = new AbortController();
+    const status = new Promise<HostStatus>((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const work = this.get(null, undefined, {
+        signal: AbortSignal.any([controller.signal, this.lifetime.signal]),
+        started: () => {
+          timer = setTimeout(
+            () => resolve({ state: 'installing' }),
+            this.options.statusWaitMs ?? 10_000,
+          );
+        },
+      });
+      void this.asStatus(work).then((result) => {
+        clearTimeout(timer);
+        if (!controller.signal.aborted && timer && result.state === 'failed')
+          this.failedInstall = { status: result, until: now() + 60_000 };
+        if (this.automatic?.controller === controller) this.automatic = undefined;
+        void lease?.dispose().catch(() => {});
+        resolve(controller.signal.aborted ? { state: 'installing' } : result);
+      });
+    });
+    this.automatic = { controller, status };
+    return waitFor(status, signal);
+  }
+  private async asStatus(work: Promise<HighwaterServer>): Promise<HostStatus> {
     try {
-      return { state: 'ready', version: (await this.get(binaryPath, signal)).version };
+      return { state: 'ready', version: (await work).version };
     } catch (error) {
-      if (signal?.aborted) throw error;
       return error instanceof ProcessUnavailable
         ? error.state
         : { state: 'failed', message: error instanceof Error ? error.message : String(error) };
@@ -127,7 +176,10 @@ export class HighwaterProcess {
     if (await directory(codex)) others.push('--codex-home', codex);
     return { pi: piRoot, others };
   }
-  private async ensure(override: string | null): Promise<HighwaterServer> {
+  private async ensure(
+    override: string | null,
+    install?: { signal: AbortSignal; started(): void },
+  ): Promise<HighwaterServer> {
     if (this.closed)
       throw new HostFailure(503, 'processStopped', 'The Highwater host has been disposed.');
     const choice = override;
@@ -161,7 +213,9 @@ export class HighwaterProcess {
           return installed;
         }
       }
-      const binary = override ?? (await this.provisioner.get(this.lifetime.signal));
+      const binary =
+        override ??
+        (await this.provisioner.get(install?.signal ?? this.lifetime.signal, install?.started));
       const found = await this.probe(binary);
       if (override && semver.lt(found, '0.9.0'))
         throw new Error(
@@ -322,6 +376,7 @@ export class HighwaterProcess {
           child,
           key,
         };
+        this.failedInstall = undefined;
         this.running = running;
         resolve(running);
       });

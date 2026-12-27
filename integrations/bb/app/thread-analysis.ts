@@ -24,7 +24,7 @@ export interface ThreadSnapshot {
   summaryState: ThreadState | null;
   summaryLoading: boolean;
 }
-type Loader<T> = (signal: AbortSignal, etag: string | null) => Promise<T>;
+type Loader<T> = (signal: AbortSignal, etag: string | null, retry?: boolean) => Promise<T>;
 type Outcome<T> = { result: T } | { state: ThreadState };
 const initialSnapshot = (): ThreadSnapshot => ({
   cycle: 0,
@@ -58,9 +58,11 @@ const TEMPORARY = new Set([
 ]);
 const temporary = (state: ThreadState) =>
   state.state === 'sessionNotFound' || (state.state === 'error' && TEMPORARY.has(state.code));
-/** A failed refresh leaves earlier figures in place; any other state means they no longer apply. */
-const failed = (state: ThreadState) =>
-  state.state === 'error' || state.state === 'startFailed' || state.state === 'binaryMissing';
+const keepFigures = (state: ThreadState) =>
+  state.state === 'error' ||
+  state.state === 'startFailed' ||
+  state.state === 'binaryMissing' ||
+  state.state === 'installing';
 function sessionOf(outcome: Outcome<object> | undefined): string | undefined {
   if (!outcome) return;
   const named: object = 'state' in outcome ? outcome.state : outcome.result;
@@ -87,6 +89,7 @@ export class ThreadAnalysis {
   private readonly scheduler: RefreshScheduler;
   private readonly requests: Partial<Record<Interest, AbortController>> = {};
   private readonly epochs = { analysis: 0, summary: 0 };
+  private retryInstall = false;
   private owners = 0;
   private disposed = false;
   private epoch = 0;
@@ -122,7 +125,7 @@ export class ThreadAnalysis {
       if (signal.aborted || epoch !== this.epoch) return {};
       const patch: Partial<ThreadSnapshot> = {};
       const resolution = [a, s].find(
-        (outcome) => outcome && 'state' in outcome && !failed(outcome.state),
+        (outcome) => outcome && 'state' in outcome && !keepFigures(outcome.state),
       );
       const sessions = new Set([a, s].map(sessionOf).filter((id) => id !== undefined));
       let retry = [a, s].some(
@@ -221,7 +224,11 @@ export class ThreadAnalysis {
         }
       }
       this.update({ ...patch, loading: false, summaryLoading: false });
-      return { retry };
+      return {
+        retry,
+        installing:
+          patch.state?.state === 'installing' || patch.summaryState?.state === 'installing',
+      };
     });
   }
   private count(interest: Interest): number {
@@ -238,7 +245,9 @@ export class ThreadAnalysis {
     const signal = AbortSignal.any([batch, request.signal]);
     this.requests[interest] = request;
     try {
-      const result = await load(signal, etag);
+      const retry = interest === 'analysis' && this.retryInstall;
+      if (retry) this.retryInstall = false;
+      const result = await load(signal, etag, retry);
       if (signal.aborted || epoch !== this.epochs[interest]) return;
       if ('state' in result && result.state !== 'ok' && result.state !== 'notModified')
         return { state: result };
@@ -283,6 +292,10 @@ export class ThreadAnalysis {
       }
     };
   };
+  retry(): void {
+    this.retryInstall = this.snapshot.state?.state === 'startFailed';
+    this.scheduler.request({ retry: true });
+  }
   request = (options: { idle?: boolean; retry?: boolean } = {}): void =>
     this.scheduler.request(options);
   private update(patch: Partial<ThreadSnapshot>): void {
@@ -314,7 +327,7 @@ export class ThreadAnalysis {
         };
         this.observers.add(changed);
         signal.addEventListener('abort', abort, { once: true });
-        if (!this.snapshot.loading) this.request({ retry: true });
+        if (!this.snapshot.loading) this.retry();
       });
     }
     signal.throwIfAborted();
@@ -334,7 +347,7 @@ export function getThreadAnalysis(pluginId: string, threadId: string): ThreadAna
   let thread = threads.get(key);
   if (!thread) {
     thread = new ThreadAnalysis(
-      (signal, etag) => fetchThreadAnalysis(pluginId, threadId, signal, etag),
+      (signal, etag, retry) => fetchThreadAnalysis(pluginId, threadId, signal, etag, fetch, retry),
       () => threads.delete(key),
       (signal, etag) => fetchThreadSummary(pluginId, threadId, signal, etag),
     );

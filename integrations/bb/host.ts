@@ -112,7 +112,9 @@ export function createHighwaterEntry(options: HostOptions = {}) {
     contract: hostContract,
     handlers: {
       status: (input, context) =>
-        getSource(context).process.status(input.binaryPath, context.signal),
+        getSource(context).process.status(input.binaryPath, context.signal, input.retry, () =>
+          context.experimental_retainWorker(),
+        ),
       findSession: (input, context) =>
         boundary(context, async () => {
           const find = async ({ process, catalogue }: SourceRuntime) => {

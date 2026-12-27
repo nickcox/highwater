@@ -13,7 +13,11 @@ import {
 export class ThreadStateError extends Error {
   constructor(readonly detail: ThreadState) {
     super(
-      detail.state === 'error' || detail.state === 'startFailed' ? detail.message : detail.state,
+      'message' in detail
+        ? detail.message
+        : detail.state === 'installing'
+          ? 'Downloading Highwater…'
+          : detail.state,
     );
   }
 }
@@ -112,6 +116,7 @@ export async function fetchThreadAnalysis(
   signal: AbortSignal,
   etag: string | null,
   fetcher: typeof fetch = fetch,
+  retry = false,
 ): Promise<ThreadAnalysisResult> {
   threadIdSchema.parse(threadId);
   const response = await fetcher(
@@ -120,7 +125,10 @@ export async function fetchThreadAnalysis(
       signal,
       credentials: 'same-origin',
       cache: 'no-store',
-      headers: etag ? { 'If-None-Match': etag } : {},
+      headers: {
+        ...(etag ? { 'If-None-Match': etag } : {}),
+        ...(retry ? { 'X-Highwater-Retry': '1' } : {}),
+      },
     },
   );
   const nextEtag = response.headers.get('etag');

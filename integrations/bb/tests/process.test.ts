@@ -1,7 +1,7 @@
 import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { readBody, request, type HostFailure } from '../host/http';
+import { readBody, request, waitFor, type HostFailure } from '../host/http';
 import { HighwaterProcess } from '../host/process';
 import { pinnedRelease } from '../host/provision';
 import { binaries, claudeFixtures, tempDirectory, writePi, expectedVersion } from './helpers';
@@ -108,7 +108,78 @@ it('reports a process killed during a request as a temporary failure', async () 
   for (const code of codes) expect(['connectionFailed', 'processStopped']).toContain(code);
 }, 60_000);
 
+it('handles a late rejection when the caller has already cancelled', async () => {
+  const work = Promise.reject(new Error('late failure'));
+  await expect(waitFor(work, AbortSignal.abort())).rejects.toMatchObject({ name: 'AbortError' });
+});
+
 describe('process states', () => {
+  it('shares a failed download across cancellation, polling and concurrent callers until Retry', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {}));
+    const { value } = await setup({
+      env: { PATH: '' },
+      statusWaitMs: 20,
+      provisioning: { fetcher, timeoutMs: 250 },
+    });
+    const caller = new AbortController();
+    const first = value.status(null, caller.signal);
+    const waiting = Array.from({ length: 5 }, () => value.status(null));
+    caller.abort();
+    await expect(first).rejects.toThrow();
+    expect(await Promise.all(waiting)).toEqual(Array(5).fill({ state: 'installing' }));
+    expect(await value.status(null)).toEqual({ state: 'installing' });
+    await vi.waitFor(async () =>
+      expect(await value.status(null)).toMatchObject({
+        state: 'failed',
+        message: expect.stringMatching(/timed out.*Retry/),
+      }),
+    );
+    expect((await value.status(null)).state).toBe('failed');
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    expect((await value.status(null, undefined, true)).state).toBe('installing');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('allows the next request to download again after the failure wait ends', async () => {
+    let now = 0;
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValue(new Error('offline'));
+    const { value } = await setup({ now: () => now, env: { PATH: '' }, provisioning: { fetcher } });
+    const failed = await value.status(null);
+    expect(failed).toMatchObject({ state: 'failed', message: expect.stringContaining('offline') });
+    now = 59_999;
+    expect(await value.status(null)).toEqual(failed);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    now++;
+    await value.status(null);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('cancels a stalled automatic download when an explicit path is selected', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(() => new Promise(() => {}));
+    const { value } = await setup({
+      env: { PATH: '' },
+      provisioning: { fetcher, timeoutMs: 1500 },
+    });
+    const first = value.status(null);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalled());
+    const changed = value.status(binaries[0]);
+    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect((await changed).state).toBe('ready');
+    expect(await first).toEqual({ state: 'installing' });
+  });
+  it('clears a stored download failure when another request starts the server', async () => {
+    const env = { PATH: '' };
+    const { value } = await setup({
+      env,
+      provisioning: {
+        fetcher: async () => {
+          throw new Error('offline');
+        },
+      },
+    });
+    expect((await value.status(null)).state).toBe('failed');
+    env.PATH = join(binaries[0], '..');
+    await value.get(null);
+    expect((await value.status(null)).state).toBe('ready');
+  });
   it.each([
     ['matching', expectedVersion],
     ['newer', '0.0.1'],

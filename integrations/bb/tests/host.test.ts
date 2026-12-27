@@ -45,6 +45,35 @@ async function setup(binary: string, options: AnalysisOptions = {}) {
   return { harness, binaryPath: binary };
 }
 
+it('retains the worker between installation polls and releases it after failure', async () => {
+  const home = await tempDirectory();
+  directories.push(home);
+  let fail!: (reason: Error) => void;
+  const fetcher = vi.fn<typeof fetch>(
+    () =>
+      new Promise((_resolve, reject) => {
+        fail = reject;
+      }),
+  );
+  const entry = createHighwaterEntry({
+    process: { home, env: { PATH: '' }, statusWaitMs: 10, provisioning: { fetcher } },
+  });
+  const harness = experimental_createHostEntryHarness(entry, {
+    experimental_paths: { dataDir: join(home, 'data'), tempDir: join(home, 'tmp') },
+  });
+  harnesses.push(harness);
+  const status = () => harness.experimental_call('status', { binaryPath: null });
+  expect(await status()).toEqual({ state: 'installing' });
+  expect(harness.experimental_getRetainedWorkerLeaseCount()).toBe(1);
+  fail(new Error('offline'));
+  await vi.waitFor(() => expect(harness.experimental_getRetainedWorkerLeaseCount()).toBe(0));
+  expect(await status()).toMatchObject({
+    state: 'failed',
+    message: expect.stringContaining('offline'),
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
 it('shares startup, catalogue validation and analysis across row/tab callers, with independent ETags', async () => {
   const fetcher = vi
     .fn<typeof fetch>()

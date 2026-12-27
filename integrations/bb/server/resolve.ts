@@ -28,6 +28,7 @@ export async function resolveThread(
   binaryPath: string | null,
   signal: AbortSignal,
   identified?: (providerThreadId: string) => void,
+  retry = false,
 ): Promise<ResolvedSession | ThreadState> {
   signal.throwIfAborted();
   const thread = await sdk.threads.get({ threadId, signal }).catch((error: unknown) => {
@@ -86,8 +87,13 @@ export async function resolveThread(
     });
   if (!environment?.hostId) return { state: 'noEnvironment' };
   const options = { hostId: environment.hostId, signal };
-  const status = await host.call('status', { binaryPath }, { ...options, timeoutMs: 60_000 });
+  const status = await host.call('status', retry ? { binaryPath, retry } : { binaryPath }, {
+    ...options,
+    timeoutMs: 60_000,
+  });
   switch (status.state) {
+    case 'installing':
+      return status;
     case 'missing':
       return { state: 'binaryMissing' };
     case 'failed':

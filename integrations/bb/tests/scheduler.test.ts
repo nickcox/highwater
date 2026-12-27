@@ -24,6 +24,29 @@ function setup(cycle: (signal: AbortSignal) => Promise<RefreshResult> = async ()
 }
 
 describe('shared refresh scheduling', () => {
+  it('polls during installation without extending refresh delays or using retries', async () => {
+    const first = deferred<RefreshResult>();
+    let calls = 0;
+    const { starts } = setup(() =>
+      ++calls === 1
+        ? first.promise
+        : Promise.resolve(calls <= 5 ? { installing: true } : { retry: true }),
+    );
+    await vi.advanceTimersByTimeAsync(12_000);
+    first.resolve({ installing: true });
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(starts).toEqual([0, 15000, 18000, 21000, 24000, 27000, 29000, 31000, 33000]);
+  });
+  it('honours Retry or a newly opened view after a slow request', async () => {
+    const first = deferred<RefreshResult>();
+    const { scheduler, starts } = setup(() => first.promise);
+    await vi.advanceTimersByTimeAsync(300_000);
+    first.resolve({});
+    await vi.advanceTimersByTimeAsync(1000);
+    scheduler.request({ retry: true });
+    await vi.advanceTimersByTimeAsync(1);
+    expect(starts).toEqual([0, 301000]);
+  });
   it('coalesces signals, enforces two seconds between starts and does not poll', async () => {
     const { scheduler, starts } = setup();
     await vi.advanceTimersByTimeAsync(0);

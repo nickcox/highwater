@@ -137,6 +137,11 @@ describe('thread resolution states', () => {
       { state: 'noSession' },
     ],
     [
+      'installing',
+      ({ driver }) => driver.mockImplementation(async () => ({ state: 'installing' })),
+      { state: 'installing' },
+    ],
+    [
       'binaryMissing',
       ({ driver }) => driver.mockImplementation(async () => ({ state: 'missing' })),
       { state: 'binaryMissing' },
@@ -162,7 +167,9 @@ describe('thread resolution states', () => {
     const host = setup();
     configure(host);
     // Once the session is identified, a failure names it so the app can tell whose figures to keep.
-    const names = ['binaryMissing', 'startFailed'].includes((expected as ThreadState).state);
+    const names = ['installing', 'binaryMissing', 'startFailed'].includes(
+      (expected as ThreadState).state,
+    );
     expect(await host.rpc()).toEqual(names ? { ...expected, session: 'native-session' } : expected);
     const response = await host.http();
     if (names) expect(response.headers.get('x-highwater-session')).toBe('native-session');

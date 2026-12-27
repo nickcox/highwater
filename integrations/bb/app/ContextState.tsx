@@ -21,6 +21,11 @@ export function stateMessage(state: ThreadState): { title: string; detail: strin
         detail:
           'The context view appears after the first model call. After clearing context, send a new prompt to start a session.',
       };
+    case 'installing':
+      return {
+        title: 'Downloading Highwater…',
+        detail: 'The first download can take several minutes.',
+      };
     case 'binaryMissing':
       return {
         title: 'Highwater binary not found',
@@ -62,9 +67,11 @@ export function ContextState({
       <h2 className="font-medium">{message.title}</h2>
       <p className="break-words text-muted-foreground">{message.detail}</p>
       <div className="flex flex-wrap items-center gap-3">
-        <Button variant="outline" size="sm" disabled={loading} onClick={retry}>
-          {loading ? 'Updating…' : 'Retry'}
-        </Button>
+        {state.state !== 'installing' && (
+          <Button variant="outline" size="sm" disabled={loading} onClick={retry}>
+            {loading ? 'Updating…' : 'Retry'}
+          </Button>
+        )}
         {state.state === 'binaryMissing' && (
           <a
             className="text-primary underline"

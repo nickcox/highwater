@@ -73,15 +73,35 @@ describe('summary and analysis interests', () => {
     expect(load.mock.calls[1][1]).toBe('"v1"');
     expect(loadSummary.mock.calls[1][1]).toBe('"v1"');
   });
+  it('keeps figures during installation and continues polling with just the row', async () => {
+    const { thread, load, loadSummary } = setup();
+    const close = thread.subscribe(() => {});
+    cleanups.push(thread.subscribe(() => {}, 'summary'));
+    await vi.advanceTimersByTimeAsync(0);
+    const { analysis, summary } = thread.getSnapshot();
+    load.mockRejectedValueOnce(new ThreadStateError({ state: 'installing' }));
+    loadSummary.mockResolvedValue({ state: 'installing' });
+    thread.request();
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(thread.getSnapshot()).toMatchObject({ analysis, summary });
+    await expect(thread.read(new AbortController().signal, null, 1)).rejects.toThrow(
+      'Downloading Highwater',
+    );
+    close();
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(loadSummary).toHaveBeenCalledTimes(4);
+    expect(thread.getSnapshot().summary).toEqual(summary);
+  });
   it('queues tab work when it opens during a row-only cycle', async () => {
     const pending = deferred<ThreadSummaryResult>();
     const { thread, load, loadSummary } = setup();
     loadSummary.mockImplementationOnce(() => pending.promise);
     cleanups.push(thread.subscribe(() => {}, 'summary'));
-    await vi.advanceTimersByTimeAsync(0);
-    cleanups.push(thread.subscribe(() => {}));
-    pending.resolve(summary());
     await vi.advanceTimersByTimeAsync(2000);
+    cleanups.push(thread.subscribe(() => {}));
+    await vi.advanceTimersByTimeAsync(6000);
+    pending.resolve(summary());
+    await vi.advanceTimersByTimeAsync(1);
     expect(load).toHaveBeenCalledTimes(1);
     expect(loadSummary).toHaveBeenCalledTimes(2);
   });
