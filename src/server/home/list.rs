@@ -342,7 +342,8 @@ pub(super) fn page(
             "children": branch.children,
             "matches": branch.count,
             "metadata": {
-                "title": s.display_name, "project": e.session.project, "agent": s.harness,
+                "title": s.display_name, "firstPrompt": s.first_prompt,
+                "project": e.session.project, "agent": s.harness,
                 "started": s.started_at, "changed": s.modified_at, "size": s.byte_size,
                 "durationMs": e.duration(),
             },

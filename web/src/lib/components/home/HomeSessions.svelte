@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick, untrack } from 'svelte';
-  import { firstPrompts, promptLine, type Listing, type Prompts } from '../../state/home-prompts';
+  import { withoutHeadingMarker } from '../../session-browser';
   import { sessionPageSize, type Home } from '../../state/home.svelte';
   import { errors, type SessionRow, type Sort, type Sessions } from '../../api/statistics';
   import { formatSessionTime } from '../../session-label';
@@ -9,8 +9,7 @@
   import { formatCostSubtotal } from '../../cost-assessment';
   import { dates as formatDates } from './dates';
 
-  let { home, listing, open }: { home: Home; listing: Listing; open: (id: string) => void } =
-    $props();
+  let { home, open }: { home: Home; open: (id: string) => void } = $props();
   let section: HTMLElement;
   let search: HTMLInputElement;
   export function focusSearch() {
@@ -27,21 +26,18 @@
     restore = '';
     paging = undefined;
   }
-  let prompts = $state.raw<Prompts>();
+  function promptLine(prompt: string | null, title: string) {
+    const words = (text: string) => text.trim().replace(/\s+/g, ' ');
+    const text = withoutHeadingMarker(prompt ?? '');
+    if (words(text) && words(text) !== words(title)) return text;
+  }
   $effect.pre(() => {
-    const status = home.status;
-    const list = listing;
-    untrack(() => {
-      const next = firstPrompts(prompts, status, list);
-      if (next === prompts) return;
-      keepPlace();
-      prompts = next;
-    });
+    if (home.sessions) untrack(keepPlace);
   });
   const lineHeight = (row: Element) => {
     const line = row.querySelector<HTMLElement>('.first-prompt');
     // With the margin above it.
-    return line ? line.offsetHeight + 2 : 0;
+    return line ? line.getBoundingClientRect().height + 2 : 0;
   };
   // A prompt line added above the row in use would move that row, so scroll by the lines' height.
   // A restored scroll position that has yet to be applied takes care of itself.
@@ -208,12 +204,12 @@
     {@const calls = d ? formatInteger(d.calls) : '–'}
     {@const peak = d ? formatMetric(d.peakInput) : '–'}
     {@const title = row.metadata.title || 'Untitled session'}
-    {@const prompt = promptLine(prompts?.byId.get(row.id), title)}
+    {@const prompt = promptLine(row.metadata.firstPrompt, title)}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
     <tr
       class="entry"
       data-session={row.id}
-      title={prompt?.full}
+      title={prompt ? row.metadata.firstPrompt : undefined}
       onclick={(e) => {
         if (!(e.target instanceof Element && e.target.closest('button'))) open(row.id);
       }}
@@ -231,7 +227,7 @@
         <button class="title" data-session-control={`title:${row.id}`} onclick={() => open(row.id)}>
           {title}
         </button>
-        {#if prompt}<small class="first-prompt">{prompt.text}</small>{/if}
+        {#if prompt}<small class="first-prompt">{prompt}</small>{/if}
         <small>
           {row.metadata.project ?? 'No project'} · {agentName(
             row.metadata.agent,

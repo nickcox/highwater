@@ -190,6 +190,7 @@ fn prompt_only_and_child_only_matches() {
         .find(|s| s.file_name == "parent.jsonl")
         .unwrap();
     parent.working_directory = Some("/demo/Atlas".into());
+    parent.first_prompt = None;
     let id = parent.id.clone();
     let child = sessions
         .iter_mut()
@@ -210,12 +211,15 @@ fn prompt_only_and_child_only_matches() {
     assert_eq!(tree["sessions"]["matches"], 1);
     let row = &tree["sessions"]["items"][0];
     assert_eq!(row["id"], id);
+    assert_eq!(row["metadata"].get("firstPrompt"), Some(&Value::Null));
     assert_eq!(row["matched"], false);
     assert!(row["direct"].is_null());
     near(&row["combined"]["bounds"][0], 0.6);
     req["list"]["parent"] = json!(id);
     let expanded = c.query(req.clone());
-    assert_eq!(expanded["sessions"]["items"][0]["direct"], row["combined"]);
+    let child = &expanded["sessions"]["items"][0];
+    assert_eq!(child["metadata"]["firstPrompt"], "needle");
+    assert_eq!(child["direct"], row["combined"]);
     for key in ["figures", "chart", "groups", "undated"] {
         assert_eq!(expanded[key], tree[key]);
     }

@@ -20,8 +20,6 @@ export interface SessionControllerSnapshot {
   sessions: SessionListItem[];
   promptRevision: string;
   serverGeneration: string;
-  /** The catalogue revision `sessions` belongs to. */
-  catalogRevision: string;
   figures?: FiguresProgress;
   selectedSessionId: string | null;
   indexed: IndexedAnalysis | null;
@@ -79,7 +77,6 @@ const INITIAL_SNAPSHOT: SessionControllerSnapshot = {
   sessions: [],
   promptRevision: '',
   serverGeneration: '',
-  catalogRevision: '',
   selectedSessionId: null,
   indexed: null,
   loading: true,
@@ -262,7 +259,6 @@ export function createSessionController(
           figures: result.figures,
           promptRevision: result.promptRevision ?? '',
           serverGeneration: result.generation,
-          catalogRevision: String(result.revision),
         });
         listInitialized = true;
       }
@@ -273,9 +269,7 @@ export function createSessionController(
       listEtag = result.etag;
       appliedRevision = result.revision;
       latestObservedRevision = maxRevision(latestObservedRevision, result.revision);
-      // A list that was not modified still belongs to the newer revision.
       update({
-        catalogRevision: String(result.revision),
         sessionListError: '',
         catalogueWarning: '',
       });

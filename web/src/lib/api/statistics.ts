@@ -147,6 +147,7 @@ export interface SessionRow {
   directModelCount: number;
   metadata: {
     title: string;
+    firstPrompt: string | null;
     project: string | null;
     agent: string;
     started: string | null;

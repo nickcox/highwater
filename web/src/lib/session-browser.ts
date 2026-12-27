@@ -89,7 +89,7 @@ export function harnessOf(s: Session): NonNullable<Session['harness']> {
     'pi'
   );
 }
-function withoutHeadingMarker(text: string): string {
+export function withoutHeadingMarker(text: string): string {
   return text.replace(/^\s*#{1,6}[ \t]+/, '');
 }
 

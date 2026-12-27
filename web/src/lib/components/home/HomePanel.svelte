@@ -2,14 +2,13 @@
   import { tick, untrack, type Snippet } from 'svelte';
   import type SessionBrowser from '../SessionBrowser.svelte';
   import type { Home } from '../../state/home.svelte';
-  import type { Listing } from '../../state/home-prompts';
   import { errors } from '../../api/statistics';
   import HomeControls from './HomeControls.svelte';
   import HomeChart from './HomeChart.svelte';
   import HomeSessions from './HomeSessions.svelte';
   let {
     home,
-    listing,
+    hasSessions,
     open,
     catalogue,
     browser,
@@ -17,7 +16,7 @@
     catalogue: Snippet;
     browser?: SessionBrowser;
     home: Home;
-    listing: Listing;
+    hasSessions: boolean;
     open: (id: string) => void;
   } = $props();
   let panel: HTMLElement;
@@ -85,7 +84,7 @@
   }
   $effect(() => {
     const scroll = home.pendingScroll;
-    if (!scroll || (useCatalogue ? !listing.sessions.length : !home.sessions)) return;
+    if (!scroll || (useCatalogue ? !hasSessions : !home.sessions)) return;
     const { expanded } = home.current;
     const settled = useCatalogue || home.listSettled;
     const waiting = expanded.some((id) => {
@@ -136,7 +135,7 @@
     <HomeControls {home} />
     <HomeChart {home} />
   {/if}
-  {#if useCatalogue && listing.sessions.length}
+  {#if useCatalogue && hasSessions}
     <div class="catalogue-title">
       <h2>All sessions · all dates</h2>
       {#if ready || (home.busy && showButton)}<button
@@ -149,7 +148,7 @@
     </div>
     <div class="catalogue">{@render catalogue()}</div>
   {:else if useCatalogue === false}
-    <HomeSessions bind:this={sessions} {home} {listing} {open} />
+    <HomeSessions bind:this={sessions} {home} {open} />
   {/if}
 </section>
 

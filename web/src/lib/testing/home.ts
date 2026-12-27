@@ -42,6 +42,7 @@ export function row(id: string, title: string): SessionRow {
     children: 0,
     metadata: {
       title,
+      firstPrompt: null,
       project: 'Atlas',
       agent: 'pi',
       started: null,

@@ -222,13 +222,14 @@ fn request(id: &str, etag: Option<&str>) -> Request<Body> {
     builder.body(Body::empty()).expect("request")
 }
 
+async fn response_json(app: &axum::Router, request: Request<Body>) -> Value {
+    let response = app.clone().oneshot(request).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap()
+}
+
 #[tokio::test]
 async fn catalogue_cost_matches_analysis_header_for_both_opencode_layouts() {
-    async fn get(app: &axum::Router, request: Request<Body>) -> Value {
-        let response = app.clone().oneshot(request).await.unwrap();
-        assert_eq!(response.status(), StatusCode::OK);
-        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap()
-    }
     for modern in [false, true] {
         let fixture = DatabaseFixture::new();
         if modern {
@@ -247,7 +248,7 @@ async fn catalogue_cost_matches_analysis_header_for_both_opencode_layouts() {
         let live = state.live_state.clone();
         let app = router(state);
         let listing = || Request::get("/api/sessions").body(Body::empty()).unwrap();
-        assert!(get(&app, listing()).await["sessions"][0]
+        assert!(response_json(&app, listing()).await["sessions"][0]
             .get("total")
             .is_none());
         let worker = tokio::spawn(totals::run(
@@ -266,11 +267,11 @@ async fn catalogue_cost_matches_analysis_header_for_both_opencode_layouts() {
             .await
             .unwrap()
             .unwrap();
-        let analysis = get(&app, request(&id, None)).await;
+        let analysis = response_json(&app, request(&id, None)).await;
         let mut header = analysis["session"]["costSummary"].clone();
         header.as_object_mut().unwrap().remove("priceData").unwrap();
         assert_eq!(
-            get(&app, listing()).await["sessions"][0]["total"],
+            response_json(&app, listing()).await["sessions"][0]["total"],
             json!({"kind": "estimate", "summary": header})
         );
         shutdown.send_replace(true);
@@ -475,21 +476,15 @@ async fn background_prompts_survive_commits_and_fill_new_sessions() {
         live,
         stop,
     ));
-    let response = app
-        .oneshot(
-            Request::get("/api/sessions")
-                .body(Body::empty())
-                .expect("request"),
-        )
-        .await
-        .expect("first HTTP response");
-    assert_eq!(response.status(), StatusCode::OK);
-    let body: Value = serde_json::from_slice(
-        &to_bytes(response.into_body(), usize::MAX)
-            .await
-            .expect("body"),
-    )
-    .expect("catalogue JSON");
+    let status = || {
+        Request::post("/api/statistics")
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"statusOnly":true}"#))
+            .unwrap()
+    };
+    let before = response_json(&app, status()).await;
+    let listing = Request::get("/api/sessions").body(Body::empty()).unwrap();
+    let body = response_json(&app, listing).await;
     assert!(body["sessions"][0].get("firstPrompt").is_none());
 
     async fn published(updates: &mut watch::Receiver<LiveState>) -> u64 {
@@ -501,6 +496,8 @@ async fn background_prompts_survive_commits_and_fill_new_sessions() {
     }
 
     assert_eq!(published(&mut updates).await, 1);
+    let after = response_json(&app, status()).await;
+    assert_ne!(before["listRevision"], after["listRevision"]);
     let filled = catalog.snapshot().expect("filled catalogue");
     assert_eq!(
         filled.sessions[0].first_prompt.as_deref(),

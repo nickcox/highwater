@@ -529,11 +529,7 @@
       <section class="state"><EmptyCatalogue /></section>
     {:else if home}{#key home}<HomePanel
           {home}
-          listing={{
-            generation: $sessionController.serverGeneration,
-            catalogRevision: $sessionController.catalogRevision,
-            sessions: $sessionController.sessions,
-          }}
+          hasSessions={!!$sessionController.sessions.length}
           open={selectSession}
           {browser}
         >

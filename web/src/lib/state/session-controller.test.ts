@@ -334,35 +334,6 @@ describe('session controller', () => {
     },
   );
 
-  it('dates the list by the latest revision, including one that did not modify it', async () => {
-    let requests = 0;
-    const h = harness({
-      fetchSessions: vi.fn(async (): Promise<SessionListResult> => {
-        requests += 1;
-        return requests === 1
-          ? sessionList(3n)
-          : {
-              status: 'notModified',
-              etag: '"catalog-3"',
-              generation: generationA,
-              revision: 4n,
-              availability: 'active',
-            };
-      }),
-    });
-    const controller = createSessionController({
-      dependencies: h.dependencies,
-      catalogueOnly: true,
-    });
-    controller.start();
-    await waitFor(() => !get(controller).loading);
-    expect(get(controller).catalogRevision).toBe('3');
-    h.events()!.onCatalogue({ generation: generationA, revision: 4n });
-    await waitFor(() => get(controller).catalogRevision === '4');
-    expect(get(controller).sessions).toHaveLength(1);
-    controller.dispose();
-  });
-
   it('does not reconcile unchanged cached analysis on a 304', async () => {
     let requests = 0;
     const h = harness({
