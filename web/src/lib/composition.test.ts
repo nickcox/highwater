@@ -99,6 +99,23 @@ function scopedCumulativeAnalysis() {
 }
 
 describe('call-specific Composition projection and treemap', () => {
+  it.each([projectCallComposition, projectCumulativeComposition])(
+    'keeps explanation titles unique for List projection %#',
+    (project) => {
+      const analysis = testAnalysis();
+      analysis.contextItems[0].tokenEstimates[0].noteCodes = [
+        'newOne',
+        'newTwo',
+        'heuristicTokenizer',
+      ];
+      const projection = project(indexTestAnalysis(analysis), 2)!;
+      const titles = projection.items
+        .find((item) => item.id === 'a')!
+        .explanations.map((e) => e.title);
+      expect(titles.filter((title) => title === 'Additional estimate limitation')).toHaveLength(1);
+      expect(new Set(titles).size).toBe(titles.length);
+    },
+  );
   it('keeps unavailable call estimates unknown rather than reporting a zero total', () => {
     const indexed = indexTestAnalysis(sessionScenario('unavailableGeometry'));
     const callIndex = indexed.analysis.modelCalls[0].index;

@@ -139,13 +139,17 @@ function safeTokens(tokens: number | null | undefined): number | null {
   return typeof tokens === 'number' && Number.isSafeInteger(tokens) && tokens >= 0 ? tokens : null;
 }
 
-function explanationFor(code: string): CompositionExplanation {
-  return (
-    describeTokenDiagnostic(code) ?? {
+function estimateExplanations(codes: string[]): CompositionExplanation[] {
+  // List keys on the displayed title. Several codes can share one explanation.
+  const byTitle = new Map<string, CompositionExplanation>();
+  for (const code of codes) {
+    const explanation = describeTokenDiagnostic(code) ?? {
       title: 'Additional estimate limitation',
       impact: 'Select this item to inspect additional diagnostics.',
-    }
-  );
+    };
+    byTitle.set(explanation.title, explanation);
+  }
+  return [...byTitle.values()];
 }
 
 function compareText(left: string, right: string): number {
@@ -331,7 +335,7 @@ export function projectCallComposition(
         ageAtCall: ageAtPosition(firstPosition, callPosition),
         estimateMethods,
         estimateCoverage,
-        explanations: (estimate?.noteCodes ?? []).map(explanationFor),
+        explanations: estimateExplanations(estimate?.noteCodes ?? []),
         knownContributionCount: known,
         missingContributionCount: missing,
         partialEstimateContributionCount: partial,
@@ -479,7 +483,7 @@ export function projectCumulativeComposition(
         ageAtCall: ageAtPosition(accumulator.firstPresencePosition, endpointPosition),
         estimateMethods: [...accumulator.methods].sort(),
         estimateCoverage,
-        explanations: [...accumulator.explanationCodes].sort().map(explanationFor),
+        explanations: estimateExplanations([...accumulator.explanationCodes].sort()),
         knownContributionCount: accumulator.knownContributionCount,
         missingContributionCount: accumulator.missingContributionCount,
         partialEstimateContributionCount: accumulator.partialEstimateContributionCount,

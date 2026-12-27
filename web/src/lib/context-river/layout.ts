@@ -477,7 +477,7 @@ export function layoutContextRiver(
   ): LineageConnectorLayout => {
     const targetX = boundaryX(targetBeforeModelCall);
     return {
-      key: `${compaction.id}:${fromItemId}:${toItemId}`,
+      key: JSON.stringify([compaction.id, kind, fromItemId, toItemId]),
       fromItemId,
       toItemId,
       compactionId: compaction.id,

@@ -16,6 +16,20 @@ const options = {
 };
 
 describe('layoutContextRiver', () => {
+  it('keeps connector keys distinct when IDs contain colons', () => {
+    const analysis = testAnalysis();
+    analysis.contextItems.push({ ...analysis.contextItems[0], id: 'a:a' });
+    for (const call of analysis.modelCalls)
+      for (const ids of [call.contextItemIds, call.addedItemIds, call.droppedItemIds])
+        if (ids.includes('a')) ids.push('a:a');
+    const first = analysis.compactions[0];
+    analysis.compactions.push({ ...first, id: `${first.id}:a`, retainedItemIds: [] });
+    first.sourceItemIds = ['a:a'];
+    analysis.lineage.push({ ...analysis.lineage[0], from: 'a:a' });
+    const { lineageConnectors } = layoutContextRiver(indexTestAnalysis(analysis), options);
+    expect(lineageConnectors.filter((c) => c.kind === 'removed')).toHaveLength(2);
+    expect(new Set(lineageConnectors.map((c) => c.key)).size).toBe(lineageConnectors.length);
+  });
   it('builds deterministic, non-overlapping stacks and separate gap segments', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const first = layoutContextRiver(indexed, options);
