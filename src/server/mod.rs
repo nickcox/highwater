@@ -466,6 +466,33 @@ fn start_watcher_or_degraded(
     }
 }
 
+fn update_folder_watches(
+    folders: &mut Vec<(PathBuf, Option<watcher::WatcherHandle>)>,
+    other_watches: bool,
+    hints: &mpsc::Sender<watcher::WatchHint>,
+    signals: &Arc<watcher::WatchSignals>,
+    start: WatcherStarter,
+) -> bool {
+    let mut changed = false;
+    folders.retain_mut(|(path, handle)| {
+        let exists = path.is_dir();
+        if exists == handle.is_some() {
+            return true;
+        }
+        changed = true;
+        if !exists {
+            *handle = None;
+            return true;
+        }
+        *handle = start_watcher_or_degraded(path, hints.clone(), signals, start);
+        // A failed watcher stays degraded. Do not warn again on every poll.
+        handle.is_some()
+    });
+    let watching = other_watches || folders.iter().any(|(_, handle)| handle.is_some());
+    signals.no_watchers.store(!watching, Ordering::Release);
+    changed
+}
+
 async fn run_with_watcher(
     args: ServeArgs,
     start_watcher: WatcherStarter,
@@ -483,53 +510,9 @@ async fn run_with_watcher(
     let signals = Arc::new(watcher::WatchSignals::default());
     let (hint_sender, hint_receiver) = mpsc::channel(HINT_CHANNEL_CAPACITY);
     let mut watchers = Vec::new();
-    for pi_root in &sources.pi_roots {
+    for root in sources.pi_roots.iter().chain(&sources.claude_roots) {
         if let Some(watcher) =
-            start_watcher_or_degraded(pi_root, hint_sender.clone(), &signals, start_watcher)
-        {
-            watchers.push(watcher);
-        }
-    }
-    for claude_root in &sources.claude_roots {
-        if let Some(watcher) =
-            start_watcher_or_degraded(claude_root, hint_sender.clone(), &signals, start_watcher)
-        {
-            watchers.push(watcher);
-        }
-    }
-    for user_dir in &sources.vscode_user_dirs {
-        for folder in crate::vscode_copilot::discovery::session_folders(user_dir) {
-            if !folder.is_dir() {
-                continue;
-            }
-            if let Some(watcher) =
-                start_watcher_or_degraded(&folder, hint_sender.clone(), &signals, start_watcher)
-            {
-                watchers.push(watcher);
-            }
-        }
-    }
-    // Other parts of the Codex home hold databases and logs that change constantly.
-    for codex_home in &sources.codex_homes {
-        for folder in ["sessions", "archived_sessions"].map(|name| codex_home.join(name)) {
-            if !folder.is_dir() {
-                continue;
-            }
-            if let Some(watcher) =
-                start_watcher_or_degraded(&folder, hint_sender.clone(), &signals, start_watcher)
-            {
-                watchers.push(watcher);
-            }
-        }
-    }
-    // Only the session folder is watched, for the same reason.
-    for copilot_home in &sources.copilot_homes {
-        let folder = copilot_home.join("session-state");
-        if !folder.is_dir() {
-            continue;
-        }
-        if let Some(watcher) =
-            start_watcher_or_degraded(&folder, hint_sender.clone(), &signals, start_watcher)
+            start_watcher_or_degraded(root, hint_sender.clone(), &signals, start_watcher)
         {
             watchers.push(watcher);
         }
@@ -542,6 +525,33 @@ async fn run_with_watcher(
             }
         }
     }
+    // Watch only session folders. The parent folders also contain busy logs and databases.
+    let mut folders: Vec<_> = sources
+        .vscode_user_dirs
+        .iter()
+        .flat_map(|user| crate::vscode_copilot::discovery::session_folders(user))
+        .chain(
+            sources
+                .codex_homes
+                .iter()
+                .flat_map(|home| [home.join("sessions"), home.join("archived_sessions")]),
+        )
+        .chain(
+            sources
+                .copilot_homes
+                .iter()
+                .map(|home| home.join("session-state")),
+        )
+        .map(|path| (path, None))
+        .collect();
+    let other_watches = !watchers.is_empty();
+    update_folder_watches(
+        &mut folders,
+        other_watches,
+        &hint_sender,
+        &signals,
+        start_watcher,
+    );
     let scanner = Arc::new(sources::MixedScanner::new(&sources, Arc::clone(&signals)));
     let initial_scanner = Arc::clone(&scanner);
     let sessions =
@@ -566,7 +576,7 @@ async fn run_with_watcher(
         revision: 0,
         availability: if !signals.watcher_failed.load(Ordering::Acquire)
             && !signals.sources_degraded.load(Ordering::Acquire)
-            && !watchers.is_empty()
+            && !signals.no_watchers.load(Ordering::Acquire)
         {
             LiveAvailability::Active
         } else {
@@ -628,7 +638,7 @@ async fn run_with_watcher(
     // Trace writes do not change the session listing, even on a full scan.
     let poll_opencode = !sources.databases.is_empty();
     let users = sources.vscode_user_dirs;
-    let poller = if !poll_opencode && users.is_empty() {
+    let poller = if !poll_opencode && users.is_empty() && folders.is_empty() {
         None
     } else {
         let mut stop = shutdown.subscribe();
@@ -642,8 +652,23 @@ async fn run_with_watcher(
                 tokio::select! {
                     _ = stop.changed() => break,
                     _ = interval.tick() => {
+                        let mut changed = false;
+                        if !folders.is_empty() {
+                            let hints = hint_sender.clone();
+                            let watch_signals = Arc::clone(&signals);
+                            // A recursive watcher may walk the entire folder when it starts.
+                            (folders, changed) = tokio::task::spawn_blocking(move || {
+                                let changed = update_folder_watches(
+                                    &mut folders, other_watches, &hints, &watch_signals, start_watcher,
+                                );
+                                (folders, changed)
+                            }).await.unwrap_or_else(|_| {
+                                signals.watcher_failed.store(true, Ordering::Release);
+                                (Vec::new(), true)
+                            });
+                        }
                         // OpenCode checks data_version during a scan.
-                        if poll_opencode && hint_sender.try_send(watcher::WatchHint::Filesystem).is_err() {
+                        if (changed || poll_opencode) && hint_sender.try_send(watcher::WatchHint::Filesystem).is_err() {
                             signals.overflow.store(true, Ordering::Release);
                             signals.wake.notify_one();
                         }
@@ -1014,7 +1039,9 @@ async fn scan_worker(
                                     diagnostics.watch_refreshes_unchanged.fetch_add(1, Ordering::Relaxed);
                                 }
                                 scheduler.scan_succeeded(changed);
-                                if signals.sources_degraded.load(Ordering::Acquire) {
+                                if signals.sources_degraded.load(Ordering::Acquire)
+                                    || signals.no_watchers.load(Ordering::Acquire)
+                                {
                                     scheduler.sources_failed();
                                 }
                                 let availability = if scheduler.is_degraded() {

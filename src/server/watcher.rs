@@ -20,6 +20,7 @@ pub(crate) struct WatchSignals {
     pub dropped: AtomicU64,
     pub overflow: AtomicBool,
     pub watcher_failed: AtomicBool,
+    pub no_watchers: AtomicBool,
     /// Latest aggregate source-read health, separate from permanent watch loss.
     pub sources_degraded: AtomicBool,
     pub wake: Notify,
@@ -133,7 +134,8 @@ fn relevant_event(event: &notify::Event, root: &PathBuf) -> bool {
                 || path
                     .extension()
                     .and_then(|extension| extension.to_str())
-                    .is_none_or(|extension| extension == "jsonl"))
+                    .is_none_or(|extension| extension == "jsonl")
+                || path.as_os_str().as_encoded_bytes().ends_with(b".jsonl.zst"))
     })
 }
 
@@ -396,6 +398,10 @@ mod tests {
             ),
             (
                 root.join("nested/session.jsonl"),
+                EventKind::Create(notify::event::CreateKind::Any),
+            ),
+            (
+                root.join("nested/session.jsonl.zst"),
                 EventKind::Create(notify::event::CreateKind::Any),
             ),
             (

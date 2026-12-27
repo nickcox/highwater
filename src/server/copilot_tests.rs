@@ -94,14 +94,13 @@ fn copilot_home_comes_from_the_flag_then_copilot_home_then_the_home_folder() {
         )
     };
 
-    // A Copilot folder without `session-state` (one that only holds settings) is not used.
-    fs::create_dir_all(home_folder.join(".copilot")).expect("settings only");
+    // An existing home can gain its first session after the server starts.
     assert!(configured(Vec::new(), None, None)
         .expect("no locations exist")
         .copilot_homes
         .is_empty());
     let default = home_folder.join(".copilot");
-    fs::create_dir_all(default.join("session-state")).expect("default home");
+    fs::create_dir(&default).expect("settings only");
     assert_eq!(
         configured(Vec::new(), None, None)
             .expect("~/.copilot")

@@ -317,6 +317,7 @@ fn blocking_gate() -> (Arc<BlockingGate>, GateGuard) {
 }
 
 struct ScanHarness {
+    live_state: watch::Sender<LiveState>,
     catalog: Arc<SessionCatalog>,
     shutdown: watch::Sender<bool>,
     controls: mpsc::Sender<ScanControl>,
@@ -353,6 +354,7 @@ fn scan_harness(scanner: Arc<ScanOperation>) -> ScanHarness {
         control_receiver,
     ));
     ScanHarness {
+        live_state,
         catalog,
         shutdown,
         controls,
@@ -463,6 +465,46 @@ fn filesystem_hints_set_a_bounded_debounce_window() {
     );
     scheduler.timer(start + Duration::from_millis(300));
     assert!(scheduler.try_start(start + Duration::from_millis(300), false));
+}
+
+#[test]
+fn a_session_folder_removed_between_polls_is_watched_again_when_recreated() {
+    let home = tempfile::tempdir().unwrap();
+    let path = home.path().canonicalize().unwrap().join("sessions");
+    let mut folders = vec![(path.clone(), None)];
+    let (hints, _receiver) = mpsc::channel(8);
+    let signals = Arc::new(watcher::WatchSignals::default());
+    let mut poll = || update_folder_watches(&mut folders, false, &hints, &signals, watcher::start);
+    for _ in 0..2 {
+        std::fs::create_dir(&path).unwrap();
+        assert!(poll());
+        assert!(!signals.no_watchers.load(Ordering::Acquire));
+        assert!(!poll());
+        std::fs::remove_dir(&path).unwrap();
+        assert!(poll());
+        assert!(signals.no_watchers.load(Ordering::Acquire));
+    }
+}
+
+#[tokio::test]
+async fn successful_scans_stay_degraded_until_a_watcher_starts() {
+    let harness = scan_harness(Arc::new(|_, _| Ok(Vec::new())));
+    let coordinator = ScanCoordinator {
+        controls: harness.controls.clone(),
+    };
+    harness.signals.no_watchers.store(true, Ordering::Release);
+    coordinator.ensure_fresh().await.unwrap();
+    assert_eq!(
+        harness.live_state.borrow().availability,
+        LiveAvailability::Degraded
+    );
+    harness.signals.no_watchers.store(false, Ordering::Release);
+    coordinator.ensure_fresh().await.unwrap();
+    assert_eq!(
+        harness.live_state.borrow().availability,
+        LiveAvailability::Active
+    );
+    stop_scan_harness(harness).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

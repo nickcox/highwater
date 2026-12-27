@@ -72,6 +72,11 @@ impl Server {
     }
 
     fn get(&self, path: &str, origin: Option<&str>) -> (u16, String) {
+        let (status, _, body) = self.get_with_headers(path, origin);
+        (status, body)
+    }
+
+    fn get_with_headers(&self, path: &str, origin: Option<&str>) -> (u16, String, String) {
         let mut stream = TcpStream::connect(&self.address).expect("connect to Highwater");
         stream
             .set_read_timeout(Some(Duration::from_secs(5)))
@@ -90,7 +95,11 @@ impl Server {
         stream.read_to_string(&mut response).expect("response");
         let (headers, body) = response.split_once("\r\n\r\n").expect("HTTP response");
         let (_, status) = headers.split_once(' ').expect("HTTP status");
-        (status[..3].parse().unwrap(), body.to_owned())
+        (
+            status[..3].parse().unwrap(),
+            headers.to_owned(),
+            body.to_owned(),
+        )
     }
 
     fn catalogue(&self) -> Value {
@@ -310,6 +319,61 @@ fn cached_rows(db: &Path) -> i64 {
 
 fn wait_for_calls(server: &Server, count: u64) {
     wait_for(|| server.session()["calls"]["count"] == count);
+}
+
+#[test]
+fn session_folders_created_after_startup_are_scanned_and_watched() {
+    let fixture = Fixture::new();
+    let home = fixture.home.to_str().unwrap();
+    let server = fixture.start(
+        &[
+            "--codex-home",
+            home,
+            "--copilot-home",
+            home,
+            "--vscode-user-dir",
+            home,
+            "--no-session-figures",
+        ],
+        &[],
+    );
+    let active_count = || {
+        let (status, headers, body) = server.get_with_headers("/api/sessions", None);
+        assert_eq!(status, 200);
+        assert!(
+            headers
+                .lines()
+                .any(|line| line.eq_ignore_ascii_case("X-Highwater-Live-Updates: active")),
+            "{headers}"
+        );
+        serde_json::from_str::<Value>(&body).unwrap()["sessions"]
+            .as_array()
+            .unwrap()
+            .len()
+    };
+    assert_eq!(active_count(), 1);
+    let copy = |source: &str, path: &str| {
+        let dest = fixture.home.join(path);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::copy(Path::new("fixtures").join(source).join(path), dest).unwrap();
+    };
+    copy("codex/home", "sessions/2026/10/01/rollout-2026-10-01T10-00-00-01a10000-0000-7000-8000-000000000001.jsonl");
+    copy("codex/home", "archived_sessions/rollout-2026-09-01T00-00-00-01a10000-0000-7000-8000-000000000006.jsonl.zst");
+    copy(
+        "copilot/home",
+        "session-state/1c000000-0000-4000-8000-000000000001/events.jsonl",
+    );
+    copy(
+        "vscode-copilot/User",
+        "workspaceStorage/0a1b2c3d/chatSessions/11111111-agent.jsonl",
+    );
+    copy(
+        "vscode-copilot/User",
+        "globalStorage/emptyWindowChatSessions/33333333-window.jsonl",
+    );
+    wait_for_value("new session folders", active_count, |n| *n == 6);
+    copy("codex/home", "sessions/2026/10/01/rollout-2026-10-01T11-00-00-01a10000-0000-7000-8000-000000000002.jsonl.zst");
+    wait_for_value("later write", active_count, |n| *n == 7);
 }
 
 #[test]

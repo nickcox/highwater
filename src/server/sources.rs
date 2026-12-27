@@ -160,7 +160,6 @@ impl SourceSet {
                     checked.push(path.display().to_string());
                     let available = match harness {
                         Harness::OpenCode | Harness::ClaudeCode => path.exists(),
-                        Harness::Copilot => path.join("session-state").is_dir(),
                         _ => path.is_dir(),
                     };
                     if is_explicit || available {
