@@ -25,9 +25,14 @@ jobs:
   nix:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        os: ${{ fromJSON(vars.MACOS_HOST == 'intel' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
+      - name: Log macOS Nix selection
+        if: matrix.os == 'ubuntu-latest'
+        env:
+          SELECTION: ${{ vars.MACOS_HOST == 'intel' && 'Intel mode; macOS Nix intentionally omitted' || 'ARM64 mode; macOS Nix included' }}
+        run: echo "$SELECTION"
       - uses: actions/checkout@v7
       - uses: cachix/install-nix-action@v31
       - run: nix flake check -L
