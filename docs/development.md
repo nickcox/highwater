@@ -108,6 +108,14 @@ For a focused iteration after installing dependencies and building the release b
 
 `.github/workflows/release.yml` builds release archives for macOS, Linux and Windows. Pushing a tag such as `v0.1.0` checks that the tag matches `Cargo.toml` and the plugin package version, and that the binary pin is valid and not newer than the plugin. The workflow checks the notices before building and packaging each binary with the README, licence, changelog and `THIRD_PARTY_NOTICES.md`. It creates a draft GitHub release with the archives and a `SHA256SUMS` file. Write the release notes and publish it by hand. Running the workflow by hand from the Actions tab builds the archives without creating a release.
 
+### Prepare the Highwater release
+
+Finish and commit all release changes on a branch before running the release checks:
+
+- If **New model prices are available** is open, you can [refresh prices](../data/prices/README.md#updating). Review the report and the diff under `data/prices/` before including the changes. The release check below runs the full check required for a price refresh.
+- Set `X.Y.Z` in `Cargo.toml`, the `highwater` entry in `Cargo.lock`, `integrations/bb/package.json` and both the top-level and root package versions in `integrations/bb/package-lock.json`. Finalise the `X.Y.Z` entry in `CHANGELOG.md`. Leave `integrations/bb/host/binary-release.json` pinned to the previous published release.
+- Rebuild `web/dist/` and the [embed module](#embeddable-session-view) as needed. Review both sets of third-party notices. To regenerate the plugin notices, install both npm projects and run `python3 integrations/bb/scripts/generate-bb-notices.py`.
+
 When release dependencies, embedded data or adapted code change, regenerate [the release notices](../THIRD_PARTY_NOTICES.md) from the repository root:
 
 ```bash
@@ -117,12 +125,28 @@ python3 scripts/generate-third-party-notices.py
 
 The generator uses Cargo's locked dependency graph for every release target and runs a production Vite build in memory to identify the npm packages that contribute to the browser bundle. It needs Cargo, Node and Python on PATH and may download missing locked crates. Review the licence and attribution files for new dependencies, including vendored code and data. Update the generator's explicit sources when bundled data, adapted code or the release target matrix changes. Both `scripts/check.sh` and the release workflow verify the committed notices with `--check`.
 
-The crate and plugin versions are bumped together. A Highwater release is followed by a plugin release of the same version:
+### Check each release commit
 
-1. Optional: if **New model prices are available** is open, [refresh prices](../data/prices/README.md#updating) before choosing the release commit. Review the report, run the checks and include the changes under `data/prices/` in the release.
+Follow these steps for the final Highwater commit and again for the separate plugin pin commit after publication. Get the maintainer's approval before pushing a branch, updating `main`, creating or pushing tags, editing or publishing a release, or submitting a marketplace entry.
 
-2. On a clean checkout of the commit to tag, run `scripts/check-release.sh`. It runs `integrations/bb/scripts/check-bb-release.py` and `scripts/check.sh --full`. It fails if the full check changes the tracked files in `web/dist/` or the embed module, since the release ships the committed versions. It then runs the release acceptance suite. Finally, it installs only the plugin's runtime dependencies in a temporary folder and checks that each one loads. `cargo` must be on PATH. Then tag `vX.Y.Z` and publish the release as above. At this tag the plugin still pins the previous release.
-3. From the repository root, run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z`. The script replaces the previous pin and saves the release archives under `target/bb-release-pins/X.Y.Z/`. The macOS and Linux archives are named `highwater-X.Y.Z-<target>.tar.gz`, and the Windows archive is named `highwater-X.Y.Z-x86_64-pc-windows-msvc.zip`.
+1. On the release branch, record the final commit's full SHA with `git rev-parse HEAD` and confirm `git status --porcelain` prints nothing. For a plugin pin commit, also verify that `vX.Y.Z` is its only parent and run `python3 integrations/bb/scripts/check-bb-release.py --plugin-tag bb/vX.Y.Z` to check the proposed tag, pin version and pin-only diff.
+2. Push the release branch for GitHub checks. You can run the local check while GitHub runs.
+3. On a clean checkout of that SHA, with `cargo` on PATH, run `scripts/check-release.sh` once. It checks metadata with `integrations/bb/scripts/check-bb-release.py` and runs `scripts/check.sh --full` including Rust checks. **A successful run satisfies the local full check for this commit.** There is no need to run `scripts/check.sh --full` separately.
+
+   The release script fails if the rebuild changes the committed frontend or embed module. It then tests the pinned published archives and native binary, installs only the plugin's runtime dependencies in a temporary folder and checks that each loads.
+4. After the entire script finishes, repeat both Git commands from step 1. Require a successful script run, the same SHA and a clean working tree. The script checks cleanliness after the full check, not after its final steps, and does not compare SHAs.
+5. In GitHub Actions, verify the `push` event, release branch and exact SHA. Wait for every [Checks](../.github/workflows/check.yml) job and, when the [Nix path filter](../.github/workflows/nix.yml) applies, both Nix jobs (Linux and macOS). The Cargo version changes match the filter; a pin-only change does not. A pull request run may test a merge commit and does not replace the branch run.
+
+   Require every applicable job to pass, with one exception: report failures confined to GitHub's macOS jobs, but do not block the release on them. Missing, pending, skipped or cancelled jobs still block the release, including on macOS. All local checks must pass.
+6. Recheck the SHA and clean status. Confirm the current remote `main` can fast-forward to that SHA, then fast-forward `main` to it with approval. Keep unrelated changes out of `main` until the plugin pin commit is in `main`.
+7. Keep the checks triggered by the `main` push and apply the same rules from step 5 to their results on that SHA. Before tagging, verify that remote `main` and `HEAD` still point to the recorded SHA and the working tree is clean.
+
+If a blocking check fails, the checkout changes or a fast-forward is not possible, stop. Fix the problem on the branch. Any change to the candidate, including an amend, rebase, squash or merge commit, requires a fresh run from step 1. Never reuse local or GitHub results from another SHA.
+
+### Publish Highwater and release the plugin
+
+1. With approval, tag the checked Highwater SHA `vX.Y.Z`, push the tag and publish the release as described above. The acceptance suite for this commit tested the previous release.
+2. After publication, start a branch at `vX.Y.Z`. From the repository root, run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z`. The script replaces the previous pin and saves the release archives under `target/bb-release-pins/X.Y.Z/`. The macOS and Linux archives are named `highwater-X.Y.Z-<target>.tar.gz`, and the Windows archive is named `highwater-X.Y.Z-x86_64-pc-windows-msvc.zip`.
 
    Before accepting the pin, review the release provenance, archive digests, executable hashes and licence. Open each saved archive and read `THIRD_PARTY_NOTICES.md` inside its top-level `highwater-X.Y.Z-<target>/` directory. You can extract the archive and open the Markdown file, or print it directly as shown below for macOS arm64 and Windows x64. Replace `X.Y.Z` with the release version and use the target from the archive name.
 
@@ -132,7 +156,8 @@ The crate and plugin versions are bumped together. A Highwater release is follow
    ```
 
    Check that the licences and attributions cover the components bundled in that release. The pinning script checks the archive members before computing the executable and licence digests. It accepts older archives published before the notices file was introduced. The plugin verifies the entire archive against the pin and installs only the executable and licence. Confirm the release predates the file before accepting an archive without it.
-4. Commit only `integrations/bb/host/binary-release.json`, and tag that commit `bb/vX.Y.Z`. The bb marketplace finds plugin releases by tags named after the plugin's directory (`bb` for `integrations/bb`, listed in `.bb/plugins.json`), so its Highwater listing installs only `bb/vX.Y.Z` tags. Releases up to 0.8.0 were tagged `bb-plugin-vX.Y.Z`; do not create those tags any more. Pushing the tag runs `.github/workflows/bb-plugin-release.yml`, which checks that the tag matches the plugin version, that the pin is the same version, and that the commit differs from `vX.Y.Z` only in the pin file, so the plugin's UI and binary come from the same source. Make the pin commit on `vX.Y.Z` itself: merge other work into `main` only after it.
+3. Commit only `integrations/bb/host/binary-release.json` directly on `vX.Y.Z`. Repeat [the release checks](#check-each-release-commit) for this new SHA, including acceptance against the newly published binaries and the checks on `main`.
+4. With approval, tag the checked pin commit `bb/vX.Y.Z` and push the tag. The bb marketplace finds plugin releases by tags named after the plugin's directory (`bb` for `integrations/bb`, listed in `.bb/plugins.json`), so its Highwater listing installs only `bb/vX.Y.Z` tags. Releases up to 0.8.0 were tagged `bb-plugin-vX.Y.Z`; do not create those tags any more. Pushing the tag runs `.github/workflows/bb-plugin-release.yml`, which checks that the tag matches the plugin version, that the pin is the same version, and that the commit differs from `vX.Y.Z` only in the pin file, so the plugin's UI and binary come from the same source.
 
 A draft release is not linked to its tag until it is published, so it appears as `untagged-…` and `gh release view vX.Y.Z` cannot find it; list releases with `gh api repos/nickcox/highwater/releases` instead. When editing a draft through the API, send `tag_name` with the change: an edit without it can publish the release under the `untagged-…` name. Before publishing, check that the release's tag is `vX.Y.Z`. If a release was published under the wrong tag, set its `tag_name` to `vX.Y.Z` and delete the `untagged-…` tag that publishing created.
 

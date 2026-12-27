@@ -10,4 +10,8 @@ If a check fails, fix it on the branch. Do not skip a check or mark a test as sk
 
 ## Releases
 
-Follow [the release steps](docs/development.md#releases), starting with `scripts/check-release.sh`. Do not push tags, publish or edit a release, or submit a marketplace entry without the maintainer's approval.
+Follow [the release steps](docs/development.md#releases). A successful `scripts/check-release.sh` on the final release commit satisfies the local full check above. Check the plugin pin commit separately.
+
+For each commit, wait for all applicable GitHub jobs on the exact SHA before fast-forwarding `main` and again on `main` before tagging. Report failures confined to macOS jobs without blocking the release. All other jobs must pass, and missing, pending, skipped or cancelled jobs still block the release.
+
+Do not push a release branch, fast-forward `main` for a release, create or push tags, publish or edit a release, or submit a marketplace entry without the maintainer's approval.
