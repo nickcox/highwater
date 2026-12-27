@@ -199,8 +199,6 @@ function terminalSummaryOnlyScenario(): SessionAnalysis {
     coveredCalls: 0,
     totalCalls: 0,
   };
-  analysis.tokenAnalysis.totalTokenTurnsCoverage = analysis.tokenAnalysis.itemEstimateCoverage;
-  analysis.tokenAnalysis.totalCalculatedTokenTurns = null;
   Object.assign(analysis.session, {
     reportedPromptTokens: null,
     reportedCompletionTokens: null,
@@ -225,7 +223,6 @@ function terminalSummaryOnlyScenario(): SessionAnalysis {
     medianAbsoluteResidualPercent: null,
     maximumAbsoluteResidualPercent: null,
     negativeResidualCalls: 0,
-    missingProviderUsageCalls: 0,
   });
   return analysis;
 }

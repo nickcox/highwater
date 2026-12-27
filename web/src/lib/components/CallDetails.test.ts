@@ -189,7 +189,7 @@ describe('CallDetails transition metrics', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const call = indexed.analysis.modelCalls[1];
     call.tokenAnalysis.retainedTokens = 40;
-    call.tokenAnalysis.churn = 0.25;
+    Object.assign(call.tokenAnalysis, { churn: 0.25 });
     call.tokenAnalysis.metricsIncludePartialEstimates = true;
     render(CallDetails, { props: { call, indexed, pinned: true } });
     expect(screen.getByText('Retained tokens').nextElementSibling).toHaveTextContent('≈ 40');
@@ -248,7 +248,6 @@ describe('CallDetails transition metrics', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const call = indexed.analysis.modelCalls[1];
     call.tokenAnalysis.retainedTokens = 40;
-    call.tokenAnalysis.churn = null;
     render(CallDetails, { props: { call, indexed, pinned: true } });
     expect(screen.getByText('Retained tokens').nextElementSibling).toHaveTextContent(/^40$/);
     expect(screen.queryByText('Estimate basis')).toBeNull();

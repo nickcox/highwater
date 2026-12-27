@@ -254,12 +254,10 @@ function denseEconomicsScenario(): ReturnType<typeof testAnalysis> {
     coveredCalls: itemCount,
     totalCalls: itemCount,
   };
-  analysis.tokenAnalysis.totalCalculatedTokenTurns = analysis.contextItems.reduce(
+  analysis.session.calculatedTokenTurns = analysis.contextItems.reduce(
     (total, item) => total + (item.tokenTurns ?? 0),
     0,
   );
-  analysis.tokenAnalysis.totalTokenTurnsCoverage = analysis.tokenAnalysis.itemEstimateCoverage;
-  analysis.session.calculatedTokenTurns = analysis.tokenAnalysis.totalCalculatedTokenTurns;
   analysis.session.calculatedTokenTurnsCoverage = analysis.tokenAnalysis.itemEstimateCoverage;
   return analysis;
 }

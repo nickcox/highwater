@@ -129,9 +129,6 @@ export interface CallAgeMetrics {
   oldestLiveItemAgeCalls: number | null;
   medianLiveItemAgeCalls: number | null;
   tokenWeightedMeanAgeCalls: number | null;
-  tokensAtLeast5CallsOld: number | null;
-  tokensAtLeast10CallsOld: number | null;
-  tokensAtLeast20CallsOld: number | null;
   itemsAtLeast5CallsOld: number;
   itemsAtLeast10CallsOld: number;
   itemsAtLeast20CallsOld: number;
@@ -153,10 +150,7 @@ export interface CallTokenAnalysis {
   addedTokens: number | null;
   retainedTokens: number | null;
   droppedTokens: number | null;
-  churn: number | null;
   reuse: number | null;
-  additionShare: number | null;
-  removalShare: number | null;
   metricsIncludePartialEstimates: boolean;
   age: CallAgeMetrics;
 }
@@ -312,15 +306,10 @@ export interface TokenAnalysisSummary {
   fallbackReason: string | null;
   profiles: TokenizationProfileSummary[];
   itemEstimateCoverage: CoverageSummary;
-  callsWithCompleteReconciliation: number;
-  callsWithComparableReconciliation: number;
   tokenizerMethods: Record<string, number>;
   medianAbsoluteResidualPercent: number | null;
   maximumAbsoluteResidualPercent: number | null;
   negativeResidualCalls: number;
-  callsMissingProviderUsage: number;
-  totalCalculatedTokenTurns: number | null;
-  totalTokenTurnsCoverage: CoverageSummary;
 }
 
 export interface CompactionEvent {
@@ -395,7 +384,6 @@ export interface SessionSummary {
   medianAbsoluteResidualPercent: number | null;
   maximumAbsoluteResidualPercent: number | null;
   negativeResidualCalls: number;
-  missingProviderUsageCalls: number;
   costSummary: CostSummary;
 }
 

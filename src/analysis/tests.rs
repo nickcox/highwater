@@ -12,19 +12,13 @@ fn item_ids<'a>(analysis: &'a Analysis, indexes: &[usize]) -> Vec<&'a str> {
 fn assert_exhausted_session_exposure(analysis: &Analysis, items: usize, calls: usize) {
     let json = serde_json::to_value(analysis).expect("analysis JSON");
     assert!(json["session"]["calculatedTokenTurns"].is_null());
-    assert!(json["tokenAnalysis"]["totalCalculatedTokenTurns"].is_null());
-    for coverage in [
-        &json["session"]["calculatedTokenTurnsCoverage"],
-        &json["tokenAnalysis"]["totalTokenTurnsCoverage"],
-    ] {
-        assert_eq!(
-            *coverage,
-            serde_json::json!({
-                "completeItems": 0, "partialItems": 0, "unavailableItems": items,
-                "totalItems": items, "coveredCalls": 0, "totalCalls": calls,
-            })
-        );
-    }
+    assert_eq!(
+        json["session"]["calculatedTokenTurnsCoverage"],
+        serde_json::json!({
+            "completeItems": 0, "partialItems": 0, "unavailableItems": items,
+            "totalItems": items, "coveredCalls": 0, "totalCalls": calls,
+        })
+    );
 }
 
 #[test]
@@ -295,10 +289,6 @@ fn session_token_turn_overflow_preserves_valid_items_but_not_a_partial_subtotal(
         boundary.session.calculated_token_turns,
         Some(MAX_SAFE_JSON_INTEGER)
     );
-    assert_eq!(
-        boundary.token_analysis.total_calculated_token_turns,
-        Some(MAX_SAFE_JSON_INTEGER)
-    );
     assert_eq!(boundary.context_items[2].token_turns, Some(0));
 
     let analysis = analysis_with_controlled_estimates(
@@ -412,7 +402,7 @@ fn transition_membership_preserves_context_order_and_metrics() {
     assert_eq!(first.transition_item_counts.retained, 0);
     assert_eq!(first.token_analysis.retained_tokens, Some(0));
     assert_eq!(first.token_analysis.dropped_tokens, Some(0));
-    assert_eq!(first.token_analysis.churn, None);
+    assert_eq!(first.token_analysis.reuse, None);
 
     let changed = &analysis.model_calls[1];
     assert_eq!(item_ids(&analysis, &changed.added_item_indexes), ["d"]);
@@ -461,8 +451,8 @@ fn unavailable_token_geometry_is_explicit() {
     assert_eq!(analysis.session.calculated_token_turns, None);
     assert_eq!(
         analysis
-            .token_analysis
-            .total_token_turns_coverage
+            .session
+            .calculated_token_turns_coverage
             .unavailable_items,
         1
     );
@@ -802,10 +792,7 @@ fn empty_sessions_have_missing_usage_totals() {
     assert_eq!(analysis.session.reported_usage_completeness, "missing");
     assert_eq!(analysis.session.calculated_token_turns, None);
     assert_eq!(
-        analysis
-            .token_analysis
-            .total_token_turns_coverage
-            .total_items,
+        analysis.session.calculated_token_turns_coverage.total_items,
         0
     );
 }
@@ -1019,7 +1006,6 @@ fn transition_and_age_metrics_include_partial_estimates_and_say_so() {
             metrics.dropped_tokens.expect("dropped"),
         );
         let union = (added + retained + dropped) as f64;
-        assert_eq!(metrics.churn, Some((added + dropped) as f64 / union));
         assert_eq!(metrics.reuse, Some(retained as f64 / union));
         assert!(metrics.age.token_weighted_mean_age_calls.is_some());
     }

@@ -54,7 +54,7 @@ fn transitions_borrow_shared_context_ids() {
 fn fixture_outputs_match_pinned_digest() {
     assert_eq!(
         fixture_digest(),
-        "eb7e18863b93358527bbb8850f56599250e1bc4e9aea5fdbe5d0d52d4330e803"
+        "2fb2b3e742fb67ba1e296100aef55853930e15e843d4e18c5044373c3bdd44e8"
     );
 }
 

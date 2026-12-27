@@ -513,7 +513,6 @@ describe('live production Rust -> indexAnalysis contract', () => {
     for (const name of ['session-exposure-exhaustion', 'item-exposure-exhaustion']) {
       const analysis = output(name);
       expect(analysis.session.calculatedTokenTurns).toBeNull();
-      expect(analysis.tokenAnalysis.totalCalculatedTokenTurns).toBeNull();
       expect(analysis.session.calculatedTokenTurnsCoverage).toMatchObject({
         completeItems: 0,
         partialItems: 0,
@@ -541,7 +540,7 @@ describe('live production Rust -> indexAnalysis contract', () => {
 
   it('records Rust-side rejection and current versions instead of sending bad successes to TS', () => {
     expect(manifest.schemaVersion).toBe(ANALYSIS_SCHEMA_VERSION);
-    expect(manifest.outputVersion).toBe(23);
+    expect(manifest.outputVersion).toBe(24);
     for (const sample of manifest.cases) {
       expect(output(sample.name).session).not.toHaveProperty('harnessSessionCost');
     }

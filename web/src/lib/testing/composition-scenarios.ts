@@ -184,8 +184,6 @@ export function compositionScenario(itemCount = 220, allZero = false): SessionAn
     model: 'composition-alternate',
   });
   analysis.tokenAnalysis.itemEstimateCoverage = estimateSummary;
-  analysis.tokenAnalysis.totalCalculatedTokenTurns = unavailableTurns > 0 ? null : totalTokenTurns;
-  analysis.tokenAnalysis.totalTokenTurnsCoverage = turnSummary;
   analysis.tokenAnalysis.tokenizerMethods = { modelTokenizer: items.length * 2 };
   analysis.session.calculatedTokenTurns = unavailableTurns > 0 ? null : totalTokenTurns;
   analysis.session.calculatedTokenTurnsCoverage = turnSummary;

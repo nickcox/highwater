@@ -46,7 +46,7 @@ pub(crate) use tokenization::TokenizationPolicy;
 
 pub(crate) const ANALYSIS_SCHEMA_VERSION: u32 = 1;
 // Bump for output changes without a schema change. ETags track embedded prices separately.
-pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 23;
+pub(crate) const ANALYSIS_OUTPUT_VERSION: u32 = 24;
 
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct AnalysisConfig {
@@ -243,7 +243,6 @@ struct DerivedCalls {
     complete_reconciliation: usize,
     comparable_reconciliation: usize,
     negative_residuals: usize,
-    missing_provider_usage: usize,
     peak_calculated_visible: Option<u64>,
     usage_totals: UsageSnapshot,
     economics_summary: EconomicsSummary,
@@ -276,7 +275,6 @@ fn derive_calls(
     let mut complete_reconciliation = 0;
     let mut comparable_reconciliation = 0;
     let mut negative_residuals = 0;
-    let mut missing_provider_usage = 0;
     let mut peak_calculated_visible = None;
 
     for (position, (work, derived_transition)) in works.iter().zip(derived_transitions).enumerate()
@@ -314,9 +312,6 @@ fn derive_calls(
         let prompt = work.call.reported_usage.prompt();
         let reported_prompt = prompt.total();
         let usage_completeness = UsageCompleteness::from(prompt);
-        if usage_completeness == UsageCompleteness::Missing {
-            missing_provider_usage += 1;
-        }
         let residual = match (reported_prompt, calculated_request) {
             (Some(reported), Some(calculated)) => {
                 match (i64::try_from(reported), i64::try_from(calculated)) {
@@ -438,10 +433,7 @@ fn derive_calls(
                 added,
                 retained: Some(0),
                 dropped: Some(0),
-                churn: None,
                 reuse: None,
-                addition_share: added.filter(|total| *total > 0).map(|_| 1.0),
-                removal_share: None,
             }
         } else {
             let previous = &works[position - 1].call.context_item_ids;
@@ -460,8 +452,6 @@ fn derive_calls(
                 &derived_transition.added_ids,
                 &derived_transition.retained_ids,
                 &derived_transition.dropped_ids,
-                previous,
-                &work.call.context_item_ids,
                 &destination_tokens,
             )
         };
@@ -502,10 +492,7 @@ fn derive_calls(
             added_tokens: transition.added,
             retained_tokens: transition.retained,
             dropped_tokens: transition.dropped,
-            churn: transition.churn,
             reuse: transition.reuse,
-            addition_share: transition.addition_share,
-            removal_share: transition.removal_share,
             metrics_include_partial_estimates,
             age,
         };
@@ -544,7 +531,6 @@ fn derive_calls(
         complete_reconciliation,
         comparable_reconciliation,
         negative_residuals,
-        missing_provider_usage,
         peak_calculated_visible,
         usage_totals,
         economics_summary,
@@ -752,7 +738,6 @@ fn assemble_analysis(
         complete_reconciliation,
         comparable_reconciliation,
         negative_residuals,
-        missing_provider_usage,
         peak_calculated_visible,
         usage_totals,
         economics_summary,
@@ -836,15 +821,10 @@ fn assemble_analysis(
         fallback_reason: fallback_reason.map(|reason| reason.as_str().into()),
         profiles,
         item_estimate_coverage: item_coverage.clone(),
-        calls_with_complete_reconciliation: complete_reconciliation,
-        calls_with_comparable_reconciliation: comparable_reconciliation,
         tokenizer_methods: prepared.methods.clone(),
         median_absolute_residual_percent: median,
         maximum_absolute_residual_percent: maximum,
         negative_residual_calls: negative_residuals,
-        calls_missing_provider_usage: missing_provider_usage,
-        total_calculated_token_turns: session_token_turns,
-        total_token_turns_coverage: total_turn_coverage.clone(),
     };
     if config.perf_diagnostics {
         let stats = registry.stats();
@@ -941,7 +921,6 @@ fn assemble_analysis(
             median_absolute_residual_percent: median,
             maximum_absolute_residual_percent: maximum,
             negative_residual_calls: negative_residuals,
-            missing_provider_usage_calls: missing_provider_usage,
             cost_summary: pricing::summarize(cost_assessments).with_price_data(pricing::embedded()),
         },
         display_weight_unit: chart_unit.as_str().into(),

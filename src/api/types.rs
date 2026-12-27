@@ -100,7 +100,6 @@ pub(crate) struct SessionSummary {
     pub median_absolute_residual_percent: Option<f64>,
     pub maximum_absolute_residual_percent: Option<f64>,
     pub negative_residual_calls: usize,
-    pub missing_provider_usage_calls: usize,
     pub cost_summary: CostSummary,
 }
 
@@ -188,15 +187,10 @@ pub(crate) struct TokenAnalysisSummary {
     pub fallback_reason: Option<String>,
     pub profiles: Vec<TokenizationProfileSummary>,
     pub item_estimate_coverage: CoverageSummary,
-    pub calls_with_complete_reconciliation: usize,
-    pub calls_with_comparable_reconciliation: usize,
     pub tokenizer_methods: BTreeMap<String, usize>,
     pub median_absolute_residual_percent: Option<f64>,
     pub maximum_absolute_residual_percent: Option<f64>,
     pub negative_residual_calls: usize,
-    pub calls_missing_provider_usage: usize,
-    pub total_calculated_token_turns: Option<u64>,
-    pub total_token_turns_coverage: CoverageSummary,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -502,11 +496,8 @@ pub(crate) struct CallTokenAnalysis {
     pub added_tokens: Option<u64>,
     pub retained_tokens: Option<u64>,
     pub dropped_tokens: Option<u64>,
-    pub churn: Option<f64>,
     pub reuse: Option<f64>,
-    pub addition_share: Option<f64>,
-    pub removal_share: Option<f64>,
-    /// True when added/retained/dropped tokens, churn, reuse, shares or
+    /// True when added/retained/dropped tokens, reuse or
     /// token-weighted age include partial (approximate) item estimates.
     pub metrics_include_partial_estimates: bool,
     pub age: CallAgeMetrics,
@@ -518,9 +509,6 @@ pub(crate) struct CallAgeMetrics {
     pub oldest_live_item_age_calls: Option<usize>,
     pub median_live_item_age_calls: Option<f64>,
     pub token_weighted_mean_age_calls: Option<f64>,
-    pub tokens_at_least_5_calls_old: Option<u64>,
-    pub tokens_at_least_10_calls_old: Option<u64>,
-    pub tokens_at_least_20_calls_old: Option<u64>,
     pub items_at_least_5_calls_old: usize,
     pub items_at_least_10_calls_old: usize,
     pub items_at_least_20_calls_old: usize,
