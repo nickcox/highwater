@@ -122,7 +122,9 @@ test('read progress, unavailable sessions and indexing are separate from measure
   await expect(home).toContainText('3 known prompts');
   await expect(home).toContainText('Unavailable sessions: 1');
   await expect(home).toContainText('Prompt index: 2 of 5 sessions');
-  await expect(home).toContainText('Showing at most 200 typed prompt matches.');
+  await expect(home).toContainText(
+    'Prompt matches are limited to 200. Add more words to narrow your search.',
+  );
   await expect(home.getByLabel('Missing measurements')).toHaveCount(0);
 });
 test('custom dates validate before clearing the interval and blocked storage lasts one visit', async ({

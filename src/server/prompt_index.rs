@@ -141,7 +141,7 @@ pub(super) struct SearchResponse {
 pub(super) struct SearchResult {
     pub(super) id: String,
     score: f64,
-    snippet: String,
+    pub(super) snippet: String,
 }
 
 pub(super) fn expression(query: &str) -> Option<String> {

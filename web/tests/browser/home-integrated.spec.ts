@@ -143,7 +143,13 @@ test('integrated Home combines a parent with its child', async ({ page }) => {
   await open(page, 'from=2026-09-01&to=2026-09-30&metric=costPerPrompt');
   await search.fill('quokka');
   await expect(page.getByText('1 matching session')).toBeVisible();
-  await expect(rows(page)).toContainText(['Typed prompt match']);
+  await expect(rows(page).locator('mark')).toHaveText('quokka');
+  await expect(rows(page).locator('.prompt-snippet')).toContainText('Second, about the quokka');
+  await search.fill('nonexistentquokka');
+  await expect(page.getByText('No sessions match this search.')).toBeVisible();
+  await search.clear();
+  await expect(rows(page).first()).toBeVisible();
+  await expect(rows(page).locator('.prompt-snippet')).toHaveCount(0);
   await expect(card(page, 'Cost per prompt')).toHaveText('$0.10');
 });
 

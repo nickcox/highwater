@@ -198,8 +198,15 @@ fn prompt_only_and_child_only_matches() {
         .unwrap();
     child.parent_reference = Some(id.clone());
     child.working_directory = None;
-    let c = Client::new(sessions);
-    c.load(&mut Worker::default(), &scanner);
+    let mut c = Client::new(sessions);
+    let index = Index::default();
+    c.state.prompt_index = Some(index.clone());
+    let mut worker = Worker {
+        cache: Some(Cache::in_memory(&index).unwrap()),
+        index: Some(index),
+        ..Default::default()
+    };
+    c.load(&mut worker, &scanner);
     let all = c.query(json!({"period":"all"}));
     assert_eq!(all["figures"]["prompts"], 2);
     assert_eq!(all["figures"]["active"], 2);
@@ -212,6 +219,7 @@ fn prompt_only_and_child_only_matches() {
     let row = &tree["sessions"]["items"][0];
     assert_eq!(row["id"], id);
     assert_eq!(row["metadata"].get("firstPrompt"), Some(&Value::Null));
+    assert!(row["promptSnippet"].is_null());
     assert_eq!(row["matched"], false);
     assert!(row["direct"].is_null());
     near(&row["combined"]["bounds"][0], 0.6);
@@ -219,6 +227,7 @@ fn prompt_only_and_child_only_matches() {
     let expanded = c.query(req.clone());
     let child = &expanded["sessions"]["items"][0];
     assert_eq!(child["metadata"]["firstPrompt"], "needle");
+    assert_eq!(child["promptSnippet"], "\u{e000}needle\u{e001}");
     assert_eq!(child["direct"], row["combined"]);
     for key in ["figures", "chart", "groups", "undated"] {
         assert_eq!(expanded[key], tree[key]);
@@ -449,7 +458,7 @@ fn conflicting_files_stop_indexing_and_recover_without_reusing_the_wrong_copy() 
 #[test]
 fn later_typed_prompt_outside_the_period_matches_only_with_the_index() {
     let f = Fixture::new(1);
-    let later = r#"{"type":"message","id":"later","parentId":"b","timestamp":"2026-10-11T00:00:00Z","message":{"role":"user","content":[{"type":"text","text":"orchardneedle"}]}}"#;
+    let later = r#"{"type":"message","id":"later","parentId":"b","timestamp":"2026-10-11T00:00:00Z","message":{"role":"user","content":[{"type":"text","text":"<img> orchardneedle and Orchardneedle"}]}}"#;
     fs::write(
         f.sources.pi_roots[0].join("another.jsonl"),
         format!("{}{later}\n", dated()),
@@ -484,6 +493,26 @@ fn later_typed_prompt_outside_the_period_matches_only_with_the_index() {
     let hit = &found["sessions"]["items"][0];
     assert_eq!(hit["id"], target.id);
     assert_eq!(hit["promptMatch"], true);
+    assert_eq!(
+        hit["promptSnippet"],
+        "question\n<img> \u{e000}orchardneedle\u{e001} and \u{e000}Orchardneedle\u{e001}"
+    );
+    assert!(!all.to_string().contains("orchardneedle"));
+
+    // The same indexed session matches, but the highlighted words change.
+    let mut other = request.clone();
+    other["list"]["text"] = json!("img");
+    let changed = c.query(other.clone());
+    assert_eq!(changed["index"], found["index"]);
+    assert_eq!(changed["sessions"]["matches"], 1);
+    let other_hit = &changed["sessions"]["items"][0];
+    assert_eq!(other_hit["id"], hit["id"]);
+    assert_eq!(other_hit["promptMatch"], true);
+    assert_ne!(other_hit["promptSnippet"], hit["promptSnippet"]);
+    assert_eq!(changed["revision"], found["revision"]);
+    assert_ne!(changed["listRevision"], found["listRevision"]);
+    other["listRevision"] = found["listRevision"].clone();
+    assert_eq!(c.request(other, 409)["error"], "staleRevision");
     let disabled = Client::new(sessions);
     disabled.load(&mut Worker::default(), &scanner);
     let absent = disabled.query(request);

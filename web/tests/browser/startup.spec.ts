@@ -193,7 +193,11 @@ for (const width of [1280, 390])
       await page.goto('/');
       if (state === 'no prompt search') {
         await page.getByRole('searchbox').fill('Synthetic');
-        await expect(page.getByText('Catalogue search only.')).toBeVisible();
+        await expect(
+          page.getByText(
+            'Prompt search is off. Only titles and other catalogue fields were searched.',
+          ),
+        ).toBeVisible();
         await page.getByRole('button', { name: 'Synthetic session' }).press('Enter');
       } else {
         const search = page.getByRole('textbox', { name: 'Search sessions' });

@@ -6,6 +6,15 @@ use crate::{
 use std::sync::Arc;
 
 #[test]
+fn long_excerpts_keep_the_match_and_close_its_marker() {
+    let text = format!("{}\u{e000}{}\u{e001}", "前".repeat(500), "後".repeat(500));
+    assert_eq!(
+        excerpt(&text),
+        format!("…{}\u{e000}{}\u{e001}…", "前".repeat(100), "後".repeat(299))
+    );
+}
+
+#[test]
 fn ambiguous_options_never_select_the_first_name() {
     let choices = Choices(vec![("same".into(), None), ("same".into(), Some("Atlas"))]);
     assert_eq!(choices.resolve("same", true), Err("ambiguousReference"));

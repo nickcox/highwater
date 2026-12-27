@@ -73,7 +73,7 @@ impl Controls {
         &self,
         e: &Entry,
         row: Option<&Row>,
-        hits: &HashSet<String>,
+        hits: &HashMap<String, String>,
         words: &[String],
         today: Date,
     ) -> bool {
@@ -89,7 +89,7 @@ impl Controls {
         {
             return false;
         }
-        if words.is_empty() || hits.contains(&s.id) {
+        if words.is_empty() || hits.contains_key(&s.id) {
             return true;
         }
         let names = [
@@ -217,7 +217,7 @@ pub(super) fn page(
     entries: &[Entry],
     filters: &Filters,
     rows: &[Row],
-    hits: &HashSet<String>,
+    hits: &HashMap<String, String>,
     today: Date,
 ) -> Result<Value> {
     let list = &r.list;
@@ -338,7 +338,8 @@ pub(super) fn page(
             "id": s.id,
             "parent": parents[i].map(|p| entries[p].session.key),
             "matched": matched[i],
-            "promptMatch": hits.contains(&s.id),
+            "promptMatch": hits.contains_key(&s.id),
+            "promptSnippet": hits.get(&s.id).filter(|_| matched[i]),
             "children": branch.children,
             "matches": branch.count,
             "metadata": {

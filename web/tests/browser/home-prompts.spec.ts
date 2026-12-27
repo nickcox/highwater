@@ -15,12 +15,13 @@ async function setup(page: Page) {
     'filler-0': '   ',
   };
   let revision = 1;
+  let excerpt = '';
   await page.route('**/api/statistics', async (route) => {
     const q: StatisticsRequest = route.request().postDataJSON();
     const r = report(q, `r${revision}`);
     r.catalogRevision = String(revision);
     const filler = Array.from({ length: 30 }, (_, i) => row(`filler-${i}`, `Filler ${i}`));
-    const items = q.list?.parent
+    const items: ReturnType<typeof row>[] = q.list?.parent
       ? [{ ...row('child', 'Child session'), parent: 'parent' }]
       : [
           { ...row('parent', 'Parent session'), children: 1 },
@@ -29,12 +30,23 @@ async function setup(page: Page) {
           ...filler,
         ];
     for (const item of items) item.metadata.firstPrompt = prompts[item.id] ?? null;
+    if (q.list?.text) {
+      r.index = { status: 'enabled', indexed: excerpt ? 33 : 32, total: 33, truncated: false };
+      r.listRevision += `-${excerpt.length}`;
+      if (excerpt) {
+        items[0].promptMatch = true;
+        items[0].promptSnippet = excerpt;
+      }
+    }
     r.sessions = { items, total: items.length, matches: items.length };
     const { sessions, chart, options, groups, figures, undated, selected, range, ...status } = r;
     await route.fulfill({ json: q.statusOnly ? status : r });
   });
   return {
     prompts,
+    setExcerpt(text: string) {
+      excerpt = text;
+    },
     publish() {
       revision++;
     },
@@ -97,6 +109,38 @@ for (const width of [1280, 360])
     expect(await page.evaluate(() => scrollY)).toBeGreaterThan(scrolled);
     await expect(button).toBeFocused();
     await expect(line(page, 'child')).toBeVisible();
+  });
+
+for (const width of [1280, 360])
+  test(`late and changing multiline excerpts preserve focus and position at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 700 });
+    const api = await setup(page);
+    await stopClock(page);
+    await page.goto('/#/home');
+    await page.getByRole('searchbox').fill('session');
+    await expect(page.getByText(/Prompt index: 32/)).toBeVisible();
+    const button = entry(page, 'filler-10').getByRole('button');
+    await button.focus();
+    await button.evaluate((e) => e.scrollIntoView({ block: 'center' }));
+    const before = await top(page, 'filler-10');
+    const snippet = entry(page, 'parent').locator('.prompt-snippet');
+    for (const text of [long.slice(3), 'Shorter']) {
+      api.setExcerpt(`${text} \uE000session\uE001`);
+      await advanceTime(page, 5000);
+      await expect(snippet).toHaveText(`${text} session`);
+      if (text !== 'Shorter')
+        expect(
+          await snippet.evaluate(
+            (e) => e.clientHeight > 2 * parseFloat(getComputedStyle(e).fontSize),
+          ),
+        ).toBe(true);
+      await expect
+        .poll(async () => Math.abs((await top(page, 'filler-10')) - before))
+        .toBeLessThan(1);
+      await expect(button).toBeFocused();
+    }
   });
 
 for (const scheme of ['light', 'dark'] as const)

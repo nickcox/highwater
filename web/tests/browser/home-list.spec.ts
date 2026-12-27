@@ -225,6 +225,66 @@ for (const width of [1280, 390])
     await delayed(group, () => page.clock.runFor(2500), '305');
   });
 
+test('prompt matches are text, disappear on a new search and leave the first prompt intact', async ({
+  page,
+}) => {
+  const { change, delay } = await setup(page);
+  change((r, q) => {
+    if (q.list?.text === 'apple') {
+      r.index = { status: 'enabled', indexed: 1, total: 1, truncated: false };
+      const match = r.sessions.items[0];
+      match.metadata.firstPrompt = 'Plan the orchard';
+      match.promptMatch = true;
+      match.promptSnippet = '<img src=x> \uE000Apple\uE001 and \uE000apple\uE001';
+    } else if (q.list?.text) {
+      r.index = { status: 'unavailable' };
+      r.sessions = { items: [], matches: 0, total: 0 };
+    }
+  });
+  const search = page.getByRole('searchbox');
+  await search.fill('apple');
+  const snippet = page.locator('.prompt-snippet');
+  await expect(snippet.locator('mark')).toHaveText(['Apple', 'apple']);
+  await expect(snippet).toHaveText('<img src=x> Apple and apple');
+  await expect(snippet.locator('img')).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'Separate fork', exact: true }),
+  ).toHaveAccessibleDescription('<img src=x> Apple and apple');
+  await expect(page.locator('.first-prompt')).toHaveText('Plan the orchard');
+  const release = delay();
+  await search.fill('missing');
+  await expect(snippet).toHaveCount(0);
+  await expect(page.getByText(/No sessions match/)).toHaveCount(0);
+  release();
+  await expect(page.getByText(/Prompt search is unavailable/)).toBeVisible();
+  await expect(page.getByText('No sessions match this search.')).toBeVisible();
+  await search.clear();
+  await expect(page.getByText('Atlas parent')).toBeVisible();
+  await expect(page.getByText(/Prompt search is/)).toHaveCount(0);
+});
+
+test('empty search results wait for indexing and explain the prompt limit', async ({ page }) => {
+  const { change } = await setup(page);
+  change((r, q) => {
+    const partial = q.list?.text === 'partial';
+    r.index = { status: 'enabled', indexed: partial ? 100 : 300, total: 300, truncated: !partial };
+    r.sessions = { items: [], total: 0, matches: 0 };
+  });
+  const search = page.getByRole('searchbox');
+  await search.fill('partial');
+  await expect(
+    page.getByRole('status').filter({ hasText: 'Prompt index: 100 of 300' }),
+  ).toBeVisible();
+  await expect(page.getByText(/No sessions match/)).toHaveCount(0);
+  await search.fill('capped');
+  await expect(
+    page.getByText(
+      'None of the catalogue results or the first 200 prompt matches fit these filters.',
+    ),
+  ).toBeVisible();
+  await expect(page.getByText('No sessions match this search.')).toHaveCount(0);
+});
+
 test('complete statistics release height while the prompt index catches up', async ({ page }) => {
   await page.clock.install();
   const { advance } = await setup(page);

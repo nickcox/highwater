@@ -24,7 +24,7 @@ use axum::{
 use chrono::NaiveDate as Date;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeSet, HashMap};
 
 type Result<T> = std::result::Result<T, &'static str>;
 
@@ -501,14 +501,37 @@ fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Res
     Ok(result)
 }
 
+// SQLite limits snippets by token count, but a single token can be arbitrarily long.
+fn excerpt(text: &str) -> String {
+    let first = text.find('\u{e000}').unwrap_or(0);
+    let start = text[..first]
+        .char_indices()
+        .rev()
+        .nth(99)
+        .map_or(0, |(i, _)| i);
+    let mut out = String::new();
+    if start > 0 {
+        out.push('…');
+    }
+    let mut chars = text[start..].chars();
+    out.extend(chars.by_ref().take(400));
+    if chars.next().is_some() {
+        if out.rfind('\u{e000}') > out.rfind('\u{e001}') {
+            out.push('\u{e001}');
+        }
+        out.push('…');
+    }
+    out
+}
+
 fn search(
     state: &AppState,
     s: &CatalogSnapshot,
     r: &Request,
     result: &mut Value,
     revision: &mut blake3::Hasher,
-) -> Result<HashSet<String>> {
-    let mut hits = HashSet::new();
+) -> Result<HashMap<String, String>> {
+    let mut hits = HashMap::new();
     let Some(index) = state.prompt_index.as_ref().filter(|_| s.figures_enabled) else {
         result["index"] = json!({"status":"disabled"});
         return Ok(hits);
@@ -527,7 +550,10 @@ fn search(
             for hit in response.results {
                 revision.update(&(hit.id.len() as u64).to_le_bytes());
                 revision.update(hit.id.as_bytes());
-                hits.insert(hit.id);
+                let snippet = excerpt(&hit.snippet);
+                revision.update(&(snippet.len() as u64).to_le_bytes());
+                revision.update(snippet.as_bytes());
+                hits.insert(hit.id, snippet);
             }
         }
         _ => result["index"] = json!({"status":"unavailable"}),

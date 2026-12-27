@@ -34,34 +34,35 @@
   $effect.pre(() => {
     if (home.sessions) untrack(keepPlace);
   });
-  const lineHeight = (row: Element) => {
-    const line = row.querySelector<HTMLElement>('.first-prompt');
-    // With the margin above it.
-    return line ? line.getBoundingClientRect().height + 2 : 0;
-  };
-  // A prompt line added above the row in use would move that row, so scroll by the lines' height.
+  // Measure whole rows: excerpts can wrap, and the index notice can disappear in the same update.
   // A restored scroll position that has yet to be applied takes care of itself.
   function keepPlace() {
     if (!table || home.pendingScroll) return;
     const entries = () => [...table.querySelectorAll<HTMLElement>('tr.entry')];
     const before = entries();
     const anchor = [
-      table.querySelector<HTMLElement>('tr.entry:hover'),
       table.querySelector<HTMLElement>('tr.entry:focus-within'),
+      table.querySelector<HTMLElement>('tr.entry:hover'),
       ...before,
     ].find((row) => {
       const box = row?.getBoundingClientRect();
       return box && box.bottom > 0 && box.top < window.innerHeight;
     });
     if (!anchor) return;
-    const had = new Map(before.map((row) => [row.dataset.session, lineHeight(row)]));
+    const headerHeight = () =>
+      table.getBoundingClientRect().top - section.getBoundingClientRect().top;
+    const header = headerHeight();
+    const had = new Map(
+      before.map((row) => [row.dataset.session, row.getBoundingClientRect().height]),
+    );
     void tick().then(() => {
       const after = entries();
       const at = after.findIndex((row) => row.dataset.session === anchor.dataset.session);
-      let added = 0;
-      for (const row of after.slice(0, Math.max(0, at))) {
+      if (at < 0) return;
+      let added = headerHeight() - header;
+      for (const row of after.slice(0, at)) {
         const was = had.get(row.dataset.session);
-        if (was !== undefined) added += lineHeight(row) - was;
+        if (was !== undefined) added += row.getBoundingClientRect().height - was;
       }
       if (added) window.scrollBy(0, added);
     });
@@ -133,6 +134,7 @@
   });
 
   let list = $derived(home.current.list);
+  let index = $derived(home.status?.index);
   let restricted = $derived(home.current.view.filters.model || home.current.view.filters.provider);
   let undated = $derived(!!home.current.view.selection.undated);
   let hasUndated = $state(false);
@@ -205,6 +207,7 @@
     {@const peak = d ? formatMetric(d.peakInput) : '–'}
     {@const title = row.metadata.title || 'Untitled session'}
     {@const prompt = promptLine(row.metadata.firstPrompt, title)}
+    {const excerpt = $derived(row.matched && list.text.trim() && row.promptSnippet)}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
     <tr
       class="entry"
@@ -224,10 +227,22 @@
           >
             {expanded ? '▾' : '▸'}
           </button>{/if}
-        <button class="title" data-session-control={`title:${row.id}`} onclick={() => open(row.id)}>
+        <button
+          class="title"
+          data-session-control={`title:${row.id}`}
+          aria-describedby={excerpt ? `home-prompt-${row.id}` : undefined}
+          onclick={() => open(row.id)}
+        >
           {title}
         </button>
         {#if prompt}<small class="first-prompt">{prompt}</small>{/if}
+        {#if excerpt}
+          <small class="prompt-snippet" id={`home-prompt-${row.id}`}>
+            {#each withoutHeadingMarker(excerpt).split(/\uE000([^\uE000\uE001]*)\uE001/) as part, j}{#if j % 2}<mark>
+                  {part}
+                </mark>{:else}{part}{/if}{/each}
+          </small>
+        {/if}
         <small>
           {row.metadata.project ?? 'No project'} · {agentName(
             row.metadata.agent,
@@ -241,7 +256,7 @@
               : expanded && d
                 ? 'Own figures'
                 : '',
-            row.promptMatch && 'Typed prompt match',
+            row.matched && row.promptMatch && !row.promptSnippet && 'Typed prompt match',
             row.matched &&
               !d &&
               (row.read === 'pending'
@@ -384,11 +399,37 @@
       Matching calls · {undated ? 'Undated' : dates ? formatDates(dates) : 'Selected dates'} · Expand
       for own figures · Last changed is metadata
     </div>
-    {#if home.status?.index.status === 'enabled' && (list.text || home.status.index.indexed < home.status.index.total)}<div>
-        Prompt index: {home.status.index.indexed} of {home.status.index.total} sessions.{#if home.status.index.truncated}
-          Showing at most 200 typed prompt matches.{/if}
-      </div>{:else if list.text.trim() && home.status && home.status.index.status !== 'enabled'}Catalogue
-      search only.{/if}
+    {#if index && home.sessions}
+      {#if index.status === 'enabled'}
+        {#if index.indexed < index.total}
+          <div role="status">
+            Prompt index: {formatInteger(index.indexed)} of {formatInteger(index.total)} sessions. Prompt
+            matches may be incomplete.
+          </div>
+        {/if}
+        {#if list.text.trim() && index.truncated}
+          <div role="status">
+            Prompt matches are limited to 200. Add more words to narrow your search.
+          </div>
+        {/if}
+      {:else if list.text.trim()}
+        <div role="status">
+          {index.status === 'disabled' ? 'Prompt search is off.' : 'Prompt search is unavailable.'} Only
+          titles and other catalogue fields were searched.
+        </div>
+      {/if}
+      {#if !home.sessions.matches && home.listSettled}
+        <div role="status">
+          {#if list.text.trim() && index.status === 'enabled' && index.truncated}
+            None of the catalogue results or the first 200 prompt matches fit these filters.
+          {:else}
+            {list.text.trim()
+              ? 'No sessions match this search.'
+              : 'No sessions match these filters.'}
+          {/if}
+        </div>
+      {/if}
+    {/if}
   </div>
   <table bind:this={table}>
     <thead>
@@ -516,6 +557,12 @@
     color: var(--secondary);
     font-size: 12px;
     margin-top: 2px;
+  }
+  .prompt-snippet mark {
+    background: var(--action);
+    color: var(--text);
+    font-weight: 700;
+    text-decoration: underline;
   }
   .first-prompt {
     /* One line that never widens the table. */

@@ -137,6 +137,7 @@ export interface SessionRow {
   parent: string | null;
   matched: boolean;
   promptMatch: boolean;
+  promptSnippet?: string | null;
   matches: number;
   children: number;
   direct: Details | null;
