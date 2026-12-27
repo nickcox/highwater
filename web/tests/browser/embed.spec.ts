@@ -10,8 +10,9 @@ import type {} from '../embed-harness';
 const integrated = process.env.HIGHWATER_BROWSER_INTEGRATED === '1';
 test.skip(integrated, 'The embed harness is a separate library consumer, served by Vite.');
 
-async function open(
+async function mountPayload(
   page: Page,
+  initial: ReturnType<typeof toWireAnalysis>,
   sections?: string[],
   density?: 'standard' | 'compact',
 ): Promise<void> {
@@ -28,10 +29,14 @@ async function open(
       if (sections) window.highwaterSections = sections as typeof window.highwaterSections;
       if (density) window.highwaterDensity = density;
     },
-    { analysis: toWireAnalysis(testAnalysis()), sections, density },
+    { analysis: initial, sections, density },
   );
   await page.setViewportSize({ width: 1400, height: 1100 });
   await page.goto('/tests/embed.html');
+}
+
+async function open(page: Page, sections?: string[], density?: 'standard' | 'compact') {
+  await mountPayload(page, toWireAnalysis(testAnalysis()), sections, density);
   await expect(
     page.locator('#embed').getByRole('application', { name: 'Context River' }),
   ).toBeVisible();
@@ -41,6 +46,58 @@ async function open(
       .getByRole('button', { name: sections ? 'Previous call' : 'Next call', exact: true }),
   ).toBeEnabled();
 }
+
+for (const version of ['0.9.0', '1.2.0']) {
+  test(`current embed renders a v${version} analysis without a matching binary`, async ({
+    page,
+  }) => {
+    const data = JSON.parse(
+      await readFile(new URL(`../compat/v${version}.json`, import.meta.url), 'utf8'),
+    );
+    await mountPayload(page, data);
+    const app = page.locator('#embed');
+    await expect(app.getByRole('application', { name: 'Context River' })).toBeVisible();
+    const number = app.getByRole('spinbutton', { name: 'Call number' });
+    await number.fill('2');
+    await number.press('Enter');
+    await expect(app.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
+    await expect(app.getByRole('alert')).toHaveCount(0);
+  });
+}
+
+test('duplicate supported lineage cannot replace the mounted River', async ({ page }) => {
+  const data = JSON.parse(
+    await readFile(
+      new URL('../../../fixtures/analysis/system-context.json', import.meta.url),
+      'utf8',
+    ),
+  );
+  await open(page);
+  const app = page.locator('#embed');
+  await app.getByRole('button', { name: 'Items', exact: true }).click();
+  data.lineage.push({ ...data.lineage[0] });
+  await page.evaluate((input) => window.highwaterHarness.replace(input), data);
+  await expect(app.getByRole('alert')).toContainText('Duplicate lineage edge');
+  await expect(app.getByRole('application', { name: 'Context River' })).toBeVisible();
+});
+
+test('malformed initial and replacement payloads do not publish a broken embed', async ({
+  page,
+}) => {
+  const good = toWireAnalysis(testAnalysis());
+  const bad = structuredClone(good);
+  bad.contextItems[0] = null!;
+  await mountPayload(page, bad);
+  const app = page.locator('#embed');
+  const river = app.getByRole('application', { name: 'Context River' });
+  await expect(app.getByRole('alert')).toContainText('Analysis is inconsistent');
+  await expect(river).toHaveCount(0);
+  await page.evaluate((data) => window.highwaterHarness.replace(data), good);
+  await expect(river).toBeVisible();
+  await page.evaluate((data) => window.highwaterHarness.replace(data), bad);
+  await expect(app.getByRole('alert')).toContainText('Analysis is inconsistent');
+  await expect(river).toBeVisible();
+});
 
 test('a large compaction exposes every replaced item by keyboard at both widths', async ({
   page,
