@@ -8,11 +8,15 @@
 
 - Home remembers your sort order and grouping. Choose **Last 90 days** or clear filters without changing the date range.
 
+- If the session list fails to load at startup, **Retry** or a live update can now open the session you chose on Home or restore a linked view, including the pinned call.
+
 - Highwater no longer counts Codex usage twice when the running total repeats. It marks tool calls as failed when Codex reports an error in the result. In OpenCode sessions, bb messages remain visible without counting as user turns.
 
 - Highwater detects session folders created after startup and picks up changes to VS Code traces and OpenCode sessions more reliably.
 
 - In the River, you can select adjacent compactions separately. Their markers stay aligned as you zoom or resize the window.
+
+- In **Cache & cost**, **Zoom to these calls** ignores compactions after the last call. The button is disabled if those are the only events in the group.
 
 - Prices now include Claude Opus 5.6, Claude Sonnet 5.6, Gemini Helium and GPT-6.3 Astra through OpenCode.
 
