@@ -136,25 +136,44 @@ fn warm_daily_hit_figures_only_hit_corruption_and_competing_writer() {
         calls: None,
         prompts: Some(Default::default()),
     };
-    // A distinguishable valid row proves that a second process used the cache.
+    // Only the next writer should see this distinguishable valid row.
     writer
         .cache
         .as_ref()
         .unwrap()
         .store_daily(&[(id, *stamp, &partial)], calendar)
         .unwrap();
-    let mut reader = f.worker();
-    let warm = finish(&mut reader, &fresh(), &scanner);
-    assert!(!reader.cache.unwrap().is_writer());
-    assert_eq!(warm.rows().next().unwrap().1.unwrap().unwrap(), &partial);
-    db.execute_batch("UPDATE daily SET data=x'5b5d'").unwrap();
-    assert_eq!(finish(&mut f.worker(), &fresh(), &scanner).rows, cold.rows);
-    assert_eq!(
-        db.query_row("SELECT length(data) FROM daily", [], |r| r.get::<_, u32>(0))
-            .unwrap(),
-        2
-    );
+    let (id, stamp) = (id.clone(), *stamp);
+    let mut contender = f.worker();
+    assert!(contender.cache.is_none());
+    assert_eq!(finish(&mut contender, &fresh(), &scanner).rows, cold.rows);
     drop(writer);
+    let mut restarted = f.worker();
+    let warm = finish(&mut restarted, &fresh(), &scanner);
+    assert_eq!(warm.rows().next().unwrap().1.unwrap().unwrap(), &partial);
+    drop(restarted);
+
+    // Keep the valid partial payload and change only its checksum.
+    let mut repair = f.worker();
+    let cache = repair.cache.as_ref().unwrap();
+    assert!(cache.is_disk());
+    let keys = [(id.as_str(), stamp)];
+    assert_eq!(cache.daily_hits(&keys, calendar).unwrap()[&id], partial);
+    db.execute_batch("UPDATE daily SET checksum=zeroblob(32)")
+        .unwrap();
+    assert!(cache.daily_hits(&keys, calendar).unwrap().is_empty());
+    assert_eq!(finish(&mut repair, &fresh(), &scanner).rows, cold.rows);
+    let repaired = repair
+        .cache
+        .as_ref()
+        .unwrap()
+        .daily_hits(&keys, calendar)
+        .unwrap();
+    assert_eq!(
+        &repaired[&id],
+        cold.rows().next().unwrap().1.unwrap().unwrap()
+    );
+    drop(repair);
     for reset in [
         "DELETE FROM daily",
         "UPDATE daily SET data=x'80'",
@@ -756,7 +775,6 @@ fn failed_shared_prompt_read_keeps_exact_figures_in_memory_and_on_disk() {
     let key = TotalKey::of(&sessions[0]).unwrap();
     let mut seed = f.worker();
     let cache = seed.cache.as_mut().unwrap();
-    cache.try_writer().unwrap().unwrap();
     cache
         .store(&[Row {
             reference: reference.clone(),

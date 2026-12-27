@@ -1055,7 +1055,7 @@ fn new_mappings_regroup_cached_figures_without_reading_the_sources_again() {
         c.state.projects = Arc::new(serde_json::from_str(mappings).unwrap());
         let mut worker = f.worker();
         c.load(&mut worker, &scanner);
-        assert!(worker.cache.as_ref().unwrap().is_writer());
+        assert!(worker.cache.as_ref().unwrap().is_disk());
         c.query(json!({"period":"all"}))
     };
     let automatic = load(r#"{"mappings":[]}"#);

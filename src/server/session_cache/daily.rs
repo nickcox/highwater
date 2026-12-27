@@ -88,11 +88,8 @@ impl Cache {
         entries: &[(&str, Identity, &Daily)],
         calendar: &str,
     ) -> Result<()> {
-        let Some(writer) = &self.writer else {
-            return Ok(());
-        };
         let version = self.daily_version();
-        let mut db = writer.blocking_lock();
+        let mut db = self.writer.blocking_lock();
         db.execute_batch(CREATE)?;
         for batch in entries.chunks(WRITE_BATCH) {
             let tx = db.transaction()?;
@@ -115,10 +112,7 @@ impl Cache {
     }
 
     pub(in crate::server) fn prune_daily(&self, current: &HashSet<String>) -> Result<()> {
-        let Some(writer) = &self.writer else {
-            return Ok(());
-        };
-        let mut db = writer.blocking_lock();
+        let mut db = self.writer.blocking_lock();
         db.execute_batch(CREATE)?;
         let mut removed = Vec::new();
         for reference in db
@@ -165,8 +159,6 @@ fn price_and_rule_changes_miss_and_failed_writes_preserve_both_sets() {
     cache.version = version;
     cache
         .writer
-        .as_ref()
-        .unwrap()
         .blocking_lock()
         .execute_batch(
             "CREATE TRIGGER interrupt BEFORE INSERT ON daily WHEN new.reference='other'

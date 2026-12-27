@@ -461,12 +461,6 @@ struct Job {
     cached: Option<SessionTotals>,
 }
 
-struct Checked {
-    key: TotalKey,
-    /// An identity is recorded only for figures that can be persisted.
-    identity: Option<Identity>,
-}
-
 type FigureReads = HashMap<SessionLocator, FigureRead>;
 
 struct FigureRead {
@@ -525,14 +519,12 @@ struct Worker {
     sessions: Option<Arc<[SessionFile]>>,
     pruned: bool,
     all_checked: bool,
-    refresh_at: Option<Instant>,
     identities: HashMap<TotalKey, Option<Identity>>,
     index: Option<Index>,
     rebuilding_prompts: bool,
     index_changed: bool,
-    shared_index_stamp: Option<[Option<FileStamp>; 2]>,
     // Include missing figures so a log with no checkpoint is read only once per stamp.
-    checked: HashMap<SessionLocator, Checked>,
+    checked: HashMap<SessionLocator, TotalKey>,
     // Indices into self.sessions with an unambiguous file reference.
     prompt_files: HashSet<usize>,
     indexed_files: HashMap<String, Identity>,
@@ -566,7 +558,6 @@ impl Worker {
                 self.index_changed |= self.index.is_some();
                 session_cache::unavailable("cannot read or update the cache");
                 let was_disk = self.cache.take().is_some_and(|cache| cache.is_disk());
-                self.refresh_at = None;
                 self.identities.clear();
                 self.indexed_files.clear();
                 self.indexed_databases.clear();
@@ -617,34 +608,12 @@ impl Worker {
                 }
             }
         }
-        let Some(cache) = &self.cache else {
-            return Vec::new();
-        };
-        let elected = if !cache.is_writer()
-            && (changed || self.refresh_at.is_none_or(|at| Instant::now() >= at))
-        {
-            let rows = self.cache_operation(Cache::try_writer).flatten();
-            let stamp = self.cache.as_ref().and_then(Cache::shared_index_stamp);
-            self.index_changed |= stamp.is_some() && stamp != self.shared_index_stamp;
-            self.shared_index_stamp = stamp;
-            if self.cache.is_some() && rows.is_none() {
-                self.refresh_at = Some(Instant::now() + session_cache::RETRY_INTERVAL);
-            } else {
-                self.refresh_at = None;
-            }
-            rows
-        } else {
-            None
-        };
-        let took_over = elected.is_some();
-        if took_over {
-            self.index_changed |= self.index.is_some();
-            self.all_checked = false;
+        if first && self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
             self.indexed_files = self
                 .cache_operation(|cache| cache.file_prompts())
                 .unwrap_or_default();
         }
-        if !self.pruned && snapshot.complete && self.cache.as_ref().is_some_and(Cache::is_writer) {
+        if !self.pruned && snapshot.complete && self.cache.is_some() {
             self.pruned = true;
             let references: HashSet<_> = snapshot
                 .sessions
@@ -664,10 +633,10 @@ impl Worker {
                     .is_some_and(|files| files.contains_key(reference.as_str()))
             });
         }
-        let rows = if let Some(rows) = elected {
-            Some(rows)
-        } else if first {
-            self.cache_operation(|cache| cache.read_all())
+        let rows = if first {
+            self.cache
+                .as_mut()
+                .map(|cache| std::mem::take(&mut cache.initial_rows))
         } else if !lookups.is_empty() {
             self.cache_operation(|cache| cache.lookup(&lookups))
         } else {
@@ -676,11 +645,10 @@ impl Worker {
         let Some(mut rows) = rows else {
             return Vec::new();
         };
-        if rows.is_empty() && !took_over {
+        if rows.is_empty() {
             return Vec::new();
         }
         let mut hits = Vec::new();
-        let mut backfill = Vec::new();
         for session in snapshot.sessions.iter() {
             let Some(key) = snapshot.total_key(session.source_locator()) else {
                 continue;
@@ -688,34 +656,13 @@ impl Worker {
             let Some(identity) = self.identities.get(key).copied().flatten() else {
                 continue;
             };
-            let checked = self.checked.get(&key.locator).filter(|old| &old.key == key);
-            let hit = rows
-                .remove(&session.id)
-                .filter(|(cached, _)| *cached == identity);
-            match (hit, checked) {
-                (Some((_, figures)), None) => {
-                    self.checked.insert(
-                        key.locator.clone(),
-                        Checked {
-                            key: key.clone(),
-                            identity: Some(identity),
-                        },
-                    );
-                    hits.push((key.clone(), figures, true));
-                }
-                (None, Some(old)) if took_over && old.identity == Some(identity) => {
-                    if let Some(figures) = snapshot.exact_figures(key) {
-                        backfill.push(Row {
-                            reference: session.id.clone(),
-                            figures: Some((identity, figures.clone())),
-                            prompts: None,
-                        });
-                    }
-                }
-                _ => {}
+            if let Some((_, figures)) = rows.remove(&session.id).filter(|(cached, _)| {
+                *cached == identity && self.checked.get(&key.locator) != Some(key)
+            }) {
+                self.checked.insert(key.locator.clone(), key.clone());
+                hits.push((key.clone(), figures, true));
             }
         }
-        self.cache_operation(|cache| cache.store(&backfill));
         hits
     }
 
@@ -846,14 +793,9 @@ impl Worker {
                 return (batch, true, None);
             }
         }
-        let lock_retry = self
-            .refresh_at
-            .map(|at| at.saturating_duration_since(Instant::now()))
-            .into_iter()
-            .chain(self.daily.wait())
-            .min();
+        let daily_wait = self.daily.wait();
         if self.all_checked {
-            return (Vec::new(), false, lock_retry);
+            return (Vec::new(), false, daily_wait);
         }
         // The daily queue also supplies figures for new revisions. Only
         // independent jobs, such as missing prompt entries, need a turn here.
@@ -880,7 +822,7 @@ impl Worker {
             };
             let mut cached = None;
             if let Some(old) = self.checked.get(&key.locator) {
-                if &old.key == key {
+                if old == key {
                     // Only an exact result can be reused to fill in a missing prompt entry.
                     let Some(figures) = snapshot
                         .exact_figures(key)
@@ -920,7 +862,7 @@ impl Worker {
             return (
                 Vec::new(),
                 ordinary,
-                quiet.into_iter().chain(lock_retry).min(),
+                quiet.into_iter().chain(daily_wait).min(),
             );
         }
         jobs.sort_by_cached_key(|(session, job)| {
@@ -964,13 +906,8 @@ impl Worker {
                 if let ReadResult::Changed(Some(figures)) = read {
                     totals.push((job.key.clone(), figures, false));
                 }
-                self.checked.insert(
-                    job.key.locator.clone(),
-                    Checked {
-                        key: job.key.clone(),
-                        identity: None,
-                    },
-                );
+                self.checked
+                    .insert(job.key.locator.clone(), job.key.clone());
                 raced = true;
                 continue;
             };
@@ -979,21 +916,14 @@ impl Worker {
             let identity = job
                 .identity
                 .filter(|identity| job.key.cache_identity() == Some(*identity));
-            self.checked.insert(
-                job.key.locator.clone(),
-                Checked {
-                    key: job.key.clone(),
-                    identity,
-                },
-            );
+            self.checked
+                .insert(job.key.locator.clone(), job.key.clone());
             let stored = identity.map(|identity| (identity, figures.clone()));
             totals.push((job.key.clone(), figures, true));
             let prompts = job
                 .prompt_identity
                 .map(|identity| (identity, prompts.unwrap_or_default()));
-            if (stored.is_some() || prompts.is_some())
-                && self.cache.as_ref().is_some_and(Cache::is_writer)
-            {
+            if (stored.is_some() || prompts.is_some()) && self.cache.is_some() {
                 rows.push(Row {
                     reference: job.reference.clone(),
                     figures: stored,
@@ -1197,8 +1127,7 @@ mod tests {
                 Location::new(&sources, Some(directory.path().join("cache.db"))).unwrap();
             Cache::open(location, Some(&index)).unwrap()
         };
-        let mut cache = open();
-        assert!(cache.try_writer().unwrap().is_some());
+        let cache = open();
         let mut session = opencode_session("session");
         let added = opencode_session("added");
         let orphan = opencode_session("orphan");
@@ -1214,10 +1143,6 @@ mod tests {
             .unwrap();
         let mut writer = Worker {
             cache: Some(cache),
-            ..Worker::default()
-        };
-        let mut reader = Worker {
-            cache: Some(open()),
             ..Worker::default()
         };
         let catalog = SessionCatalog::new("test".into(), vec![session.clone()], false);
@@ -1246,17 +1171,16 @@ mod tests {
             writer.refresh(&catalog.snapshot().unwrap());
             assert_eq!(indexed(), 1);
         }
-        reader.refresh(&catalog.snapshot().unwrap());
-        assert!(!reader.cache.as_ref().unwrap().is_writer());
         drop(writer);
-
+        let mut restarted = Worker {
+            cache: Some(open()),
+            ..Worker::default()
+        };
         catalog.install(vec![added.clone()], false).unwrap();
-        reader.refresh_at = None;
-        reader.refresh(&catalog.snapshot().unwrap());
-        assert!(reader.cache.as_ref().unwrap().is_writer());
+        restarted.refresh(&catalog.snapshot().unwrap());
         assert_eq!(indexed(), 1);
         catalog.install(vec![added], true).unwrap();
-        reader.refresh(&catalog.snapshot().unwrap());
+        restarted.refresh(&catalog.snapshot().unwrap());
         assert_eq!(indexed(), 0);
     }
 
@@ -1289,8 +1213,7 @@ mod tests {
             copilot_homes: vec![],
         };
         let location = Location::new(&sources, Some(temporary.path().join("figures.db"))).unwrap();
-        let mut cache = Cache::open(location, None).unwrap();
-        assert!(cache.try_writer().unwrap().is_some());
+        let cache = Cache::open(location, None).unwrap();
         let mut worker = Worker {
             cache: Some(cache),
             ..Worker::default()

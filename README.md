@@ -61,6 +61,8 @@ By default, Highwater keeps a SQLite cache of session figures and the text of th
 
 There is one cache file, `sessions-<hash>.db`, for each set of session locations. It is in `~/Library/Caches/highwater` on macOS, `%LOCALAPPDATA%\highwater` on Windows, and `$XDG_CACHE_HOME/highwater` on Linux (`~/.cache/highwater` if `XDG_CACHE_HOME` is unset or not an absolute path).
 
+Only one standalone server uses a given cache file at a time. If another server holds the lock, Highwater warns once and uses memory until restart. Recomputing figures and Home statistics and rebuilding prompt search can take more time, CPU and memory.
+
 Use `--no-prompt-search` to stop storing and searching typed prompts. To delete prompts already stored, follow the steps in [the user guide](docs/user-guide.md#figures-cache-and-prompt-search).
 
 ### Options

@@ -195,6 +195,61 @@ fn failed_opencode_prompt_batch_preserves_indexed_text() {
     assert_eq!(found["results"][0]["id"], "new");
 }
 
+#[tokio::test]
+async fn writer_search_is_pending_for_a_missing_database_and_fails_for_a_broken_one() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("cache.db");
+    let logs = dir.path().join("logs");
+    std_fs::create_dir(&logs).unwrap();
+    let sources = configured_sources(
+        SourceArgs {
+            pi_root: vec![logs],
+            no_default_sources: true,
+            ..Default::default()
+        },
+        None,
+    )
+    .unwrap();
+    let location = session_cache::Location::new(&sources, Some(path.clone())).unwrap();
+    let index = prompt_index::Index::default();
+    let writer = session_cache::Cache::open(location, Some(&index)).unwrap();
+    assert!(writer.is_disk());
+    let mut state = test_state(
+        opencode_session("synthetic"),
+        AnalysisConfig {
+            tokenization: TokenizationPolicy::Off,
+            perf_diagnostics: false,
+        },
+        Arc::default(),
+    );
+    state.prompt_index = Some(index);
+    let app = router(state);
+    let search = || {
+        app.clone().oneshot(
+            axum::http::Request::get("/api/sessions/search?q=question")
+                .body(axum::body::Body::empty())
+                .unwrap(),
+        )
+    };
+    // Keep the writer's published disk backend, but close SQLite before replacing files.
+    drop(writer);
+    std_fs::remove_file(&path).unwrap();
+    let pending = search().await.unwrap();
+    assert_eq!(pending.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(pending.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+        serde_json::json!({"indexed": 0, "total": 1, "truncated": false, "results": []})
+    );
+    std_fs::write(path, b"not a Highwater database").unwrap();
+    assert_eq!(
+        search().await.unwrap().status(),
+        StatusCode::INTERNAL_SERVER_ERROR
+    );
+}
+
 pub(super) fn search_json(
     index: &prompt_index::Index,
     sessions: &[SessionFile],

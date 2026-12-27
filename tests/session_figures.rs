@@ -27,7 +27,7 @@ struct Server {
 
 impl Server {
     fn start(root: &Path, home: &Path, flags: &[&str], settings: &[(&str, &str)]) -> Self {
-        Self::launch(root, home, &["serve"], flags, settings)
+        Self::launch(root, home, &["serve"], flags, settings, Stdio::inherit())
     }
 
     fn launch(
@@ -36,6 +36,7 @@ impl Server {
         command_args: &[&str],
         flags: &[&str],
         settings: &[(&str, &str)],
+        stderr: Stdio,
     ) -> Self {
         let mut command = Command::new(env!("CARGO_BIN_EXE_highwater"));
         command
@@ -55,6 +56,7 @@ impl Server {
             .env_remove(NO_PROMPT_SEARCH)
             .env_remove(SESSION_CACHE)
             .envs(settings.iter().copied())
+            .stderr(stderr)
             .stdout(Stdio::piped());
         let child = command.spawn().expect("start Highwater");
         let mut server = Self {
@@ -139,7 +141,14 @@ fn opening_view_is_in_the_served_page() {
             (&[], &[("HIGHWATER_LATEST", "1")], true),
             (&[], &[("HIGHWATER_LATEST", "off")], false),
         ] {
-            let server = Server::launch(&fixture.root, &fixture.home, command, flags, settings);
+            let server = Server::launch(
+                &fixture.root,
+                &fixture.home,
+                command,
+                flags,
+                settings,
+                Stdio::inherit(),
+            );
             for path in ["/", "/index.html", "/fallback"] {
                 let (status, page) = server.get(path, None);
                 assert_eq!(status, 200);
@@ -549,7 +558,79 @@ fn recreates_damaged_and_incompatible_files_and_tolerates_an_unusable_path() {
 }
 
 #[test]
-fn reader_uses_stored_figures_and_takes_over_after_writer_exits() {
+fn missing_figures_version_is_repaired_and_the_next_start_reuses_disk() {
+    let fixture = prompt_fixture();
+    let computed = fixture.seed();
+    let db = Connection::open(&fixture.cache).unwrap();
+    db.execute_batch("ALTER TABLE sessions DROP COLUMN figures_version")
+        .unwrap();
+    assert_eq!(
+        db.pragma_query_value(None, "application_id", |r| r.get::<_, u32>(0))
+            .unwrap(),
+        u32::from_be_bytes(*b"HWTR")
+    );
+    assert_eq!(
+        db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+            .unwrap(),
+        2
+    );
+    drop(db);
+    wait_for_calls(&fixture.cached_server(), computed);
+    let db = Connection::open(&fixture.cache).unwrap();
+    let version: String = db
+        .query_row("SELECT figures_version FROM sessions", [], |r| r.get(0))
+        .unwrap();
+    assert!(!version.is_empty());
+    drop(db);
+    fixture.mark_cache_hit();
+    wait_for_calls(&fixture.cached_server(), CACHED_CALLS);
+}
+
+#[test]
+fn older_reader_prevents_replacement_until_a_fresh_start() {
+    let fixture = prompt_fixture();
+    let computed = fixture.seed();
+    fixture.mark_cache_hit();
+    let db = Connection::open(&fixture.cache).unwrap();
+    db.pragma_update(None, "user_version", 999).unwrap();
+    drop(db);
+    let before = fs::read(&fixture.cache).unwrap();
+    // Older Highwater versions hold this shared lock while reading SQLite.
+    let guard = fs::File::open(fixture.cache.with_extension("db.lock.readers")).unwrap();
+    guard.try_lock_shared().unwrap();
+    let blocked = fixture.cached_server();
+    wait_for_calls(&blocked, computed);
+    wait_for_index(&blocked, 1);
+    assert_eq!(fs::read(&fixture.cache).unwrap(), before);
+    drop(guard);
+    let restarted = fixture.cached_server();
+    wait_for_calls(&restarted, computed);
+    let db = Connection::open(&fixture.cache).unwrap();
+    assert_eq!(
+        db.pragma_query_value(None, "user_version", |r| r.get::<_, u32>(0))
+            .unwrap(),
+        2
+    );
+}
+
+#[test]
+fn sqlite_contention_does_not_replace_a_valid_cache() {
+    let fixture = prompt_fixture();
+    let computed = fixture.seed();
+    fixture.mark_cache_hit();
+    let db = Connection::open(&fixture.cache).unwrap();
+    db.execute_batch("PRAGMA journal_mode=DELETE; BEGIN EXCLUSIVE")
+        .unwrap();
+    let blocked = fixture.cached_server();
+    wait_for_calls(&blocked, computed);
+    wait_for_index(&blocked, 1);
+    db.execute_batch("ROLLBACK").unwrap();
+    drop(db);
+    wait_for_calls(&fixture.cached_server(), CACHED_CALLS);
+}
+
+#[test]
+fn contender_computes_its_own_figures_and_only_persists_after_restart() {
     let mut fixture = Fixture::new();
     let server = fixture.start(&[], &[]);
     wait_for(|| server.session()["calls"].is_object());
@@ -559,28 +640,70 @@ fn reader_uses_stored_figures_and_takes_over_after_writer_exits() {
     fixture.mark_cache_hit();
     let writer = fixture.start(&[], &[]);
     wait_for_calls(&writer, CACHED_CALLS);
+    wait_for_index(&writer, 1);
+    let observer = Connection::open(&fixture.cache).unwrap();
+    let data_version = || {
+        observer
+            .pragma_query_value(None, "data_version", |r| r.get::<_, i64>(0))
+            .unwrap()
+    };
+    let before = data_version();
     let extra = fixture.directory.path().join("extra");
     fs::create_dir(&extra).unwrap();
     let other = std::str::from_utf8(PI_FIXTURE)
         .unwrap()
         .replacen("copilot-economics", "extra", 1);
-    fs::write(extra.join("extra.jsonl"), other).unwrap();
-    let reader = fixture.start(
-        &["--pi-root", extra.to_str().unwrap()],
-        &[(SESSION_CACHE, fixture.cache.to_str().unwrap())],
+    fs::write(extra.join("extra.jsonl"), &other).unwrap();
+    let flags = ["--pi-root", extra.to_str().unwrap()];
+    let settings = [(SESSION_CACHE, fixture.cache.to_str().unwrap())];
+    let log = fixture.directory.path().join("contender.stderr");
+    let contender = Server::launch(
+        &fixture.root,
+        &fixture.home,
+        &["serve"],
+        &flags,
+        &settings,
+        fs::File::create(&log).unwrap().into(),
     );
     wait_for(|| {
-        let sessions = reader.sessions();
-        sessions
-            .iter()
-            .any(|session| session["calls"]["count"] == CACHED_CALLS)
+        let sessions = contender.sessions();
+        sessions.len() == 2
             && sessions
                 .iter()
-                .any(|session| session["calls"]["count"] == computed)
+                .all(|session| session["calls"]["count"] == computed)
     });
     assert_eq!(cached_rows(&fixture.cache), 1);
+    assert_eq!(data_version(), before);
     drop(writer);
-    wait_for(|| cached_rows(&fixture.cache) == 2);
+    // Force a complete catalogue change after the lock becomes available.
+    fs::write(extra.join("third.jsonl"), other.replace("extra", "third")).unwrap();
+    wait_for_index(&contender, 3);
+    wait_for(|| contender.catalogue()["figures"]["checked"] == 3);
+    assert_eq!(cached_rows(&fixture.cache), 1);
+    assert_eq!(data_version(), before);
+    drop(observer);
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(fixture.cache.with_extension("db.lock"))
+        .unwrap();
+    lock.try_lock().unwrap();
+    drop(lock);
+    drop(contender);
+    assert_eq!(
+        fs::read_to_string(log)
+            .unwrap()
+            .matches("another server holds the writer lock")
+            .count(),
+        1
+    );
+    let restarted = fixture.start(&flags, &settings);
+    wait_for_index(&restarted, 3);
+    assert_eq!(cached_rows(&fixture.cache), 3);
+    assert!(restarted
+        .sessions()
+        .iter()
+        .any(|s| s["calls"]["count"] == CACHED_CALLS));
 }
 
 #[test]
@@ -799,8 +922,7 @@ fn trace_database_change_invalidates_figures_on_restart_only() {
     wait_for_index(&reader, 1);
     assert_eq!(search(&reader, "fix")["results"][0]["id"], *reference);
     drop(reader);
-    // Trigger a catalogue change unrelated to the VS Code session, then wait
-    // beyond the reader lock retry interval as well.
+    // An unrelated catalogue change must not invalidate the VS Code figures.
     fs::write(&fixture.log, PI_FIXTURE).unwrap();
     wait_for(|| {
         warm.sessions()
@@ -1049,26 +1171,28 @@ fn prompt_search_contract() {
 }
 
 #[test]
-fn shared_prompt_index_waits_for_a_missing_database_but_reports_a_broken_one() {
+fn contender_ignores_missing_and_broken_databases() {
     let fixture = prompt_fixture();
     fs::create_dir_all(fixture.cache.parent().unwrap()).unwrap();
     let lock = fs::File::create(fixture.cache.with_extension("db.lock")).unwrap();
     lock.try_lock().unwrap();
     let reader = fixture.cached_server();
-    wait_for(|| reader.catalogue()["promptRevision"] != "0");
-    assert_eq!(
-        search(&reader, "question"),
-        serde_json::json!({
-            "indexed": 0, "total": 1, "truncated": false, "results": []
-        })
-    );
-    fs::File::create(fixture.cache.with_extension("db.lock.readers")).unwrap();
+    wait_for_index(&reader, 1);
+    assert!(!fixture.cache.exists());
+    assert!(!fixture.cache.with_extension("db.lock.readers").exists());
     fs::write(&fixture.cache, "not a Highwater database").unwrap();
-    assert_eq!(reader.get("/api/sessions/search?q=question", None).0, 500);
+    assert_eq!(
+        search(&reader, "question")["results"][0]["id"],
+        reader.session()["id"]
+    );
+    assert_eq!(
+        fs::read_to_string(&fixture.cache).unwrap(),
+        "not a Highwater database"
+    );
 }
 
 #[test]
-fn reader_searches_writer_index_and_filters_stale_references_before_pruning() {
+fn contender_search_is_independent_and_writer_filters_stale_references_before_pruning() {
     let fixture = prompt_fixture();
     let second = fs::read_to_string(&fixture.log)
         .unwrap()
@@ -1086,14 +1210,16 @@ fn reader_searches_writer_index_and_filters_stale_references_before_pruning() {
         2
     );
     wait_for(|| reader.catalogue()["figures"]["checked"] == 2);
-    let previous = reader.catalogue()["promptRevision"].clone();
     let db = Connection::open(&fixture.cache).unwrap();
     db.execute("UPDATE prompts SET text = 'newindextext'", [])
         .unwrap();
     drop(db);
-    wait_for(|| reader.catalogue()["promptRevision"] != previous);
     assert_eq!(
-        search(&reader, "newindextext")["results"]
+        search(&reader, "newindextext")["results"],
+        serde_json::json!([])
+    );
+    assert_eq!(
+        search(&writer, "newindextext")["results"]
             .as_array()
             .unwrap()
             .len(),
@@ -1104,24 +1230,18 @@ fn reader_searches_writer_index_and_filters_stale_references_before_pruning() {
         .unwrap();
     drop(db);
     drop(reader);
-    drop(writer);
-
-    // Hold the writer lock so the next server cannot prune this old row.
-    let lock = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(fixture.cache.with_extension("db.lock"))
-        .unwrap();
-    lock.try_lock().unwrap();
+    // The writer prunes only at startup, so both disk rows remain searchable by SQLite.
     fs::remove_file(&fixture.log).unwrap();
-    let reader = fixture.cached_server();
-    wait_for_index(&reader, 1);
-    let response = search(&reader, "synthetic");
+    wait_for(|| writer.sessions().len() == 1);
+    wait_for_index(&writer, 1);
+    let response = search(&writer, "synthetic");
     assert_eq!(response["total"], 1);
     assert_eq!(response["results"].as_array().unwrap().len(), 1);
-    assert_eq!(response["results"][0]["id"], reader.session()["id"]);
+    assert_eq!(response["results"][0]["id"], writer.session()["id"]);
     assert_eq!(cached_rows(&fixture.cache), 2);
-    drop(lock);
+    drop(writer);
+    let restarted = fixture.cached_server();
+    wait_for_index(&restarted, 1);
     wait_for(|| cached_rows(&fixture.cache) == 1);
     let db = Connection::open(&fixture.cache).unwrap();
     assert_eq!(
@@ -1416,6 +1536,20 @@ fn writer_with_search_disabled_removes_an_existing_index() {
     let fixture = prompt_fixture();
     let writer = fixture.cached_server();
     wait_for_index(&writer, 1);
+    let contender = fixture.start(
+        &[
+            "--no-prompt-search",
+            "--session-cache",
+            fixture.cache.to_str().unwrap(),
+        ],
+        &[],
+    );
+    wait_for(|| contender.session()["calls"].is_object());
+    assert_eq!(
+        search(&writer, "question")["results"][0]["id"],
+        writer.session()["id"]
+    );
+    drop(contender);
     drop(writer);
     let disabled = fixture.start(
         &[
@@ -1433,13 +1567,20 @@ fn writer_with_search_disabled_removes_an_existing_index() {
         0
     );
     let reader = fixture.cached_server();
-    wait_for(|| reader.session()["calls"].is_object());
-    assert_eq!(
-        search(&reader, "question"),
-        serde_json::json!({"indexed": 0, "total": 1, "truncated": false, "results": []})
-    );
-    drop(disabled);
     wait_for_index(&reader, 1);
+    assert_eq!(
+        search(&reader, "question")["results"][0]["id"],
+        reader.session()["id"]
+    );
+    assert_eq!(
+        db.query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name = 'prompt_entries'",
+            [],
+            |row| row.get::<_, u32>(0)
+        )
+        .unwrap(),
+        0
+    );
 }
 
 #[test]

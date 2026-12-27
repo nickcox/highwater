@@ -273,9 +273,9 @@ pub(super) struct Row {
 
 pub(super) struct Cache {
     // Close SQLite before releasing the writer lock.
-    writer: Option<Arc<tokio::sync::Mutex<Connection>>>,
+    writer: Arc<tokio::sync::Mutex<Connection>>,
     writer_lock: Option<File>,
-    paths: Option<Arc<CachePaths>>,
+    pub(super) initial_rows: Rows,
     index: Option<Index>,
     version: String,
 }
@@ -285,16 +285,18 @@ pub(super) type Rows = HashMap<String, (Identity, SessionTotals)>;
 
 impl Cache {
     pub(super) fn open(location: Location, index: Option<&Index>) -> Option<Self> {
-        match location.prepare() {
-            Ok(paths) => Some(Self {
-                writer: None,
-                writer_lock: None,
-                paths: Some(Arc::new(paths)),
-                version: figures_version(),
-                index: index.cloned(),
-            }),
-            Err(_) => {
-                unavailable("cannot prepare the cache location");
+        let paths = location
+            .prepare()
+            .map_err(|_| unavailable("cannot prepare the cache location"))
+            .ok()?;
+        match Self::open_disk(paths, index) {
+            Ok(cache) => cache,
+            Err(error) => {
+                unavailable(if sqlite_busy(error.as_ref()) {
+                    "SQLite cache is busy or locked"
+                } else {
+                    "cannot open or initialise the cache"
+                });
                 None
             }
         }
@@ -309,72 +311,57 @@ impl Cache {
         let writer = Arc::new(tokio::sync::Mutex::new(db));
         *index.write().expect("prompt index backend") = Backend::Memory(Arc::clone(&writer));
         Ok(Self {
-            writer: Some(writer),
+            writer,
             writer_lock: None,
-            paths: None,
+            initial_rows: Rows::new(),
             version: figures_version(),
             index: Some(Arc::clone(index)),
         })
     }
 
     pub(super) fn is_disk(&self) -> bool {
-        self.paths.is_some()
+        self.writer_lock.is_some()
     }
 
     pub(super) fn indexes_prompts(&self) -> bool {
-        self.index.is_some() && self.is_writer()
+        self.index.is_some()
     }
 
-    pub(super) fn is_writer(&self) -> bool {
-        self.writer.is_some()
-    }
-
-    /// A shared-cache writer may update the index without this process reading a session.
-    pub(super) fn shared_index_stamp(&self) -> Option<[Option<crate::discovery::FileStamp>; 2]> {
-        if self.is_writer() || self.index.is_none() {
-            return None;
-        }
-        let database = &self.paths.as_ref()?.database;
-        Some([database.clone(), suffix(database, "-wal")].map(|path| {
-            fs::metadata(path)
-                .ok()
-                .map(|metadata| crate::discovery::FileStamp::of(&metadata))
-        }))
-    }
-
-    /// A retry does not open SQLite while another process holds the writer lock.
-    pub(super) fn try_writer(&mut self) -> Result<Option<Rows>> {
-        let paths = self.paths.as_ref().expect("disk cache");
+    fn open_disk(paths: CachePaths, index: Option<&Index>) -> Result<Option<Self>> {
         let lock = lock_file(&paths.writer)?;
         match lock.try_lock() {
             Ok(()) => {}
             Err(TryLockError::WouldBlock) => {
-                self.publish_disk(paths);
+                unavailable("another server holds the writer lock; using memory until restart");
                 return Ok(None);
             }
             Err(TryLockError::Error(error)) => return Err(error.into()),
         }
         paths.check_ownership()?;
         lock_file(&paths.readers)?;
+        let version = figures_version();
         let opened = (|| {
             let db = connect(&paths.database, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-            let rows = self.read_rows(&db)?;
-            configure_writer(&db)?;
+            let rows = Self::read_rows(&db, &version)?;
             Ok::<_, Box<dyn std::error::Error>>((db, rows))
         })();
         let (db, rows) = match opened {
-            Ok(result) => result,
-            Err(error) if sqlite_busy(error.as_ref()) => return Ok(None),
+            Ok((db, rows)) => {
+                configure_writer(&db)?;
+                (db, rows)
+            }
+            Err(error) if !can_recreate(error.as_ref(), &paths.database)? => return Err(error),
             Err(_) => {
-                let Some(db) = self.recreate(paths)? else {
+                let Some(db) = Self::recreate(&paths)? else {
+                    unavailable("cache replacement blocked by active readers");
                     return Ok(None);
                 };
                 (db, Rows::new())
             }
         };
-        if self.index.is_some() {
+        if let Some(index) = index {
             db.execute_batch(prompt_index::SCHEMA)?;
-            self.publish_disk(paths);
+            *index.write().expect("prompt index backend") = Backend::Disk(Arc::new(paths));
         } else {
             db.execute_batch(
                 "BEGIN;
@@ -383,19 +370,18 @@ impl Cache {
                  COMMIT;",
             )?;
         }
-        self.writer = Some(Arc::new(tokio::sync::Mutex::new(db)));
-        self.writer_lock = Some(lock);
-        Ok(Some(rows))
+        Ok(Some(Self {
+            writer: Arc::new(tokio::sync::Mutex::new(db)),
+            writer_lock: Some(lock),
+            initial_rows: rows,
+            index: index.cloned(),
+            version,
+        }))
     }
 
-    fn publish_disk(&self, paths: &Arc<CachePaths>) {
-        if let Some(index) = &self.index {
-            *index.write().expect("prompt index backend") = Backend::Disk(Arc::clone(paths));
-        }
-    }
-
+    #[cfg(test)]
     pub(super) fn read_all(&self) -> Result<Rows> {
-        self.read(|db| self.read_rows(db))
+        self.read(|db| Self::read_rows(db, &self.version))
     }
 
     pub(super) fn lookup(&self, references: &[(&str, Identity)]) -> Result<Rows> {
@@ -418,25 +404,27 @@ impl Cache {
         })
     }
 
-    fn read<T: Default>(&self, query: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
-        if let Some(writer) = &self.writer {
-            return query(&writer.blocking_lock());
-        }
-        // The writer may still be opening or rebuilding the database.
-        self.paths
-            .as_ref()
-            .expect("disk cache")
-            .read_only(|db| query(db))
-            .unwrap_or_default()
-            .unwrap_or_else(|| Ok(T::default()))
+    fn read<T>(&self, query: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        query(&self.writer.blocking_lock())
     }
 
-    fn read_rows(&self, db: &Connection) -> Result<Rows> {
+    fn read_rows(db: &Connection, version: &str) -> Result<Rows> {
         check_schema(db)?;
+        // A missing table or column can produce the same SQL error as an
+        // unrelated query failure. Check the layout before reading figures.
+        let compatible: bool = db.query_row(
+            "SELECT count(*) = 4 FROM pragma_table_info('sessions', 'main')
+             WHERE name COLLATE NOCASE IN ('reference', 'identity', 'figures', 'figures_version')",
+            [],
+            |row| row.get(0),
+        )?;
+        if !compatible {
+            return Err(IncompatibleCache.into());
+        }
         let mut statement = db.prepare_cached(
             "SELECT reference, identity, figures FROM sessions WHERE figures_version = ?1",
         )?;
-        let mut rows = statement.query([&self.version])?;
+        let mut rows = statement.query([version])?;
         let mut result = Rows::new();
         while let Some(row) = rows.next()? {
             insert_row(row, &mut result);
@@ -444,7 +432,7 @@ impl Cache {
         Ok(result)
     }
 
-    fn recreate(&self, paths: &CachePaths) -> Result<Option<Connection>> {
+    fn recreate(paths: &CachePaths) -> Result<Option<Connection>> {
         let guard = lock_file(&paths.readers)?;
         let deadline = std::time::Instant::now() + BUSY_TIMEOUT;
         loop {
@@ -480,9 +468,7 @@ impl Cache {
     }
 
     pub(super) fn store(&mut self, rows: &[Row]) -> Result<()> {
-        let Some(db) = &self.writer else {
-            return Ok(());
-        };
+        let db = &self.writer;
         for rows in rows.chunks(WRITE_BATCH) {
             let mut connection = db.blocking_lock();
             let tx = connection.transaction()?;
@@ -526,7 +512,7 @@ impl Cache {
                 (reference, text, hash)
             })
             .collect();
-        let mut db = self.writer.as_ref().expect("writer").blocking_lock();
+        let mut db = self.writer.blocking_lock();
         let tx = db.transaction()?;
         let mut previous = tx
             .prepare_cached(
@@ -565,7 +551,7 @@ impl Cache {
     pub(super) fn file_prompts(&self) -> Result<HashMap<String, Identity>> {
         let mut indexed = HashMap::new();
         if self.indexes_prompts() {
-            let db = self.writer.as_ref().expect("writer").blocking_lock();
+            let db = self.writer.blocking_lock();
             let mut query = db.prepare(
                 "SELECT reference, identity FROM prompt_entries
                  WHERE source = '' AND prompts_version = ?1",
@@ -585,9 +571,7 @@ impl Cache {
         references: &HashSet<&str>,
         prompts: &prompt_index::CurrentSessions<'_>,
     ) -> Result<()> {
-        let Some(db) = &self.writer else {
-            return Ok(());
-        };
+        let db = &self.writer;
         let deleted: Vec<_> = {
             let connection = db.blocking_lock();
             let mut deleted = HashMap::new();
@@ -661,11 +645,15 @@ fn configure_writer(db: &Connection) -> Result<()> {
     Ok(())
 }
 
+#[derive(Debug, thiserror::Error)]
+#[error("incompatible cache application ID or schema")]
+struct IncompatibleCache;
+
 fn check_schema(db: &Connection) -> Result<()> {
     let application: u32 = db.pragma_query_value(None, "application_id", |row| row.get(0))?;
     let schema: u32 = db.pragma_query_value(None, "user_version", |row| row.get(0))?;
     if application != APPLICATION_ID || schema != SCHEMA_VERSION {
-        return Err("cache application or schema version changed".into());
+        return Err(IncompatibleCache.into());
     }
     Ok(())
 }
@@ -681,6 +669,18 @@ fn insert_row(row: &rusqlite::Row<'_>, rows: &mut Rows) {
     }
 }
 
+fn can_recreate(error: &(dyn std::error::Error + 'static), path: &Path) -> io::Result<bool> {
+    use rusqlite::ErrorCode;
+    let Some(error) = error.downcast_ref::<rusqlite::Error>() else {
+        return Ok(error.is::<IncompatibleCache>());
+    };
+    Ok(match error.sqlite_error_code() {
+        Some(ErrorCode::CannotOpen) => !path.try_exists()?,
+        Some(ErrorCode::DatabaseCorrupt | ErrorCode::NotADatabase) => true,
+        _ => false,
+    })
+}
+
 fn sqlite_busy(error: &(dyn std::error::Error + 'static)) -> bool {
     error
         .downcast_ref::<rusqlite::Error>()
@@ -694,4 +694,65 @@ fn sqlite_busy(error: &(dyn std::error::Error + 'static)) -> bool {
 
 pub(super) fn unavailable(reason: &str) {
     eprintln!("session cache disabled: {reason}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn explicit(path: PathBuf) -> Location {
+        Location {
+            path,
+            explicit: true,
+            roots: vec![],
+            databases: vec![],
+        }
+    }
+
+    #[test]
+    fn unrelated_sql_errors_do_not_authorise_replacement() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("cache.db");
+        let db = Connection::open(&path).unwrap();
+        let error = db
+            .execute_batch("SELECT * FROM unrelated_table")
+            .unwrap_err();
+        assert_eq!(
+            error.sqlite_error_code(),
+            Some(rusqlite::ErrorCode::Unknown)
+        );
+        assert!(!can_recreate(&error, &path).unwrap());
+    }
+
+    #[test]
+    fn replacement_rechecks_ownership_after_initial_validation() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = explicit(dir.path().join("cache.db")).prepare().unwrap();
+        let lock = lock_file(&paths.writer).unwrap();
+        lock.try_lock().unwrap();
+        paths.check_ownership().unwrap();
+        let db = Connection::open(&paths.database).unwrap();
+        db.execute_batch("CREATE TABLE foreign_data (value)")
+            .unwrap();
+        drop(db);
+        let before = fs::read(&paths.database).unwrap();
+        assert!(Cache::recreate(&paths).is_err());
+        assert_eq!(fs::read(&paths.database).unwrap(), before);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_linked_databases_locks_and_companions() {
+        let dir = tempfile::tempdir().unwrap();
+        let source = dir.path().join("source");
+        fs::write(&source, "synthetic").unwrap();
+        for extension in ["", ".lock", ".lock.readers", "-wal", "-shm", "-journal"] {
+            let hard = dir.path().join(format!("hard{extension}.db"));
+            fs::hard_link(&source, suffix(&hard, extension)).unwrap();
+            assert!(explicit(hard).prepare().is_err());
+            let soft = dir.path().join(format!("soft{extension}.db"));
+            std::os::unix::fs::symlink(&source, suffix(&soft, extension)).unwrap();
+            assert!(explicit(soft).prepare().is_err());
+        }
+    }
 }

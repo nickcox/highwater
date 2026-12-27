@@ -461,7 +461,7 @@ impl Refresh {
             self.listed = None;
             return;
         }
-        let Some(cache) = cache.filter(|c| c.is_writer()) else {
+        let Some(cache) = cache else {
             return;
         };
         if self.prune_attempt.is_some_and(|(last, rescan)| {
@@ -527,7 +527,7 @@ impl Worker {
                         .checked
                         .get(session.source_locator())
                         .is_some_and(|old| {
-                            snapshot.total_key(session.source_locator()) != Some(&old.key)
+                            snapshot.total_key(session.source_locator()) != Some(old)
                         })
                 {
                     if let Some(wait) = quiet_wait(session) {
@@ -601,7 +601,7 @@ impl Worker {
                     if !unreadable_traces
                         && daily.calls.is_some()
                         && daily.prompts.is_some()
-                        && cache.is_some_and(Cache::is_writer)
+                        && cache.is_some()
                     {
                         writes.push((session.id.as_str(), identity, Arc::clone(&daily)));
                     }
