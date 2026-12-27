@@ -223,6 +223,45 @@ fn a_database_replaced_before_the_next_listing_removes_its_figures() {
 }
 
 #[test]
+fn a_commit_before_relisting_cannot_supply_exact_figures_for_the_old_revision() {
+    let mut f = Fixture::new(0);
+    let path = f.db.with_file_name("source.db");
+    let writer = modern(&path, 1);
+    f.sources.databases.push(path);
+    let scanner = f.scanner();
+    let catalog = activate(scan(&scanner), true);
+    let mut worker = f.worker();
+    writer
+        .execute_batch("DELETE FROM session_message WHERE seq=6")
+        .unwrap();
+
+    step(&mut worker, &catalog, &scanner);
+    let stale = catalog.snapshot().unwrap();
+    assert_eq!(
+        stale.statistics.as_ref().unwrap().rows[0].1,
+        Some(Err(StatisticsError::Changed))
+    );
+    assert!(!stale.has_exact_figures());
+
+    catalog.install(scan(&scanner), true).unwrap();
+    finish(&mut worker, &catalog, &scanner);
+    let current = catalog.snapshot().unwrap();
+    let key = current
+        .total_key(current.sessions[0].source_locator())
+        .unwrap();
+    assert_eq!(
+        current
+            .exact_figures(key)
+            .unwrap()
+            .calls
+            .as_ref()
+            .unwrap()
+            .count,
+        2
+    );
+}
+
+#[test]
 fn a_commit_seen_after_a_read_does_not_discard_what_was_read() {
     let mut f = Fixture::new(0);
     let path = f.db.with_file_name("source.db");
@@ -245,6 +284,208 @@ fn a_commit_seen_after_a_read_does_not_discard_what_was_read() {
         &mut kept
     ));
     assert_eq!(kept.len(), 2);
+}
+
+#[test]
+fn failed_ordinary_attempts_do_not_block_overdue_figures() {
+    let mut f = Fixture::new(0);
+    let path = f.db.with_file_name("source.db");
+    let writer = modern(&path, 2);
+    writer.execute_batch("UPDATE session_message SET data=x'ff' WHERE session_id='ses_0' AND seq=6; UPDATE session_v2 SET time_updated=200 WHERE id='ses_0'").unwrap();
+    f.sources.databases.push(path);
+    let scanner = f.scanner();
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    let mut worker = f.worker();
+    while step(&mut worker, &catalog, &scanner) {}
+    let initial = catalog.snapshot().unwrap();
+    let broken = initial.sessions[0].source_locator();
+    let healthy = initial.sessions[1].source_locator();
+    assert_eq!(initial.sessions[0].opencode_listing().unwrap().1, "ses_0");
+    assert!(initial
+        .exact_figures(initial.total_key(broken).unwrap())
+        .unwrap()
+        .calls
+        .is_none());
+    worker.one_job = true;
+    writer.execute_batch("INSERT INTO session_message SELECT 'new',session_id,type,101,101,101,data FROM session_message WHERE session_id='ses_1' AND seq=6").unwrap();
+    for _ in 0..4 {
+        worker.figure_reads.get_mut(healthy).unwrap().started =
+            Instant::now() - OPENCODE_REREAD_INTERVAL - Duration::from_secs(1);
+        writer
+            .execute_batch("UPDATE session_v2 SET time_updated=time_updated+1 WHERE id='ses_0'")
+            .unwrap();
+        catalog.install(scan(&scanner), true).unwrap();
+        step(&mut worker, &catalog, &scanner);
+        let current = catalog.snapshot().unwrap();
+        if let Some(figures) = current.exact_figures(current.total_key(healthy).unwrap()) {
+            assert_eq!(figures.calls.as_ref().unwrap().count, 4);
+            // Repair the unreadable message without changing the session time.
+            writer.execute_batch("UPDATE session_message SET data=(SELECT data FROM session_message WHERE session_id='ses_1' AND seq=6) WHERE session_id='ses_0' AND seq=6").unwrap();
+            catalog.install(scan(&scanner), true).unwrap();
+            let last = worker.figure_reads.get_mut(broken).unwrap();
+            last.slow = true;
+            last.started = Instant::now();
+            step(&mut worker, &catalog, &scanner);
+            let recovered = catalog.snapshot().unwrap();
+            let key = recovered.total_key(broken).unwrap();
+            assert_eq!(
+                recovered
+                    .exact_figures(key)
+                    .unwrap()
+                    .calls
+                    .as_ref()
+                    .unwrap()
+                    .count,
+                3
+            );
+            return;
+        }
+    }
+    panic!("four failed reads prevented publication");
+}
+
+#[test]
+fn overdue_ordinary_figures_are_published_despite_continuous_writes() {
+    let mut f = Fixture::new(0);
+    let path = f.db.with_file_name("source.db");
+    let writer = modern(&path, 2);
+    f.sources.databases.push(path);
+    let scanner = f.scanner();
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    let mut worker = f.worker();
+    while step(&mut worker, &catalog, &scanner) {}
+    worker.one_job = true;
+    let snapshot = catalog.snapshot().unwrap();
+    let locator = |id: &str| {
+        snapshot
+            .sessions
+            .iter()
+            .find(|s| s.opencode_listing().unwrap().1 == id)
+            .unwrap()
+            .source_locator()
+    };
+    let key = snapshot.total_key(locator("ses_1")).unwrap();
+    let count = snapshot
+        .exact_figures(key)
+        .unwrap()
+        .calls
+        .as_ref()
+        .unwrap()
+        .count;
+    writer.execute_batch("INSERT INTO session_message SELECT 'new',session_id,type,101,101,101,data FROM session_message WHERE session_id='ses_1' AND type='assistant' ORDER BY time_created DESC LIMIT 1").unwrap();
+    for overdue_ms in [50, 400, 750, 1100] {
+        writer
+            .execute_batch("UPDATE session_v2 SET time_updated=time_updated+1 WHERE id='ses_0'")
+            .unwrap();
+        catalog.install(scan(&scanner), true).unwrap();
+        let now = Instant::now();
+        let active = worker.figure_reads.get_mut(locator("ses_0")).unwrap();
+        active.started = now - Duration::from_millis(350);
+        active.slow = false;
+        worker
+            .figure_reads
+            .get_mut(locator("ses_1"))
+            .unwrap()
+            .started = now - OPENCODE_REREAD_INTERVAL - Duration::from_millis(overdue_ms);
+        step(&mut worker, &catalog, &scanner);
+        let current = catalog.snapshot().unwrap();
+        if let Some(figures) = current.exact_figures(current.total_key(locator("ses_1")).unwrap()) {
+            assert_eq!(figures.calls.as_ref().unwrap().count, count + 1);
+            return;
+        }
+    }
+    panic!("overdue session never published");
+}
+
+#[test]
+fn ordinary_reads_never_delay_homes_first_figures() {
+    let mut f = Fixture::new(0);
+    let path = f.db.with_file_name("source.db");
+    let writer = modern(&path, 2);
+    f.sources.databases.push(path);
+    let scanner = f.scanner();
+    let catalog = SessionCatalog::new("test".into(), scan(&scanner), true);
+    let mut worker = f.worker();
+    while step(&mut worker, &catalog, &scanner) {}
+    assert_eq!(worker.figure_reads.len(), 2);
+    writer
+        .execute_batch("INSERT INTO session_message SELECT 'new' || session_id,session_id,type,101,101,101,data FROM session_message WHERE seq=6")
+        .unwrap();
+    catalog.install(scan(&scanner), true).unwrap();
+    let snapshot = catalog.snapshot().unwrap();
+    let stop = watch::channel(false).1;
+    for read in worker.figure_reads.values_mut() {
+        read.started = Instant::now();
+    }
+    let (batch, more, retry) = worker.next(&snapshot, &stop, Some(&scanner), || unreachable!());
+    assert!(batch.is_empty() && !more && retry.is_some());
+
+    for read in worker.figure_reads.values_mut() {
+        read.started -= OPENCODE_REREAD_INTERVAL;
+    }
+    while step(&mut worker, &catalog, &scanner) {}
+    let current = catalog.snapshot().unwrap();
+    for session in current.sessions.iter() {
+        let key = current.total_key(session.source_locator()).unwrap();
+        assert_eq!(
+            current
+                .exact_figures(key)
+                .unwrap()
+                .calls
+                .as_ref()
+                .unwrap()
+                .count,
+            4
+        );
+    }
+
+    let home = activate(scan(&scanner), true);
+    let snapshot = home.snapshot().unwrap();
+    let batch = worker.daily_batch(&snapshot, Some(&scanner), &stop, Deadline::now(), local());
+    assert!(!batch.unwrap().is_empty(), "Home has no figures yet");
+    assert!(worker.daily.quiet.is_empty());
+}
+
+#[test]
+fn home_rejects_outdated_batches_and_publishes_after_the_last_write() {
+    let mut f = Fixture::new(0);
+    let path = f.db.with_file_name("source.db");
+    let writer = modern(&path, 2);
+    f.sources.databases.push(path);
+    let scanner = f.scanner();
+    let catalog = activate(scan(&scanner), true);
+    let mut worker = f.worker();
+    let stop = watch::channel(false).1;
+    for seq in 100..104 {
+        let snapshot = catalog.snapshot().unwrap();
+        worker.next(&snapshot, &stop, Some(&scanner), || unreachable!());
+        let (scan_id, result) = worker.daily.publication.take().unwrap();
+        // A new listing arrives before this batch can be published. The session's
+        // modification time does not change when the message is added.
+        writer.execute_batch(&format!("INSERT INTO session_message SELECT 'new{seq}',session_id,type,{seq},101,101,data FROM session_message WHERE session_id='ses_0' AND seq=1")).unwrap();
+        catalog.install(scan(&scanner), true).unwrap();
+        catalog.publish_statistics(scan_id, result);
+        assert!(catalog.snapshot().unwrap().statistics.is_none());
+        // The list can still read the new revision before Home plans it.
+        step(&mut worker, &catalog, &scanner);
+        if seq == 100 {
+            assert!(catalog.snapshot().unwrap().has_exact_figures());
+        }
+    }
+    let published = finish(&mut worker, &catalog, &scanner);
+    let prompts: u64 = published
+        .rows()
+        .map(|(_, row)| {
+            row.unwrap()
+                .unwrap()
+                .prompts
+                .as_ref()
+                .unwrap()
+                .values()
+                .sum::<u64>()
+        })
+        .sum();
+    assert_eq!(prompts, 6);
 }
 
 #[test]

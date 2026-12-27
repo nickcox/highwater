@@ -467,6 +467,37 @@ struct Checked {
     identity: Option<Identity>,
 }
 
+type FigureReads = HashMap<SessionLocator, FigureRead>;
+
+struct FigureRead {
+    modified: Option<chrono::DateTime<chrono::Utc>>,
+    started: Instant,
+    slow: bool,
+}
+
+impl FigureRead {
+    fn new(session: &SessionFile, started: Instant) -> Self {
+        Self {
+            modified: session.modified_at,
+            started,
+            slow: started.elapsed() > SLOW_OPENCODE_READ,
+        }
+    }
+
+    fn due(&self, session: &SessionFile, snapshot: &CatalogSnapshot, key: &TotalKey) -> Instant {
+        // A failed attempt takes a turn but must not delay the first usable figures.
+        if (!self.slow && self.modified != session.modified_at)
+            || snapshot
+                .figures(key)
+                .is_none_or(|figures| figures.calls.is_none())
+        {
+            self.started
+        } else {
+            self.started + OPENCODE_REREAD_INTERVAL
+        }
+    }
+}
+
 struct IndexedDatabase {
     instance: u64,
     revision: Option<u64>,
@@ -474,6 +505,9 @@ struct IndexedDatabase {
 }
 
 fn quiet_wait(session: &SessionFile) -> Option<Duration> {
+    if session.opencode.is_some() {
+        return None;
+    }
     let age = (chrono::Utc::now() - session.modified_at?)
         .to_std()
         .unwrap_or_default();
@@ -483,6 +517,9 @@ fn quiet_wait(session: &SessionFile) -> Option<Duration> {
 #[derive(Default)]
 struct Worker {
     daily: daily::Refresh,
+    figure_reads: FigureReads,
+    #[cfg(test)]
+    one_job: bool,
     ordinary_turn: bool,
     cache: Option<Cache>,
     sessions: Option<Arc<[SessionFile]>>,
@@ -558,6 +595,8 @@ impl Worker {
             if self.index.is_some() || self.cache.as_ref().is_some_and(Cache::indexes_prompts) {
                 self.prompt_files = prompt_index::file_indices(&snapshot.sessions).collect();
             }
+            self.figure_reads
+                .retain(|locator, _| snapshot.total_key(locator).is_some());
             self.checked
                 .retain(|locator, _| snapshot.total_key(locator).is_some());
             self.identities
@@ -855,8 +894,15 @@ impl Worker {
                     continue;
                 }
             }
+            if let Some(wait) = self.figure_reads.get(key.locator()).and_then(|read| {
+                read.due(session, snapshot, key)
+                    .checked_duration_since(Instant::now())
+            }) {
+                quiet = earliest(quiet, wait);
+                continue;
+            }
             jobs.push((
-                session.modified_at,
+                session,
                 Job {
                     reference: session.id.clone(),
                     key: key.clone(),
@@ -877,9 +923,26 @@ impl Worker {
                 quiet.into_iter().chain(lock_retry).min(),
             );
         }
-        // The table lists the most recently changed sessions first, so they are read first.
-        jobs.sort_by_key(|(modified, _)| std::cmp::Reverse(*modified));
-        let (totals, raced) = self.finish_batch(read_batch(&jobs, stop));
+        jobs.sort_by_cached_key(|(session, job)| {
+            let prior = self
+                .figure_reads
+                .get(job.key.locator())
+                .map(|read| read.due(session, snapshot, &job.key));
+            (prior, std::cmp::Reverse(session.modified_at))
+        });
+        // Start one re-read alongside the first unread session so a long
+        // initial scan does not hold up the session being written.
+        let unread =
+            jobs.partition_point(|(_, job)| !self.figure_reads.contains_key(job.key.locator()));
+        if unread > 1 && unread < jobs.len() {
+            jobs[1..=unread].rotate_right(1);
+        }
+        #[cfg(test)]
+        if self.one_job {
+            jobs.truncate(1);
+        }
+        let batch = read_batch(&jobs, stop, &mut self.figure_reads);
+        let (totals, raced) = self.finish_batch(batch);
         if raced {
             request_scan();
         }
@@ -955,12 +1018,13 @@ fn earliest(previous: Option<Duration>, next: Duration) -> Option<Duration> {
 }
 
 fn read_batch<'a>(
-    jobs: &'a [(Option<chrono::DateTime<chrono::Utc>>, Job)],
+    jobs: &'a [(&SessionFile, Job)],
     stop: &watch::Receiver<bool>,
+    reads: &mut FigureReads,
 ) -> Vec<(&'a Job, ReadResult)> {
     let started = Instant::now();
     let next = AtomicUsize::new(0);
-    let batch = Mutex::new(Vec::new());
+    let batch = Mutex::new((Vec::new(), reads));
     let readers = std::thread::available_parallelism()
         .map_or(1, |cores| cores.get() / 2)
         .clamp(1, MAX_READERS)
@@ -968,23 +1032,28 @@ fn read_batch<'a>(
     std::thread::scope(|scope| {
         for _ in 0..readers {
             scope.spawn(|| loop {
-                let published = batch.lock().map_or(true, |batch| !batch.is_empty());
+                let published = batch.lock().map_or(true, |batch| !batch.0.is_empty());
                 if *stop.borrow() || (published && started.elapsed() >= BATCH) {
                     break;
                 }
-                let Some((_, job)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else {
+                let Some((session, job)) = jobs.get(next.fetch_add(1, Ordering::Relaxed)) else {
                     break;
                 };
+                let reading = Instant::now();
                 let total = job
                     .key
                     .read(job.prompt_identity.is_some(), job.cached.as_ref(), || {});
+                let read = FigureRead::new(session, reading);
                 if let Ok(mut batch) = batch.lock() {
-                    batch.push((job, total));
+                    if session.opencode.is_some() {
+                        batch.1.insert(job.key.locator.clone(), read);
+                    }
+                    batch.0.push((job, total));
                 }
             });
         }
     });
-    batch.into_inner().unwrap_or_default()
+    batch.into_inner().map(|(rows, _)| rows).unwrap_or_default()
 }
 
 #[derive(Default)]
