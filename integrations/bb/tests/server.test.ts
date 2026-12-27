@@ -323,6 +323,22 @@ describe('analysis HTTP route', () => {
     expect((await host.http({ headers: { 'if-none-match': 'x'.repeat(1025) } })).status).toBe(400);
     expect(host.driver).not.toHaveBeenCalled();
   });
+  it('checks installation status with a one-minute limit for the Context tab and summary', async () => {
+    const host = setup();
+    await Promise.all([host.http(), host.rpc()]);
+    const starts = host.driver.mock.calls.filter(([call]) => call.method === 'status');
+    expect(starts).toHaveLength(2);
+    for (const [call] of starts) {
+      expect(call.timeoutMs).toBe(60_000);
+      expect(call.input).not.toHaveProperty('retry');
+    }
+    host.driver.mockClear();
+    await host.http({ headers: { 'X-Highwater-Retry': '1' } });
+    expect(host.driver.mock.calls[0][0]).toMatchObject({
+      method: 'status',
+      input: { retry: true },
+    });
+  });
   it('returns gzip JSON with an ETag, disables storage, and closes even a single-piece transfer', async () => {
     const host = setup();
     const response = await host.http();

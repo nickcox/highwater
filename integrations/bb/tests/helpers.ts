@@ -19,10 +19,7 @@ export function skippableTimers(): (ms?: number) => Promise<void> {
 
 export const repository = resolve(import.meta.dirname, '../../..');
 const binaryName = process.platform === 'win32' ? 'highwater.exe' : 'highwater';
-export const binaries = process.env.HIGHWATER_TEST_BINARIES?.split(',') ?? [
-  join(repository, 'target/debug', binaryName),
-  join(repository, 'target/release', binaryName),
-];
+export const binaries = [join(repository, 'target/release', binaryName)];
 export async function tempDirectory(): Promise<string> {
   await mkdir(join(repository, 'target'), { recursive: true });
   return mkdtemp(join(repository, 'target/bb-plugin-test-'));

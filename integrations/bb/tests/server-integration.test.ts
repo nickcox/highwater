@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { basename, join } from 'node:path';
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 import { createFakePluginHost, makeThreadResponse } from '@get-bb/plugin-sdk/testing';
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host';
@@ -88,8 +88,8 @@ for (const binaryPath of binaries) {
             const sessions = join(plugins, 'provider-pi/bridge-data/sessions');
             await mkdir(sessions, { recursive: true });
             if (source === 'pi') {
-              await rename(piFile, join(sessions, basename(piFile)));
-              await writePi(home);
+              // One server reading both copies would return AMBIGUOUS_SESSION.
+              await copyFile(piFile, join(sessions, basename(piFile)));
             }
           }
           await claudeFixtures(home);
