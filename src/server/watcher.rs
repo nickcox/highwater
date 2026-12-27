@@ -180,17 +180,43 @@ mod tests {
         events: &Receiver<notify::Result<notify::Event>>,
         path: &Path,
     ) -> notify::Event {
-        let deadline = Instant::now() + Duration::from_secs(10);
+        const NORMAL_WAIT: Duration = Duration::from_secs(10);
+        // macOS FSEvents can deliver matching events well after ten seconds.
+        let timeout = if cfg!(target_os = "macos") {
+            Duration::from_secs(45)
+        } else {
+            NORMAL_WAIT
+        };
+        let start = Instant::now();
+        let deadline = start + timeout;
+        let mut last_event = None;
         loop {
-            let event = events
-                .recv_timeout(deadline.saturating_duration_since(Instant::now()))
-                .unwrap_or_else(|err| panic!("no watcher event for {path:?}: {err}"))
+            let event = deadline
+                .checked_duration_since(Instant::now())
+                .ok_or(std::sync::mpsc::RecvTimeoutError::Timeout)
+                .and_then(|remaining| events.recv_timeout(remaining))
+                .unwrap_or_else(|err| {
+                    panic!(
+                        "no matching watcher event for {path:?} after {:?}: {err}; last event: {last_event:?}",
+                        start.elapsed()
+                    )
+                })
                 .expect("watcher callback failed");
             if event.paths.iter().any(|event_path| event_path == path)
                 && !matches!(event.kind, EventKind::Access(_))
             {
+                let elapsed = start.elapsed();
+                if elapsed > NORMAL_WAIT {
+                    // Write directly so passing tests also report late events.
+                    let _ = writeln!(
+                        std::io::stderr(),
+                        "watcher event for {path:?} arrived after {elapsed:?}: {:?}",
+                        event.kind
+                    );
+                }
                 return event;
             }
+            last_event = Some(event);
         }
     }
 
