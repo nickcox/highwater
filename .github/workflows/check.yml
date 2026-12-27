@@ -62,8 +62,10 @@ jobs:
       - run: scripts/check.sh --full --skip-rust-checks
 
   macos:
-    runs-on: macos-latest
+    runs-on: ${{ vars.MACOS_HOST == 'intel' && 'macos-26-intel' || 'macos-latest' }}
     steps:
+      - name: Log macOS host architecture
+        run: echo "$RUNNER_ARCH"
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: actions/setup-node@v7
@@ -80,6 +82,6 @@ jobs:
       - uses: actions/cache@v5
         with:
           path: ~/.bb/plugins/toolchain-*
-          key: ${{ runner.os }}-bb-toolchain-${{ hashFiles('integrations/bb/package.json') }}
+          key: ${{ runner.os }}-${{ runner.arch }}-bb-toolchain-${{ hashFiles('integrations/bb/package.json') }}
       - run: cargo test --all-targets --locked
       - run: scripts/check-bb-plugin.sh

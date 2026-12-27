@@ -56,6 +56,14 @@ The full check runs `python3 scripts/browser-smoke.py all` once per build profil
 - `scripts/browser-smoke-vscode-copilot-integrated.sh` copies `fixtures/vscode-copilot/User` to a temporary folder, builds its trace database from `fixtures/vscode-copilot/traces.sql`, and checks the VS Code Copilot Chat catalogue and filter, calls with and without trace records (timing, recorded cost, coverage note), a Claude call's cache policy and a `304`.
 - `python3 scripts/browser-smoke.py home` generates Pi and Claude Code sessions with `scripts/generate-home-fixtures.py`, serves them in Australia/Sydney and compares Home's figures, coverage, parent and child rows and daylight saving dates with values worked out by hand, in a browser set to another time zone. It is skipped on Windows, where the server ignores `TZ`, and on Linux it needs the system time zone files (usually the `tzdata` package).
 
+### Choosing a macOS host
+
+Set the repository Actions variable `MACOS_HOST` to `intel` for `macos-26-intel` or `arm64` for `macos-latest`. An unset or invalid value selects `macos-latest`. If the selected runner is unavailable, GitHub does not automatically switch architectures.
+
+Checks runs the Rust and bb tests natively on the selected host. Release builds both `x86_64-apple-darwin` and `aarch64-apple-darwin` on that host architecture. The macOS Nix job stays on ARM because the pinned nixpkgs does not support Intel Macs.
+
+Changing the variable does not start a run. Check a fresh branch push for native tests, or start a fresh manual Release run on a branch for packaging. The `macos_host` choice defaults to `auto` (use `MACOS_HOST`); `arm64` or `intel` overrides it for that run only. Verify the commit SHA and look for `ARM64` or `X64` in **Log macOS host architecture**. Both Darwin job names still show `macos-latest`. Confirm both archives uploaded and the `release` job was skipped. Only a `v*` tag push can create a draft, not a manual run against a tag.
+
 ## Dependency updates
 
 [Dependency report](../.github/workflows/dependencies.yml) runs on Mondays at 04:23 UTC and on request from the Actions tab. Read the run summary for Cargo updates and the installed, wanted and latest npm versions by parent package. The jobs have read-only repository access. They report available updates without failing the build or opening PRs. A failed job means the report may be incomplete.

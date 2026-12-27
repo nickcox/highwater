@@ -4,6 +4,13 @@ on:
     tags: ['v*']
   # A manual run builds the archives without creating a release, to try the builds before tagging.
   workflow_dispatch:
+    inputs:
+      macos_host:
+        description: macOS build host (auto uses MACOS_HOST)
+        type: choice
+        options: [auto, arm64, intel]
+        default: auto
+        required: true
 
 permissions:
   contents: read
@@ -46,8 +53,15 @@ jobs:
             os: macos-latest
           - target: x86_64-pc-windows-msvc
             os: windows-latest
-    runs-on: ${{ matrix.os }}
+    runs-on: >-
+      ${{ matrix.os == 'macos-latest' &&
+          ((github.event_name == 'workflow_dispatch' && inputs.macos_host != 'auto' && inputs.macos_host)
+            || vars.MACOS_HOST) == 'intel' &&
+          'macos-26-intel' || matrix.os }}
     steps:
+      - name: Log macOS host architecture
+        if: runner.os == 'macOS'
+        run: echo "$RUNNER_ARCH"
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -78,7 +92,7 @@ jobs:
 
   release:
     needs: build
-    if: startsWith(github.ref, 'refs/tags/')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
