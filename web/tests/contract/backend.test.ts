@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { ANALYSIS_SCHEMA_VERSION, indexAnalysis } from '../../src/lib/analysis';
 import { indexTestAnalysis, toWireAnalysis } from '../../src/lib/testing/wire-analysis';
 import type { SessionAnalysis, WireSessionAnalysis } from '../../src/lib/types';
+import { assertDerivedValues } from './derived-values';
+import { assertReleasedCompatibility } from './released-compatibility';
 
 const directory = process.env.HIGHWATER_CONTRACT_DIR;
 if (!directory) throw new Error('Run scripts/check-contract.sh: fresh Rust exports are required.');
@@ -22,9 +24,30 @@ function rawOutput(name: string): WireSessionAnalysis {
   return JSON.parse(readFileSync(join(directory!, entry.file), 'utf8'));
 }
 
+it.each<[string, (a: WireSessionAnalysis) => void]>([
+  ['preview', (a) => (a.contextItems[0].preview!.kind = 'future' as never)],
+  ['estimate method', (a) => (a.contextItems[0].tokenEstimates[0].method = 'future' as never)],
+  ['estimate coverage', (a) => (a.contextItems[0].tokenEstimates[0].coverage = 'future' as never)],
+  [
+    'reconstruction',
+    (a) => (a.reconstruction = { status: 'partial', explanationCodes: ['constructor'] }),
+  ],
+  ['turn status', (a) => (a.turns![0].status = 'future' as never)],
+  ['compaction rule', (a) => (a.compactions[0].details.rule = 'future' as never)],
+  ['compaction trigger', (a) => (a.compactions[0].details.trigger = 'future' as never)],
+  ['lineage', (a) => (a.lineage[0].kind = 'future' as never)],
+  ['supported policy', (a) => a.economics.supportedPolicyIds.push('future')],
+])('accepts a future %s in the viewer but rejects it for released embeds', (_, change) => {
+  const raw = rawOutput('fixture-system-context-auto');
+  change(raw);
+  expect(() => indexAnalysis(raw)).not.toThrow();
+  expect(() => assertReleasedCompatibility(raw)).toThrow();
+});
+
 /** Converting an indexed live export back to the wire format must preserve its values. */
 function output(name: string): SessionAnalysis {
   const raw = rawOutput(name);
+  assertReleasedCompatibility(raw);
   const before = JSON.stringify(raw);
   const analysis = indexAnalysis(raw).analysis;
   expect(JSON.stringify(raw)).toBe(before);
@@ -333,8 +356,27 @@ describe('live production Rust -> indexAnalysis contract', () => {
       amendmentsImportedFrom: prices.amendmentsImportedFrom.commit,
     });
   });
+  it.each<[string, (a: SessionAnalysis) => void]>([
+    ['lifetime', (a) => a.contextItems[0].presenceCallCount++],
+    ['transition', (a) => a.modelCalls[0].transitionItemCounts.retained++],
+    ['cost', (a) => Object.assign(a.modelCalls[0].costAssessment, { classificationRule: 'bad' })],
+    [
+      'coverage',
+      (a) => {
+        a.session.reportedUsageCoverage.recordedCalls = 0;
+        a.session.reportedPromptTokens = 1;
+      },
+    ],
+    ['ratio', (a) => (a.economics.cacheReadRatio = 0.314)],
+    ['timing', (a) => (a.modelCalls[0].timing.effectiveOutputTokensPerSecond = 12345)],
+  ])('detects inconsistent %s in a fresh export', (_, change) => {
+    const analysis = output('fixture-copilot-economics-auto');
+    change(analysis);
+    expect(() => assertDerivedValues(analysis)).toThrow();
+  });
   it.each(manifest.cases)('accepts and indexes $name without repairs', ({ name }) => {
     const analysis = output(name);
+    assertDerivedValues(analysis);
     const indexed = indexTestAnalysis(analysis);
     expect(analysis.schemaVersion).toBe(ANALYSIS_SCHEMA_VERSION);
     expect(indexed.callByIndex.size).toBe(analysis.modelCalls.length);
