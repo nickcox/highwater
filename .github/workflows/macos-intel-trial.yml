@@ -1,0 +1,75 @@
+name: macOS Intel trial
+on:
+  push:
+    branches: ['trial/highwater-macos-26-intel-b353955']
+
+permissions:
+  contents: read
+
+jobs:
+  intel:
+    runs-on: macos-26-intel
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: b353955a50401b4a938da2173abdaaee00e96c95
+          persist-credentials: false
+      - name: Verify candidate and Intel runner
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD)" = b353955a50401b4a938da2173abdaaee00e96c95
+          echo "Runner: $RUNNER_NAME $RUNNER_OS $RUNNER_ARCH; image: $ImageOS $ImageVersion"
+          sw_vers
+          uname -m
+          test "$(uname -m)" = x86_64
+          test "$RUNNER_ARCH" = X64
+          xcodebuild -version
+          xcrun --sdk macosx --show-sdk-version
+          df -h .
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Verify native toolchains
+        run: |
+          rustc -vV
+          rustc -vV | grep -Fx 'host: x86_64-apple-darwin'
+          rustup target list --installed
+          node -p 'process.version + " " + process.arch'
+          test "$(node -p process.arch)" = x64
+      - name: Build and inspect both Darwin binaries
+        shell: bash
+        run: |
+          for target in x86_64-apple-darwin aarch64-apple-darwin; do
+            cargo build --release --locked --target "$target"
+            binary="target/$target/release/highwater"
+            expected=x86_64
+            if [[ $target == aarch64-apple-darwin ]]; then expected=arm64; fi
+            file "$binary"
+            test "$(lipo -archs "$binary")" = "$expected"
+            otool -L "$binary"
+            otool -l "$binary" | grep -A 5 -E 'cmd LC_(BUILD_VERSION|VERSION_MIN_MACOSX)'
+            if ! signing=$(codesign -dv --verbose=4 "$binary" 2>&1); then
+              echo "$signing" >&2
+              [[ $signing == *'not signed at all'* ]]
+            else
+              echo "$signing"
+            fi
+          done
+          target/x86_64-apple-darwin/release/highwater --version
+          # Free space for native tests without removing shared host build outputs.
+          rm -rf target/aarch64-apple-darwin
+          df -h .
+      - run: cargo test --all-targets --locked
+      - name: Check bb plugin
+        env:
+          CARGO_BUILD_TARGET: x86_64-apple-darwin
+        run: |
+          # Reuse the explicit Intel build at the path the plugin tests expect.
+          mkdir -p target/release
+          ln -s ../x86_64-apple-darwin/release/highwater target/release/highwater
+          scripts/check-bb-plugin.sh
