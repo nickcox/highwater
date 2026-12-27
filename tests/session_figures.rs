@@ -691,6 +691,14 @@ fn trace_database_change_invalidates_figures_on_restart_only() {
     db.execute_batch(include_str!("../fixtures/vscode-copilot/traces.sql"))
         .unwrap();
     drop(db);
+    // Backdate the database so its fingerprint stays stable when the three-second
+    // "recent" window would otherwise expire during caching or restart.
+    OpenOptions::new()
+        .write(true)
+        .open(&traces)
+        .unwrap()
+        .set_times(FileTimes::new().set_modified(SystemTime::now() - Duration::from_secs(60)))
+        .unwrap();
     // An empty OpenCode source makes the server poll the catalogue even on
     // filesystems where the watcher can miss the first event.
     let poll_source = fixture.directory.path().join("empty-opencode.db");
