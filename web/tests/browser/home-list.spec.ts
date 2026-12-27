@@ -222,7 +222,7 @@ for (const width of [1280, 390])
     await home.locator('summary').filter({ hasText: 'Undated activity' }).click();
     advance('next');
     // Five held changes have used 500 ms each. The first poll is due at five seconds.
-    await delayed(group, () => page.clock.runFor(2500));
+    await delayed(group, () => page.clock.runFor(2500), '305');
   });
 
 test('complete statistics release height while the prompt index catches up', async ({ page }) => {
@@ -456,12 +456,12 @@ async function refresh(page: Page, api: Awaited<ReturnType<typeof setup>>, revis
     'false',
   );
 }
-/** Publishes while reports are held, and waits until the old rows are removed. */
+/** Hold the refresh beyond the loading delay. */
 async function refreshSlowly(page: Page, api: Awaited<ReturnType<typeof setup>>, revision: string) {
-  const old = await page.getByRole('row').nth(1).elementHandle();
   api.advance(revision);
   await page.clock.fastForward(5001);
-  await old!.waitForElementState('hidden');
+  await expect(page.getByRole('region', { name: 'Sessions' })).toHaveAttribute('aria-busy', 'true');
+  await page.clock.runFor(500);
 }
 const named = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const expandRoot = 'Show 51 children of Atlas parent';

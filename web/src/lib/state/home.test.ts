@@ -15,7 +15,7 @@ function harness(initial = visit(defaultHome('day'))) {
     request: StatisticsRequest;
     signal: AbortSignal;
     resolve: (value: Report | Status) => void;
-    reject: (e: StatisticsError) => void;
+    reject: (e: Error) => void;
   }[] = [];
   const save = vi.fn();
   const home = new Home(
@@ -30,8 +30,12 @@ function harness(initial = visit(defaultHome('day'))) {
     latest().resolve(response);
     await Promise.resolve();
   }
+  async function reject(code?: StatisticsError['code']) {
+    latest().reject(code ? new StatisticsError(code) : new TypeError('Failed to fetch'));
+    await Promise.resolve();
+  }
   home.start();
-  return { home, calls, latest, finish, save };
+  return { home, calls, latest, finish, reject, save };
 }
 afterEach(() => vi.useRealTimers());
 
@@ -229,7 +233,10 @@ it('restores a selected chart window from the session entry only within this vis
       expect(back.current.chartPage).toBe(Infinity);
       back.setView({ grain: 'week' });
       expect(back.current.chartPage).toBeUndefined();
-      for (const patch of [{ dates: back.current.view.dates }, { filters: {} }]) {
+      for (const patch of [
+        { dates: { period: '7d' as const } },
+        { filters: { project: 'p7k2' } },
+      ]) {
         back.current.chartPage = 0;
         back.setView(patch);
         expect(back.current.chartPage).toBeUndefined();
@@ -301,9 +308,13 @@ it('bounds repeated automatic project lookups even when the root succeeds each t
   latest().reject(new StatisticsError('staleRevision'));
   await vi.waitFor(() => expect(latest().request.revision).toBeUndefined());
   await finish(firstPage);
+  const lookup = latest();
+  home.setList({ sort: 'title' });
+  const sort = latest();
   const count = calls.length;
-  latest().reject(new StatisticsError('staleRevision'));
+  lookup.reject(new StatisticsError('staleRevision'));
   await vi.waitFor(() => expect(home.error).toBe('staleRevision'));
+  expect(sort.signal.aborted).toBe(true);
   expect(calls).toHaveLength(count);
   void home.poll();
   await finish(report());
@@ -771,12 +782,215 @@ it('retries a stale page once without tokens, not indefinitely, and can recover 
   await vi.waitFor(() => expect(home.busy).toBe(false));
   expect(calls).toHaveLength(4);
   expect(home.error).toBe('staleRevision');
-  expect(home.report).toBeUndefined();
+  expect(home.report?.revision).toBe('r1');
+  expect(home.sessions).toBeUndefined();
   home.retry();
   await finish();
   expect(home.report).toBeDefined();
   home.dispose();
 });
+it('does not keep the previous grouping when Retry interrupts a view change', async () => {
+  const { home, finish, reject } = harness();
+  await finish();
+  home.setView({ group: 'provider' });
+  void home.poll();
+  await reject();
+  home.retry();
+  await reject();
+  expect(home.report).toBeUndefined();
+  expect(home.chart).toBeUndefined();
+  home.dispose();
+});
+
+it('keeps matching figures when a page change fails and retries just the rows', async () => {
+  const { home, finish, reject, latest } = harness();
+  await finish();
+  const { report: figures, chart } = home;
+  void home.fetchPage({ kind: 'groups' }, 125);
+  const groups = latest();
+  home.page(50);
+  await reject();
+  expect(groups.signal.aborted).toBe(false);
+  expect(home.pages.groups).toEqual({ offset: 125 });
+  expect(home.report).toBe(figures);
+  expect(home.chart).toBe(chart);
+  expect(home.sessions).toBeUndefined();
+  void home.poll();
+  await finish();
+  expect(latest().request.sessions?.offset).toBe(50);
+  await finish();
+  expect(home.sessionsOffset).toBe(50);
+  home.dispose();
+});
+
+it('keeps figures during a slow reload after a stale child', async () => {
+  vi.useFakeTimers();
+  const { home, finish, reject } = harness();
+  await finish(tree('r1', 'l1', 'parent'));
+  home.expand('parent');
+  await reject('staleRevision');
+  await reject('staleRevision');
+  await vi.advanceTimersByTimeAsync(600);
+  expect(home.report?.revision).toBe('r1');
+  await reject();
+  expect(home.offline).toBe(true);
+  home.dispose();
+});
+
+it('keeps the last publication when the server changes twice during refresh', async () => {
+  const { home, finish, reject } = harness();
+  await finish();
+  void home.poll();
+  await finish(report({}, 'r2'));
+  await reject('staleRevision');
+  await reject('staleRevision');
+  expect(home.report?.revision).toBe('r1');
+  expect(home.sessions).toBeDefined();
+  void home.poll();
+  await finish(report({}, 'r4'));
+  await finish(report({}, 'r4'));
+  expect(home.report?.revision).toBe('r4');
+  home.dispose();
+});
+
+it('retries disconnected child lists but not rejected ones on recovery', async () => {
+  const { home, finish, reject, latest, calls } = harness();
+  const root = tree('r1', 'l1', 'a', 'b');
+  await finish(root);
+  home.expand('a');
+  await reject();
+  home.expand('b');
+  await reject('unknownReference');
+  const count = calls.length;
+  void home.poll();
+  await finish(root);
+  expect(calls).toHaveLength(count + 2);
+  expect(latest().request.list?.parent).toBe('a');
+  home.dispose();
+});
+
+it('ignores the current view controls while offline', async () => {
+  const { home, finish, reject, calls } = harness();
+  await finish();
+  void home.poll();
+  await reject();
+  const { metric, dates, grain } = home.current.view;
+  home.setView({ metric });
+  home.setView({ dates: { ...dates } });
+  home.setView({ grain });
+  expect(calls).toHaveLength(2);
+  expect(home.offline).toBe(true);
+  home.dispose();
+});
+
+it('does not repeat a rejected list request on the next check', async () => {
+  const { home, finish, reject, latest } = harness();
+  await finish();
+  home.page(50);
+  await reject('invalidRequest');
+  void home.poll();
+  await finish();
+  expect(latest().request.statusOnly).toBe(true);
+  expect(home.error).toBe('invalidRequest');
+  home.dispose();
+});
+
+it('removes the connection warning when the previous report disappears', async () => {
+  vi.useFakeTimers();
+  const { home, finish, reject } = harness();
+  await finish();
+  home.setView({ dates: { period: '7d' } });
+  void home.poll();
+  await reject();
+  expect(home.offline).toBe(true);
+  await vi.advanceTimersByTimeAsync(500);
+  expect(home.report).toBeUndefined();
+  expect(home.offline).toBe(false);
+  home.dispose();
+});
+
+it('keeps the connection warning until the new publication succeeds or another error replaces it', async () => {
+  const { home, finish, reject } = harness();
+  await finish();
+  void home.poll();
+  await reject();
+  void home.poll();
+  await finish(report({}, 'r2'));
+  expect(home.offline).toBe(true);
+  await reject();
+  expect(home.offline).toBe(true);
+  void home.poll();
+  await finish(report({}, 'r2'));
+  await reject('unknownReference');
+  expect(home.error).toBe('unknownReference');
+  expect(home.offline).toBe(false);
+  home.dispose();
+});
+
+it('replaces the connection warning when the server rejects the search', async () => {
+  const { home, finish, reject } = harness();
+  await finish();
+  void home.poll();
+  await reject();
+  home.setList({ text: 'word '.repeat(65) });
+  await reject('invalidSearch');
+  expect(home.error).toBe('invalidSearch');
+  expect(home.offline).toBe(false);
+  home.dispose();
+});
+
+it('restarts interrupted page requests after a failed Retry', async () => {
+  const { home, finish, reject, latest } = harness();
+  await finish(tree('r1', 'l1', 'parent'));
+  home.expand('parent');
+  void home.fetchPage({ kind: 'groups' }, 125);
+  void home.poll();
+  await reject();
+  home.retry();
+  await reject();
+  expect(home.pages).toEqual({});
+  void home.poll();
+  await finish(tree('r1', 'l1', 'parent'));
+  expect(latest().request.list?.parent).toBe('parent');
+  home.dispose();
+});
+
+it('keeps the report after a failed connection until polling recovers', async () => {
+  const { home, latest, finish } = harness();
+  await finish();
+  const poll = home.poll();
+  latest().reject(new TypeError('Failed to fetch'));
+  await poll;
+  expect(home.report).toBeDefined();
+  expect(home.chart).toBeDefined();
+  expect(home.sessions).toBeDefined();
+  expect(home.offline).toBe(true);
+  void home.poll();
+  await finish();
+  expect(home.offline).toBe(false);
+  home.dispose();
+});
+
+it('keeps a slow replacement together after a connection failure and retries it', async () => {
+  vi.useFakeTimers();
+  const { home, latest, finish } = harness();
+  await finish();
+  void home.poll();
+  await finish(report({}, 'r2'));
+  await vi.advanceTimersByTimeAsync(600);
+  latest().reject(new TypeError('Failed to fetch'));
+  await vi.advanceTimersByTimeAsync(0);
+  expect(home.offline).toBe(true);
+  expect(home.report?.revision).toBe('r1');
+  expect(home.chart?.revision).toBe('r1');
+  expect(home.sessions).toBeDefined();
+  home.retry();
+  await finish(report({}, 'r2'));
+  expect(home.offline).toBe(false);
+  expect(home.report?.revision).toBe('r2');
+  home.dispose();
+});
+
 it('retains unresolved references while loading, and clears reports on unavailable, disabled and pending status', async () => {
   const { home, latest, finish } = harness();
   home.filter('model', { name: 'A', ref: 'm2' });
@@ -885,7 +1099,17 @@ it('changes only the chart and breakdown for a new metric, keeping the list as i
   home.dispose();
 });
 
-it.each(['selection', 'refresh'])(
+it('clears figures immediately on a new generation', async () => {
+  const { home, finish } = harness();
+  await finish();
+  home.invalidate();
+  expect(home.report).toBeUndefined();
+  expect(home.chart).toBeUndefined();
+  expect(home.sessions).toBeUndefined();
+  home.dispose();
+});
+
+it.each(['selection', 'date range'])(
   'drops outdated values only when a %s is slow or fails',
   async (change) => {
     vi.useFakeTimers();
@@ -893,7 +1117,11 @@ it.each(['selection', 'refresh'])(
     await finish();
     const { report: figures, sessions } = home;
     const start = () =>
-      change === 'selection' ? home.toggle({ interval: '2026-06-02' }) : home.invalidate();
+      change === 'selection'
+        ? home.toggle({ interval: '2026-06-02' })
+        : home.setView({
+            dates: { period: home.current.view.dates.period === '7d' ? '30d' : '7d' },
+          });
     start();
     await vi.advanceTimersByTimeAsync(400);
     // Another request does not give the old values any longer.
@@ -971,22 +1199,27 @@ it('ignores a child page from the index before the one a new metric found', asyn
   home.dispose();
 });
 
-it('drops old children when a new metric overtakes a slow index refresh', async () => {
-  vi.useFakeTimers();
-  const { home, latest, finish } = harness();
-  await finish(tree('r1', 'l1', 'parent'));
-  home.expand('parent');
-  await finish(tree('r1', 'l1', 'before'));
-  void home.poll();
-  await finish(tree('r1', 'l2', 'parent'));
-  home.setView({ metric: 'tokens' });
-  // Too slow for the children to be read before the rows are published.
-  await vi.advanceTimersByTimeAsync(600);
-  await answer(latest(), tree('r1', 'l2', 'parent'));
-  await answer(latest(), tree('r1', 'l2', 'after'));
-  expect(titles(home.pages['children:parent'].data?.sessions)).toEqual(['after']);
-  home.dispose();
-});
+it.each([0, 600])(
+  'drops old children when a metric overtakes an index refresh after %i ms',
+  async (delay) => {
+    vi.useFakeTimers();
+    const { home, latest, finish } = harness();
+    await finish(tree('r1', 'l1', 'parent'));
+    home.expand('parent');
+    await finish(tree('r1', 'l1', 'before'));
+    void home.poll();
+    await finish(tree('r1', 'l2', 'parent'));
+    await vi.advanceTimersByTimeAsync(delay);
+    home.setView({ metric: 'tokens' });
+    // Too slow for the children to be read before the rows are published.
+    await vi.advanceTimersByTimeAsync(600);
+    await answer(latest(), tree('r1', 'l2', 'parent'));
+    expect(home.pages['children:parent'].data).toBeUndefined();
+    await answer(latest(), tree('r1', 'l2', 'after'));
+    expect(titles(home.pages['children:parent'].data?.sessions)).toEqual(['after']);
+    home.dispose();
+  },
+);
 
 it('reloads everything when a new metric follows an unfinished selection', async () => {
   const { home, latest, finish } = harness();
@@ -1006,7 +1239,8 @@ it('stops reading children once the rows are published without them', async () =
   await finish(tree('r1', 'l1'));
   home.expand('b');
   await finish(tree('r1', 'l1'));
-  home.invalidate();
+  void home.poll();
+  await answer(latest(), tree('r2', 'l2'));
   await answer(latest(), tree('r2', 'l2', 'a', 'b'));
   const slow = latest();
   expect(slow.request.list?.parent).toBe('a');

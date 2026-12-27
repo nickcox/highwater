@@ -22,6 +22,14 @@
   } = $props();
   let panel: HTMLElement;
   let status: HTMLElement;
+  let warningHeight = $state(0);
+  let retry = $state<HTMLButtonElement>();
+  $effect.pre(() => {
+    if (home.offline || document.activeElement !== retry) return;
+    if (sessions) sessions.focusSearch();
+    else if (browser) browser.focusSearch();
+    else panel.focus({ preventScroll: true });
+  });
   let change = 0;
   $effect.pre(() => {
     const deliberate = change !== home.viewChange;
@@ -42,7 +50,7 @@
   let useCatalogue = $state<boolean>();
   let retained = untrack(() => !!home.current.catalogue);
   let showButton = $state<HTMLButtonElement>();
-  const ready = $derived(!!home.sessions || home.error === 'invalidSearch');
+  const ready = $derived(!!home.report || home.error === 'invalidSearch');
   $effect.pre(() => {
     // Leave an existing list mounted during a refresh. On first load, wait for the
     // response or the slow request timer before offering a search field.
@@ -97,7 +105,24 @@
 </script>
 
 <svelte:window onwheel={cancel} ontouchmove={cancel} onpointerdown={cancel} onkeydown={cancel} />
-<section bind:this={panel} aria-label="Home">
+<div class="connection" role="status" bind:clientHeight={warningHeight}>
+  {#if home.offline}
+    <div>
+      Figures and sessions may be out of date. <button
+        bind:this={retry}
+        onclick={() => home.retry()}
+      >
+        Retry
+      </button>
+    </div>
+  {/if}
+</div>
+<section
+  bind:this={panel}
+  aria-label="Home"
+  tabindex="-1"
+  style:margin-bottom={warningHeight ? `${warningHeight + 12}px` : undefined}
+>
   <div bind:this={status} role="status">
     {#if home.error}{errors[home.error]}
       <button onclick={() => home.retry()}>Retry statistics</button>
@@ -129,6 +154,22 @@
 </section>
 
 <style>
+  .connection {
+    position: fixed;
+    inset: auto 12px 12px;
+    z-index: 10;
+    width: fit-content;
+    margin-inline: auto;
+  }
+  .connection div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 12px;
+    background: var(--surface-raised);
+    border: 1px solid var(--warning);
+    border-radius: 8px;
+  }
   .catalogue {
     /* Keep room below the search field when a query returns few rows. */
     min-height: min(60vh, 400px);

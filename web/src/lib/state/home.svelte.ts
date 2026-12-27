@@ -13,6 +13,7 @@ import {
   type StatisticsRequest,
   type Status,
 } from '../api/statistics';
+import { homeHash } from './home-link';
 import { Reading } from './home-reading.svelte';
 import type { SessionBrowserState } from '../session-browser';
 
@@ -110,6 +111,7 @@ export class Home {
   sessionsOffset = $state(0);
   pages = $state.raw<Record<string, PageState>>({});
   error = $state<Failure>();
+  offline = $state(false);
   busy = $state(false);
   slow = $state(false);
   /** Set while published values wait to be replaced. */
@@ -124,7 +126,12 @@ export class Home {
   private invalidSearch = false;
   private lastPending?: Status;
   // A poll can overtake a slow root request, including one with a new search.
-  private loading: { observed?: Status } = {};
+  private observed?: Status;
+  // View changes replace this object. List changes remove their rows in changeList().
+  private reportView?: HomeView;
+  private get matchesView() {
+    return !!this.report && this.reportView === this.current.view;
+  }
   readonly reading: Reading;
   constructor(
     initial: Visit,
@@ -166,7 +173,10 @@ export class Home {
     this.stale = undefined;
     this.pages = this.keptPages(refresh);
     this.sessions = undefined;
-    if (refresh !== 'list') this.report = undefined;
+    if (refresh !== 'list') {
+      this.report = undefined;
+      this.offline = false;
+    }
     if (refresh === 'all') {
       this.chart = undefined;
       this.status = undefined;
@@ -180,6 +190,7 @@ export class Home {
     }
   }
   private begin(key: string) {
+    if (key === 'root') this.observed = undefined;
     this.requests.get(key)?.abort();
     const request = new AbortController();
     this.requests.set(key, request);
@@ -197,6 +208,7 @@ export class Home {
   setView(patch: Partial<HomeView>) {
     const previous = this.current.view;
     const view = { ...previous, ...patch };
+    if (homeHash(previous) === homeHash(view)) return;
     if (patch.grain) this.saveGrain(patch.grain);
     if (view.grain !== previous.grain || patch.dates) view.selection = {};
     const keys = Object.keys(patch);
@@ -289,31 +301,39 @@ export class Home {
     else this.requests.get(pageKey(page))?.abort();
   }
   invalidate() {
+    this.drop('all');
     this.retry();
   }
   retry() {
     this.lastPending = undefined;
     void this.load();
   }
+  private discardPages(remove: (key: string, page: PageState) => boolean) {
+    const pages = Object.entries(this.pages);
+    const kept = pages.filter(([key, page]) => !remove(key, page));
+    if (kept.length !== pages.length) this.pages = Object.fromEntries(kept);
+  }
+  private keepResults() {
+    this.remember({ listRevision: this.sessions ? this.status?.listRevision : undefined });
+    // A failed list request can leave independent chart and group requests running.
+    this.discardPages((key, page) => !page.data && !page.error && !this.requests.has(key));
+    this.settle();
+    this.busy = false;
+  }
   // Automatic children and project lookups inherit the retry budget of the load
   // that started them. An explicit user action always has its own retry.
   private fail(code: Failure, canRetry: boolean) {
-    if (code === 'staleRevision' && canRetry) {
-      void this.load('all', false);
-      return;
-    }
+    this.offline = false;
+    if (code === 'staleRevision' && canRetry) return void this.load('all', false);
+    this.error = code;
     if (code === 'unavailable' || code === 'staleRevision') {
       this.cancel('all');
+      if (code === 'staleRevision' && this.matchesView) return this.keepResults();
       this.lastPending = undefined;
-      this.report = undefined;
-      this.chart = undefined;
-      this.sessions = undefined;
-      this.pages = {};
-      this.status = undefined;
+      this.drop('all');
     } else if (this.stale) this.drop(this.stale === 'view' ? 'all' : this.stale);
     this.settle();
     this.reading.stop();
-    this.error = code;
     this.busy = false;
   }
   private retryList(refresh: Refresh) {
@@ -330,6 +350,7 @@ export class Home {
   }
   private async load(requested: Refresh = 'all', canRetry = true) {
     if (!this.active) return;
+    if (!this.matchesView || this.invalidSearch) this.offline = false;
     const refresh = this.covering(requested);
     const base = refresh === 'selection' ? this.chart : refresh === 'all' ? undefined : this.report;
     this.cancel(refresh);
@@ -351,20 +372,19 @@ export class Home {
       this.stale === 'all' ||
       this.stale === 'selection' ||
       (this.stale === 'list' && !!this.sessions);
-    if (!this.delay || !this.stale || (!outdated && this.stale !== refresh)) {
+    if (!this.delay || !this.stale || this.slow || (!outdated && this.stale !== refresh)) {
       clearTimeout(this.delay);
       if (this.sessions) this.slow = false;
       this.overdue = new Promise((resolve) => {
         this.delay = setTimeout(() => {
           this.slow = true;
-          if (this.stale && this.stale !== 'view') this.drop(this.stale);
+          if (!this.matchesView && this.stale && this.stale !== 'view') this.drop(this.stale);
           resolve();
         }, slowAfter);
       });
     }
     this.stale = refresh;
     this.busy = true;
-    this.loading = {};
     const signal = this.begin('root');
     const { view, list, offset, chartOffset = 0, listRevision, revision } = this.current;
     const request: StatisticsRequest = {
@@ -391,6 +411,7 @@ export class Home {
       }
       if (signal.aborted) return;
       this.reading.note(result);
+      if (this.status && this.status.generation !== result.generation) this.drop('all');
       // Replace expanded children along with the rows above them, unless that is slow.
       const children: Record<string, PageState> = {};
       if (
@@ -407,7 +428,7 @@ export class Home {
         ]);
         if (signal.aborted) return;
       }
-      const { observed } = this.loading;
+      const observed = this.observed;
       if (
         (observed && !compatible(observed, result)) ||
         (base &&
@@ -415,11 +436,12 @@ export class Home {
             (request.listRevision && result.listRevision !== request.listRevision)))
       )
         throw new StatisticsError('staleRevision');
-      const changed = revision !== result.revision;
-      const listChanged = changed || listRevision !== result.listRevision;
+      const listChanged =
+        revision !== result.revision || this.status?.listRevision !== result.listRevision;
       if (listChanged) this.cancel('list');
       this.settle();
       this.status = result;
+      this.offline = false;
       this.busy = false;
       if (!('sessions' in result)) {
         this.report = undefined;
@@ -440,6 +462,7 @@ export class Home {
       if (refresh !== 'list') {
         const { sessions, index, listRevision, chart, ...aggregates } = result;
         this.report = aggregates;
+        this.reportView = view;
         if (refresh !== 'selection') this.showChart(result, shownOffset);
       }
       this.remember({
@@ -465,6 +488,11 @@ export class Home {
       }
     } catch (error) {
       if (signal.aborted) return;
+      if (this.matchesView && !(error instanceof StatisticsError)) {
+        this.keepResults();
+        this.offline = true;
+        return;
+      }
       const code = failed(error);
       if (code === 'staleRevision' && request.listRevision && canRetry) {
         this.retryList(refresh);
@@ -537,7 +565,6 @@ export class Home {
       );
   }
   private refreshIndex(next: Status, canRetry: boolean) {
-    this.status = next;
     this.remember({ listRevision: next.listRevision });
     void this.load('list', canRetry);
   }
@@ -554,10 +581,18 @@ export class Home {
       );
       if (signal.aborted) return;
       this.reading.note(next);
+      if (
+        this.status &&
+        (this.status.generation !== next.generation ||
+          (this.report && (next.status === 'disabled' || next.status === 'pending')))
+      ) {
+        this.invalidate();
+        return;
+      }
       // A full load replaces the status too, so the one on screen says nothing about it.
       const prev = (this.stale === 'all' ? undefined : this.status) ?? this.lastPending;
       if (this.busy) {
-        this.loading.observed = next;
+        this.observed = next;
         if (!prev || compatible(prev, next)) return;
       }
       if (
@@ -572,17 +607,30 @@ export class Home {
           !['pendingReference', 'unavailable', 'staleRevision', 'invalidSearch'].includes(
             this.error,
           )
-        )
+        ) {
+          this.offline = false;
           return;
+        }
         if (this.error === 'pendingReference') this.lastPending = next;
         void this.load('all', this.error !== 'staleRevision');
-      } else if (!this.invalidSearch && this.report && next.listRevision !== prev.listRevision) {
+      } else if (
+        !this.error &&
+        this.report &&
+        (!this.sessions || next.listRevision !== prev.listRevision)
+      ) {
         this.refreshIndex(next, true);
       } else {
         this.status = next;
+        this.offline = false;
+        this.discardPages((key, p) => key.startsWith('children:') && p.error === 'unavailable');
+        this.restoreChildren(true);
       }
     } catch (error) {
       if (signal.aborted) return;
+      if (this.report && !(error instanceof StatisticsError)) {
+        this.offline = true;
+        return;
+      }
       const code = failed(error);
       if (code === 'invalidSearch' && !this.invalidSearch) {
         this.invalidSearch = true;
@@ -705,8 +753,10 @@ export class Home {
     } catch (error) {
       if (signal.aborted) return;
       const code = failed(error);
+      this.requests.delete(key);
       // A failed filter lookup must not invalidate the report or restart other lookups.
       if (
+        !(error instanceof StatisticsError) ||
         (page.kind === 'choices' && !resolveLabel) ||
         (page.kind === 'chart' && code === 'staleRevision' && !canRetry)
       ) {

@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { advanceTime, stopClock } from './home-clock';
 import { mockApi } from './mock-api';
 import { report, row } from '../../src/lib/testing/home';
 import type { StatisticsRequest } from '../../src/lib/api/statistics';
@@ -65,6 +66,48 @@ async function open(page: Page) {
   await expect(page.getByText('100 matching sessions')).toBeVisible();
   await page.getByText('Coverage & dates').click();
 }
+
+test('a failed check keeps the list in place and announces the warning once', async ({ page }) => {
+  await stopClock(page);
+  const api = await setup(page);
+  await open(page);
+  const row = page.getByRole('button', { name: 'Session 12 v100' });
+  await row.scrollIntoViewIfNeeded();
+  const position = await row.boundingBox();
+  let offline = true;
+  await page.route('**/api/statistics', (route) => (offline ? route.abort() : route.fallback()));
+  await advanceTime(page, 5000);
+  const warning = page.getByRole('status').filter({ hasText: 'may be out of date' });
+  await expect(warning).toBeVisible();
+  const retry = warning.getByRole('button', { name: 'Retry' });
+  await retry.focus();
+  await advanceTime(page, 5000);
+  await expect(retry).toBeFocused();
+  expect(await row.boundingBox()).toEqual(position);
+  await expect(card(page, 'Tokens')).toContainText('100');
+  offline = false;
+  api.server.revision++;
+  await advanceTime(page, 5000);
+  await expect(warning).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Session 12 v200' })).toBeVisible();
+});
+
+test('the warning leaves room for the pager and returns focus after Retry', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await stopClock(page);
+  await setup(page);
+  await open(page);
+  await page.route('**/api/statistics', (route) => route.abort(), { times: 1 });
+  await advanceTime(page, 5000);
+  await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+  const warning = page.getByRole('status').filter({ hasText: 'may be out of date' });
+  const next = page.getByRole('button', { name: 'Next sessions' });
+  const bottom = await next.evaluate((button) => button.getBoundingClientRect().bottom);
+  expect(bottom).toBeLessThanOrEqual((await warning.boundingBox())!.y);
+  await warning.getByRole('button', { name: 'Retry' }).click();
+  await expect(warning).toHaveCount(0);
+  await expect(sessions(page).getByRole('searchbox')).toBeFocused();
+});
 
 async function openWithClock(page: Page) {
   // Pause before navigation so the first poll and the 500 ms loading delay only run on request.
@@ -190,7 +233,7 @@ for (const width of [390, 1280]) {
 
     if (width === 390) {
       for (const change of ['date range', 'refresh'] as const)
-        test(`a slow ${change} keeps the old values only briefly`, async ({ page }) => {
+        test(`a slow ${change} only keeps values for the current view`, async ({ page }) => {
           const api = await setup(page);
           await openWithClock(page);
           await record(page);
@@ -207,9 +250,12 @@ for (const width of [390, 1280]) {
           await expect(card(page, 'Cost \\(USD\\)')).toContainText('$100');
           await expect(page.getByRole('button', { name: 'Session 1 v100' })).toBeVisible();
           await page.clock.runFor(1);
-          await expect(card(page, 'Cost \\(USD\\)')).toContainText('Loading');
-          await expect(page.getByText('Loading sessions…')).toBeVisible();
-          await expect(page.getByRole('button', { name: 'Session 1 v100' })).toHaveCount(0);
+          const keep = change === 'refresh';
+          await expect(card(page, 'Cost \\(USD\\)')).toContainText(keep ? '$100' : 'Loading');
+          await expect(page.getByText('Loading sessions…')).toHaveCount(keep ? 0 : 1);
+          await expect(page.getByRole('button', { name: 'Session 1 v100' })).toHaveCount(
+            keep ? 1 : 0,
+          );
           api.respond();
           const version = change === 'refresh' ? 'v200' : 'v107';
           await expect(page.getByRole('button', { name: `Session 1 ${version}` })).toBeVisible();

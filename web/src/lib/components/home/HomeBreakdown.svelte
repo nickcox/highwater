@@ -44,6 +44,7 @@
   $effect.pre(() => {
     const report = home.report;
     const fresh = home.fresh('groups');
+    const canLoad = !home.offline && home.error !== 'staleRevision';
     const page = home.pages.groups;
     const first = start;
     const current = key;
@@ -73,7 +74,7 @@
       ].find((w) => w.offset <= first && w.offset + w.items.length >= end);
       if (!covering) {
         const offset = Math.floor(first / step) * step;
-        if (page?.offset !== offset) void home.fetchPage({ kind: 'groups' }, offset);
+        if (canLoad && page?.offset !== offset) void home.fetchPage({ kind: 'groups' }, offset);
         return;
       }
       shown = {
