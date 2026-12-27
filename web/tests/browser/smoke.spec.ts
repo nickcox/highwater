@@ -2759,6 +2759,44 @@ test('economics overlays stay contained while the River pans and zooms', async (
   await expect(page.locator('.economics-readout')).not.toContainText('0.0% of 0 input tokens');
 });
 
+test('cache and cost compaction markers follow the River through zoom and resize', async ({
+  page,
+}) => {
+  test.skip(integrated, 'Uses a single isolated compaction in the mocked session.');
+  await mockApi(page, economicsScenario());
+  await page.goto('/#/session/browser-smoke');
+  await assertLoaded(page);
+  await expandEconomics(page);
+
+  const line = page.locator('.compaction-marker line');
+  const hit = page.locator('.track-compaction-marker .event-hit');
+  async function checkAlignment() {
+    await expect(hit).toBeVisible();
+    await expect
+      .poll(async () => {
+        const river = await line.boundingBox();
+        const track = await hit.boundingBox();
+        if (!river || !track) return Infinity;
+        return Math.abs(river.x + river.width / 2 - (track.x + track.width / 2));
+      })
+      .toBeLessThan(0.5);
+  }
+
+  const riverWidth = () =>
+    line.evaluate((el) => (el as SVGLineElement).ownerSVGElement!.width.baseVal.value);
+  await checkAlignment();
+  const fittedWidth = await riverWidth();
+  await page.getByRole('button', { name: 'Zoom in', exact: true }).click();
+  await expect.poll(riverWidth).toBeGreaterThan(fittedWidth);
+  await checkAlignment();
+  await page.getByRole('button', { name: 'Cost', exact: true }).click();
+  await page.getByRole('button', { name: 'Fit all calls', exact: true }).click();
+  await expect.poll(riverWidth).toBe(fittedWidth);
+  await page.setViewportSize({ width: 600, height: 900 });
+  await expect.poll(riverWidth).toBeLessThan(fittedWidth);
+  await checkAlignment();
+});
+
 test('isolated economics events support touch, keyboard, and Escape focus return', async ({
   browser,
 }) => {

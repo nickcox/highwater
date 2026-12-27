@@ -1,4 +1,4 @@
-import { pathFor } from './layout';
+import { callBoundaryX, pathFor } from './layout';
 import { compactionMergePaths } from './compaction-merge';
 import type { CallColumn, ContextRiverLayout, RibbonPoint, RiverLayoutOptions } from './types';
 
@@ -52,13 +52,7 @@ export function projectRiverHorizontally(
   const columns = projectCallColumns(source.columns, sourceWidth, width, margin);
   const xByCall = new Map(columns.map((column) => [column.callIndex, column.x]));
   const step = columns.length > 1 ? innerWidth / (columns.length - 1) : innerWidth;
-  const boundaryX = (call: number): number => {
-    const current = xByCall.get(call),
-      previous = xByCall.get(call - 1);
-    if (current !== undefined && previous !== undefined) return (previous + current) / 2;
-    if (current !== undefined) return current - Math.min(step / 2, 16);
-    return margin.left + innerWidth;
-  };
+  const boundaryX = callBoundaryX(xByCall, step, margin.left + innerWidth);
   const endpointX = (point: RibbonPoint): number => {
     if (point.xBasis?.kind === 'boundary')
       return (boundaryX(point.xBasis.beforeModelCall) - offset) / scale;

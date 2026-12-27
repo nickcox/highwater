@@ -45,6 +45,16 @@ function compactionFlow(
   return { sourceCall, input: usable ? { itemId: inputId, callIndex: own } : null };
 }
 
+export function callBoundaryX(xByCall: ReadonlyMap<number, number>, step: number, right: number) {
+  return (beforeModelCall: number): number => {
+    const current = xByCall.get(beforeModelCall);
+    const previous = xByCall.get(beforeModelCall - 1);
+    if (current !== undefined && previous !== undefined) return (previous + current) / 2;
+    if (current !== undefined) return current - Math.min(step / 2, 16);
+    return right;
+  };
+}
+
 export function pathFor(points: readonly RibbonPoint[], linear: boolean): string {
   return (
     area<RibbonPoint>()
@@ -269,13 +279,7 @@ export function layoutContextRiver(
     }
   }
 
-  const boundaryX = (beforeModelCall: number): number => {
-    const current = xByCall.get(beforeModelCall);
-    const previous = xByCall.get(beforeModelCall - 1);
-    if (current !== undefined && previous !== undefined) return (previous + current) / 2;
-    if (current !== undefined) return current - Math.min(step / 2, 16);
-    return options.margin.left + innerWidth;
-  };
+  const boundaryX = callBoundaryX(xByCall, step, options.margin.left + innerWidth);
 
   const compactions = analysis.compactions.map((compaction) => {
     const own = compactionMarkerCall(compaction);

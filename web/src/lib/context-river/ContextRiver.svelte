@@ -2131,6 +2131,7 @@
           bind:this={economicsTrackComponent}
           {indexed}
           columns={river.columns}
+          compactionMarkers={river.compactions}
           {width}
           mode={economicsTrackMode}
           cacheView={cacheViewMode}

@@ -14,7 +14,7 @@ const options: RiverLayoutOptions = {
 };
 
 describe('canonical horizontal River projection', () => {
-  it('matches native call, ribbon, singleton, compaction and lineage coordinates at every width', () => {
+  function analysisWithFirstBoundary() {
     const withFirstBoundary = testAnalysis();
     withFirstBoundary.compactions.push({
       ...withFirstBoundary.compactions[0],
@@ -22,6 +22,24 @@ describe('canonical horizontal River projection', () => {
       beforeModelCall: 1,
       summaryItemId: 'gap',
     });
+    return withFirstBoundary;
+  }
+
+  it.each([
+    [126, 32], // Four calls across 60px: half a step is 10px before x=42.
+    [390, 26], // Half a step is 54px, but the offset is capped at 16px.
+  ])('positions the first boundary at width %i', (width, expectedX) => {
+    const indexed = indexTestAnalysis(analysisWithFirstBoundary());
+    const source = layoutContextRiver(indexed, options);
+    const projected = projectRiverHorizontally(source, options.width, width, options.margin);
+    const native = layoutContextRiver(indexed, { ...options, width });
+    for (const layout of [native, projected.layout]) {
+      expect(layout.compactions.find((event) => event.compactionId === 'first')?.x).toBe(expectedX);
+    }
+  });
+
+  it('matches native call, ribbon, singleton, compaction and lineage coordinates at every width', () => {
+    const withFirstBoundary = analysisWithFirstBoundary();
     for (const [groupByKind, analysis] of [
       [false, withFirstBoundary],
       [true, withFirstBoundary],

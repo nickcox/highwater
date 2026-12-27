@@ -8,8 +8,7 @@
   import { comparisonPercent } from '../cache-share';
   import { costKindLabel, formatAssessedCost } from '../cost-assessment';
   import { formatVerticalTick, verticalScaleTicks } from './vertical-scale';
-  import type { CallColumn } from './types';
-  import { compactionMarkerCall } from '../compaction';
+  import type { CallColumn, CompactionBoundaryLayout } from './types';
   import EventGlyph from './EventGlyph.svelte';
   import { clusterEconomicsEvents, type EconomicsEventCluster } from './event-clustering';
   import {
@@ -29,6 +28,7 @@
   let {
     indexed,
     columns,
+    compactionMarkers,
     width,
     mode,
     cacheView = 'tokens',
@@ -43,6 +43,7 @@
   }: {
     indexed: IndexedAnalysis;
     columns: readonly CallColumn[];
+    compactionMarkers: readonly CompactionBoundaryLayout[];
     width: number;
     mode: Exclude<EconomicsTrackMode, 'off'>;
     cacheView?: CacheViewMode;
@@ -140,9 +141,6 @@
         : Math.max(1, maximum),
   );
   let columnsByCall = $derived(new Map(columns.map((column) => [column.callIndex, column])));
-  let compactionMarkers = $derived(
-    layoutCompactionMarkers(indexed.analysis.compactions, columns, width),
-  );
   let compactionSpans = $derived(
     layoutCompactionSpans(indexed.analysis.compactions, columns, compactionMarkers),
   );
@@ -254,10 +252,10 @@
   function layoutCompactionSpans(
     compactions: IndexedAnalysis['analysis']['compactions'],
     callColumns: readonly CallColumn[],
-    markers: readonly TrackBoundaryMarker[],
+    markers: readonly CompactionBoundaryLayout[],
   ): CompactionSpan[] {
     const byCall = new Map(callColumns.map((column) => [column.callIndex, column.x]));
-    const markerX = new Map(markers.map((marker) => [marker.callIndex, marker.x]));
+    const markerX = new Map(markers.map((marker) => [marker.beforeModelCall, marker.x]));
     return compactions.flatMap((compaction) => {
       const start = compaction.details.startedBeforeModelCall;
       const endX = markerX.get(compaction.beforeModelCall);
@@ -274,44 +272,6 @@
           label: `Compaction ran in the background from before call ${start} to before call ${compaction.beforeModelCall}`,
         },
       ];
-    });
-  }
-
-  function layoutCompactionMarkers(
-    compactions: IndexedAnalysis['analysis']['compactions'],
-    callColumns: readonly CallColumn[],
-    chartWidth: number,
-  ): TrackBoundaryMarker[] {
-    const byCall = new Map(callColumns.map((column) => [column.callIndex, column.x]));
-    const spacings = callColumns
-      .slice(1)
-      .map((column, position) => column.x - callColumns[position].x);
-    const step =
-      spacings.length > 0
-        ? spacings.reduce(
-            (minimum, spacing) => Math.min(minimum, spacing),
-            Number.POSITIVE_INFINITY,
-          )
-        : Math.max(0, chartWidth - margin.left - margin.right);
-    const innerWidth = Math.max(0, chartWidth - margin.left - margin.right);
-    return compactions.map((compaction) => {
-      const own = compactionMarkerCall(compaction);
-      const ownX = own === null ? undefined : byCall.get(own);
-      const current = byCall.get(compaction.beforeModelCall);
-      const previous = byCall.get(compaction.beforeModelCall - 1);
-      const x =
-        ownX !== undefined
-          ? ownX
-          : current !== undefined && previous !== undefined
-            ? (previous + current) / 2
-            : current !== undefined
-              ? current - Math.min(step / 2, 16)
-              : margin.left + innerWidth;
-      return {
-        callIndex: compaction.beforeModelCall,
-        x,
-        label: `Compaction before call ${compaction.beforeModelCall}`,
-      };
     });
   }
 
@@ -345,19 +305,19 @@
   }
 
   function layoutTrackEvents(
-    compactionMarkers: readonly TrackBoundaryMarker[],
+    compactionMarkers: readonly CompactionBoundaryLayout[],
     targetChanges: readonly TrackBoundaryMarker[],
     cacheProjection: EconomicsTrackProjection<CacheTrackPoint> | null,
     columnsByCall: ReadonlyMap<number, CallColumn>,
   ): TrackEvent[] {
     const events: TrackEvent[] = [];
-    for (const marker of compactionMarkers) {
+    for (const { beforeModelCall: callIndex, x } of compactionMarkers) {
       events.push({
-        id: `compaction-${marker.callIndex}`,
+        id: `compaction-${callIndex}`,
         kind: 'compaction',
-        callIndex: marker.callIndex,
-        x: marker.x,
-        label: marker.label,
+        callIndex,
+        x,
+        label: `Compaction before call ${callIndex}`,
       });
     }
     for (const marker of targetChanges) {

@@ -7,6 +7,8 @@ import type { CompactionDetails } from '../types';
 
 afterEach(cleanup);
 
+const marker = { compactionId: 'compact-1', beforeModelCall: 3, ownCall: null, x: 230 };
+
 function renderCostTrack(values: Array<number | null>) {
   const analysis = testAnalysis();
   analysis.modelCalls.forEach((call, index) => {
@@ -30,6 +32,7 @@ function renderCostTrack(values: Array<number | null>) {
     props: {
       indexed,
       columns,
+      compactionMarkers: [marker],
       width: 600,
       mode: 'cost',
       pinnedCallIndex: null,
@@ -78,6 +81,7 @@ function cacheTrackProps() {
       x: 80 + index * 100,
       totalDisplayWeight: 1,
     })),
+    compactionMarkers: [marker],
     width: 600,
     mode: 'cache' as const,
     cacheView: 'tokens' as const,
@@ -229,6 +233,7 @@ describe('EconomicsTrack cost scaling', () => {
           x: 80 + index * 10,
           totalDisplayWeight: 1,
         })),
+        compactionMarkers: [{ ...marker, x: 95 }],
         width: 160,
         mode: 'cache',
         pinnedCallIndex: null,
@@ -309,6 +314,7 @@ describe('EconomicsTrack compaction span', () => {
       props: {
         indexed,
         columns,
+        compactionMarkers: [details.summaryCall === 2 ? { ...marker, ownCall: 2, x: 180 } : marker],
         width: 600,
         mode: 'cost',
         pinnedCallIndex: null,
