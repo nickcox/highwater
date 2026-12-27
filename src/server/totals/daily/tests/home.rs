@@ -96,6 +96,48 @@ fn near(v: &Value, n: f64) {
 }
 
 #[test]
+fn bundled_filters_match_legacy_pages_and_fall_back_individually() {
+    for (sessions, width) in [(1, 1), (129, 4), (129, 80)] {
+        let f = Fixture::new(0);
+        for i in 0..sessions {
+            let log = dated()
+                .replace("example", &format!("session{i}"))
+                .replace(r#""model":"a""#, &format!(r#""model":"a{i:0width$}""#));
+            fs::write(f.sources.pi_roots[0].join(format!("{i}.jsonl")), log).unwrap();
+        }
+        let scanner = f.scanner();
+        let c = Client::new(scan(&scanner));
+        c.load(&mut f.worker(), &scanner);
+        let full = c.query(json!({"period":"all","options":{"limit":128}}));
+        assert!(full.get("filterOptions").is_none());
+        assert!(full.get("selectedOptions").is_none());
+        let bundled =
+            c.query(json!({"period":"all","includeFilterOptions":true,"options":{"limit":0}}));
+        assert_eq!(bundled["options"]["items"], json!([]));
+        let bytes = |v: &Value| serde_json::to_vec(v).unwrap().len();
+        let mut before = bytes(&full);
+        let mut after = bytes(&bundled);
+        for dimension in ["project", "agent", "model", "provider"] {
+            let legacy = c.query(json!({"period":"all","revision":full["revision"],"choices":dimension,"options":{"limit":128},"chart":{"limit":0},"groups":{"limit":0},"sessions":{"limit":0}}));
+            before += bytes(&legacy);
+            let page = &bundled["filterOptions"][dimension];
+            if width == 80 && dimension == "model" {
+                assert!(page.is_null());
+                after += bytes(&legacy);
+            } else {
+                assert_eq!(page, &legacy["options"]);
+            }
+        }
+        eprintln!("{sessions} sessions, width {width}: {before} -> {after} bytes");
+        assert!(after < before);
+        let last = c.query(json!({"choices":"model","options":{"offset":sessions,"limit":1}}));
+        let selected = &last["options"]["items"][0];
+        let filtered = c.query(json!({"includeFilterOptions":true,"model":selected["ref"]}));
+        assert_eq!(&filtered["selectedOptions"]["model"], selected);
+    }
+}
+
+#[test]
 fn worked_example_pages_and_selection() {
     let f = Fixture::new(0);
     fs::write(f.sources.pi_roots[0].join("session.jsonl"), dated()).unwrap();

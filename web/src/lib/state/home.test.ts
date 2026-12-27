@@ -160,9 +160,9 @@ function tree(revision = 'r1', listRevision = revision + '-all', ...parents: str
 it('preserves outstanding chart, group and project requests during list changes and index progress', async () => {
   const { home, latest, finish } = harness();
   home.setView({ filters: { project: 'p7k2' } });
-  await finish({ ...report(), options: { items: [{ name: null, ref: 'none' }], total: 2 } });
+  await finish({ ...report(), selectedOptions: { project: 512 } });
   const label = latest();
-  expect(label.request.options?.offset).toBe(1);
+  expect(label.request.options).toEqual({ offset: 512, limit: 1 });
   const chart = home.fetchPage({ kind: 'chart' }, 128);
   const delayed = latest();
   home.setList({ sort: 'cost' });
@@ -386,26 +386,139 @@ it('gives separate stale actions their own recovery and reloads after a settled 
   home.dispose();
 });
 
-it('bounds repeated automatic project lookups even when the root succeeds each time', async () => {
-  const { home, latest, finish, calls } = harness();
-  home.setView({ filters: { project: 'p7k2' } });
-  const firstPage = { ...report(), options: { items: [{ ref: 'none', name: null }], total: 2 } };
-  await finish(firstPage);
-  latest().reject(new StatisticsError('staleRevision'));
-  await vi.waitFor(() => expect(latest().request.revision).toBeUndefined());
-  await finish(firstPage);
-  const lookup = latest();
+it('publishes only accepted filter pages and keeps them across view and list changes', async () => {
+  const { home, latest, finish } = harness();
+  const old = latest();
+  home.setView({ filters: { model: 'last' } });
+  expect(latest().request).toMatchObject({ includeFilterOptions: true, options: { limit: 0 } });
+  const model = { ...report().options, total: 129 };
+  const selected = { name: 'Zebra', ref: 'last' };
+  await finish({ ...report(), filterOptions: { model }, selectedOptions: { model: selected } });
+  old.resolve({ ...report(), filterOptions: { model: report().options } });
+  await Promise.resolve();
+  expect(home.selectedChoice('model')).toEqual(selected);
+  home.setView({ metric: 'tokens' });
+  expect(latest().request.includeFilterOptions).toBeUndefined();
+  await finish();
   home.setList({ sort: 'title' });
-  const sort = latest();
-  const count = calls.length;
-  lookup.reject(new StatisticsError('staleRevision'));
-  await vi.waitFor(() => expect(home.error).toBe('staleRevision'));
-  expect(sort.signal.aborted).toBe(true);
-  expect(calls).toHaveLength(count);
+  expect(latest().request.includeFilterOptions).toBeUndefined();
+  await finish();
+  expect(home.pages['choices:model'].data?.options).toBe(model);
+  expect(home.selectedChoice('model')).toEqual(selected);
+  home.dispose();
+});
+
+it.each([undefined, 'staleRevision', 'unavailable'] as const)(
+  'recovers a saved label after %s without losing other results',
+  async (error) => {
+    const { home, latest, finish, calls } = harness();
+    home.setView({ filters: { project: 'p7k2' } });
+    await finish({ ...report(), selectedOptions: { project: 128 } });
+    const lookup = latest();
+    const figures = home.report;
+    home.setList({ sort: 'title' });
+    const sort = latest();
+    const count = calls.length;
+    lookup.reject(error ? new StatisticsError(error) : new TypeError('offline'));
+    await Promise.resolve();
+    expect(home.report).toBe(figures);
+    expect(home.error).toBeUndefined();
+    expect(sort.signal.aborted).toBe(false);
+    expect(calls).toHaveLength(count);
+    await finish();
+    void home.poll();
+    await finish(error === 'staleRevision' ? { ...report(), listRevision: 'index' } : report());
+    expect(latest().request).toMatchObject({
+      choices: 'project',
+      revision: 'r1',
+      options: { offset: 128, limit: 1 },
+    });
+    expect(latest().request.listRevision).toBeUndefined();
+    await finish();
+    expect(home.current.projectLabel).toBe('Atlas');
+    home.dispose();
+  },
+);
+
+it('accepts a matching More page after a failed label request and ignores a late retry', async () => {
+  const { home, latest, finish, reject, calls } = harness();
+  home.setView({ filters: { project: 'p7k2' } });
+  await finish({ ...report(), selectedOptions: { project: 129 } });
+  await reject();
   void home.poll();
-  await finish(report());
-  await finish(report());
+  await finish();
+  const retry = latest();
+  void home.fetchPage({ kind: 'choices', dimension: 'project' }, 128);
+  await finish({
+    ...report(),
+    options: {
+      total: 130,
+      items: [
+        { ref: 'other', name: 'Other' },
+        { ref: 'p7k2', name: 'Atlas' },
+      ],
+    },
+  });
   expect(home.current.projectLabel).toBe('Atlas');
+  expect(retry.signal.aborted).toBe(true);
+  retry.resolve({ ...report(), options: { total: 130, items: [{ ref: 'p7k2', name: 'Stale' }] } });
+  await Promise.resolve();
+  const count = calls.length;
+  void home.poll();
+  await finish();
+  expect(calls).toHaveLength(count + 1);
+  expect(home.current.projectLabel).toBe('Atlas');
+  home.dispose();
+});
+
+it('reuses selected labels only for the same dimension, reference and catalogue generation', async () => {
+  const { home, latest, finish, calls, reject } = harness();
+  const choice = { ref: 'same', name: 'Z'.repeat(1025) };
+  await finish();
+  home.filter('model', choice);
+  const count = calls.length;
+  await finish({ ...report(), selectedOptions: { model: 128 } });
+  void home.poll();
+  await finish(report({}, 'r2'));
+  await finish({ ...report({}, 'r2'), selectedOptions: { model: 129 } });
+  expect(calls).toHaveLength(count + 2);
+  expect(home.selectedChoice('model')).toEqual(choice);
+  home.setView({ filters: { model: 'same', provider: 'same' } });
+  await finish({ ...report({}, 'r2'), selectedOptions: { model: 129, provider: 128 } });
+  expect(latest().request.choices).toBe('provider');
+  await reject('unavailable');
+  expect(home.report?.revision).toBe('r2');
+  home.setView({ filters: { model: 'different' } });
+  await finish({ ...report({}, 'r2'), selectedOptions: { model: 130 } });
+  const old = latest();
+  expect(old.request.options).toEqual({ offset: 130, limit: 1 });
+  home.retry();
+  await finish({
+    ...report({}, 'r3'),
+    catalogRevision: '2',
+    selectedOptions: { model: { ref: 'different', name: 'New' } },
+  });
+  old.resolve({
+    ...report({}, 'r2'),
+    options: { items: [{ ref: 'different', name: 'Old' }], total: 131 },
+  });
+  await Promise.resolve();
+  expect(home.selectedChoice('model')?.name).toBe('New');
+  for (const [generation, catalogRevision] of [
+    ['one', '3'],
+    ['two', '3'],
+  ]) {
+    home.retry();
+    const next = { ...report({}, 'r4'), generation, catalogRevision };
+    await finish({ ...next, selectedOptions: { model: 128 } });
+    expect(home.selectedChoice('model')).toBeUndefined();
+    expect(latest().request.choices).toBe('model');
+    await finish({
+      ...next,
+      options: { items: [{ ref: 'different', name: 'Latest' }], total: 129 },
+    });
+    expect(home.selectedChoice('model')?.name).toBe('Latest');
+  }
   home.dispose();
 });
 

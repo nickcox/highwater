@@ -68,6 +68,7 @@ struct Request {
     #[serde(deserialize_with = "object")]
     sessions: Page,
     choices: Dimension,
+    include_filter_options: bool,
     #[serde(deserialize_with = "object")]
     options: Page,
     #[serde(deserialize_with = "object")]
@@ -357,6 +358,48 @@ impl<'a> Choices<'a> {
                 .collect(),
         )
     }
+    fn page(&self, page: Page) -> Result<Value> {
+        let items: Vec<_> = page
+            .slice(&self.0)?
+            .iter()
+            .map(|(id, name)| json!({"ref":id,"name":name}))
+            .collect();
+        Ok(json!({"total":self.0.len(),"items":items}))
+    }
+
+    fn first_page(&self) -> Option<Value> {
+        const BUDGET: usize = 16 * 1024;
+        // Reject very large names before copying them, then count JSON escaping.
+        let bytes: usize = self
+            .0
+            .iter()
+            .take(128)
+            .map(|(id, name)| id.len() + name.unwrap_or_default().len())
+            .sum();
+        if bytes > BUDGET {
+            return None;
+        }
+        let page = self
+            .page(Page {
+                offset: 0,
+                limit: 128,
+            })
+            .ok()?;
+        (serde_json::to_vec(&page).ok()?.len() <= BUDGET).then_some(page)
+    }
+
+    fn selected(&self, id: &str) -> Value {
+        // resolve has already checked uniqueness. A single very long label can
+        // still be requested by its exact offset through the normal page API.
+        let offset = self.0.iter().position(|(key, _)| key == id).unwrap();
+        let name = self.0[offset].1;
+        if name.unwrap_or_default().len() > 1024 {
+            json!(offset)
+        } else {
+            json!({"ref":id,"name":name})
+        }
+    }
+
     fn resolve(&self, id: &str, pending: bool) -> Result<Option<&'a str>> {
         let groups = self.0.iter().map(|(key, name)| (key.as_str(), *name));
         projects::lookup(id, groups).ok_or_else(|| {
@@ -431,20 +474,34 @@ fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Res
         return Ok(result);
     }
     let choices = Choices::new(&entries, r.choices);
-    let resolve = |dim, id: &Option<String>| {
-        id.as_ref()
-            .map(|id| {
-                if dim == r.choices {
-                    choices.resolve(id, pending)
-                } else {
-                    Choices::new(&entries, dim).resolve(id, pending)
-                }
-            })
-            .transpose()
+    let mut resolve = |dim, key: &str, id: &Option<String>| -> Result<_> {
+        if id.is_none() && !r.include_filter_options {
+            return Ok(None);
+        }
+        let other;
+        let options = if dim == r.choices {
+            &choices
+        } else {
+            other = Choices::new(&entries, dim);
+            &other
+        };
+        let resolved = id
+            .as_ref()
+            .map(|id| options.resolve(id, pending))
+            .transpose()?;
+        if r.include_filter_options {
+            if let Some(page) = options.first_page() {
+                result["filterOptions"][key] = page;
+            }
+            if let Some(id) = id {
+                result["selectedOptions"][key] = options.selected(id);
+            }
+        }
+        Ok(resolved)
     };
     let filters = Filters {
-        project: resolve(Dimension::Project, &r.project)?,
-        agent: resolve(Dimension::Agent, &r.agent)?
+        project: resolve(Dimension::Project, "project", &r.project)?,
+        agent: resolve(Dimension::Agent, "agent", &r.agent)?
             .map(|name| {
                 Harness::ALL
                     .into_iter()
@@ -452,16 +509,10 @@ fn query(state: &AppState, s: &CatalogSnapshot, r: &Request, today: Date) -> Res
                     .ok_or("unknownReference")
             })
             .transpose()?,
-        model: resolve(Dimension::Model, &r.model)?,
-        provider: resolve(Dimension::Provider, &r.provider)?,
+        model: resolve(Dimension::Model, "model", &r.model)?,
+        provider: resolve(Dimension::Provider, "provider", &r.provider)?,
     };
-    let items: Vec<_> = r
-        .options
-        .slice(&choices.0)?
-        .iter()
-        .map(|(id, name)| json!({"ref":id,"name":name}))
-        .collect();
-    result["options"] = json!({"total":choices.0.len(),"items":items});
+    result["options"] = choices.page(r.options)?;
     let selection = match (r.interval, r.undated) {
         (Some(d), _) => Selection::Interval(d),
         (_, true) => Selection::Undated,

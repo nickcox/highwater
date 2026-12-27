@@ -15,6 +15,40 @@ fn long_excerpts_keep_the_match_and_close_its_marker() {
 }
 
 #[test]
+fn first_pages_are_bounded_by_count_and_encoded_bytes() {
+    for count in [0, 1, 128, 129, 10_000] {
+        let names: Vec<_> = (0..count)
+            .map(|i| format!("example-model-{i:05}"))
+            .collect();
+        let choices = Choices(
+            names
+                .iter()
+                .map(|name| (reference(Dimension::Model, Some(name)), Some(name.as_str())))
+                .collect(),
+        );
+        let page = choices.first_page().unwrap();
+        assert_eq!(page["total"], count);
+        assert_eq!(page["items"].as_array().unwrap().len(), count.min(128));
+        eprintln!(
+            "{count} models: {} bytes",
+            serde_json::to_vec(&page).unwrap().len()
+        );
+        if count > 128 {
+            let id = &choices.0[128].0;
+            assert_eq!(choices.selected(id)["name"], names[128]);
+        }
+    }
+    let escaped = "\n".repeat(9000);
+    let choices = Choices(vec![("id".into(), Some(&escaped))]);
+    assert_eq!(choices.selected("id"), 0);
+    assert!(choices.first_page().is_none());
+    assert_eq!(
+        choices.page(Page::default()).unwrap()["items"][0]["name"],
+        escaped
+    );
+}
+
+#[test]
 fn ambiguous_options_never_select_the_first_name() {
     let choices = Choices(vec![("same".into(), None), ("same".into(), Some("Atlas"))]);
     assert_eq!(choices.resolve("same", true), Err("ambiguousReference"));

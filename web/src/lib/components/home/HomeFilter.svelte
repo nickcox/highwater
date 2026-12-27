@@ -9,7 +9,7 @@
   let selected = $derived(home.current.view.filters[dimension]);
   let page = $derived(home.pages[`choices:${dimension}`]);
   let select: HTMLSelectElement;
-  let retained = $state.raw<Choice>();
+  let retained = $derived(home.selectedChoice(dimension));
   function load(offset = 0) {
     select.focus();
     void home.fetchPage({ kind: 'choices', dimension }, offset);
@@ -20,10 +20,11 @@
   $effect(() => {
     const data = page?.data?.options;
     if (data && page) {
-      const previous = untrack(() => choices);
-      retained = previous.find((c) => c.ref === selected) ?? untrack(() => retained);
-      choices = [...previous.slice(0, page.offset), ...data.items];
+      choices = [...untrack(() => choices).slice(0, page.offset), ...data.items];
       total = data.total;
+    } else if (!page?.offset) {
+      choices = [];
+      total = 0;
     }
   });
 </script>
@@ -41,7 +42,7 @@
   >
     <option value="">All {dimension}s</option>
     {#if selected && !choices.some((c) => c.ref === selected)}<option value={selected}>
-        {retained?.ref === selected
+        {retained
           ? groupName(dimension, retained)
           : (dimension === 'project' && home.current.projectLabel) || `Selected ${dimension}`}
       </option>{/if}

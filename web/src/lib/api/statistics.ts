@@ -54,6 +54,7 @@ export interface StatisticsRequest extends Filters {
   metric?: Metric;
   group?: Dimension;
   choices?: Dimension;
+  includeFilterOptions?: boolean;
   statusOnly?: boolean;
   revision?: string;
   listRevision?: string;
@@ -174,6 +175,8 @@ export interface Report extends Status {
   figures: Figures;
   undated: Figures;
   options: Page<Choice>;
+  filterOptions?: Partial<Record<Dimension, Page<Choice>>>;
+  selectedOptions?: Partial<Record<Dimension, Choice | number>>;
   chart: Page<{ interval: DateRange; figures: Figures; groups: Figures[] }> & {
     series: (Choice | { other: true })[];
   };
@@ -199,6 +202,59 @@ export class StatisticsError extends Error {
     super(errors[code]);
   }
 }
+function validChoice(choice: Choice) {
+  return (
+    typeof choice?.ref === 'string' &&
+    /^[a-zA-Z0-9_-]{1,128}$/.test(choice.ref) &&
+    (choice.name === null || typeof choice.name === 'string')
+  );
+}
+
+function validFilters({ filterOptions, selectedOptions }: Report, request: StatisticsRequest) {
+  for (const map of [filterOptions, selectedOptions]) {
+    if (map === undefined) continue;
+    if (
+      !request.includeFilterOptions ||
+      !map ||
+      typeof map !== 'object' ||
+      Array.isArray(map) ||
+      Object.keys(map).some((key) => !dimensions.includes(key as Dimension))
+    )
+      return false;
+  }
+  for (const dimension of dimensions) {
+    const page = filterOptions?.[dimension];
+    if (
+      page !== undefined &&
+      (!Number.isSafeInteger(page?.total) ||
+        page.total < 0 ||
+        !Array.isArray(page.items) ||
+        page.items.length !== Math.min(page.total, 128) ||
+        !page.items.every(validChoice))
+    )
+      return false;
+    const selected = selectedOptions?.[dimension];
+    if (selected === undefined) continue;
+    const ref = request[dimension];
+    if (!ref) return false;
+    if (typeof selected === 'number') {
+      if (
+        !Number.isSafeInteger(selected) ||
+        selected < 0 ||
+        selected > 0xffffffff ||
+        (page && (selected >= page.total || (selected < 128 && page.items[selected].ref !== ref)))
+      )
+        return false;
+    } else if (
+      !validChoice(selected) ||
+      selected.ref !== ref ||
+      (selected.name !== null && new TextEncoder().encode(selected.name).length > 1024)
+    )
+      return false;
+  }
+  return true;
+}
+
 export async function statistics(
   request: StatisticsRequest,
   signal: AbortSignal,
@@ -229,14 +285,18 @@ export async function statistics(
   )
     throw new StatisticsError('unavailable');
   if (request.statusOnly || body.status === 'pending' || body.status === 'disabled') {
-    if ('sessions' in body) throw new StatisticsError('unavailable');
+    if ('sessions' in body || 'filterOptions' in body || 'selectedOptions' in body)
+      throw new StatisticsError('unavailable');
   } else if (
+    (request.includeFilterOptions && typeof body.catalogRevision !== 'string') ||
+    !validFilters(body, request) ||
     !body.figures ||
     !body.undated ||
     !Array.isArray(body.chart?.series) ||
     [body.sessions, body.chart, body.groups, body.options].some(
       (page) => !Array.isArray(page?.items) || !Number.isSafeInteger(page.total),
-    )
+    ) ||
+    (request.choices && !body.options.items.every(validChoice))
   )
     throw new StatisticsError('unavailable');
   return body;

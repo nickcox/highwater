@@ -218,26 +218,94 @@ test('mixed cost coverage includes free calls, ranges, exclusions and undated ac
   await expect(home.locator('details details')).toContainText('$0.40');
 });
 
-test('More and Retry load the next 128 choices and keep the selected label', async ({ page }) => {
+test('saved labels outside the bundled pages survive rollover and clearing makes no choice requests', async ({
+  page,
+}) => {
+  await page.clock.install();
   await mockApi(page);
-  const offsets: number[] = [];
+  let revision = 1;
+  const choices: string[] = [];
+  const bundles: number[] = [];
   await page.route('**/api/statistics', (route) => {
     const b = route.request().postDataJSON();
-    const r = report(b);
-    if (b.choices === 'model') {
+    if (b.choices) choices.push(b.choices);
+    const r = report(b, `r${revision}`);
+    const { sessions, ...status } = r;
+    if (b.statusOnly) return route.fulfill({ json: status });
+    if (b.includeFilterOptions) {
+      bundles.push(revision);
+      expect(b.options.limit).toBe(0);
+      const first = {
+        total: 129,
+        items: Array.from({ length: 128 }, (_, i) => ({
+          ref: `a${i}`,
+          name: `Choice ${revision}-${i}`,
+        })),
+      };
+      r.filterOptions = { project: first, model: first, agent: r.options, provider: r.options };
+      r.options = { total: 129, items: [] };
+    }
+    if (b.includeFilterOptions && b.project)
+      r.selectedOptions = {
+        project: { ref: b.project, name: 'Zeta' },
+        model: { ref: b.model, name: 'Zebra' },
+      };
+    return route.fulfill({ json: r });
+  });
+  await page.goto('/#/home?project=last&model=lastModel');
+  const project = page.getByRole('combobox', { name: 'Project', exact: true });
+  const model = page.getByRole('combobox', { name: 'Model', exact: true });
+  await expect(project.locator('option:checked')).toHaveText('Zeta');
+  await expect(model.locator('option:checked')).toHaveText('Zebra');
+  await model.focus();
+  revision++;
+  await page.clock.fastForward(5001);
+  await expect(model).toContainText('Choice 2-0');
+  await expect(model).toBeFocused();
+  await expect(model.locator('option:checked')).toHaveText('Zebra');
+  await page.getByRole('button', { name: 'Clear all filters' }).click();
+  await expect(project).toHaveValue('');
+  await expect(model).toHaveValue('');
+  await expect(page).not.toHaveURL(/project=|model=/);
+  await expect.poll(() => bundles).toEqual([1, 2, 2]);
+  expect(choices).toEqual([]);
+});
+
+test('More and Retry keep an oversized label across publications without another lookup', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await mockApi(page);
+  const offsets: number[] = [];
+  const name = 'Zebra'.repeat(210);
+  let revision = 1;
+  await page.route('**/api/statistics', (route) => {
+    const b = route.request().postDataJSON();
+    const r = report(b, `r${revision}`);
+    const { sessions, ...status } = r;
+    if (b.statusOnly) return route.fulfill({ json: status });
+    const first = {
+      total: 129,
+      items: Array.from({ length: 128 }, (_, i) => ({
+        ref: `m${i}`,
+        name: i ? `Model ${revision}-${i}` : null,
+      })),
+    };
+    if (b.includeFilterOptions) {
+      r.filterOptions = { agent: r.options, project: r.options, provider: r.options };
+      // The next publication needs the byte-budget fallback for models only.
+      if (!b.model || revision > 1) r.filterOptions.model = first;
+      if (b.model) r.selectedOptions = { model: 128 };
+    }
+    if (b.choices) {
+      expect(b.choices).toBe('model');
       const offset = b.options.offset;
       offsets.push(offset);
-      if (offsets.length === 2)
+      if (offsets.length === 1)
         return route.fulfill({ status: 400, json: { error: 'invalidRequest' } });
-      r.options = {
-        total: 129,
-        items: offset
-          ? [{ ref: 'last', name: 'Zebra' }]
-          : Array.from({ length: 128 }, (_, i) => ({
-              ref: `m${i}`,
-              name: i ? `Model ${i}` : null,
-            })),
-      };
+      if (b.options.limit === 1)
+        return route.fulfill({ status: 503, json: { error: 'unavailable' } });
+      r.options = offset ? { total: 129, items: [{ ref: 'last', name }] } : first;
     }
     return route.fulfill({ json: r });
   });
@@ -250,9 +318,65 @@ test('More and Retry load the next 128 choices and keep the selected label', asy
   await expect(model).toBeFocused();
   await model.selectOption('last');
   await expect(page.getByRole('button', { name: 'More models' })).toBeVisible();
-  await expect(model.locator('option:checked')).toHaveText('Zebra');
-  expect(offsets).toEqual([0, 128, 128, 0]);
+  await expect(model.locator('option:checked')).toHaveText(name);
+  revision++;
+  await page.clock.fastForward(5001);
+  await expect(model).toContainText('Model 2-1');
+  await expect(model.locator('option:checked')).toHaveText(name);
+  expect(
+    await page.evaluate(() => JSON.stringify([history.state, location.hash, localStorage])),
+  ).not.toContain('Zebra');
+  expect(offsets).toEqual([128, 128, 0]);
 });
+
+for (const recovery of ['More', 'poll'])
+  test(`a saved oversized project recovers via ${recovery} after a network error`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await mockApi(page);
+    const name = 'Atlas'.repeat(210);
+    const limits: number[] = [];
+    await page.route('**/api/statistics', (route) => {
+      const b = route.request().postDataJSON();
+      const r = report(b);
+      const { sessions, ...status } = r;
+      if (b.statusOnly) return route.fulfill({ json: status });
+      if (b.includeFilterOptions) {
+        r.filterOptions = {
+          agent: r.options,
+          model: r.options,
+          provider: r.options,
+          project: {
+            total: 129,
+            items: Array.from({ length: 128 }, (_, i) => ({ ref: `p${i}`, name: `A${i}` })),
+          },
+        };
+        r.selectedOptions = { project: 128 };
+      }
+      if (b.choices) {
+        expect(b.choices).toBe('project');
+        expect(b.options.offset).toBe(128);
+        limits.push(b.options.limit);
+        if (limits.length === 1) return route.abort();
+        r.options = { total: 129, items: [{ ref: 'saved', name }] };
+      }
+      return route.fulfill({ json: r });
+    });
+    const failed = page.waitForEvent('requestfailed', (request) =>
+      request.url().endsWith('/api/statistics'),
+    );
+    await page.goto('/#/home?project=saved');
+    await failed;
+    const project = page.getByRole('combobox', { name: 'Project', exact: true });
+    await expect(project.locator('option:checked')).toHaveText('Selected project');
+    if (recovery === 'More') await page.getByRole('button', { name: 'More projects' }).click();
+    else await page.clock.fastForward(5001);
+    await expect(project.locator('option:checked')).toHaveText(name);
+    await page.getByRole('button', { name: 'Synthetic session', exact: true }).click();
+    await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+    expect(limits).toEqual([1, recovery === 'More' ? 128 : 1]);
+  });
 
 test('focus and open disclosures survive view changes and frequent publications with stale choices', async ({
   page,

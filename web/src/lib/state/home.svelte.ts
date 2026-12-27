@@ -1,4 +1,5 @@
 import {
+  dimensions,
   statistics,
   StatisticsError,
   type Choice,
@@ -29,6 +30,10 @@ export interface Visit {
   childOffsets?: Record<string, number>;
   scroll: number;
   projectLabel?: string;
+  // Private to this visit, never part of the URL or browser history state.
+  labels?: Pick<Status, 'generation' | 'catalogRevision'> & {
+    choices: Partial<Record<Dimension, Choice>>;
+  };
   revision?: string;
   listRevision?: string;
 }
@@ -96,7 +101,7 @@ function keepPage(key: string, refresh: Refresh) {
   if (refresh === 'all' || key === 'root' || key === 'poll') return false;
   if (refresh === 'view') return key !== 'chart' && key !== 'groups';
   if (refresh === 'selection')
-    return key === 'chart' || key.startsWith('choices:') || key === 'projectLabel';
+    return key === 'chart' || key.startsWith('choices:') || key.startsWith('label:');
   return !key.startsWith('children:') && !key.startsWith('models:');
 }
 
@@ -110,6 +115,7 @@ export class Home {
   sessions = $state.raw<Report['sessions']>();
   sessionsOffset = $state(0);
   pages = $state.raw<Record<string, PageState>>({});
+  private selectedOptions?: Report['selectedOptions'];
   error = $state<Failure>();
   offline = $state(false);
   busy = $state(false);
@@ -179,6 +185,7 @@ export class Home {
     }
     if (refresh === 'all') {
       this.chart = undefined;
+      this.selectedOptions = undefined;
       this.status = undefined;
     }
   }
@@ -269,8 +276,7 @@ export class Home {
   }
   filter(dimension: Dimension, choice?: Choice) {
     this.setView({ filters: { ...this.current.view.filters, [dimension]: choice?.ref } });
-    if (dimension === 'project' && choice)
-      this.remember({ projectLabel: choice.name ?? 'No project' });
+    if (choice) this.rememberChoice(dimension, choice);
   }
   toggle(selection: Selection) {
     const active = this.current.view.selection;
@@ -323,6 +329,7 @@ export class Home {
     else this.requests.get(pageKey(page))?.abort();
   }
   invalidate() {
+    this.remember({ labels: undefined, projectLabel: undefined });
     this.drop('all');
     this.retry();
   }
@@ -342,7 +349,7 @@ export class Home {
     this.settle();
     this.busy = false;
   }
-  // Automatic children and project lookups inherit the retry budget of the load
+  // Automatic children inherit the retry budget of the load
   // that started them. An explicit user action always has its own retry.
   private fail(code: Failure, canRetry: boolean) {
     this.offline = false;
@@ -413,7 +420,8 @@ export class Home {
       ...inputs(view),
       chart: refresh === 'all' || refresh === 'view' ? { offset: chartOffset, limit: 128 } : omit,
       groups: refresh === 'list' ? omit : { limit: 50 },
-      options: refresh === 'list' ? omit : { limit: 128 },
+      options: omit,
+      ...(refresh === 'all' && { includeFilterOptions: true }),
       sessions: this.invalidSearch ? omit : { offset, limit: sessionPageSize },
       revision: base?.revision,
       ...(!this.invalidSearch ? { list, listRevision: base ? listRevision : undefined } : {}),
@@ -466,6 +474,8 @@ export class Home {
       this.offline = false;
       this.busy = false;
       if (!('sessions' in result)) {
+        this.selectedOptions = undefined;
+        this.remember({ labels: undefined, projectLabel: undefined });
         this.report = undefined;
         this.chart = undefined;
         this.sessions = undefined;
@@ -482,7 +492,15 @@ export class Home {
         ...children,
       };
       if (refresh !== 'list') {
-        const { sessions, index, listRevision, chart, ...aggregates } = result;
+        const {
+          sessions,
+          index,
+          listRevision,
+          chart,
+          filterOptions,
+          selectedOptions,
+          ...aggregates
+        } = result;
         this.report = aggregates;
         this.reportView = view;
         if (refresh !== 'selection') this.showChart(result, shownOffset);
@@ -490,14 +508,9 @@ export class Home {
       this.remember({
         revision: result.revision,
         listRevision: this.invalidSearch ? undefined : result.listRevision,
+        ...(refresh === 'all' && this.acceptFilters(result)),
       });
-      if (
-        refresh !== 'list' &&
-        !this.pages.projectLabel &&
-        view.filters.project &&
-        !this.current.projectLabel
-      )
-        this.resolveProject(result.options, 0, canRetry);
+      if (refresh === 'all') this.restoreLabels();
       if (!this.invalidSearch) {
         const overtaken = observed && observed.listRevision !== result.listRevision;
         // Old rows must not stay beside new figures. The index refresh then replaces these.
@@ -575,16 +588,49 @@ export class Home {
     };
     visitLevel(this.sessions);
   }
-  private resolveProject(options: Report['options'], offset: number, canRetry: boolean) {
-    const choice = options.items.find((c) => c.ref === this.current.view.filters.project);
-    if (choice) this.remember({ projectLabel: choice.name ?? 'No project' });
-    else if (options.items.length && offset + options.items.length < options.total)
-      void this.requestPage(
-        { kind: 'choices', dimension: 'project' },
-        offset + options.items.length,
-        canRetry,
-        true,
-      );
+  selectedChoice(dimension: Dimension) {
+    const choice = this.current.labels?.choices[dimension];
+    return choice?.ref === this.current.view.filters[dimension] ? choice : undefined;
+  }
+  private acceptFilters(result: Report) {
+    const { generation, catalogRevision, filterOptions, selectedOptions } = result;
+    const previous = this.current.labels;
+    const reuse =
+      previous?.generation === generation && previous.catalogRevision === catalogRevision;
+    const choices: Partial<Record<Dimension, Choice>> = {};
+    this.selectedOptions = selectedOptions;
+    for (const dimension of dimensions) {
+      const options = filterOptions?.[dimension];
+      if (options) this.pages[`choices:${dimension}`] = { offset: 0, data: { options } };
+      const ref = this.current.view.filters[dimension];
+      if (!ref) continue;
+      const selected = selectedOptions?.[dimension];
+      const choice =
+        typeof selected === 'object' ? selected : options?.items.find((c) => c.ref === ref);
+      choices[dimension] = choice ?? (reuse ? this.selectedChoice(dimension) : undefined);
+    }
+    return {
+      labels: { generation, catalogRevision, choices },
+      projectLabel: choices.project ? (choices.project.name ?? 'No project') : undefined,
+    };
+  }
+  private rememberChoice(dimension: Dimension, choice: Choice) {
+    if (choice.ref !== this.current.view.filters[dimension]) return;
+    const labels = this.current.labels;
+    this.remember({
+      labels: labels && { ...labels, choices: { ...labels.choices, [dimension]: choice } },
+      ...(dimension === 'project' && { projectLabel: choice.name ?? 'No project' }),
+    });
+  }
+  private restoreLabels() {
+    for (const dimension of dimensions) {
+      const offset = this.selectedOptions?.[dimension];
+      // The ordinary first page covers smaller offsets, even on byte-budget fallback.
+      if (typeof offset !== 'number' || offset < 128 || this.selectedChoice(dimension)) continue;
+      const page = this.pages[`label:${dimension}`];
+      if (!page || page.error === 'unavailable' || page.error === 'staleRevision')
+        void this.requestPage({ kind: 'choices', dimension }, offset, false, true);
+    }
   }
   private refreshIndex(next: Status, canRetry: boolean) {
     this.remember({ listRevision: next.listRevision });
@@ -641,11 +687,13 @@ export class Home {
         (!this.sessions || next.listRevision !== prev.listRevision)
       ) {
         this.refreshIndex(next, true);
+        this.restoreLabels();
       } else {
         this.status = next;
         this.offline = false;
         this.discardPages((key, p) => key.startsWith('children:') && p.error === 'unavailable');
         this.restoreChildren(true);
+        this.restoreLabels();
       }
     } catch (error) {
       if (signal.aborted) return;
@@ -744,12 +792,13 @@ export class Home {
     const independent = page.kind === 'chart' || page.kind === 'choices';
     const base = independent ? this.chart : this.report;
     const isList = page.kind === 'children' || page.kind === 'models';
-    const key = resolveLabel ? 'projectLabel' : pageKey(page);
+    const key = resolveLabel && page.kind === 'choices' ? `label:${page.dimension}` : pageKey(page);
     // A load in progress replaces these values, and components ask again afterwards.
     if (!this.active || !base || !this.fresh(key) || (isList && !this.sessions)) return;
     const signal = this.begin(key);
     const { listRevision } = this.current;
     const request = this.pageRequest(page, offset, base.revision);
+    if (resolveLabel) request.options = { offset, limit: 1 };
     this.pages = { ...this.pages, [key]: { offset } };
     try {
       const result = await this.send(request, signal);
@@ -771,7 +820,15 @@ export class Home {
         this.remember({ childOffsets: { ...this.current.childOffsets, [key]: offset } });
         this.restoreChildren(canRetry);
       }
-      if (resolveLabel) this.resolveProject(result.options, offset, canRetry);
+      if (page.kind === 'choices') {
+        const ref = this.current.view.filters[page.dimension];
+        const choice = result.options.items.find((c) => c.ref === ref);
+        if (resolveLabel && !choice) throw new StatisticsError('unavailable');
+        if (choice && !this.selectedChoice(page.dimension)) {
+          if (!resolveLabel) this.requests.get(`label:${page.dimension}`)?.abort();
+          this.rememberChoice(page.dimension, choice);
+        }
+      }
     } catch (error) {
       if (signal.aborted) return;
       const code = failed(error);
@@ -779,7 +836,7 @@ export class Home {
       // A failed filter lookup must not invalidate the report or restart other lookups.
       if (
         !(error instanceof StatisticsError) ||
-        (page.kind === 'choices' && !resolveLabel) ||
+        page.kind === 'choices' ||
         (page.kind === 'chart' && code === 'staleRevision' && !canRetry)
       ) {
         this.pages = { ...this.pages, [key]: { offset, error: code } };

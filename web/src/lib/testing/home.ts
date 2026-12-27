@@ -95,6 +95,8 @@ export function report(request: StatisticsRequest = {}, revision = 'r1'): Report
     chart: { series: [group], total: 1, items: [{ interval, figures, groups: [figures] }] },
     groups: { total: 1, items: [{ group, figures }] },
     options: { total: 1, items: [group] },
+    ...(request.includeFilterOptions &&
+      request.project === group.ref && { selectedOptions: { project: group } }),
     sessions: { total: 1, matches: 1, items: [row('browser-smoke', 'Synthetic session')] },
   };
 }
