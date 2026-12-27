@@ -8,7 +8,7 @@ import {
 import type { CostTotals } from './types';
 import type { SessionListItem as Session } from './api/client';
 import { sessionTree, withAncestors } from './session-links';
-import { projectOf, sessionDetailLine } from './session-label';
+import { formatSessionDuration, projectOf, sessionDetailLine } from './session-label';
 import { formatInteger } from './context-river/format';
 export interface SessionBrowserState {
   scrollTop?: number;
@@ -290,12 +290,7 @@ export function duration(s: Session): number | null {
 export function formatDuration(s: Session): string {
   const ms = duration(s);
   if (ms === null) return !s.lastActivityAt && s.calls === undefined ? 'Pending' : 'Unknown';
-  const minutes = ms / 60000;
-  return minutes < 60
-    ? `${Math.round(minutes)} min`
-    : minutes < 1440
-      ? `${(minutes / 60).toFixed(1)} h`
-      : `${(minutes / 1440).toFixed(1)} d`;
+  return formatSessionDuration(ms);
 }
 export function browserEntries(
   sessions: Session[],

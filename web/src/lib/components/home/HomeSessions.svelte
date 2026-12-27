@@ -3,7 +3,7 @@
   import { withoutHeadingMarker } from '../../session-browser';
   import { sessionPageSize, type Home } from '../../state/home.svelte';
   import { errors, type SessionRow, type Sort, type Sessions } from '../../api/statistics';
-  import { formatSessionTime } from '../../session-label';
+  import { formatSessionDuration, formatSessionTime } from '../../session-label';
   import { agentName } from '../../agent-names';
   import { formatInteger, formatMetric } from '../../context-river/format';
   import { formatCostSubtotal } from '../../cost-assessment';
@@ -91,7 +91,7 @@
       table.querySelector<HTMLElement>(`[data-session-control="${CSS.escape(control)}"]`);
     const kind = lost.slice(0, lost.indexOf(':'));
     const id = lost.slice(kind.length + 1);
-    if (kind === 'expand') return find(`title:${id}`) ?? search;
+    if (kind === 'expand' || kind === 'branches') return find(`title:${id}`) ?? search;
     const titles = table.querySelectorAll<HTMLElement>('[data-session-control^="title:"]');
     if (kind === 'title') return titles[0] ?? search;
     if (kind !== 'prev' && kind !== 'next') return;
@@ -149,12 +149,25 @@
   const columns = [
     ['title', 'Session'],
     ['changed', 'Last changed'],
+    ['duration', 'Duration'],
     ['calls', 'Calls'],
     ['peak', 'Peak input'],
     ['cost', 'Cost (USD)'],
   ] as const;
+  const sorts = [
+    ...columns,
+    ['project', 'Project'],
+    ['agent', 'Agent'],
+    ['model', 'Model'],
+    ['started', 'Started'],
+    ['size', 'File size'],
+  ] as const;
   function sort(key: Sort) {
-    home.setList({ sort: key, ascending: list.sort === key ? !list.ascending : key === 'title' });
+    home.setList({
+      sort: key,
+      ascending:
+        list.sort === key ? !list.ascending : ['title', 'project', 'agent', 'model'].includes(key),
+    });
   }
   function changed(value: string) {
     home.setList({
@@ -178,7 +191,7 @@
 {#snippet pager(page: Sessions, offset: number, parent?: string)}
   {#if offset || offset + page.items.length < page.total}
     <tr>
-      <td colspan="5" class="pager">
+      <td colspan={columns.length} class="pager">
         {#if offset}<button
             data-session-control={`prev:${parent ?? ''}`}
             onclick={() => move(Math.max(0, offset - sessionPageSize), parent)}
@@ -203,6 +216,14 @@
     {@const model = combined ? row.model : row.directModel}
     {@const count = combined ? row.modelCount : row.directModelCount}
     {@const time = formatSessionTime(row.metadata.changed) ?? 'Unknown'}
+    {const { durationMs, gitBranch, gitBranches, moreBranches } = $derived(row.metadata)}
+    {const duration = $derived(
+      durationMs === null
+        ? row.read === 'pending'
+          ? 'Pending'
+          : 'Unknown'
+        : formatSessionDuration(durationMs),
+    )}
     {@const calls = d ? formatInteger(d.calls) : '–'}
     {@const peak = d ? formatMetric(d.peakInput) : '–'}
     {@const title = row.metadata.title || 'Untitled session'}
@@ -214,7 +235,7 @@
       data-session={row.id}
       title={prompt ? row.metadata.firstPrompt : undefined}
       onclick={(e) => {
-        if (!(e.target instanceof Element && e.target.closest('button'))) open(row.id);
+        if (!(e.target instanceof Element && e.target.closest('button, details'))) open(row.id);
       }}
     >
       <td style:padding-left={`${14 + Math.min(depth, 5) * 14}px`}>
@@ -244,10 +265,25 @@
           </small>
         {/if}
         <small>
-          {row.metadata.project ?? 'No project'} · {agentName(
-            row.metadata.agent,
-          )}{#if model}{` · ${model}`}{count > 1 ? ` +${count - 1}` : ''}{/if}
+          {row.metadata.project ?? 'No project'}{#if gitBranch}
+            · {gitBranch}{/if} · {agentName(row.metadata.agent)}{#if model}{` · ${model}`}{count > 1
+              ? ` +${count - 1}`
+              : ''}{/if}
         </small>
+        {#if gitBranches?.length > 1}
+          <details>
+            <summary
+              data-session-control={`branches:${row.id}`}
+              aria-label={`Branch history for ${title}`}
+            >
+              Branch history
+            </summary>
+            <ol>
+              {#each gitBranches as name}<li>{name}</li>{/each}
+            </ol>
+            {#if moreBranches}<span>+{moreBranches} more</span>{/if}
+          </details>
+        {/if}
         <small class="note">
           {[
             !row.matched && 'Navigation only',
@@ -269,10 +305,10 @@
             .join(' · ')}
         </small>
         <small class="mobile">
-          Changed {time} · {calls}
+          Changed {time} · Duration {duration} · {calls}
           {d?.calls === 1 ? 'call' : 'calls'} · {peak} peak
         </small>
-      </td><td>{time}</td><td>{calls}</td><td>{peak}</td><td>
+      </td><td>{time}</td><td>{duration}</td><td>{calls}</td><td>{peak}</td><td>
         <strong>
           <span class="sr-only">Cost (USD): </span>
           {d
@@ -291,7 +327,7 @@
           row.id,
         )}
       {:else}<tr>
-          <td colspan="5">{page?.error ? errors[page.error] : 'Loading children…'}</td>
+          <td colspan={columns.length}>{page?.error ? errors[page.error] : 'Loading children…'}</td>
         </tr>{/if}
     {/if}
   {/each}
@@ -380,13 +416,13 @@
       </label>
     </div>
     {#if restricted}Clear model and provider filters to include the catalogue.{/if}
-    <div class="mobile">
+    <div class="line">
       Sort by <select
         aria-label="Sort by"
         value={list.sort}
         onchange={(e) => sort(e.currentTarget.value as Sort)}
       >
-        {#each columns as [key, label]}<option value={key}>{label}</option>{/each}
+        {#each sorts as [key, label]}<option value={key}>{label}</option>{/each}
       </select>
       <button
         aria-label={`Reverse sort, currently ${list.ascending ? 'ascending' : 'descending'}`}
@@ -397,7 +433,7 @@
     </div>
     <div>
       Matching calls · {undated ? 'Undated' : dates ? formatDates(dates) : 'Selected dates'} · Expand
-      for own figures · Last changed is metadata
+      for own figures · Last changed and duration are session metadata
     </div>
     {#if index && home.sessions}
       {#if index.status === 'enabled'}
@@ -551,6 +587,20 @@
   .entry:hover,
   .entry:focus-within {
     background: var(--action);
+  }
+  details {
+    cursor: auto;
+    font-size: 12px;
+    color: var(--secondary);
+  }
+  summary {
+    cursor: pointer;
+    color: var(--accent);
+    padding-block: 6px;
+  }
+  ol {
+    margin: 0;
+    padding-left: 2em;
   }
   small {
     display: block;

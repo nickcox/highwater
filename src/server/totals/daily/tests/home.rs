@@ -191,6 +191,8 @@ fn prompt_only_and_child_only_matches() {
         .unwrap();
     parent.working_directory = Some("/demo/Atlas".into());
     parent.first_prompt = None;
+    parent.git_branch = Some("main".into());
+    parent.git_branches = (0..21).map(|i| format!("topic-{i}")).collect();
     let id = parent.id.clone();
     let child = sessions
         .iter_mut()
@@ -219,6 +221,10 @@ fn prompt_only_and_child_only_matches() {
     let row = &tree["sessions"]["items"][0];
     assert_eq!(row["id"], id);
     assert_eq!(row["metadata"].get("firstPrompt"), Some(&Value::Null));
+    assert_eq!(row["metadata"]["gitBranch"], "main");
+    let first_twenty: Vec<_> = (0..20).map(|i| format!("topic-{i}")).collect();
+    assert_eq!(row["metadata"]["gitBranches"], json!(first_twenty));
+    assert_eq!(row["metadata"]["moreBranches"], 1);
     assert!(row["promptSnippet"].is_null());
     assert_eq!(row["matched"], false);
     assert!(row["direct"].is_null());

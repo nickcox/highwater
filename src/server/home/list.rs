@@ -6,6 +6,8 @@ use crate::{
 };
 use std::{cmp::Ordering, collections::HashMap};
 
+const BRANCH_LIMIT: usize = 20;
+
 #[derive(Deserialize, Default, Copy, Clone)]
 #[serde(rename_all = "camelCase")]
 enum Sort {
@@ -345,6 +347,9 @@ pub(super) fn page(
             "metadata": {
                 "title": s.display_name, "firstPrompt": s.first_prompt,
                 "project": e.session.project, "agent": s.harness,
+                "gitBranch": s.git_branch,
+                "gitBranches": &s.git_branches[..s.git_branches.len().min(BRANCH_LIMIT)],
+                "moreBranches": s.git_branches.len().saturating_sub(BRANCH_LIMIT),
                 "started": s.started_at, "changed": s.modified_at, "size": s.byte_size,
                 "durationMs": e.duration(),
             },

@@ -17,6 +17,9 @@ async function setup(page: Page) {
     const root = { ...row('root', 'Atlas parent'), matched: false, direct: null, children: 51 };
     const child = { ...row('child', 'Other project'), parent: 'root', children: 1 };
     child.metadata.project = 'Juniper';
+    root.metadata.gitBranch = 'topic/' + 'x'.repeat(120);
+    root.metadata.gitBranches = ['main', root.metadata.gitBranch];
+    root.metadata.durationMs = 5400000;
     child.combined = { ...r.figures.details, bounds: [1.2, 1.2], calls: 2 };
     root.combined = child.combined;
     const nested = { ...row('nested', 'Nested session'), parent: 'child' };
@@ -84,6 +87,89 @@ async function setup(page: Page) {
     },
   };
 }
+test.describe('Home branch history', () => {
+  test.use({ hasTouch: true });
+  for (const width of [1280, 390]) {
+    test(`disclosure and duration states at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 700 });
+      const { change } = await setup(page);
+      change((report) => {
+        const [root, fork, pending, unknown] = report.sessions!.items;
+        root.metadata.gitBranches = Array.from({ length: 20 }, (_, i) => `topic-${i}`);
+        root.metadata.moreBranches = 3;
+        fork.metadata.durationMs = 0;
+        fork.metadata.gitBranch = 'main';
+        fork.metadata.gitBranches = ['main'];
+        pending.read = 'pending';
+        unknown.read = 'unavailable';
+      });
+      await page.getByLabel('Sort by').selectOption('duration');
+      for (const [id, value] of [
+        ['fork', '0 min'],
+        ['s1', 'Pending'],
+        ['s2', 'Unknown'],
+      ]) {
+        const row = page.locator(`[data-session="${id}"]`);
+        await expect(
+          width === 390 ? row.locator('.mobile') : row.locator('td').nth(2),
+        ).toContainText(value);
+      }
+      await expect(page.locator('[data-session="fork"] details')).toHaveCount(0);
+      const root = page.locator('[data-session="root"]');
+      const summary = root.getByLabel('Branch history for Atlas parent');
+      await summary.press('Enter');
+      await expect(summary).toBeFocused();
+      await expect(root.getByRole('listitem')).toHaveCount(20);
+      await expect(root.getByText('+3 more')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+        width,
+      );
+      await summary.press('Space');
+      await expect(root.getByText('+3 more')).toBeHidden();
+      await expect(summary).toBeFocused();
+      await summary.tap();
+      await root.getByText('topic-19', { exact: true }).tap();
+      await expect(root.getByText('+3 more')).toBeVisible();
+      await summary.tap();
+      await expect(root.getByText('+3 more')).toBeHidden();
+      await expect(page).toHaveURL(/#\/home/);
+    });
+  }
+});
+
+test('Home sends all session sorts to the server and keeps keyboard focus', async ({ page }) => {
+  const { posts } = await setup(page);
+  const menu = page.getByLabel('Sort by');
+  await menu.focus();
+  await expect(menu.locator('option')).toHaveCount(11);
+  for (const sort of [
+    'title',
+    'project',
+    'agent',
+    'model',
+    'started',
+    'size',
+    'calls',
+    'peak',
+    'cost',
+    'changed',
+    'duration',
+  ]) {
+    await menu.selectOption(sort);
+    const ascending = ['title', 'project', 'agent', 'model'].includes(sort);
+    await expect.poll(() => posts[posts.length - 1]?.list).toMatchObject({ sort, ascending });
+    await expect(menu).toBeFocused();
+  }
+  const header = page.getByRole('columnheader', { name: /Duration/ });
+  await expect(header).toHaveAttribute('aria-sort', 'descending');
+  await header.getByRole('button').press('Enter');
+  await expect
+    .poll(() => posts[posts.length - 1]?.list)
+    .toMatchObject({ sort: 'duration', ascending: true });
+  await expect(header).toHaveAttribute('aria-sort', 'ascending');
+  await expect(header.getByRole('button')).toBeFocused();
+});
+
 for (const width of [1280, 390])
   test(`Home lists matching branches and pages children by keyboard at ${width}px`, async ({
     page,
@@ -100,6 +186,13 @@ for (const width of [1280, 390])
     const branch = button('Show 51 children of Atlas parent');
     const root = page.getByRole('row').filter({ hasText: 'Atlas parent' });
     await expect(root).toContainText('Navigation only');
+    await expect(root).toContainText('topic/');
+    await expect(root.getByText('1.5 h', { exact: true })).toBeVisible({ visible: width > 760 });
+    await expect(root.getByText(/Duration 1\.5 h/)).toBeVisible({ visible: width <= 760 });
+    await expect(page.getByLabel('Sort by').locator('option')).toHaveCount(11);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
     await expect(root).toContainText('$1.20');
     await branch.press('Enter');
     await expect(root).not.toContainText('$1.20');

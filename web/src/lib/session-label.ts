@@ -1,6 +1,15 @@
 import type { SessionListItem } from './api/client';
 import { agentName } from './agent-names';
 
+export function formatSessionDuration(ms: number): string {
+  const minutes = ms / 60000;
+  return minutes < 60
+    ? `${Math.round(minutes)} min`
+    : minutes < 1440
+      ? `${(minutes / 60).toFixed(1)} h`
+      : `${(minutes / 1440).toFixed(1)} d`;
+}
+
 const sameYear = new Intl.DateTimeFormat(undefined, {
   day: 'numeric',
   month: 'short',

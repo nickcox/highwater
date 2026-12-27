@@ -149,6 +149,9 @@ export interface SessionRow {
   metadata: {
     title: string;
     firstPrompt: string | null;
+    gitBranch: string | null;
+    gitBranches: string[];
+    moreBranches: number;
     project: string | null;
     agent: string;
     started: string | null;
