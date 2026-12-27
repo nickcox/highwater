@@ -179,7 +179,14 @@
     }
   });
 
-  let list = $derived(home.current.list);
+  let catalogue = $derived(home.catalogue);
+  const figureSorts = ['cost', 'calls', 'peak', 'model'];
+  let temporarySort = $derived(catalogue && figureSorts.includes(home.current.list.sort));
+  let list = $derived(
+    temporarySort
+      ? { ...home.current.list, sort: 'changed' as const, ascending: false }
+      : home.current.list,
+  );
   let index = $derived(home.status?.index);
   let restricted = $derived(home.current.view.filters.model || home.current.view.filters.provider);
   let undated = $derived(!!home.current.view.selection.undated);
@@ -192,7 +199,7 @@
       search.focus({ preventScroll: true });
   });
   let dates = $derived(home.report?.selected);
-  const columns = [
+  const allColumns = [
     ['title', 'Session'],
     ['changed', 'Last changed'],
     ['duration', 'Duration'],
@@ -200,14 +207,16 @@
     ['peak', 'Peak input'],
     ['cost', 'Cost (USD)'],
   ] as const;
-  const sorts = [
-    ...columns,
+  let columns = $derived(catalogue ? allColumns.slice(0, 3) : allColumns);
+  const allSorts = [
+    ...allColumns,
     ['project', 'Project'],
     ['agent', 'Agent'],
     ['model', 'Model'],
     ['started', 'Started'],
     ['size', 'File size'],
   ] as const;
+  let sorts = $derived(allSorts.filter(([key]) => !catalogue || !figureSorts.includes(key)));
   function sort(key: Sort) {
     home.setList({
       sort: key,
@@ -264,7 +273,7 @@
 {#snippet rows(items: SessionRow[], depth: number)}
   {#each items as row (row.id)}
     {@const expanded = !!row.children && home.current.expanded.includes(row.id)}
-    {@const combined = !!row.children && !expanded}
+    {@const combined = !catalogue && !!row.children && !expanded}
     {@const d = combined ? row.combined : row.direct}
     {@const model = combined ? row.model : row.directModel}
     {@const count = combined ? row.modelCount : row.directModelCount}
@@ -272,7 +281,7 @@
     {const { durationMs, gitBranch, gitBranches, moreBranches } = $derived(row.metadata)}
     {const duration = $derived(
       durationMs === null
-        ? row.read === 'pending'
+        ? !catalogue && row.read === 'pending'
           ? 'Pending'
           : 'Unknown'
         : formatSessionDuration(durationMs),
@@ -351,7 +360,8 @@
                 ? 'Own figures'
                 : '',
             row.matched && row.promptMatch && !row.promptSnippet && 'Typed prompt match',
-            row.matched &&
+            !catalogue &&
+              row.matched &&
               !d &&
               (row.read === 'pending'
                 ? 'Figures pending'
@@ -363,19 +373,22 @@
             .join(' · ')}
         </small>
         <small class="mobile">
-          Changed {time} · Duration {duration} · {calls}
-          {d?.calls === 1 ? 'call' : 'calls'} · {peak} peak
+          Changed {time} · Duration {duration}{#if !catalogue}
+            · {calls}
+            {d?.calls === 1 ? 'call' : 'calls'} · {peak} peak{/if}
         </small>
-      </td><td>{time}</td><td>{duration}</td><td>{calls}</td><td>{peak}</td><td>
-        <strong>
-          <span class="sr-only">Cost (USD): </span>
-          {d
-            ? d.bounds
-              ? formatCostSubtotal({ low: d.bounds[0], high: d.bounds[1], calls: d.calls })
-              : 'Unknown'
-            : '–'}
-        </strong>
-      </td>
+      </td><td>{time}</td><td class="duration">{duration}</td>{#if !catalogue}<td>{calls}</td><td>
+          {peak}
+        </td><td>
+          <strong>
+            <span class="sr-only">Cost (USD): </span>
+            {d
+              ? d.bounds
+                ? formatCostSubtotal({ low: d.bounds[0], high: d.bounds[1], calls: d.calls })
+                : 'Unknown'
+              : '–'}
+          </strong>
+        </td>{/if}
     </tr>
     {#if expanded}
       {@const page = home.pages[`children:${row.id}`]}
@@ -390,7 +403,7 @@
     {/if}
   {/each}
 {/snippet}
-{#if undated || hasUndated}<div>
+{#if !catalogue && (undated || hasUndated)}<div>
     <button
       bind:this={undatedButton}
       aria-pressed={undated}
@@ -436,44 +449,52 @@
         </button>{/if}
     </div>
     <div class="line">
-      <span>List only</span>
-      <select
-        aria-label="Sessions to show"
-        value={list.catalogue ? 'all' : 'active'}
-        onchange={(e) => home.setList({ catalogue: e.currentTarget.value === 'all' })}
-      >
-        <option value="active">Active in selection</option><option
-          disabled={!!restricted}
-          value="all"
+      {#if catalogue}<strong>Catalogue · All dates</strong>{:else}<span>List only</span>
+        <select
+          aria-label="Sessions to show"
+          value={list.catalogue ? 'all' : 'active'}
+          onchange={(e) => home.setList({ catalogue: e.currentTarget.value === 'all' })}
         >
-          Catalogue · all dates
-        </option>
-      </select>
+          <option value="active">Active in selection</option><option
+            disabled={!!restricted}
+            value="all"
+          >
+            Catalogue · all dates
+          </option>
+        </select>{/if}
       <label>
         Changed <select
           aria-label="Last changed"
           value={period}
           onchange={(e) => changed(e.currentTarget.value)}
         >
-          <option value="">Any time</option><option value="today">Today</option><option value="7">
-            Last 7 days
-          </option><option value="30">Last 30 days</option><option value="90">Last 90 days</option>
+          <option value="">Any time</option><option
+            disabled={catalogue?.zone === null}
+            value="today"
+          >
+            Today
+          </option><option value="7"> Last 7 days </option><option value="30">
+            Last 30 days
+          </option><option value="90">Last 90 days</option>
         </select>
       </label>
-      <label>
-        Cost <select
-          aria-label="Session cost"
-          value={list.unknownCost ? '?' : String(list.over ?? '')}
-          onchange={(e) => {
-            const v = e.currentTarget.value;
-            home.setList({ unknownCost: v === '?', over: v && v !== '?' ? Number(v) : undefined });
-          }}
-        >
-          <option value="">Any cost</option>{#each [1, 5, 20] as n}<option value={String(n)}>
-              Over ${n}
-            </option>{/each}<option value="?">Unknown</option>
-        </select>
-      </label>
+      {#if !catalogue}<label>
+          Cost <select
+            aria-label="Session cost"
+            value={list.unknownCost ? '?' : String(list.over ?? '')}
+            onchange={(e) => {
+              const v = e.currentTarget.value;
+              home.setList({
+                unknownCost: v === '?',
+                over: v && v !== '?' ? Number(v) : undefined,
+              });
+            }}
+          >
+            <option value="">Any cost</option>{#each [1, 5, 20] as n}<option value={String(n)}>
+                Over ${n}
+              </option>{/each}<option value="?">Unknown</option>
+          </select>
+        </label>{/if}
       {#if filterCount || list.text}
         {#if filterCount}<span>
             {filterCount} active {filterCount === 1 ? 'filter' : 'filters'}
@@ -488,7 +509,17 @@
         </button>
       {/if}
     </div>
-    {#if restricted}Clear model and provider filters to include the catalogue.{/if}
+    {#if catalogue && home.blocked.length}
+      <div role="status">
+        Saved filters cannot be applied: {home.blocked.join(', ')}. No sessions are shown until
+        these filters are available or cleared.
+        <button onclick={() => home.clearUnsupported()}>
+          Clear {home.blocked.join(' and ')}
+          {home.blocked.length === 1 ? 'filter' : 'filters'}
+        </button>
+      </div>
+    {:else if restricted}Clear model and provider filters to include the catalogue.{/if}
+    {#if temporarySort}Your saved sort needs figures. Showing last changed first.{/if}
     <div class="line">
       Sort by <select
         aria-label="Sort by"
@@ -512,11 +543,11 @@
         <option value="individual">List sessions individually</option>
       </select>
     </div>
-    <div>
-      Matching calls · {undated ? 'Undated' : dates ? formatDates(dates) : 'Selected dates'} · {list.tree
-        ? 'Expand for own figures'
-        : 'Own figures'} · Last changed and duration are session metadata
-    </div>
+    {#if !catalogue}<div>
+        Matching calls · {undated ? 'Undated' : dates ? formatDates(dates) : 'Selected dates'} · {list.tree
+          ? 'Expand for own figures'
+          : 'Own figures'} · Last changed and duration are session metadata
+      </div>{/if}
     {#if index && home.sessions}
       {#if index.status === 'enabled'}
         {#if index.indexed < index.total}
@@ -547,7 +578,9 @@
           {:else if filterCount}
             No sessions match these filters.
           {:else}
-            {list.catalogue ? 'No sessions found.' : 'No sessions are active in this selection.'}
+            {catalogue || list.catalogue
+              ? 'No sessions found.'
+              : 'No sessions are active in this selection.'}
           {/if}
         </div>
       {/if}
@@ -724,6 +757,7 @@
       display: block;
     }
     thead,
+    .entry td.duration,
     .entry td:not(:first-child, :last-child) {
       display: none;
     }

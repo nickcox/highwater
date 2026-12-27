@@ -65,11 +65,15 @@ When sessions change, Home keeps your page in the session list, expanded child l
 
 If Home loses its connection, it keeps the figures and rows that still match your view and warns that they may be out of date. If you change the search, sort, list filters or page, the rows disappear until Home can load the new list. Choose **Retry** or wait for the next automatic check. If sessions change several times during a refresh, Home keeps the last matching results and tries again on the next check. Home clears those figures if the server restarts or says it cannot provide them.
 
-While statistics are pending or the server reports them unavailable, Home shows the searchable catalogue below the chart. It covers all dates. Tick **Child sessions** to include children. Press Down from search to enter the table, then use the arrow keys and Enter. If you are using the catalogue when statistics arrive, it stays open. Choose **Show sessions in selection** to apply your search to sessions in the chart selection. If statistics become unavailable, the catalogue keeps your search.
+While statistics are pending, Home can show a separate searchable catalogue below the chart. It covers all dates. Tick **Child sessions** to include children. Press Down from search to enter the table, then use the arrow keys and Enter. If you are using this catalogue when statistics arrive, it stays open. Choose **Show sessions in selection** to apply your search to sessions in the chart selection.
 
 In the catalogue, **Pending** means Highwater is still reading figures. **Partial** means some calls or sessions could not be included. **Unknown** means there is no usable value, not that the value is zero. **Unavailable** means Highwater could not obtain the figures. **Duration** measures time from the session start to its last recorded activity, not its last file change. See [session catalogue](data-semantics.md#session-catalogue). The browser remembers the catalogue sort order and **Child sessions** setting across visits, but not searches or filters.
 
-With `--no-session-figures` the catalogue replaces the statistics. `--no-prompt-search` keeps catalogue search and statistics, and `--no-session-cache` keeps figures and search in memory. See [Figures cache and prompt search](#figures-cache-and-prompt-search).
+With `--no-session-figures`, or if the reporting calendar or calculation fails, the usual session list shows **Catalogue · All dates** without figures. Project, agent, search, last changed and child grouping still work. **Today** needs the server's calendar. If the saved sort needs figures, Home temporarily sorts by last changed, newest first. Typed prompt search is off with `--no-session-figures`.
+
+Home keeps your selected dates. If a model, provider, cost or **Today** filter cannot be applied, Home names it and shows no rows. You can clear just those filters, choose **Retry statistics** or wait for the next automatic check. When statistics return, Home applies the dates, sort and remaining filters again.
+
+`--no-prompt-search` keeps catalogue search and statistics, and `--no-session-cache` keeps figures and search in memory. See [Figures cache and prompt search](#figures-cache-and-prompt-search).
 
 Click a session title or focus it and press Enter to open the full session. Its heading shows the title, project and last change when recorded. **Home** and the logo return to Home without a project filter. A project link returns to that project. Back restores the previous list, including its search, sort order, expanded rows and scroll position.
 

@@ -1,6 +1,60 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { statistics } from './statistics';
-import { report } from '../testing/home';
+import { catalogueResponse, report } from '../testing/home';
+
+it('requires opt-in and never accepts rows for unapplied catalogue filters', async () => {
+  const signal = new AbortController().signal;
+  const request = { allowCatalogueFallback: true };
+  const rows = catalogueResponse(request);
+  const fetcher = vi.fn().mockImplementation(() => Promise.resolve(Response.json(rows)));
+  vi.stubGlobal('fetch', fetcher);
+  await expect(statistics(request, signal)).resolves.toEqual(rows);
+  for (const invalid of [
+    {},
+    { ...request, statusOnly: true },
+    { ...request, model: 'saved' },
+    { ...request, provider: 'saved' },
+    { ...request, list: { over: 0 } },
+    { ...request, list: { unknownCost: true } },
+  ]) {
+    await expect(statistics(invalid, signal)).rejects.toMatchObject({ code: 'unavailable' });
+  }
+  const today = { ...request, list: { changedToday: true } };
+  const blocked = catalogueResponse(today, 'calendar', false);
+  fetcher.mockResolvedValueOnce(Response.json(blocked));
+  await expect(statistics(today, signal)).resolves.toEqual(blocked);
+  fetcher.mockResolvedValueOnce(Response.json({ ...blocked, today: '2026-06-02' }));
+  await expect(statistics(today, signal)).rejects.toMatchObject({ code: 'unavailable' });
+  for (const invalid of [
+    blocked,
+    { ...rows, figures: report().figures },
+    { ...rows, status: 'pending' },
+    { ...rows, catalogueOnly: 'calendar' },
+    { ...rows, sessions: report().sessions },
+  ]) {
+    fetcher.mockResolvedValueOnce(Response.json(invalid));
+    await expect(statistics(request, signal)).rejects.toMatchObject({ code: 'unavailable' });
+  }
+});
+
+it('requires both status tokens for a calculation fallback', async () => {
+  const body = {
+    ...catalogueResponse({}),
+    status: 'complete',
+    catalogueOnly: 'calculation',
+    pollRevision: 'publication',
+    pollListRevision: 'search',
+  };
+  const fetcher = vi.fn();
+  vi.stubGlobal('fetch', fetcher);
+  const send = () => statistics({ allowCatalogueFallback: true }, new AbortController().signal);
+  fetcher.mockResolvedValueOnce(Response.json(body));
+  await expect(send()).resolves.toEqual(body);
+  for (const key of ['pollRevision', 'pollListRevision']) {
+    fetcher.mockResolvedValueOnce(Response.json({ ...body, [key]: undefined }));
+    await expect(send()).rejects.toMatchObject({ code: 'unavailable' });
+  }
+});
 
 afterEach(() => vi.unstubAllGlobals());
 it('sends searches only in the same-origin private POST body', async () => {

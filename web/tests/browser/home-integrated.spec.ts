@@ -25,6 +25,62 @@ async function open(page: Page, query: string) {
   await expect(home(page)).toContainText(/\d+ active sessions?/);
 }
 
+test('integrated Home without figures groups matching children and blocks saved filters', async ({
+  page,
+}) => {
+  const disabled = process.env.HIGHWATER_HOME_DISABLED_URL!;
+  await page.goto(`${disabled}/#/home?period=7d&model=saved&provider=saved`);
+  await expect(home(page)).toContainText('Saved filters cannot be applied: model, provider');
+  await expect(rows(page)).toHaveCount(0);
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  const search = page.getByRole('searchbox', { name: 'Search sessions' });
+  await search.fill('zebrafish');
+  await page.getByRole('button', { name: 'Clear model and provider filters' }).click();
+  await expect(page).toHaveURL(/period=7d/);
+  await expect(page).not.toHaveURL(/model=|provider=/);
+  await expect(search).toHaveValue('zebrafish');
+  await expect(rows(page)).toHaveText([/Navigation only/]);
+  await home(page)
+    .getByRole('button', { name: /Show 1 child of/ })
+    .click();
+  await expect(rows(page)).toHaveText([/Navigation only/, /zebrafish/]);
+  await expect(home(page)).toContainText('Prompt search is off');
+  await expect(home(page)).not.toContainText(/Figures pending|Matching calls|Cost \(USD\)/);
+  await home(page).getByLabel('Child sessions').selectOption('individual');
+  await expect(rows(page)).toHaveText([/zebrafish/]);
+});
+
+test('integrated Home reapplies a saved model when statistics recover', async ({
+  page,
+  request,
+}) => {
+  const api = new URL('/api/statistics', server).href;
+  let model = '';
+  await expect
+    .poll(async () => {
+      const response = await request.post(api, { data: { period: 'all', choices: 'model' } });
+      model =
+        (await response.json()).options?.items.find((item: { name: string | null }) => item.name)
+          ?.ref ?? '';
+      return model;
+    })
+    .not.toBe('');
+  const disabled = process.env.HIGHWATER_HOME_DISABLED_URL!;
+  await page.goto(`${disabled}/#/home?period=all&model=${model}`);
+  await expect(home(page)).toContainText('Saved filters cannot be applied: model');
+  await expect(rows(page)).toHaveCount(0);
+  // Send subsequent statistics requests to the enabled server with the same fixtures.
+  await page.route('**/api/statistics', async (route) => {
+    const data = route.request().postDataJSON();
+    if (!data.statusOnly) expect(data.model).toBe(model);
+    await route.fulfill({ response: await request.post(api, { data }) });
+  });
+  await page.getByRole('button', { name: 'Retry statistics' }).click();
+  await expect(rows(page).first()).toBeVisible();
+  await expect(home(page).getByRole('combobox', { name: 'Model' })).toHaveValue(model);
+  await expect(page).toHaveURL(new RegExp(`model=${model}`));
+});
+
 test('integrated Home figures match the design examples', async ({ page }) => {
   // The worked example, with five more models that week.
   const june = 'from=2026-06-01&to=2026-06-07&groupBy=model&granularity=weekly';

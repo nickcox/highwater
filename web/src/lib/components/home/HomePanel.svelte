@@ -3,6 +3,7 @@
   import type SessionBrowser from '../SessionBrowser.svelte';
   import type { Home } from '../../state/home.svelte';
   import { errors } from '../../api/statistics';
+  import HomeFilter from './HomeFilter.svelte';
   import HomeControls from './HomeControls.svelte';
   import HomeChart from './HomeChart.svelte';
   import HomeSessions from './HomeSessions.svelte';
@@ -40,6 +41,7 @@
     status.style.height =
       home.busy && !home.status ? `${status.getBoundingClientRect().height}px` : '';
     const finished =
+      !!home.catalogue ||
       home.status?.status === 'disabled' ||
       (!home.busy && home.status?.status === 'complete' && !waiting);
     if ((deliberate && !home.busy) || home.error || finished) panel.style.minHeight = '';
@@ -49,12 +51,17 @@
   let useCatalogue = $state<boolean>();
   let retained = untrack(() => !!home.current.catalogue);
   let showButton = $state<HTMLButtonElement>();
-  const ready = $derived(!!home.report || home.error === 'invalidSearch');
+  const ready = $derived(!!home.publication || home.error === 'invalidSearch');
+  // Do not expose the startup list while a filter that needs figures or the calendar is unresolved.
+  const restricted = $derived(home.blocked.length > 0 || home.current.list.changedToday);
   $effect.pre(() => {
     // Leave an existing list mounted during a refresh. On first load, wait for the
     // response or the slow request timer before offering a search field.
     if (home.busy && (!home.slow || useCatalogue !== undefined)) return;
-    if (!ready) {
+    if (restricted) {
+      retained = false;
+      useCatalogue = !ready;
+    } else if (!ready) {
       if (sessions?.hasFocus() || document.activeElement === showButton)
         void tick().then(() => browser?.focusSearch());
       useCatalogue = true;
@@ -131,11 +138,23 @@
     {#if home.status?.progress.conflicts}
       Conflicting session references: {home.status.progress.conflicts}.{/if}
   </div>
-  {#if home.status?.status !== 'disabled'}
+  {#if home.catalogue}
+    <div role="status">
+      {#if home.catalogue.catalogueOnly === 'disabled'}Session figures are switched off.
+      {:else if home.catalogue.catalogueOnly === 'calendar'}The reporting calendar is unavailable.
+      {:else}Statistics could not be calculated.{/if}
+      {#if home.catalogue.zone === null}Today is unavailable without the reporting calendar.{/if}
+      {#if !home.error}<button onclick={() => home.retry()}>Retry statistics</button>{/if}
+    </div>
+    {#if !useCatalogue}
+      <HomeFilter {home} dimension="project" />
+      <HomeFilter {home} dimension="agent" />
+    {/if}
+  {:else if home.status?.status !== 'disabled'}
     <HomeControls {home} />
     <HomeChart {home} />
   {/if}
-  {#if useCatalogue && hasSessions}
+  {#if useCatalogue && hasSessions && !restricted && home.error !== 'disconnected'}
     <div class="catalogue-title">
       <h2>All sessions · all dates</h2>
       {#if ready || (home.busy && showButton)}<button
@@ -143,7 +162,9 @@
           aria-disabled={!ready}
           onclick={showSelection}
         >
-          Show sessions in selection
+          {home.catalogue
+            ? 'Switch to session list (keep search only)'
+            : 'Show sessions in selection'}
         </button>{/if}
     </div>
     <div class="catalogue">{@render catalogue()}</div>

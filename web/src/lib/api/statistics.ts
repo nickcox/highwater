@@ -56,6 +56,7 @@ export interface StatisticsRequest extends Filters {
   choices?: Dimension;
   includeFilterOptions?: boolean;
   statusOnly?: boolean;
+  allowCatalogueFallback?: boolean;
   revision?: string;
   listRevision?: string;
   chart?: PageRequest;
@@ -70,10 +71,10 @@ export interface Status {
   promptRevision: string;
   revision: string;
   listRevision: string;
-  status: 'pending' | 'disabled' | 'loading' | 'complete';
+  status: 'pending' | 'disabled' | 'calendarUnavailable' | 'loading' | 'complete';
   catalogComplete: boolean;
   zone: string | null;
-  today: string;
+  today: string | null;
   progress: Record<
     | 'total'
     | 'checked'
@@ -183,6 +184,19 @@ export interface Report extends Status {
   groups: Page<{ group: Choice; figures: Figures }>;
   sessions: Sessions;
 }
+export type Catalogue = Status &
+  Pick<Report, 'options' | 'filterOptions' | 'selectedOptions'> & { sessions: Sessions | null } & (
+    | { catalogueOnly: 'disabled' | 'calendar' }
+    | { catalogueOnly: 'calculation'; pollRevision: string; pollListRevision: string }
+  );
+export function unsupported(request: StatisticsRequest, calendar: boolean) {
+  return [
+    request.model && 'model',
+    request.provider && 'provider',
+    (request.list?.over !== undefined || request.list?.unknownCost) && 'cost',
+    !calendar && request.list?.changedToday && 'Today',
+  ].filter(Boolean);
+}
 export const errors = {
   staleRevision: 'Statistics changed. Refresh to try again.',
   pendingReference: 'Waiting for the selected group to finish loading.',
@@ -194,7 +208,8 @@ export const errors = {
   invalidPage: 'This page is no longer available.',
   invalidSearch: 'Shorten the search to at most 1000 characters and 64 terms.',
   tooLarge: 'The request is too large. Shorten the search.',
-  unavailable: 'Statistics are unavailable. You can still browse the catalogue.',
+  unavailable: 'Statistics are unavailable. Home could not load the session list.',
+  disconnected: 'Home cannot connect to the server.',
 };
 export type Failure = keyof typeof errors;
 export class StatisticsError extends Error {
@@ -210,7 +225,10 @@ function validChoice(choice: Choice) {
   );
 }
 
-function validFilters({ filterOptions, selectedOptions }: Report, request: StatisticsRequest) {
+function validFilters(
+  { filterOptions, selectedOptions }: Report | Catalogue,
+  request: StatisticsRequest,
+) {
   for (const map of [filterOptions, selectedOptions]) {
     if (map === undefined) continue;
     if (
@@ -258,7 +276,7 @@ function validFilters({ filterOptions, selectedOptions }: Report, request: Stati
 export async function statistics(
   request: StatisticsRequest,
   signal: AbortSignal,
-): Promise<Status | Report> {
+): Promise<Status | Report | Catalogue> {
   const response = await fetch('/api/statistics', {
     method: 'POST',
     mode: 'same-origin',
@@ -268,7 +286,10 @@ export async function statistics(
     body: JSON.stringify(request),
     signal,
   });
-  const body = await response.json();
+  const body = await response.json().catch((error: unknown) => {
+    if (!response.ok || error instanceof SyntaxError) throw new StatisticsError('unavailable');
+    throw error;
+  });
   if (!response.ok)
     throw new StatisticsError(
       typeof body?.error === 'string' && Object.prototype.hasOwnProperty.call(errors, body.error)
@@ -281,10 +302,66 @@ export async function statistics(
     !body.generation ||
     !body.progress ||
     !body.index ||
-    !['pending', 'disabled', 'loading', 'complete'].includes(body.status)
+    (request.allowCatalogueFallback &&
+      (body.status === 'calendarUnavailable' || body.status === 'disabled') &&
+      body.zone === null &&
+      body.today !== null) ||
+    !(
+      ['pending', 'disabled', 'loading', 'complete'].includes(body.status) ||
+      (request.allowCatalogueFallback && body.status === 'calendarUnavailable')
+    )
   )
     throw new StatisticsError('unavailable');
-  if (request.statusOnly || body.status === 'pending' || body.status === 'disabled') {
+  if (request.statusOnly || body.status === 'pending') {
+    if (
+      'sessions' in body ||
+      'catalogueOnly' in body ||
+      'filterOptions' in body ||
+      'selectedOptions' in body
+    )
+      throw new StatisticsError('unavailable');
+  } else if (
+    'catalogueOnly' in body ||
+    body.status === 'calendarUnavailable' ||
+    (body.status === 'disabled' && request.allowCatalogueFallback)
+  ) {
+    const expected =
+      body.status === 'disabled'
+        ? 'disabled'
+        : body.status === 'calendarUnavailable'
+          ? 'calendar'
+          : 'calculation';
+    const blocked = unsupported(request, body.zone !== null).length > 0;
+    if (
+      !request.allowCatalogueFallback ||
+      body.catalogueOnly !== expected ||
+      (expected === 'calculation' &&
+        (typeof body.pollRevision !== 'string' ||
+          !body.pollRevision ||
+          typeof body.pollListRevision !== 'string' ||
+          !body.pollListRevision)) ||
+      typeof body.catalogRevision !== 'string' ||
+      (body.zone !== null && typeof body.zone !== 'string') ||
+      (expected === 'calendar' && body.zone !== null) ||
+      ['chart', 'groups', 'figures', 'undated'].some((key) => key in body) ||
+      !validFilters(body, request) ||
+      !Array.isArray(body.options?.items) ||
+      !Number.isSafeInteger(body.options.total) ||
+      body.options.total < body.options.items.length ||
+      !body.options.items.every(validChoice) ||
+      (blocked
+        ? body.sessions !== null
+        : !Array.isArray(body.sessions?.items) ||
+          !Number.isSafeInteger(body.sessions.total) ||
+          body.sessions.total < body.sessions.items.length ||
+          !Number.isSafeInteger(body.sessions.matches) ||
+          body.sessions.matches < 0 ||
+          body.sessions.items.some(
+            (row: SessionRow) => row?.direct !== null || row.combined !== null,
+          ))
+    )
+      throw new StatisticsError('unavailable');
+  } else if (body.status === 'disabled') {
     if ('sessions' in body || 'filterOptions' in body || 'selectedOptions' in body)
       throw new StatisticsError('unavailable');
   } else if (

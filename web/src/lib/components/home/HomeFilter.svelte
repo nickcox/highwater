@@ -15,7 +15,8 @@
     void home.fetchPage({ kind: 'choices', dimension }, offset);
   }
   $effect(() => {
-    if (home.chart && !page) untrack(() => void home.fetchPage({ kind: 'choices', dimension }));
+    if ((home.chart || home.catalogue) && !page)
+      untrack(() => void home.fetchPage({ kind: 'choices', dimension }));
   });
   $effect(() => {
     const data = page?.data?.options;

@@ -5,7 +5,7 @@ import {
   type StatisticsRequest,
   type Status,
 } from '../api/statistics';
-import { report, row } from '../testing/home';
+import { catalogueResponse, report, row } from '../testing/home';
 import { defaultHome, homeHash } from './home-link';
 import { homeHistory } from './home-history';
 import { Home, visit } from './home.svelte';
@@ -38,6 +38,78 @@ function harness(initial = visit(defaultHome('day'))) {
   return { home, calls, latest, finish, reject, save };
 }
 afterEach(() => vi.useRealTimers());
+
+it('keeps the selected dates, filters and sort through a missing calendar and pending recovery', async () => {
+  const initial = visit(defaultHome('day'));
+  initial.view.filters = { model: 'saved', provider: 'opaque', project: 'p7k2' };
+  initial.view.selection = { interval: '2026-06-02' };
+  initial.list = { ...initial.list, sort: 'cost', ascending: true, over: 5, changedToday: true };
+  const { home, latest, finish, calls } = harness(initial);
+  await finish();
+  expect(home.chart).toBeDefined();
+  home.retry();
+  await finish(catalogueResponse(latest().request, 'bad', false));
+  expect(home.blocked).toEqual(['model', 'provider', 'cost', 'Today']);
+  expect(home.chart).toBeUndefined();
+  expect(home.report).toBeUndefined();
+  expect(home.sessions).toBeUndefined();
+  void home.poll();
+  await finish(catalogueResponse(latest().request, 'bad', false));
+  expect(calls).toHaveLength(3);
+  void home.poll();
+  const pending = {
+    ...catalogueResponse({ statusOnly: true }, 'waiting'),
+    status: 'pending' as const,
+  };
+  await finish(pending);
+  await finish(pending);
+  expect(home.catalogue).toBeUndefined();
+  void home.poll();
+  await finish(report({}, 'back'));
+  expect(latest().request).toMatchObject({
+    ...initial.view.filters,
+    ...initial.view.dates,
+    ...initial.view.selection,
+    list: initial.list,
+  });
+  await finish(report(latest().request, 'back'));
+  expect(home.sessions?.matches).toBe(1);
+  expect(home.chart).toBeDefined();
+  home.dispose();
+});
+
+it('clears only unsupported restrictions and retries missing catalogue rows after a disconnect', async () => {
+  const initial = visit(defaultHome('day'));
+  initial.view.filters = { model: 'saved', agent: 'pi', project: 'p7k2' };
+  initial.list = { ...initial.list, text: 'task', unknownCost: true, changedToday: true };
+  const { home, latest, finish, reject } = harness(initial);
+  await finish(catalogueResponse(latest().request));
+  expect(home.blocked).toEqual(['model', 'cost']);
+  home.clearUnsupported();
+  expect(latest().request).toMatchObject({
+    agent: 'pi',
+    project: 'p7k2',
+    list: { changedToday: true, text: 'task' },
+  });
+  expect(latest().request.model).toBeUndefined();
+  expect(latest().request.list?.unknownCost).toBeUndefined();
+  await finish(catalogueResponse(latest().request));
+  expect(home.listSettled).toBe(true);
+  home.page(50);
+  await reject();
+  expect(home.offline).toBe(true);
+  expect(home.sessions).toBeUndefined();
+  void home.poll();
+  await finish(catalogueResponse(latest().request));
+  expect(latest().request.sessions?.offset).toBe(50);
+  await finish(catalogueResponse(latest().request));
+  expect(home.sessionsOffset).toBe(50);
+  void home.poll();
+  await reject('unavailable');
+  expect(home.publication).toBeUndefined();
+  expect(home.sessions).toBeUndefined();
+  home.dispose();
+});
 
 it.each([false, true])('remembers only sort and grouping (storage blocked: %s)', (blocked) => {
   const key = 'highwater.sessionBrowser.v1';
@@ -1091,6 +1163,88 @@ it('does not repeat a rejected list request on the next check', async () => {
   await finish();
   expect(latest().request.statusOnly).toBe(true);
   expect(home.error).toBe('invalidRequest');
+  home.dispose();
+});
+
+it('retries a disconnected clear even when the last catalogue response was blocked', async () => {
+  const initial = visit(defaultHome('day'));
+  initial.list.over = 0;
+  const { home, latest, finish, reject } = harness(initial);
+  await finish(catalogueResponse(latest().request));
+  expect(home.blocked).toEqual(['cost']);
+  home.clearUnsupported();
+  await reject();
+  void home.poll();
+  await finish(catalogueResponse(latest().request));
+  expect(latest().request.sessions?.limit).toBe(50);
+  await finish(catalogueResponse(latest().request));
+  expect(home.sessions?.matches).toBe(1);
+  home.dispose();
+});
+
+it.each([false, true])(
+  'compares an overtaking status poll with the calculation snapshot (changed: %s)',
+  async (changed) => {
+    const { home, calls, finish, latest } = harness();
+    const root = latest();
+    const status = {
+      ...catalogueResponse({ statusOnly: true }, 'r1'),
+      status: 'complete' as const,
+    };
+    void home.poll();
+    await finish(changed ? { ...status, revision: 'r2' } : status);
+    const fallback = {
+      ...catalogueResponse({}),
+      status: 'complete' as const,
+      catalogueOnly: 'calculation' as const,
+      revision: 'r1:catalogue',
+      listRevision: 'r1-all:catalogue',
+      pollRevision: status.revision,
+      pollListRevision: status.listRevision,
+    };
+    root.resolve(fallback);
+    await vi.waitFor(() => expect(!home.busy || calls.length > 2).toBe(true));
+    expect(calls).toHaveLength(changed ? 3 : 2);
+    if (changed) {
+      expect(home.sessions).toBeUndefined();
+      await finish(report({}, 'r2'));
+      expect(home.report?.revision).toBe('r2');
+    } else {
+      expect(home.sessions?.matches).toBe(1);
+      home.page(50);
+      expect(latest().request).toMatchObject({
+        revision: 'r1:catalogue',
+        listRevision: 'r1-all:catalogue',
+      });
+    }
+    home.dispose();
+  },
+);
+
+it('checks a failed calculation with a full request and keeps its interval for choices', async () => {
+  const initial = visit(defaultHome('day'));
+  initial.view.selection = { interval: '2026-06-02' };
+  const { home, latest, finish } = harness(initial);
+  const fallback = {
+    ...catalogueResponse({}),
+    status: 'complete' as const,
+    catalogueOnly: 'calculation' as const,
+    pollRevision: 'off',
+    pollListRevision: 'off-all',
+    revision: 'off:catalogue',
+    listRevision: 'off-all:catalogue',
+  };
+  await finish(fallback);
+  void home.fetchPage({ kind: 'choices', dimension: 'agent' });
+  expect(latest().request.interval).toBe('2026-06-02');
+  await finish(fallback);
+  void home.poll();
+  await finish({ ...catalogueResponse({ statusOnly: true }), status: 'complete' });
+  expect(latest().request.interval).toBe('2026-06-02');
+  expect(home.report).toBeUndefined();
+  await finish(report(latest().request, 'recovered'));
+  expect(home.catalogue).toBeUndefined();
+  expect(home.chart).toBeDefined();
   home.dispose();
 });
 

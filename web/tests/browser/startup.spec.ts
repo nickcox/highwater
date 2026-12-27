@@ -1,6 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { catalogueHeaders, mockApi } from './mock-api';
-import { report } from '../../src/lib/testing/home';
+import { catalogueResponse, report } from '../../src/lib/testing/home';
 import type { StatisticsRequest } from '../../src/lib/api/statistics';
 
 for (const latest of [false, true]) {
@@ -167,9 +167,7 @@ for (const width of [1280, 390])
         const r = report(route.request().postDataJSON());
         r.index = { status: 'disabled' };
         if (state === 'no prompt search') return route.fulfill({ json: r });
-        const { sessions, chart, groups, options, figures, undated, range, selected, ...status } =
-          r;
-        return route.fulfill({ json: { ...status, status: 'disabled', zone: null } });
+        return route.fulfill({ json: catalogueResponse(route.request().postDataJSON()) });
       });
       if (state === 'disabled')
         await page.route('**/api/sessions', (route) =>
@@ -188,10 +186,15 @@ for (const width of [1280, 390])
             },
           }),
         );
-      const scroll = () => page.locator('.scroll').evaluate((el) => el.scrollTop);
-      let position = 0;
       await page.goto('/');
-      if (state === 'no prompt search') {
+      if (state === 'failed') {
+        await expect(page.getByText(/Home could not load the session list/)).toBeVisible();
+        const search = page.getByRole('textbox', { name: 'Search sessions' });
+        await search.fill('sanitized');
+        await search.press('ArrowDown');
+        await expect(page.getByRole('grid')).toBeFocused();
+        await page.keyboard.press('Enter');
+      } else if (state === 'no prompt search') {
         await page.getByRole('searchbox').fill('Synthetic');
         await expect(
           page.getByText(
@@ -200,15 +203,13 @@ for (const width of [1280, 390])
         ).toBeVisible();
         await page.getByRole('button', { name: 'Synthetic session' }).press('Enter');
       } else {
-        const search = page.getByRole('textbox', { name: 'Search sessions' });
+        const search = page.getByRole('searchbox', { name: 'Search sessions' });
         await search.fill('sanitized');
+        await expect(page.getByText(/Prompt search is off/)).toBeVisible();
         await search.press('ArrowDown');
-        await expect(page.getByRole('grid')).toBeFocused();
-        if (state === 'disabled') {
-          await page.keyboard.press('End');
-          await expect.poll(scroll).toBeGreaterThan(0);
-          position = await scroll();
-        }
+        await expect(
+          page.getByRole('button', { name: 'Sanitized browser smoke fixture' }),
+        ).toBeFocused();
         await page.keyboard.press('Enter');
       }
       await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();
@@ -216,7 +217,6 @@ for (const width of [1280, 390])
       const search = page.getByLabel('Search sessions');
       await expect(search).toHaveValue(state === 'no prompt search' ? 'Synthetic' : 'sanitized');
       if (state === 'disabled') {
-        await expect.poll(scroll).toBe(position);
         await search.fill('task 7');
         await page.goForward();
         await expect(page.getByRole('application', { name: 'Context River' })).toBeVisible();

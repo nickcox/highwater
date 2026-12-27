@@ -1,4 +1,48 @@
-import type { Report, SessionRow, StatisticsRequest, Figures } from '../api/statistics';
+import {
+  unsupported,
+  type Catalogue,
+  type Status,
+  type Report,
+  type SessionRow,
+  type StatisticsRequest,
+  type Figures,
+} from '../api/statistics';
+
+export function catalogueResponse(
+  request: StatisticsRequest,
+  revision = 'off',
+  calendar = true,
+): Catalogue | Status {
+  const { sessions, chart, groups, options, figures, undated, range, selected, ...common } = report(
+    request,
+    revision,
+  );
+  const status: Status = {
+    ...common,
+    status: calendar ? 'disabled' : 'calendarUnavailable',
+    zone: calendar ? common.zone : null,
+    today: calendar ? common.today : null,
+    index: { status: 'disabled' },
+  };
+  if (request.statusOnly) return status;
+  const item = {
+    ...row('browser-smoke', 'Sanitized browser smoke fixture'),
+    direct: null,
+    combined: null,
+    model: null,
+    directModel: null,
+  };
+  return {
+    ...status,
+    catalogueOnly: calendar ? 'disabled' : 'calendar',
+    options,
+    sessions: unsupported(request, calendar).length
+      ? null
+      : request.list?.text === 'nonexistent'
+        ? { total: 0, matches: 0, items: [] }
+        : { ...sessions, items: [item] },
+  };
+}
 const sample = {
   qualifying: 1,
   missingInput: 0,

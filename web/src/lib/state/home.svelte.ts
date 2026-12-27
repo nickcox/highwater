@@ -1,5 +1,7 @@
 import {
   dimensions,
+  unsupported,
+  type Catalogue,
   statistics,
   StatisticsError,
   type Choice,
@@ -81,6 +83,12 @@ function inputs(view: HomeView): StatisticsRequest {
   };
 }
 type Publication = Pick<Status, 'generation' | 'revision' | 'zone' | 'today' | 'catalogRevision'>;
+// Only status polls use these tokens. Page requests must still match the result kind.
+function forPoll(result: Status | Catalogue): Status {
+  return 'catalogueOnly' in result && result.catalogueOnly === 'calculation'
+    ? { ...result, revision: result.pollRevision, listRevision: result.pollListRevision }
+    : result;
+}
 function compatible(a: Publication, b: Status) {
   return (
     a.generation === b.generation &&
@@ -109,6 +117,25 @@ function keepPage(key: string, refresh: Refresh) {
 export class Home {
   current = $state.raw<Visit>()!;
   status = $state.raw<Status>();
+  catalogue = $state.raw<Catalogue>();
+  get publication() {
+    return this.report ?? this.catalogue;
+  }
+  get blocked() {
+    const { view, list } = this.current;
+    return unsupported({ ...view.filters, list }, this.catalogue?.zone !== null);
+  }
+  clearUnsupported() {
+    const { view, list } = this.current;
+    const { model, provider, ...filters } = view.filters;
+    const patch = {
+      over: undefined,
+      unknownCost: undefined,
+      ...(this.catalogue?.zone === null && { changedToday: undefined }),
+    };
+    if (model || provider) this.setView({ filters }, { ...list, ...patch });
+    else this.setList(patch);
+  }
   report = $state.raw<Omit<Report, 'sessions' | 'index' | 'listRevision' | 'chart'>>();
   /** The visible full-range page stays mounted while the selected figures reload. */
   chart = $state.raw<Report['chart'] & Publication & { offset: number; range: Report['range'] }>();
@@ -136,14 +163,15 @@ export class Home {
   // View changes replace this object. List changes remove their rows in changeList().
   private reportView?: HomeView;
   private get matchesView() {
-    return !!this.report && this.reportView === this.current.view;
+    return !!this.publication && this.reportView === this.current.view;
   }
   readonly reading: Reading;
   constructor(
     initial: Visit,
     private changed: (next: Visit, push: boolean) => void,
     private saveGrain: (value: Grain) => void,
-    private send = statistics,
+    private send: typeof statistics = (request, signal) =>
+      statistics({ ...request, allowCatalogueFallback: true }, signal),
   ) {
     this.current = initial;
     this.reading = new Reading(send, () => void this.poll());
@@ -181,6 +209,7 @@ export class Home {
     this.sessions = undefined;
     if (refresh !== 'list') {
       this.report = undefined;
+      this.catalogue = undefined;
       this.offline = false;
     }
     if (refresh === 'all') {
@@ -355,7 +384,7 @@ export class Home {
     this.offline = false;
     if (code === 'staleRevision' && canRetry) return void this.load('all', false);
     this.error = code;
-    if (code === 'unavailable' || code === 'staleRevision') {
+    if (code === 'unavailable' || code === 'disconnected' || code === 'staleRevision') {
       this.cancel('all');
       if (code === 'staleRevision' && this.matchesView) return this.keepResults();
       this.lastPending = undefined;
@@ -372,7 +401,7 @@ export class Home {
   /** The refresh that also replaces anything an unfinished one has not. */
   private covering(refresh: Refresh): Refresh {
     const { stale } = this;
-    if (refresh === 'list') refresh = stale ?? (this.report ? 'list' : 'selection');
+    if (refresh === 'list') refresh = stale ?? (this.publication ? 'list' : 'selection');
     else if (stale && stale !== 'list' && stale !== refresh) refresh = 'all';
     if (refresh === 'view' && !this.report) return 'all';
     return refresh === 'selection' && !this.chart ? 'all' : refresh;
@@ -381,7 +410,8 @@ export class Home {
     if (!this.active) return;
     if (!this.matchesView || this.invalidSearch) this.offline = false;
     const refresh = this.covering(requested);
-    const base = refresh === 'selection' ? this.chart : refresh === 'all' ? undefined : this.report;
+    const base =
+      refresh === 'selection' ? this.chart : refresh === 'all' ? undefined : this.publication;
     this.cancel(refresh);
     // Children shown or still being read may belong to an older index than the next rows.
     if (refresh === 'view' && (requested === 'list' || this.stale === 'list')) {
@@ -427,7 +457,7 @@ export class Home {
       ...(!this.invalidSearch ? { list, listRevision: base ? listRevision : undefined } : {}),
     };
     try {
-      let result: Report | Status;
+      let result: Report | Status | Catalogue;
       let shownOffset = chartOffset;
       try {
         result = await this.send(request, signal);
@@ -449,7 +479,7 @@ export class Home {
         this.stale &&
         !this.slow &&
         'sessions' in result &&
-        result.sessions.items.some((row) => this.opened(row))
+        result.sessions?.items.some((row) => this.opened(row))
       ) {
         const offsets = this.current.childOffsets;
         await Promise.race([
@@ -459,8 +489,9 @@ export class Home {
         if (signal.aborted) return;
       }
       const observed = this.observed;
+      const polled = forPoll(result);
       if (
-        (observed && !compatible(observed, result)) ||
+        (observed && !compatible(observed, polled)) ||
         (base &&
           (!compatible(base, result) ||
             (request.listRevision && result.listRevision !== request.listRevision)))
@@ -473,6 +504,7 @@ export class Home {
       this.status = result;
       this.offline = false;
       this.busy = false;
+      this.catalogue = 'catalogueOnly' in result ? result : undefined;
       if (!('sessions' in result)) {
         this.selectedOptions = undefined;
         this.remember({ labels: undefined, projectLabel: undefined });
@@ -491,7 +523,12 @@ export class Home {
         ),
         ...children,
       };
-      if (refresh !== 'list') {
+      this.reportView = view;
+      if ('catalogueOnly' in result) {
+        this.report = undefined;
+        this.chart = undefined;
+        if (!result.sessions) this.sessions = undefined;
+      } else if (refresh !== 'list') {
         const {
           sessions,
           index,
@@ -502,7 +539,6 @@ export class Home {
           ...aggregates
         } = result;
         this.report = aggregates;
-        this.reportView = view;
         if (refresh !== 'selection') this.showChart(result, shownOffset);
       }
       this.remember({
@@ -512,10 +548,10 @@ export class Home {
       });
       if (refresh === 'all') this.restoreLabels();
       if (!this.invalidSearch) {
-        const overtaken = observed && observed.listRevision !== result.listRevision;
+        const overtaken = observed && observed.listRevision !== polled.listRevision;
         // Old rows must not stay beside new figures. The index refresh then replaces these.
         if (!overtaken || this.sessions) {
-          this.sessions = result.sessions;
+          this.sessions = result.sessions ?? undefined;
           this.sessionsOffset = offset;
         }
         if (overtaken) this.refreshIndex(observed, canRetry);
@@ -528,7 +564,7 @@ export class Home {
         this.offline = true;
         return;
       }
-      const code = failed(error);
+      const code = error instanceof StatisticsError ? error.code : 'disconnected';
       if (code === 'staleRevision' && request.listRevision && canRetry) {
         this.retryList(refresh);
         return;
@@ -559,9 +595,9 @@ export class Home {
   get listSettled(): boolean {
     const status = this.status;
     if (
-      status?.status !== 'complete' ||
-      !status.catalogComplete ||
-      status.progress.checked < status.progress.total
+      !status?.catalogComplete ||
+      (!this.catalogue &&
+        (status.status !== 'complete' || status.progress.checked < status.progress.total))
     )
       return false;
     const { index } = status;
@@ -592,7 +628,7 @@ export class Home {
     const choice = this.current.labels?.choices[dimension];
     return choice?.ref === this.current.view.filters[dimension] ? choice : undefined;
   }
-  private acceptFilters(result: Report) {
+  private acceptFilters(result: Report | Catalogue) {
     const { generation, catalogRevision, filterOptions, selectedOptions } = result;
     const previous = this.current.labels;
     const reuse =
@@ -633,7 +669,9 @@ export class Home {
     }
   }
   private refreshIndex(next: Status, canRetry: boolean) {
-    this.remember({ listRevision: next.listRevision });
+    this.remember({
+      listRevision: this.catalogue?.catalogueOnly === 'calculation' ? undefined : next.listRevision,
+    });
     void this.load('list', canRetry);
   }
   async poll() {
@@ -652,7 +690,8 @@ export class Home {
       if (
         this.status &&
         (this.status.generation !== next.generation ||
-          (this.report && (next.status === 'disabled' || next.status === 'pending')))
+          (this.publication && next.status === 'pending') ||
+          (this.report && (next.status === 'disabled' || next.status === 'calendarUnavailable')))
       ) {
         this.invalidate();
         return;
@@ -661,20 +700,25 @@ export class Home {
       const prev = (this.stale === 'all' ? undefined : this.status) ?? this.lastPending;
       if (this.busy) {
         this.observed = next;
-        if (!prev || compatible(prev, next)) return;
+        if (!prev || compatible(forPoll(prev), next)) return;
       }
       if (
         !prev ||
         !compatible(prev, next) ||
         next.status !== prev.status ||
-        this.error === 'staleRevision'
+        this.error === 'staleRevision' ||
+        this.catalogue?.catalogueOnly === 'calculation'
       ) {
         if (
           !this.chart &&
           this.error &&
-          !['pendingReference', 'unavailable', 'staleRevision', 'invalidSearch'].includes(
-            this.error,
-          )
+          ![
+            'pendingReference',
+            'unavailable',
+            'disconnected',
+            'staleRevision',
+            'invalidSearch',
+          ].includes(this.error)
         ) {
           this.offline = false;
           return;
@@ -683,8 +727,9 @@ export class Home {
         void this.load('all', this.error !== 'staleRevision');
       } else if (
         !this.error &&
-        this.report &&
-        (!this.sessions || next.listRevision !== prev.listRevision)
+        this.publication &&
+        ((!this.sessions && (!this.catalogue || !this.blocked.length)) ||
+          next.listRevision !== prev.listRevision)
       ) {
         this.refreshIndex(next, true);
         this.restoreLabels();
@@ -697,11 +742,11 @@ export class Home {
       }
     } catch (error) {
       if (signal.aborted) return;
-      if (this.report && !(error instanceof StatisticsError)) {
+      if (this.publication && !(error instanceof StatisticsError)) {
         this.offline = true;
         return;
       }
-      const code = failed(error);
+      const code = error instanceof StatisticsError ? error.code : 'disconnected';
       if (code === 'invalidSearch' && !this.invalidSearch) {
         this.invalidSearch = true;
         this.sessions = undefined;
@@ -721,7 +766,9 @@ export class Home {
     const isList = page.kind === 'children' || page.kind === 'models';
     const { view, list, listRevision } = this.current;
     const request: StatisticsRequest = {
-      ...inputs(independent ? { ...view, selection: {} } : view),
+      // A calculation failure belongs to the selected interval. Dropping it
+      // could return a report with a different revision for the choices.
+      ...inputs(independent && !this.catalogue ? { ...view, selection: {} } : view),
       revision,
       ...(isList ? { listRevision } : {}),
       chart: omit,
@@ -753,7 +800,7 @@ export class Home {
     return !!row.children && this.current.expanded.includes(row.id);
   }
   private async readChildren(
-    root: Report,
+    root: Report | Catalogue,
     level: Report['sessions'],
     offsets: Record<string, number>,
     found: Record<string, PageState>,
@@ -772,6 +819,7 @@ export class Home {
         const result = await this.send(request, signal);
         if (
           !('sessions' in result) ||
+          !result.sessions ||
           !compatible(root, result) ||
           result.listRevision !== root.listRevision
         )
@@ -790,7 +838,7 @@ export class Home {
     resolveLabel = false,
   ) {
     const independent = page.kind === 'chart' || page.kind === 'choices';
-    const base = independent ? this.chart : this.report;
+    const base = (independent ? this.chart : this.report) ?? this.catalogue;
     const isList = page.kind === 'children' || page.kind === 'models';
     const key = resolveLabel && page.kind === 'choices' ? `label:${page.dimension}` : pageKey(page);
     // A load in progress replaces these values, and components ask again afterwards.
@@ -806,16 +854,19 @@ export class Home {
       if (
         !('sessions' in result) ||
         !compatible(base, result) ||
-        (isList && result.listRevision !== listRevision)
+        (isList && (!result.sessions || result.listRevision !== listRevision)) ||
+        ('catalogueOnly' in result && !isList && page.kind !== 'choices')
       )
         throw new StatisticsError('staleRevision');
       const data = isList
-        ? { sessions: result.sessions }
+        ? { sessions: result.sessions! }
         : page.kind === 'choices'
           ? { options: result.options }
-          : { [page.kind]: result[page.kind] };
+          : 'chart' in result
+            ? { [page.kind]: result[page.kind] }
+            : {};
       this.pages = { ...this.pages, [key]: { offset, data } };
-      if (page.kind === 'chart') this.showChart(result, offset);
+      if (page.kind === 'chart' && 'chart' in result) this.showChart(result, offset);
       if (page.kind === 'children') {
         this.remember({ childOffsets: { ...this.current.childOffsets, [key]: offset } });
         this.restoreChildren(canRetry);

@@ -1,7 +1,7 @@
 import { test, expect, type Page } from '@playwright/test';
 import { advanceTime, settleHome, stopClock } from './home-clock';
 import { catalogueHeaders, mockApi } from './mock-api';
-import { report, row } from '../../src/lib/testing/home';
+import { catalogueResponse, report, row } from '../../src/lib/testing/home';
 import type { Report, StatisticsRequest } from '../../src/lib/api/statistics';
 
 async function setup(page: Page) {
@@ -734,12 +734,9 @@ test('statistics opt-out keeps catalogue search and opens the full viewer withou
   page.on('request', (r) => {
     if (r.url().includes('/sessions/search')) searches.push(r.url());
   });
-  const { sessions, chart, groups, options, figures, undated, range, selected, ...status } =
-    report();
+  let revision = 'off';
   await page.route('**/api/statistics', (route) =>
-    route.fulfill({
-      json: { ...status, status: 'disabled', zone: null, index: { status: 'disabled' } },
-    }),
+    route.fulfill({ json: catalogueResponse(route.request().postDataJSON(), revision) }),
   );
   await page.goto('/#/home');
   const search = page.getByLabel('Search sessions');
@@ -747,7 +744,7 @@ test('statistics opt-out keeps catalogue search and opens the full viewer withou
   const title = page.getByText('Sanitized browser smoke fixture', { exact: true });
   await expect(title).toHaveCount(0);
   await search.fill('Sanitized');
-  status.catalogRevision = '2';
+  revision = 'off2';
   const refreshed = page.waitForResponse(
     (r) => r.url().endsWith('/statistics') && !r.request().postDataJSON().statusOnly,
   );

@@ -1,7 +1,7 @@
 import { test, expect, type Locator, type Page, type Route } from '@playwright/test';
 import { advanceTime, stopClock } from './home-clock';
 import { mockApi } from './mock-api';
-import { report, row } from '../../src/lib/testing/home';
+import { catalogueResponse, report, row } from '../../src/lib/testing/home';
 import type { Figures, Report, StatisticsRequest } from '../../src/lib/api/statistics';
 
 const dayMs = 86_400_000;
@@ -1285,14 +1285,10 @@ for (const next of ['unavailable', 'complete'] as const)
       if (state === 'complete') return route.fallback();
       if (state === 'unavailable')
         return route.fulfill({ status: 503, json: { error: 'unavailable' } });
-      const { sessions, chart, options, groups, figures, undated, selected, range, ...status } =
-        report();
-      return route.fulfill({
-        json: { ...status, status: 'disabled', zone: null, index: { status: 'disabled' } },
-      });
+      return route.fulfill({ json: catalogueResponse(route.request().postDataJSON()) });
     });
     await page.goto('/#/home');
-    await expect(page.getByText(/Statistics are disabled/)).toBeVisible();
+    await expect(page.getByText(/Session figures are switched off/)).toBeVisible();
     state = next;
     await page.clock.fastForward(5001);
     if (next === 'complete') await expect(cells(page)).toHaveCount(90);

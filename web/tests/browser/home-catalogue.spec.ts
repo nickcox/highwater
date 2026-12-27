@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { catalogueHeaders, mockApi } from './mock-api';
-import { report } from '../../src/lib/testing/home';
+import { catalogueResponse, report } from '../../src/lib/testing/home';
 
 async function setup(page: Page, initial: 'pending' | 'slow' | 'ready', count = 1) {
   await mockApi(page);
@@ -39,6 +39,8 @@ async function setup(page: Page, initial: 'pending' | 'slow' | 'ready', count = 
   await page.route('**/api/statistics', async (route) => {
     const q = route.request().postDataJSON();
     if (state === 'slow') await gate;
+    if (state === 'disabled' || state === 'calendar')
+      return route.fulfill({ json: catalogueResponse(q, state, state === 'disabled') });
     if (state === 'failed') return route.fulfill({ status: 503, json: { error: 'unavailable' } });
     const r = report(q, state);
     const { sessions, chart, groups, options, figures, undated, range, selected, ...status } = r;
@@ -86,6 +88,10 @@ async function setup(page: Page, initial: 'pending' | 'slow' | 'ready', count = 
     pending() {
       state = 'pending';
     },
+    fallback(reason: 'disabled' | 'calendar') {
+      state = reason;
+      release();
+    },
     async ready() {
       state = 'ready';
       release();
@@ -130,6 +136,33 @@ for (const width of [1280, 390])
           await expect(api.search).toHaveValue('');
         }
         await expect(api.catalogue).toHaveCount(0);
+      });
+    for (const reason of ['disabled', 'calendar'] as const)
+      test(`a delayed ${reason} response preserves the active catalogue until an explicit switch`, async ({
+        page,
+      }) => {
+        const api = await setup(page, 'slow');
+        const browser = page.getByRole('region', { name: 'Session browser' });
+        if (width === 390) await browser.getByRole('button', { name: 'Filters (0)' }).click();
+        const agent = browser.getByRole('combobox', { name: 'Agent' });
+        await agent.selectOption('codex');
+        await api.catalogue.pressSequentially('sm');
+        api.fallback(reason);
+        await expect(
+          page.getByText(
+            reason === 'disabled'
+              ? /Session figures are switched off/
+              : /The reporting calendar is unavailable/,
+          ),
+        ).toBeVisible();
+        await expect(api.catalogue).toBeFocused();
+        await page.keyboard.type('oke');
+        await expect(agent).toHaveValue('codex');
+        await expect(api.catalogue).toHaveValue('smoke');
+        await expect(api.search).toHaveCount(0);
+        await page.getByRole('button', { name: /Switch to session list/ }).click();
+        await expect(api.search).toHaveValue('smoke');
+        await expect(api.search).toBeFocused();
       });
     test('typing through a slow first response keeps all keys in the same field', async ({
       page,

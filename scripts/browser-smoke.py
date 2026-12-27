@@ -123,6 +123,11 @@ def main():
                                        folder / 'session-cache.db'], folder / 'server.log',
                                # The Home fixtures' dates are worked out for this zone.
                                {'TZ': 'Australia/Sydney'} if name == 'home' else None)
+            if name == 'home':
+                env['HIGHWATER_HOME_DISABLED_URL'] = start_server(
+                    stack, [binary, 'serve', *args, '--port', '0', '--tokenization',
+                            'heuristic', '--no-session-figures'], folder / 'disabled.log',
+                    {'TZ': 'Australia/Sydney'})
             if name == 'pi':
                 env['HIGHWATER_LATEST_URL'] = start_server(
                     stack, [binary, '--latest', *args, '--port', '0', '--tokenization',

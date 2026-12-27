@@ -1,8 +1,8 @@
 import { test, expect, type Page } from '@playwright/test';
 import { advanceTime, stopClock } from './home-clock';
 import { mockApi } from './mock-api';
-import { report, row } from '../../src/lib/testing/home';
-import type { StatisticsRequest } from '../../src/lib/api/statistics';
+import { catalogueResponse, report, row } from '../../src/lib/testing/home';
+import type { Catalogue, Report, StatisticsRequest, Status } from '../../src/lib/api/statistics';
 
 const filtered = '#/home?period=30d&project=p7k2&metric=costPerPrompt&groupBy=model';
 const weekly = '#/home?from=2026-06-01&to=2026-06-30&granularity=weekly&interval=2026-06-08';
@@ -324,17 +324,76 @@ test('session links do not activate Home; explicit links override the manual gra
   await expect(page).toHaveURL(/#\/home\?period=90d&granularity=monthly$/);
 });
 
+test('calendar recovery automatically reapplies saved filters without exposing other rows', async ({
+  page,
+}) => {
+  await page.clock.install();
+  await mockApi(page);
+  let available = false;
+  const requests: StatisticsRequest[] = [];
+  await page.route('**/api/statistics', (route) => {
+    const q = route.request().postDataJSON();
+    if (!q.statusOnly) requests.push(q);
+    if (!available) return route.fulfill({ json: catalogueResponse(q, 'calendar', false) });
+    const r = report(q, 'back');
+    const { sessions, chart, groups, options, figures, undated, range, selected, ...status } = r;
+    return route.fulfill({ json: q.statusOnly ? status : r });
+  });
+  await page.goto('/#/home?period=7d&model=p7k2&provider=p7k2');
+  await expect(page.getByText(/The reporting calendar is unavailable/)).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Clear model and provider filters' }),
+  ).toBeVisible();
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(page.locator('tr.entry')).toHaveCount(0);
+  await expect(page.getByLabel('Last changed').locator('option[value="today"]')).toBeDisabled();
+  available = true;
+  await page.clock.fastForward(5001);
+  await expect(page.getByRole('button', { name: 'Synthetic session' })).toBeVisible();
+  for (const request of requests)
+    expect(request).toMatchObject({
+      allowCatalogueFallback: true,
+      period: '7d',
+      model: 'p7k2',
+      provider: 'p7k2',
+    });
+  await expect(page).toHaveURL(/model=p7k2&provider=p7k2/);
+});
+
+for (const figures of [true, false])
+  test(`mobile rows show duration once with figures ${figures}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await mockApi(page);
+    await page.route('**/api/statistics', (route) => {
+      const request = route.request().postDataJSON();
+      function withDuration(result: Report | Catalogue | Status) {
+        if ('sessions' in result && result.sessions)
+          result.sessions.items[0].metadata.durationMs = 90000;
+        return result;
+      }
+      return route.fulfill({
+        json: withDuration(figures ? report(request) : catalogueResponse(request)),
+      });
+    });
+    await page.goto('/#/home');
+    const row = page.locator('tr.entry').first();
+    await expect(row.locator('.mobile')).toContainText('Duration');
+    await expect(row.locator('td').nth(2)).toBeHidden();
+    await expect(row.locator('td:visible')).toHaveCount(figures ? 2 : 1);
+    if (!figures) await expect(page.getByText('Catalogue · All dates')).toBeVisible();
+  });
+
 test('disabled statistics leave catalogue browsing available without automatic analysis', async ({
   page,
 }) => {
   const { analyses } = await setup(page);
-  const { sessions, chart, options, groups, figures, undated, selected, range, ...status } =
-    report();
   await page.route('**/api/statistics', (route) =>
-    route.fulfill({ json: { ...status, status: 'disabled', zone: null } }),
+    route.fulfill({ json: catalogueResponse(route.request().postDataJSON()) }),
   );
   await page.goto('/#/home');
-  await expect(page.getByText(/Statistics are disabled/)).toBeVisible();
+  await expect(page.getByText(/Session figures are switched off/)).toBeVisible();
+  await expect(page.getByText('Catalogue · All dates')).toBeVisible();
+  await expect(page.getByRole('columnheader', { name: /Calls|Cost|Peak/ })).toHaveCount(0);
   expect(analyses).toEqual([]);
   await page.getByText('Sanitized browser smoke fixture', { exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Context River' })).toBeVisible();

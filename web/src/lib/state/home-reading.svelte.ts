@@ -4,12 +4,13 @@ import { formatInteger } from '../context-river/format';
 /** How long statistics must have been incomplete before the header says so. */
 const worthMentioning = 2000;
 const checkEvery = 1000;
-// A server can stay pending, for instance when it cannot tell its time zone.
+// Limit rapid checks while waiting for the first publication.
 const pendingChecks = 10;
 const listIncomplete = 'Session list incomplete';
 
 function describe({ status, catalogComplete, progress }: Status) {
-  if (status === 'disabled') return;
+  if (status === 'disabled' || status === 'calendarUnavailable')
+    return catalogComplete ? undefined : listIncomplete;
   const { checked, total, changed } = progress;
   // A session being written to stays unread for a while, so a few are not worth mentioning.
   const few = Math.max(1, Math.min(10, total / 10));
