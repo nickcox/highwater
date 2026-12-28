@@ -1,4 +1,3 @@
-import { scaleLinear } from 'd3-scale';
 import { compactionMergePaths } from './compaction-merge';
 import { compactionMarkerCall, compactionSource } from '../compaction';
 import { area, curveLinear, curveMonotoneX } from 'd3-shape';
@@ -230,9 +229,13 @@ export function layoutContextRiver(
     Number.isFinite(requestedDomainMax) && requestedDomainMax >= 0
       ? requestedDomainMax
       : maxTotalDisplayWeight;
-  const y = scaleLinear()
-    .domain([0, Math.max(1, verticalDomainMax)])
-    .range([options.margin.top + innerHeight, options.margin.top]);
+  const domain = Math.max(1, verticalDomainMax);
+  const top = options.margin.top;
+  const bottom = top + innerHeight;
+  const y = (value: number) => {
+    const fraction = value / domain;
+    return bottom * (1 - fraction) + top * fraction;
+  };
   const geometry = new Map<string, Map<number, RibbonPoint>>();
   const valueByCall = new Map<string, Map<number, number>>();
 

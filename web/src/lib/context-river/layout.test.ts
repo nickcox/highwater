@@ -52,6 +52,34 @@ describe('layoutContextRiver', () => {
     }
   });
 
+  // Exact coordinates from the original linear scale also check interpolation rounding.
+  it.each([
+    [80, 80, 20],
+    [80, 0, -26840],
+    [80, 45, -244.4444444444444],
+    [1, 2.5, 224],
+    [1_234_567_890_123, 1_987_654_321_098, 148.81987768882053],
+  ])('maps weight %d with Y domain maximum %d', (weight, verticalDomainMax, expectedY) => {
+    const analysis = testAnalysis();
+    analysis.contextItems.find((item) => item.id === 'a')!.tokenEstimates[0].tokens = weight;
+    const layout = layoutContextRiver(indexTestAnalysis(analysis), {
+      ...options,
+      verticalDomainMax,
+    });
+    const point = layout.ribbons.find((ribbon) => ribbon.itemId === 'a')!.points[0];
+    expect(point.y1).toBe(360);
+    expect(point.y0).toBe(expectedY);
+  });
+
+  it.each([-1, NaN, Infinity])(
+    'uses the session maximum for invalid Y domain %d',
+    (verticalDomainMax) => {
+      const indexed = indexTestAnalysis(testAnalysis());
+      const layout = layoutContextRiver(indexed, { ...options, verticalDomainMax });
+      expect(layout.ribbons).toEqual(layoutContextRiver(indexed, options).ribbons);
+    },
+  );
+
   it('allows a presentation-only Y domain while preserving session totals and columns', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const sessionScale = layoutContextRiver(indexed, options);
