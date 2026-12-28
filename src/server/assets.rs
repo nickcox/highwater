@@ -2,7 +2,6 @@ use axum::{
     http::{header, StatusCode, Uri},
     response::{IntoResponse, Response},
 };
-use mime_guess::from_path;
 use rust_embed::RustEmbed;
 
 #[derive(RustEmbed)]
@@ -12,9 +11,8 @@ struct Frontend;
 pub(crate) async fn static_file(uri: Uri, latest: bool) -> Response {
     let path = uri.path().trim_start_matches('/');
     if let Some(asset) = Frontend::get(path).filter(|_| path != "index.html") {
-        let mime = from_path(path).first_or_octet_stream();
         return (
-            [(header::CONTENT_TYPE, mime.as_ref())],
+            [(header::CONTENT_TYPE, asset.metadata.mimetype())],
             asset.data.into_owned(),
         )
             .into_response();

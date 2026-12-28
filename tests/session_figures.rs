@@ -132,6 +132,22 @@ impl Drop for Server {
 }
 
 #[test]
+fn static_assets_keep_their_content_types() {
+    let fixture = Fixture::new();
+    let server = fixture.start(&[], &[]);
+    for (path, mime) in [
+        ("/theme-bootstrap.js", "text/javascript"),
+        ("/favicon.svg", "image/svg+xml"),
+    ] {
+        let (status, headers, _) = server.get_with_headers(path, None);
+        assert_eq!(status, 200);
+        let expected = format!("content-type: {mime}");
+        assert!(headers.lines().any(|line| line == expected), "{headers}");
+        assert!(!headers.contains("cache-control:"));
+    }
+}
+
+#[test]
 fn opening_view_is_in_the_served_page() {
     let fixture = Fixture::new();
     for command in [&[][..], &["serve"]] {
@@ -150,8 +166,10 @@ fn opening_view_is_in_the_served_page() {
                 Stdio::inherit(),
             );
             for path in ["/", "/index.html", "/fallback"] {
-                let (status, page) = server.get(path, None);
+                let (status, headers, page) = server.get_with_headers(path, None);
                 assert_eq!(status, 200);
+                assert!(headers.contains("content-type: text/html; charset=utf-8"));
+                assert!(headers.contains("cache-control: no-store"));
                 assert!(page.contains("<body"));
                 assert_eq!(page.contains("data-latest"), latest);
             }
