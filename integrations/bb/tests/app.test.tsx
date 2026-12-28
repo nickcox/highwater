@@ -416,15 +416,18 @@ describe('Context tab', () => {
   });
   it('uses Retry to recover from a missing binary', async () => {
     const skip = skippableTimers();
+    const pending = deferred<Response>();
     const fetcher = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(Response.json({ state: 'binaryMissing' }, { status: 409 }))
-      .mockImplementation(async () => Response.json(fixture, { headers: { etag: '"v1"' } }));
+      .mockReturnValueOnce(pending.promise);
     vi.stubGlobal('fetch', fetcher);
     const slot = await mount();
     await slot.findByText('Highwater binary not found');
     fireEvent.click(slot.getByRole('button', { name: 'Retry' }));
     await skip();
+    expect(await slot.findByRole('button', { name: 'Updating…' })).toHaveProperty('disabled', true);
+    pending.resolve(Response.json(fixture, { headers: { etag: '"v1"' } }));
     await waitFor(() => expect(target(slot).shadowRoot?.textContent).toContain('Context River'));
   });
   it('destroys the view on unmount and cancels future refreshes', async () => {

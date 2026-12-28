@@ -87,9 +87,7 @@ function ContextContent({ threadId, compact }: { threadId: string; compact: bool
       // bb shows plain title tooltips; the Button component does not accept one directly.
       <span className="flex min-w-0" title={title}>
         <Button
-          variant="ghost"
-          size="sm"
-          className="h-auto min-w-0 justify-start gap-2 px-1 py-0.5 text-xs"
+          appearance="status"
           onClick={open}
           aria-description={title}
           aria-label={`Open Context tab. ${detail}`}

@@ -34,8 +34,8 @@
     "test": "vitest run",
     "test:release": "vitest run --config vitest.release.config.ts",
     "build": "bb plugin build",
-    "format": "prettier --write \"*.{ts,tsx,json}\" \"{app,components,host,lib,server,tests}/**/*.{ts,tsx}\"",
-    "format:check": "prettier --check \"*.{ts,tsx,json}\" \"{app,components,host,lib,server,tests}/**/*.{ts,tsx}\""
+    "format": "prettier --write \"*.{ts,tsx,json}\" \"{app,components,host,server,tests}/**/*.{ts,tsx}\"",
+    "format:check": "prettier --check \"*.{ts,tsx,json}\" \"{app,components,host,server,tests}/**/*.{ts,tsx}\""
   },
   "dependencies": {
     "semver": "^7.7.0",
@@ -55,15 +55,12 @@
     "@types/yauzl": "^3.4.0",
     "bb-app": "0.52.0",
     "better-sqlite3": "^13.2.0",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "cron-parser": "^5.11.0",
     "hono": "^4.13.16",
     "jsdom": "^31.3.0",
     "prettier": "^3.10.3",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.0",
     "typescript": "7.1.2",
     "vitest": "5.1.2"
   }

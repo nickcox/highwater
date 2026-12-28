@@ -15,7 +15,7 @@ args = parser.parse_args()
 packages = notices['web_packages']('vite.embed.config.ts')
 lock = json.loads((plugin / 'package-lock.json').read_text(encoding='utf-8'))['packages']
 # dist/host.js.map also lists these development packages in the self-contained host.
-# The app loads clsx, tooltip and other UI helpers from bb's runtime, not the embed.
+# The app loads React and Tooltip from bb's runtime, not the embed.
 host = {'@get-bb/plugin-sdk', 'cross-spawn', 'isexe', 'path-key', 'shebang-command',
         'shebang-regex', 'which'}
 paths = {path for path, metadata in lock.items()

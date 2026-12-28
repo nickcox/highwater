@@ -34,9 +34,7 @@ export function CompactContextSummary({
       <Tooltip.Root>
         <Tooltip.Trigger asChild>
           <Button
-            variant="ghost"
-            size="sm"
-            className="h-auto shrink-0 gap-2 px-1 py-0.5 text-xs tabular-nums"
+            appearance="summary"
             onClick={onOpen}
             aria-label={`${
               usagePercent

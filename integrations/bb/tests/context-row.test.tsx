@@ -151,6 +151,8 @@ describe('Context row and segment', () => {
         expect(button.firstElementChild?.getAttribute('data-icon')).toBe('highwater/gauge');
         act(() => button.focus());
         const tooltip = await slot.findByRole('tooltip');
+        expect(button.classList.contains('tabular-nums')).toBe(true);
+        expect(button.getAttribute('aria-describedby')).toBe(tooltip.id);
         expect(Array.from(tooltip.querySelectorAll('p'), (p) => p.textContent)).toEqual([
           'Current window · 62k of 200k tokens (31%)',
           'Latest call · estimated input tokens (partial)',

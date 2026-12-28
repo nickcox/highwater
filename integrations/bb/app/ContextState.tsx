@@ -68,7 +68,7 @@ export function ContextState({
       <p className="break-words text-muted-foreground">{message.detail}</p>
       <div className="flex flex-wrap items-center gap-3">
         {state.state !== 'installing' && (
-          <Button variant="outline" size="sm" disabled={loading} onClick={retry}>
+          <Button appearance="retry" disabled={loading} onClick={retry}>
             {loading ? 'Updating…' : 'Retry'}
           </Button>
         )}
