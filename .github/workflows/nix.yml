@@ -24,6 +24,7 @@ permissions:
 jobs:
   nix:
     strategy:
+      fail-fast: false
       matrix:
         os: ${{ fromJSON(vars.MACOS_HOST == 'intel' && '["ubuntu-latest"]' || '["ubuntu-latest","macos-latest"]') }}
     runs-on: ${{ matrix.os }}
