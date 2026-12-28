@@ -170,13 +170,12 @@ def rust_packages():
                         ROOT / 'data/tokenization' / filename
                     ):
                         raise SystemExit(f'Update data/tokenization/{filename} from cortexkit-tokens')
-            if name == 'tiktoken' and {feature for feature in features if feature.startswith('vocab-')} != {
-                'vocab-openai', 'vocab-decoder', 'vocab-cl100k_base', 'vocab-o200k_base',
-                'vocab-p50k_base', 'vocab-r50k_base',
+            if name == 'tiktoken' and features != {
+                'vocab-decoder', 'vocab-cl100k_base', 'vocab-o200k_base',
             }:
                 raise SystemExit('Review the bundled tiktoken vocabulary notices')
             if name == 'tiktoken-vocab-openai' and features != {
-                'cl100k_base', 'o200k_base', 'p50k_base', 'r50k_base',
+                'cl100k_base', 'o200k_base',
             }:
                 raise SystemExit('Review the bundled tiktoken-vocab-openai notices')
             if name == 'libsqlite3-sys' and (
@@ -237,8 +236,9 @@ def render():
         '\n## Rust crates\n\n'
         'Normal dependencies for the Linux, macOS and Windows release targets. Identical texts '
         'appear once under the crates that supply them. Upstream notice files may describe '
-        'optional components. Highwater enables the OpenAI vocabularies in `tiktoken`, Gemma 4 '
-        'and the always-included o200k_base in `cortexkit-tokens`, and standard bundled SQLite.\n'
+        'optional components. Highwater uses `cl100k_base` and `o200k_base` from '
+        '`tiktoken-vocab-openai` via `tiktoken`, Gemma 4 and the always-included `o200k_base` '
+        'from `cortexkit-tokens`, and standard bundled SQLite.\n'
     )
     for names, text in sorted((sorted(names), text) for text, names in users.items()):
         out.append(f'\n### {", ".join(names)}\n\n{block(text)}')
