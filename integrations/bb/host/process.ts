@@ -3,7 +3,9 @@ import { constants } from 'node:fs';
 import { access, mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
-import semver from 'semver';
+import gte from 'semver/functions/gte.js';
+import lt from 'semver/functions/lt.js';
+import valid from 'semver/functions/valid.js';
 import type { HostStatus } from '../contract';
 import { BinaryProvisioner, pinnedRelease, type ProvisionOptions } from './provision';
 import { HostFailure, waitFor, type HighwaterServer } from './http';
@@ -217,7 +219,7 @@ export class HighwaterProcess {
         override ??
         (await this.provisioner.get(install?.signal ?? this.lifetime.signal, install?.started));
       const found = await this.probe(binary);
-      if (override && semver.lt(found, '0.9.0'))
+      if (override && lt(found, '0.9.0'))
         throw new Error(
           `Highwater ${found} is too old. Choose Highwater 0.9.0 or later, or clear the Highwater binary setting.`,
         );
@@ -257,9 +259,7 @@ export class HighwaterProcess {
       try {
         const found = await this.probe(binary);
         this.lifetime.signal.throwIfAborted();
-        return semver.gte(found, minimumVersion)
-          ? await this.start(binary, roots, found, key)
-          : null;
+        return gte(found, minimumVersion) ? await this.start(binary, roots, found, key) : null;
       } catch {
         this.lifetime.signal.throwIfAborted();
         return null;
@@ -298,7 +298,7 @@ export class HighwaterProcess {
             return;
           }
           const match = /^highwater (\S+)\s*$/.exec(stdout);
-          if (!match || !semver.valid(match[1])) {
+          if (!match || !valid(match[1])) {
             reject(new Error('Highwater returned an invalid version string.'));
             return;
           }

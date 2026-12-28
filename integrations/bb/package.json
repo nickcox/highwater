@@ -38,7 +38,6 @@
     "format:check": "prettier --check \"*.{ts,tsx,json}\" \"{app,components,host,lib,server,tests}/**/*.{ts,tsx}\""
   },
   "dependencies": {
-    "@radix-ui/react-slot": "^1.5.4",
     "semver": "^7.7.0",
     "tar-stream": "^3.2.2",
     "yauzl": "^3.4.0",
@@ -53,7 +52,6 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@types/semver": "^7.7.0",
-    "@types/tar-stream": "^3.1.5",
     "@types/yauzl": "^3.4.0",
     "bb-app": "0.52.0",
     "better-sqlite3": "^13.2.0",

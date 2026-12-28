@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
-import { lt, valid } from 'semver';
+import lt from 'semver/functions/lt.js';
+import valid from 'semver/functions/valid.js';
 import {
   useBbNavigate,
   experimental_useCodeTheme,

@@ -11,8 +11,9 @@ describe('package boundaries', () => {
       {
         allow: [
           /^(semver|tar-stream|yauzl)$/,
+          /^semver\/functions\/(gte|lt|valid)\.js$/,
           /^vitest(?:\/config)?$/,
-          /^(react(?:-dom)?(?:\/.*)?|@testing-library\/react|@radix-ui\/react-(slot|tooltip)|class-variance-authority|clsx|tailwind-merge)$/,
+          /^(react(?:-dom)?(?:\/.*)?|@testing-library\/react|@radix-ui\/react-tooltip|class-variance-authority|clsx|tailwind-merge)$/,
         ],
       },
     );
