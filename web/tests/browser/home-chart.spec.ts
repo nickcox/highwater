@@ -1567,9 +1567,21 @@ test.describe('pinch', () => {
     const x = box.x + box.width / 2;
     const y = box.y + box.height / 2;
     const swipe = async (dx: number, dy: number) => {
+      // Listen before swiping, but ignore pending scrollend events from positioning the chart.
+      const scroll = await scroller(page).evaluateHandle((chart, horizontal) => {
+        const target = horizontal ? chart : document;
+        const position = () => (horizontal ? chart.scrollLeft : scrollY);
+        const start = position();
+        const state = { finished: false };
+        target.addEventListener('scrollend', () => {
+          if (position() !== start) state.finished = true;
+        });
+        return state;
+      }, dx !== 0);
       await touch('touchStart', [x, y]);
       for (let i = 1; i <= 8; i++) await touch('touchMove', [x + (dx * i) / 8, y + (dy * i) / 8]);
       await touch('touchEnd');
+      await expect.poll(() => scroll.evaluate((s) => s.finished)).toBe(true);
     };
     const before = await width(cell(page, 45));
     await swipe(120, 0);
