@@ -1,5 +1,5 @@
 use super::{
-    catalog::{canonical_source, untitled_session_name, ScanError},
+    catalog::{canonical_source, session_name, ScanError},
     watcher::WatchSignals,
     AppError, SessionFile, SourceArgs,
 };
@@ -299,13 +299,12 @@ fn vscode_copilot_entry(
         .session_id
         .clone()
         .unwrap_or_else(|| file_name.trim_end_matches(".jsonl").to_owned());
-    let display_name = listing.title.clone().unwrap_or_else(|| {
-        untitled_session_name(
-            listing.working_directory.as_deref(),
-            Some(&session_id),
-            None,
-        )
-    });
+    let (display_name, fallback_id) = session_name(
+        listing.title.clone(),
+        listing.working_directory.as_deref(),
+        Some(&session_id),
+        None,
+    );
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
         reader: crate::source::FileReader::VsCodeCopilot,
@@ -313,6 +312,7 @@ fn vscode_copilot_entry(
     SessionFile {
         git_branch: None,
         git_branches: Vec::new(),
+        fallback_id,
         first_prompt: listing.first_prompt,
         id: vscode_copilot_reference(&session_id),
         path: String::new(),
@@ -385,25 +385,28 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
         || claude_code_fallback_reference(&file),
         |session_id| claude_code_reference(session_id, agent_id),
     );
-    let fallback = || {
-        untitled_session_name(
-            listing.working_directory.as_deref(),
-            session_id,
-            session_id
-                .is_none()
-                .then(|| file_name.trim_end_matches(".jsonl")),
-        )
-    };
-    let display_name = if subagent {
+    let title = if subagent {
         listing
             .subagent
             .as_ref()
             .and_then(|subagent| subagent.description.clone())
             .or_else(|| listing.title.clone())
-            .or_else(|| agent_id.map(|agent_id| format!("Subagent · {agent_id}")))
-            .unwrap_or_else(fallback)
     } else {
-        listing.title.clone().unwrap_or_else(fallback)
+        listing.title.clone()
+    };
+    let (display_name, fallback_id) = match (title, agent_id) {
+        (None, Some(id)) => (
+            format!("Subagent · {id}"),
+            Some(id.chars().take(8).collect()),
+        ),
+        (title, _) => session_name(
+            title,
+            listing.working_directory.as_deref(),
+            session_id,
+            session_id
+                .is_none()
+                .then(|| file_name.trim_end_matches(".jsonl")),
+        ),
     };
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
@@ -416,6 +419,7 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
     SessionFile {
         git_branch: listing.git_branch,
         git_branches: listing.git_branches,
+        fallback_id,
         first_prompt: listing.first_prompt,
         id,
         path: String::new(),
@@ -505,17 +509,20 @@ fn codex_entry(
             .to_owned()
     });
     let child = listing.child.as_ref();
-    let display_name = title
+    let title = title
         .map(str::to_owned)
         .or_else(|| child.and_then(|child| child.nickname.clone()))
         .or_else(|| {
             child
                 .filter(|child| child.kind.as_deref() == Some("guardian"))
                 .map(|_| "Guardian review".to_owned())
-        })
-        .unwrap_or_else(|| {
-            untitled_session_name(listing.working_directory.as_deref(), Some(&thread_id), None)
         });
+    let (display_name, fallback_id) = session_name(
+        title,
+        listing.working_directory.as_deref(),
+        Some(&thread_id),
+        None,
+    );
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
         reader: crate::source::FileReader::Codex,
@@ -523,6 +530,7 @@ fn codex_entry(
     SessionFile {
         git_branch: listing.git_branch,
         git_branches: Vec::new(),
+        fallback_id,
         first_prompt: listing.first_prompt,
         id: codex_reference(&thread_id),
         path: String::new(),
@@ -612,9 +620,12 @@ fn copilot_entry(
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default()
     });
-    let display_name = workspace.name.clone().unwrap_or_else(|| {
-        untitled_session_name(workspace.cwd.as_deref(), Some(&session_id), None)
-    });
+    let (display_name, fallback_id) = session_name(
+        workspace.name.clone(),
+        workspace.cwd.as_deref(),
+        Some(&session_id),
+        None,
+    );
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
         reader: crate::source::FileReader::Copilot,
@@ -623,6 +634,7 @@ fn copilot_entry(
         git_branch: listing.git_branch,
         git_branches: listing.git_branches,
         first_prompt: listing.first_prompt,
+        fallback_id,
         id: copilot_reference(&session_id),
         path: String::new(),
         file_name,
@@ -935,6 +947,7 @@ impl MixedScanner {
                 let entries = sessions
                     .into_iter()
                     .map(|session| {
+                        let id = opencode_reference(&session.id);
                         let locator = SessionLocator::OpenCode {
                             database: source.path.clone(),
                             native_id: session.id.clone(),
@@ -943,7 +956,8 @@ impl MixedScanner {
                             git_branch: None,
                             git_branches: Vec::new(),
                             first_prompt: session.first_prompt,
-                            id: opencode_reference(&session.id),
+                            fallback_id: session.title_is_fallback.then(|| id.clone()),
+                            id,
                             path: String::new(),
                             file_name: String::new(),
                             display_name: session.title.chars().take(160).collect(),

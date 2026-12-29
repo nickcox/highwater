@@ -461,15 +461,20 @@ pub(super) struct ListingMetadata {
     has_responses: bool,
     reference: String,
     display_name: String,
+    fallback_id: Option<String>,
     working_directory: Option<String>,
     started_at: Option<DateTime<Utc>>,
 }
 
-pub(super) fn untitled_session_name(
+pub(super) fn session_name(
+    name: Option<String>,
     directory: Option<&str>,
     id: Option<&str>,
     no_project_stem: Option<&str>,
-) -> String {
+) -> (String, Option<String>) {
+    if let Some(name) = name {
+        return (name, None);
+    }
     let project = directory.and_then(|directory| {
         // Recorded paths can come from another OS. Keep backslashes in Unix paths.
         let (path, windows) = match directory.as_bytes() {
@@ -488,12 +493,15 @@ pub(super) fn untitled_session_name(
         .filter(|id| !id.is_empty())
         .map(|id| id.chars().take(8).collect::<String>());
     match (project, short_id) {
-        (Some(project), Some(id)) => format!("{project} · {id}"),
-        (Some(project), None) => project.to_owned(),
-        (None, id) => no_project_stem
-            .map(|stem| stem.chars().take(48).collect())
-            .or(id)
-            .unwrap_or_default(),
+        (Some(project), Some(id)) => (format!("{project} · {id}"), Some(id)),
+        (Some(project), None) => (project.to_owned(), Some(String::new())),
+        (None, id) => {
+            let title = no_project_stem
+                .map(|stem| stem.chars().take(48).collect())
+                .or(id)
+                .unwrap_or_default();
+            (title.clone(), Some(title))
+        }
     }
 }
 
@@ -595,13 +603,14 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
     let stem = file_name.strip_suffix(".jsonl").unwrap_or(file_name);
     let suffix = stem.rsplit_once('_').map(|(_, suffix)| suffix);
     // The browser adds the start time in the viewer's own time zone.
-    let display_name = name
-        .unwrap_or_else(|| untitled_session_name(working_directory.as_deref(), suffix, Some(stem)));
+    let (display_name, fallback_id) =
+        session_name(name, working_directory.as_deref(), suffix, Some(stem));
     Ok(ListingMetadata {
         first_prompt: prompts.finish(),
         has_responses,
         reference,
         display_name,
+        fallback_id,
         working_directory,
         started_at,
     })
@@ -746,6 +755,7 @@ pub(super) fn discover_cached(
                 path: canonical.to_string_lossy().into_owned(),
                 file_name,
                 display_name: listing.display_name,
+                fallback_id: listing.fallback_id,
                 working_directory: listing.working_directory,
                 started_at: listing.started_at,
                 last_activity_at: None,

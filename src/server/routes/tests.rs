@@ -25,6 +25,7 @@ fn listed_pi() -> SessionFile {
         path: "/private/first.jsonl".into(),
         file_name: "first.jsonl".into(),
         display_name: "first".into(),
+        fallback_id: None,
         working_directory: Some("/code/example".into()),
         started_at: None,
         last_activity_at: None,

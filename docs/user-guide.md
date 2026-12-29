@@ -59,6 +59,8 @@ The list below the chart shows sessions with calls in the selection, most recent
 
 **Calls** counts matching model calls. **Peak input** is the largest complete input count recorded for one of those calls. **Peak context** in the session summary is Highwater's estimate from the items it can see. The model shown is the one with the most matching calls. **+1** means one other model was used. See the [glossary](glossary.md).
 
+Home shows the first prompt below the session name unless it repeats the name. If Highwater generated a title such as **Atlas · 12345678**, Home shows the prompt as the link instead and puts **12345678** beside the agent. Without a distinct prompt, the original title stays in place. Sorting by session still uses the original title.
+
 Search, last-changed and cost filters affect only the list. Search checks catalogue fields such as the title, project, directory, branch, first prompt and session ID. It also checks typed prompts from anywhere in the session, even outside the date range. Check indexing progress and any limit on matches beside the list. See [prompt search](data-semantics.md#prompt-search-api) for what is included.
 
 When sessions change, Home keeps your page in the session list, expanded child lists and chart. If a page disappears, its list returns to the first page. A chart showing the latest intervals keeps following them.

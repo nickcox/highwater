@@ -64,6 +64,8 @@ fn catalogue_lists_sessions_with_calls_once() {
         .find(|entry| entry.id == reference("002"))
         .expect("CLI session");
     assert_eq!(cli.display_name, "other · 1c000000");
+    assert_eq!(cli.fallback_id.as_deref(), Some("1c000000"));
+    assert_eq!(app.fallback_id, None);
 
     let json = serde_json::to_value(app).expect("listing");
     assert!(json.get("locator").is_none());

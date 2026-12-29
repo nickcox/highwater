@@ -910,10 +910,14 @@ fn null_title_and_non_text_attachments_keep_explicit_missingness() {
     f.writer
         .execute("UPDATE session_v2 SET title=NULL", [])
         .expect("optional title");
-    assert_eq!(
-        discover(&f.path, None).expect("list")[0].title,
-        "Untitled session"
-    );
+    let sessions = discover(&f.path, None).expect("list");
+    assert_eq!(sessions[0].title, "Untitled session");
+    assert!(sessions[0].title_is_fallback);
+    assert!(sessions[0].first_prompt.is_some());
+    f.writer
+        .execute("UPDATE session_v2 SET title='Untitled session'", [])
+        .unwrap();
+    assert!(!discover(&f.path, None).unwrap()[0].title_is_fallback);
     f.update("msg_user", json!({"text":"synthetic","files":[{"mime":"text/plain","source":{"type":"uri","uri":"file:///never/read"},"data":"c3ludGhldGlj"}]}));
     let r = f.replay().expect("unknown attachment");
     validate(&r);

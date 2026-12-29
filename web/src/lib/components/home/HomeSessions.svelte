@@ -84,7 +84,7 @@
   function promptLine(prompt: string | null, title: string) {
     const words = (text: string) => text.trim().replace(/\s+/g, ' ');
     const text = withoutHeadingMarker(prompt ?? '');
-    if (words(text) && words(text) !== words(title)) return text;
+    if (words(text) && words(text) !== words(withoutHeadingMarker(title))) return text;
   }
   $effect.pre(() => {
     if (home.sessions) untrack(keepPlace);
@@ -299,8 +299,10 @@
     )}
     {@const calls = d ? formatInteger(d.calls) : '–'}
     {@const peak = d ? formatMetric(d.peakInput) : '–'}
-    {@const title = row.metadata.title || 'Untitled session'}
-    {@const prompt = promptLine(row.metadata.firstPrompt, title)}
+    {const name = $derived(row.metadata.title || 'Untitled session')}
+    {const prompt = $derived(promptLine(row.metadata.firstPrompt, name))}
+    {const promoted = $derived(row.metadata.fallbackId != null && !!prompt)}
+    {const title = $derived(promoted ? prompt : name)}
     {const excerpt = $derived(row.matched && list.text.trim() && row.promptSnippet)}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
     <tr
@@ -330,9 +332,9 @@
           aria-describedby={excerpt ? `home-prompt-${row.id}` : undefined}
           onclick={() => open(row.id)}
         >
-          {title}
+          {#if promoted}<span class="prompt-title">{title}</span>{:else}{title}{/if}
         </button>
-        {#if prompt}<small class="first-prompt">{prompt}</small>{/if}
+        {#if prompt && !promoted}<small class="first-prompt">{prompt}</small>{/if}
         {#if excerpt}
           <small class="prompt-snippet" id={`home-prompt-${row.id}`}>
             {#each withoutHeadingMarker(excerpt).split(/\uE000([^\uE000\uE001]*)\uE001/) as part, j}{#if j % 2}<mark>
@@ -341,10 +343,15 @@
           </small>
         {/if}
         <small>
-          {row.metadata.project ?? 'No project'}{#if gitBranch}
-            · {gitBranch}{/if} · {agentName(row.metadata.agent)}{#if model}{` · ${model}`}{count > 1
-              ? ` +${count - 1}`
-              : ''}{/if}
+          {[
+            row.metadata.project ?? 'No project',
+            gitBranch,
+            agentName(row.metadata.agent),
+            promoted && row.metadata.fallbackId,
+            model && (count > 1 ? `${model} +${count - 1}` : model),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </small>
         {#if gitBranches?.length > 1}
           <details>
@@ -743,6 +750,13 @@
     color: var(--text);
     font-weight: 700;
     text-decoration: underline;
+  }
+  .prompt-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
   .first-prompt {
     /* One line that never widens the table. */

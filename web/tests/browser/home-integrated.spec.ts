@@ -188,7 +188,8 @@ test('integrated Home combines a parent with its child', async ({ page }) => {
   await expect(home(page)).toContainText('2 active sessions · 1 prompt · 2 model calls');
   await expect(rows(page)).toHaveText([/Combined · 1 child.*\$0\.60/s]);
   // The first prompt comes from the session list, which has to match the statistics.
-  await expect(rows(page).locator('.first-prompt')).toHaveText('Plan the orchard');
+  await expect(rows(page).locator('button.title')).toHaveText('Plan the orchard');
+  await expect(rows(page).locator('.first-prompt')).toHaveCount(0);
   await page.getByRole('button', { name: /^Show 1 child/ }).click();
   await expect(rows(page)).toHaveText([/Own figures.*\$0\.20/s, /zebrafish.*\$0\.40/s]);
   await expect(card(page, 'Cost per prompt')).toHaveText('$0.60');

@@ -123,6 +123,11 @@ fn catalogue_entries_match_the_expected_listings() {
         let listing = &expected["listing"];
         let entry = entry_for(&entries, fixture);
         assert_eq!(entry.harness, Harness::ClaudeCode);
+        if fixture.ends_with("parallel-tools.jsonl") {
+            assert_eq!(entry.fallback_id.as_deref(), Some("00000003"));
+        } else if fixture.ends_with("agent-a16.jsonl") || fixture.ends_with("simple.jsonl") {
+            assert_eq!(entry.fallback_id, None);
+        }
         assert_eq!(
             entry.display_name,
             listing["title"].as_str().expect("title"),
