@@ -9,6 +9,7 @@ on:
       - flake.lock
       - Cargo.toml
       - Cargo.lock
+      - build.rs
       - src/**
       - data/**
       - fixtures/**
