@@ -1256,6 +1256,65 @@ fn synthetic_home_load() {
 }
 
 #[test]
+fn opencode_relisting_rejects_stale_figures_and_keeps_pi_ready() {
+    let mut f = Fixture::new(0);
+    fs::write(f.sources.pi_roots[0].join("pi.jsonl"), dated()).unwrap();
+    let path = f.db.with_file_name("source.db");
+    let writer = refresh::modern(&path, 1);
+    writer.execute_batch("PRAGMA journal_mode=WAL").unwrap();
+    f.sources.databases.push(path);
+    let scanner = f.scanner();
+    let c = Client::new(scan(&scanner));
+    let catalog = c.catalog();
+    let mut worker = f.worker();
+    c.load(&mut worker, &scanner);
+    let report = || c.query(json!({"period":"all"}));
+    let before = report();
+    assert_eq!(before["figures"]["prompts"], 2);
+
+    let append = |seq: i64| {
+        writer
+            .execute(
+                "INSERT INTO session_message SELECT 'new' || ?1,session_id,type,?1,101,101,data
+                 FROM session_message WHERE seq=1",
+                [seq],
+            )
+            .unwrap();
+        assert!(catalog.install(scan(&scanner), true).unwrap());
+    };
+    append(100);
+    let snapshot = catalog.snapshot().unwrap();
+    worker.next(
+        &snapshot,
+        &watch::channel(false).1,
+        Some(&scanner),
+        || unreachable!(),
+    );
+    let (id, result) = worker.daily.publication.take().unwrap();
+    let prepared = result.unwrap();
+    assert!(prepared
+        .rows()
+        .all(|(_, row)| matches!(row, Some(Ok(d)) if complete(d))));
+    // Supersede the completed read before Home receives it.
+    append(101);
+    catalog.publish_statistics(id, Some(prepared));
+
+    let pending = report();
+    assert_eq!(pending["status"], "loading");
+    assert_eq!(pending["progress"]["checked"], 1);
+    assert_eq!(pending["figures"], before["figures"]);
+    let rows = pending["sessions"]["items"].as_array().unwrap();
+    assert!(rows
+        .iter()
+        .any(|row| row["metadata"]["firstPrompt"] == "question" && row["read"] == "ready"));
+
+    finish(&mut worker, catalog, &scanner);
+    let after = report();
+    assert_eq!(after["status"], "complete");
+    assert_eq!(after["figures"]["prompts"], 4);
+}
+
+#[test]
 fn a_growing_session_keeps_its_figures_but_is_reported_as_pending() {
     let f = Fixture::new(2);
     let scanner = f.scanner();

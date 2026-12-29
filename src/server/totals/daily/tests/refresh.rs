@@ -68,7 +68,7 @@ fn synthetic_file_refresh() {
     eprintln!("files={n} daily_rows={n} calls={calls} prompts={prompts} sqlite_bytes={size} cold={cold:?} warm={warm:?} incremental={incremental:?}");
 }
 
-fn modern(path: &Path, n: usize) -> Connection {
+pub(super) fn modern(path: &Path, n: usize) -> Connection {
     let writer = Connection::open(path).unwrap();
     writer
         .execute_batch(include_str!(
