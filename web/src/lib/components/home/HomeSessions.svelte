@@ -84,7 +84,9 @@
   function promptLine(prompt: string | null, title: string) {
     const words = (text: string) => text.trim().replace(/\s+/g, ' ');
     const text = withoutHeadingMarker(prompt ?? '');
-    if (words(text) && words(text) !== words(title)) return text;
+    const cleaned = words(text);
+    if (cleaned && cleaned !== words(title) && cleaned !== words(withoutHeadingMarker(title)))
+      return text;
   }
   $effect.pre(() => {
     if (home.sessions) untrack(keepPlace);
@@ -299,9 +301,12 @@
     )}
     {@const calls = d ? formatInteger(d.calls) : '–'}
     {@const peak = d ? formatMetric(d.peakInput) : '–'}
-    {@const title = row.metadata.title || 'Untitled session'}
-    {@const prompt = promptLine(row.metadata.firstPrompt, title)}
+    {const name = $derived(row.metadata.title.trim() ? row.metadata.title : 'Untitled session')}
+    {const prompt = $derived(promptLine(row.metadata.firstPrompt, name))}
+    {const promoted = $derived(row.metadata.fallbackId != null && !!prompt)}
+    {const title = $derived(promoted ? prompt : name)}
     {const excerpt = $derived(row.matched && list.text.trim() && row.promptSnippet)}
+    {const metadataId = $derived(promoted ? `home-meta-${row.id}` : undefined)}
     <!-- svelte-ignore a11y_no_noninteractive_element_interactions, a11y_click_events_have_key_events -->
     <tr
       class="entry"
@@ -312,27 +317,32 @@
       }}
     >
       <td style:padding-left={`${14 + Math.min(depth, 5) * 14}px`}>
-        {#if row.children}<button
-            class="expand"
-            data-session-control={`expand:${row.id}`}
-            aria-label={`Show ${row.children} ${row.children === 1 ? 'child' : 'children'} of ${title}`}
-            aria-expanded={expanded}
-            onclick={() => home.expand(row.id)}
+        <div class={promoted && row.children ? 'expandable-prompt' : undefined}>
+          {#if row.children}<button
+              class="expand"
+              data-session-control={`expand:${row.id}`}
+              aria-label={`Show ${row.children} ${row.children === 1 ? 'child' : 'children'} of ${title}`}
+              aria-describedby={metadataId}
+              aria-expanded={expanded}
+              onclick={() => home.expand(row.id)}
+            >
+              {expanded ? '▾' : '▸'}
+            </button>{/if}
+          <button
+            class="title"
+            oncompositionstart={startComposition}
+            oncompositionend={commitOnTitle}
+            onkeydown={navigate}
+            data-session-control={`title:${row.id}`}
+            aria-describedby={[metadataId, excerpt && `home-prompt-${row.id}`]
+              .filter(Boolean)
+              .join(' ') || undefined}
+            onclick={() => open(row.id)}
           >
-            {expanded ? '▾' : '▸'}
-          </button>{/if}
-        <button
-          class="title"
-          oncompositionstart={startComposition}
-          oncompositionend={commitOnTitle}
-          onkeydown={navigate}
-          data-session-control={`title:${row.id}`}
-          aria-describedby={excerpt ? `home-prompt-${row.id}` : undefined}
-          onclick={() => open(row.id)}
-        >
-          {title}
-        </button>
-        {#if prompt}<small class="first-prompt">{prompt}</small>{/if}
+            {#if promoted}<span class="prompt-title">{title}</span>{:else}{title}{/if}
+          </button>
+        </div>
+        {#if prompt && !promoted}<small class="first-prompt">{prompt}</small>{/if}
         {#if excerpt}
           <small class="prompt-snippet" id={`home-prompt-${row.id}`}>
             {#each withoutHeadingMarker(excerpt).split(/\uE000([^\uE000\uE001]*)\uE001/) as part, j}{#if j % 2}<mark>
@@ -340,17 +350,23 @@
                 </mark>{:else}{part}{/if}{/each}
           </small>
         {/if}
-        <small>
-          {row.metadata.project ?? 'No project'}{#if gitBranch}
-            · {gitBranch}{/if} · {agentName(row.metadata.agent)}{#if model}{` · ${model}`}{count > 1
-              ? ` +${count - 1}`
-              : ''}{/if}
+        <small id={metadataId}>
+          {[
+            row.metadata.project ?? 'No project',
+            gitBranch,
+            agentName(row.metadata.agent),
+            promoted && row.metadata.fallbackId,
+            model && (count > 1 ? `${model} +${count - 1}` : model),
+          ]
+            .filter(Boolean)
+            .join(' · ')}
         </small>
         {#if gitBranches?.length > 1}
           <details>
             <summary
               data-session-control={`branches:${row.id}`}
               aria-label={`Branch history for ${title}`}
+              aria-describedby={metadataId}
             >
               Branch history
             </summary>
@@ -363,7 +379,7 @@
         <small class="note">
           {[
             !list.tree && row.parent && `Parent: ${row.parent}`,
-            !list.tree && !row.parent && row.metadata.isChild && 'Parent unavailable',
+            !row.parent && row.metadata.isChild && 'Parent unavailable',
             !row.matched && 'Navigation only',
             combined
               ? `Combined · ${row.children} ${row.children === 1 ? 'child' : 'children'}`
@@ -709,6 +725,10 @@
   .entry {
     cursor: pointer;
   }
+  .expandable-prompt {
+    display: flex;
+    align-items: flex-start;
+  }
   .expand {
     padding: 0 6px;
     min-height: 22px;
@@ -743,6 +763,13 @@
     color: var(--text);
     font-weight: 700;
     text-decoration: underline;
+  }
+  .prompt-title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
   }
   .first-prompt {
     /* One line that never widens the table. */

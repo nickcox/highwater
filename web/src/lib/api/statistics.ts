@@ -151,6 +151,7 @@ export interface SessionRow {
   metadata: {
     title: string;
     firstPrompt: string | null;
+    fallbackId?: string | null;
     isChild: boolean;
     gitBranch: string | null;
     gitBranches: string[];

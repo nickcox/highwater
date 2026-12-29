@@ -38,6 +38,7 @@ fn sessions_with_requests_are_listed_once() {
         .map(|entry| entry.display_name.as_str())
         .collect();
     names.sort();
+    assert!(entries.iter().all(|entry| entry.fallback_id.is_none()));
     assert_eq!(
         names,
         [

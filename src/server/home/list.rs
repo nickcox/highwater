@@ -359,6 +359,7 @@ pub(super) fn page(
             "matches": branch.count,
             "metadata": {
                 "title": s.display_name, "firstPrompt": s.first_prompt,
+                "fallbackId": s.fallback_id,
                 "isChild": s.parent_reference.is_some(),
                 "project": e.session.project, "agent": s.harness,
                 "gitBranch": s.git_branch,

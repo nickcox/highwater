@@ -64,14 +64,21 @@ fn catalogue_lists_codex_sessions_with_titles_and_child_sessions() {
         crate::source::SessionLocator::File(crate::source::FileLocator { path, reader: crate::source::FileReader::Codex }) if path.starts_with(home())
     ));
     assert_eq!(entry(&entries, "002").display_name, "other · 01a10000");
+    assert_eq!(
+        entry(&entries, "002").fallback_id.as_deref(),
+        Some("01a10000")
+    );
+    assert_eq!(main.fallback_id, None);
     assert_eq!(entry(&entries, "006").display_name, "Archived work");
 
     let guardian = entry(&entries, "003");
     assert_eq!(guardian.display_name, "Guardian review");
+    assert_eq!(guardian.fallback_id, None);
     assert_eq!(guardian.parent_reference, Some(reference("001")));
     assert_eq!(guardian.subagent_type.as_deref(), Some("guardian"));
     let spawned = entry(&entries, "004");
     assert_eq!(spawned.display_name, "Hopper");
+    assert_eq!(spawned.fallback_id, None);
     assert_eq!(spawned.parent_reference, Some(reference("001")));
     assert_eq!(spawned.subagent_type.as_deref(), Some("code_review"));
     let fork = entries

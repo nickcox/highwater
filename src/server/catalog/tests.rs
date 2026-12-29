@@ -1,5 +1,9 @@
 use super::*;
 
+fn untitled_session_name(directory: Option<&str>, id: Option<&str>, stem: Option<&str>) -> String {
+    session_name(None, directory, id, stem).0
+}
+
 #[test]
 fn untitled_names_use_the_last_folder_independent_of_the_host_os() {
     for directory in [
@@ -342,6 +346,12 @@ fn pi_names_can_change_and_clear_beyond_message_budget() {
     fs::write(&path, &bytes).unwrap();
     let cleared = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
     assert_eq!(cleared.display_name, "project · 12345678");
+    assert_eq!(cleared.fallback_id.as_deref(), Some("12345678"));
+    bytes.extend_from_slice(b"{\"type\":\"session_info\",\"name\":\"project \\u00b7 12345678\"}\n");
+    fs::write(&path, &bytes).unwrap();
+    let named = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
+    assert_eq!(named.display_name, cleared.display_name);
+    assert_eq!(named.fallback_id, None);
     bytes.extend_from_slice(b"{\"type\" : \"session_info\", \"name\": \"  Renamed  \"}\n");
     fs::write(&path, bytes).unwrap();
     let listing = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();

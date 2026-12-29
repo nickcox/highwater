@@ -1,5 +1,5 @@
 use super::{
-    catalog::{canonical_source, untitled_session_name, ScanError},
+    catalog::{canonical_source, session_name, ScanError},
     watcher::WatchSignals,
     AppError, SessionFile, SourceArgs,
 };
@@ -29,6 +29,61 @@ use std::{
         Arc, Mutex,
     },
 };
+
+#[test]
+fn fallback_ids_keep_only_the_visible_suffix_even_without_a_prompt() {
+    let file = TranscriptFile {
+        path: PathBuf::from("synthetic.jsonl"),
+        kind: FileKind::Main,
+        stamp: crate::discovery::FileStamp {
+            byte_size: 0,
+            modified_nanos: None,
+        },
+        modified: None,
+        metadata_stamp: None,
+    };
+    for (length, visible) in [(160, ""), (157, ""), (155, "é🍎"), (149, "é🍎345678")] {
+        let project = "界".repeat(length);
+        let entry = claude_code_entry(
+            file.clone(),
+            Listing {
+                session_id: Some("é🍎3456789".into()),
+                working_directory: Some(format!("/{project}")),
+                ..Default::default()
+            },
+        );
+        assert_eq!(
+            entry.display_name,
+            format!("{project} · é🍎345678")
+                .chars()
+                .take(160)
+                .collect::<String>()
+        );
+        assert_eq!(entry.fallback_id.as_deref(), Some(visible));
+    }
+    for id in [
+        "abcdef12a".to_owned(),
+        "abcdef12b".to_owned(),
+        "界".repeat(160),
+    ] {
+        let entry = claude_code_entry(
+            TranscriptFile {
+                kind: FileKind::Subagent,
+                ..file.clone()
+            },
+            Listing {
+                agent_id: Some(id.clone()),
+                ..Default::default()
+            },
+        );
+        let visible = id
+            .chars()
+            .take(160 - "Subagent · ".chars().count())
+            .collect::<String>();
+        assert_eq!(entry.display_name, format!("Subagent · {visible}"));
+        assert_eq!(entry.fallback_id, Some(visible));
+    }
+}
 
 #[cfg(test)]
 #[test]
@@ -286,6 +341,17 @@ pub(super) fn vscode_copilot_reference(session_id: &str) -> String {
     })
 }
 
+// These file sources cap catalogue titles at 160 characters. The fallback ID is
+// always a suffix, so only keep the part still present after truncation.
+fn limited_title((title, fallback_id): (String, Option<String>)) -> (String, Option<String>) {
+    let display_name: String = title.chars().take(160).collect();
+    let visible_id = fallback_id.map(|id| {
+        let start = title.len() - id.len();
+        display_name.get(start..).unwrap_or_default().to_owned()
+    });
+    (display_name, visible_id)
+}
+
 fn vscode_copilot_entry(
     file: vscode_discovery::SessionFile,
     listing: vscode_discovery::Listing,
@@ -299,13 +365,12 @@ fn vscode_copilot_entry(
         .session_id
         .clone()
         .unwrap_or_else(|| file_name.trim_end_matches(".jsonl").to_owned());
-    let display_name = listing.title.clone().unwrap_or_else(|| {
-        untitled_session_name(
-            listing.working_directory.as_deref(),
-            Some(&session_id),
-            None,
-        )
-    });
+    let (display_name, fallback_id) = limited_title(session_name(
+        listing.title.clone(),
+        listing.working_directory.as_deref(),
+        Some(&session_id),
+        None,
+    ));
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
         reader: crate::source::FileReader::VsCodeCopilot,
@@ -313,11 +378,12 @@ fn vscode_copilot_entry(
     SessionFile {
         git_branch: None,
         git_branches: Vec::new(),
+        fallback_id,
         first_prompt: listing.first_prompt,
         id: vscode_copilot_reference(&session_id),
         path: String::new(),
         file_name,
-        display_name: display_name.chars().take(160).collect(),
+        display_name,
         working_directory: listing.working_directory,
         started_at: listing
             .created_at_ms
@@ -385,26 +451,26 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
         || claude_code_fallback_reference(&file),
         |session_id| claude_code_reference(session_id, agent_id),
     );
-    let fallback = || {
-        untitled_session_name(
-            listing.working_directory.as_deref(),
-            session_id,
-            session_id
-                .is_none()
-                .then(|| file_name.trim_end_matches(".jsonl")),
-        )
-    };
-    let display_name = if subagent {
+    let title = if subagent {
         listing
             .subagent
             .as_ref()
             .and_then(|subagent| subagent.description.clone())
             .or_else(|| listing.title.clone())
-            .or_else(|| agent_id.map(|agent_id| format!("Subagent · {agent_id}")))
-            .unwrap_or_else(fallback)
     } else {
-        listing.title.clone().unwrap_or_else(fallback)
+        listing.title.clone()
     };
+    let (display_name, fallback_id) = limited_title(match (title, agent_id) {
+        (None, Some(id)) => (format!("Subagent · {id}"), Some(id.to_owned())),
+        (title, _) => session_name(
+            title,
+            listing.working_directory.as_deref(),
+            session_id,
+            session_id
+                .is_none()
+                .then(|| file_name.trim_end_matches(".jsonl")),
+        ),
+    });
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
         reader: crate::source::FileReader::ClaudeCode(file.kind),
@@ -416,11 +482,12 @@ fn claude_code_entry(file: TranscriptFile, listing: Listing) -> SessionFile {
     SessionFile {
         git_branch: listing.git_branch,
         git_branches: listing.git_branches,
+        fallback_id,
         first_prompt: listing.first_prompt,
         id,
         path: String::new(),
         file_name,
-        display_name: display_name.chars().take(160).collect(),
+        display_name,
         working_directory: listing.working_directory,
         started_at: listing
             .started_at
@@ -505,17 +572,20 @@ fn codex_entry(
             .to_owned()
     });
     let child = listing.child.as_ref();
-    let display_name = title
+    let title = title
         .map(str::to_owned)
         .or_else(|| child.and_then(|child| child.nickname.clone()))
         .or_else(|| {
             child
                 .filter(|child| child.kind.as_deref() == Some("guardian"))
                 .map(|_| "Guardian review".to_owned())
-        })
-        .unwrap_or_else(|| {
-            untitled_session_name(listing.working_directory.as_deref(), Some(&thread_id), None)
         });
+    let (display_name, fallback_id) = limited_title(session_name(
+        title,
+        listing.working_directory.as_deref(),
+        Some(&thread_id),
+        None,
+    ));
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
         reader: crate::source::FileReader::Codex,
@@ -523,11 +593,12 @@ fn codex_entry(
     SessionFile {
         git_branch: listing.git_branch,
         git_branches: Vec::new(),
+        fallback_id,
         first_prompt: listing.first_prompt,
         id: codex_reference(&thread_id),
         path: String::new(),
         file_name,
-        display_name: display_name.chars().take(160).collect(),
+        display_name,
         working_directory: listing.working_directory,
         started_at: listing
             .started_at
@@ -612,9 +683,12 @@ fn copilot_entry(
             .map(|name| name.to_string_lossy().into_owned())
             .unwrap_or_default()
     });
-    let display_name = workspace.name.clone().unwrap_or_else(|| {
-        untitled_session_name(workspace.cwd.as_deref(), Some(&session_id), None)
-    });
+    let (display_name, fallback_id) = limited_title(session_name(
+        workspace.name.clone(),
+        workspace.cwd.as_deref(),
+        Some(&session_id),
+        None,
+    ));
     let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
         path: file.path,
         reader: crate::source::FileReader::Copilot,
@@ -623,10 +697,11 @@ fn copilot_entry(
         git_branch: listing.git_branch,
         git_branches: listing.git_branches,
         first_prompt: listing.first_prompt,
+        fallback_id,
         id: copilot_reference(&session_id),
         path: String::new(),
         file_name,
-        display_name: display_name.chars().take(160).collect(),
+        display_name,
         working_directory: workspace.cwd,
         started_at: workspace
             .created_at
@@ -935,6 +1010,7 @@ impl MixedScanner {
                 let entries = sessions
                     .into_iter()
                     .map(|session| {
+                        let id = opencode_reference(&session.id);
                         let locator = SessionLocator::OpenCode {
                             database: source.path.clone(),
                             native_id: session.id.clone(),
@@ -943,7 +1019,10 @@ impl MixedScanner {
                             git_branch: None,
                             git_branches: Vec::new(),
                             first_prompt: session.first_prompt,
-                            id: opencode_reference(&session.id),
+                            fallback_id: (session.title_is_fallback
+                                || session.title.trim().is_empty())
+                            .then(|| id.clone()),
+                            id,
                             path: String::new(),
                             file_name: String::new(),
                             display_name: session.title.chars().take(160).collect(),

@@ -90,6 +90,7 @@ pub(crate) struct SessionMetadata {
     pub parent_id: Option<String>,
     pub directory: String,
     pub title: String,
+    pub title_is_fallback: bool,
     pub version: String,
     pub created_at_ms: i64,
     pub updated_at_ms: i64,
@@ -370,14 +371,14 @@ const METADATA_COLUMNS: &str =
 
 fn metadata(row: &rusqlite::Row<'_>) -> Result<SessionMetadata, StorageError> {
     let revert = row.get::<_, Option<String>>(8)?;
+    let title = row.get::<_, Option<String>>(3)?;
     let result = SessionMetadata {
         first_prompt: None,
         id: row.get(0)?,
         parent_id: row.get(1)?,
         directory: row.get(2)?,
-        title: row
-            .get::<_, Option<String>>(3)?
-            .unwrap_or_else(|| "Untitled session".into()),
+        title_is_fallback: title.is_none(),
+        title: title.unwrap_or_else(|| "Untitled session".into()),
         version: row.get(4)?,
         created_at_ms: row.get(5)?,
         updated_at_ms: row.get(6)?,

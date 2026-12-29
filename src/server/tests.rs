@@ -95,6 +95,7 @@ fn fixture_session_with_locator(
         path,
         file_name,
         display_name: "fixture".into(),
+        fallback_id: None,
         working_directory: None,
         started_at: None,
         last_activity_at: None,

@@ -242,6 +242,11 @@ fn prompt_only_and_child_only_matches() {
         .unwrap();
     child.parent_reference = Some(id.clone());
     child.working_directory = None;
+    child.fallback_id = Some("12345678".into());
+    assert!(serde_json::to_value(&child)
+        .unwrap()
+        .get("fallbackId")
+        .is_none());
     let mut c = Client::new(sessions);
     let index = Index::default();
     c.state.prompt_index = Some(index.clone());
@@ -275,6 +280,7 @@ fn prompt_only_and_child_only_matches() {
     let expanded = c.query(req.clone());
     let child = &expanded["sessions"]["items"][0];
     assert_eq!(child["metadata"]["firstPrompt"], "needle");
+    assert_eq!(child["metadata"]["fallbackId"], "12345678");
     assert_eq!(child["promptSnippet"], "\u{e000}needle\u{e001}");
     assert_eq!(child["direct"], row["combined"]);
     for key in ["figures", "chart", "groups", "undated"] {

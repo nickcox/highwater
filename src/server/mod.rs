@@ -259,6 +259,9 @@ pub(crate) struct SessionFile {
     path: String,
     file_name: String,
     pub(crate) display_name: String,
+    /// Only for Home fallback titles. Empty if no identifier survives the title limit.
+    #[serde(skip)]
+    pub(crate) fallback_id: Option<String>,
     pub(crate) working_directory: Option<String>,
     pub(crate) started_at: Option<DateTime<Utc>>,
     /// Some sources provide activity time during discovery; others need the figures worker.
