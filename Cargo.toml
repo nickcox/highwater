@@ -1,6 +1,6 @@
 [package]
 name = "highwater"
-version = "1.2.1"
+version = "1.2.2"
 edition = "2021"
 rust-version = "1.97"
 description = "A local viewer for how coding-agent sessions use their context window, call by call"
