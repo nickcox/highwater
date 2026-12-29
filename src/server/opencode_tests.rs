@@ -846,6 +846,24 @@ fn malformed_prompt_does_not_block_good_prompts_or_leave_work_pending() {
 }
 
 #[test]
+fn blank_opencode_titles_keep_catalogue_text_but_use_a_home_fallback() {
+    let fixture = DatabaseFixture::new();
+    for title in ["", " \t ", "Untitled session"] {
+        fixture
+            .writer
+            .execute("UPDATE session SET title=?1", [title])
+            .unwrap();
+        let entries = scan(&scanner(&fixture.sources()));
+        let entry = &entries[0];
+        assert_eq!(entry.display_name, title);
+        assert_eq!(
+            entry.fallback_id.as_ref(),
+            title.trim().is_empty().then_some(&entry.id)
+        );
+    }
+}
+
+#[test]
 fn synchronous_catalogue_includes_opencode_prompts() {
     let fixture = DatabaseFixture::new();
     let entries = scan(&scanner(&fixture.sources()).with_opencode_prompts());

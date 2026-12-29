@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Home** uses the first prompt as the link for unnamed sessions when available and shows the session identifier beside the agent.
 - When you clear a Pi session name, Highwater now uses the same title as for an unnamed session in listings, search and reports.
 
 ## 1.2.1 – 2026-12-27

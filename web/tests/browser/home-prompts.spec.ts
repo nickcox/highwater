@@ -13,6 +13,7 @@ async function setup(page: Page, generated = false) {
     child: 'Count the pears',
     same: '# Same as   the\ntitle',
     heading: '## Count apples',
+    nested: '## # Apples',
     'filler-0': '   ',
   };
   let revision = 1;
@@ -21,13 +22,14 @@ async function setup(page: Page, generated = false) {
     const q: StatisticsRequest = route.request().postDataJSON();
     const r = report(q, `r${revision}`);
     r.catalogRevision = String(revision);
-    const filler = Array.from({ length: 29 }, (_, i) => row(`filler-${i}`, `Filler ${i}`));
+    const filler = Array.from({ length: 28 }, (_, i) => row(`filler-${i}`, `Filler ${i}`));
     const items: ReturnType<typeof row>[] = q.list?.parent
       ? [{ ...row('child', 'Child session'), parent: 'parent' }]
       : [
           { ...row('parent', 'Parent session'), children: 1 },
           row('same', 'Same as the title'),
           row('heading', '## Count apples'),
+          row('nested', '# Apples'),
           row('none', 'No prompt here'),
           ...filler,
         ];
@@ -42,6 +44,11 @@ async function setup(page: Page, generated = false) {
           metadata.gitBranches = ['topic', 'main'];
         }
         if (id === 'child') metadata.agent = 'codex';
+        if (id === 'filler-1') {
+          metadata.title = 'Atlas';
+          metadata.fallbackId = '';
+          metadata.firstPrompt = 'Count the plums';
+        }
       }
     }
     if (q.list?.text) {
@@ -86,7 +93,14 @@ for (const width of [1280, 360])
     await expect(parent).toHaveAttribute('title', long);
     await expect(line(page, 'parent')).toHaveCount(0);
     await expect(parent).toContainText('Atlas · main · Pi · test0001 · A');
-    await expect(parent.getByLabel(`Branch history for ${title}`)).toBeAttached();
+    await expect(button).toHaveAccessibleDescription(/test0001/);
+    await expect(
+      entry(page, 'filler-1').getByRole('button', { name: 'Count the plums', exact: true }),
+    ).toHaveAccessibleDescription('Atlas · Pi · A');
+    await expect(parent.getByLabel(`Branch history for ${title}`)).toHaveAccessibleDescription(
+      /test0001/,
+    );
+    await expect(parent.locator('.expand')).toHaveAccessibleDescription(/test0001/);
     expect(
       await button.evaluate((e) => e.clientHeight / parseFloat(getComputedStyle(e).fontSize)),
     ).toBeLessThan(3.5);
@@ -105,7 +119,30 @@ for (const width of [1280, 360])
     }
   });
 
-test('catalogue-only Home distinguishes a null OpenCode title from a literal name', async ({
+test('a late first prompt promotes the title and keeps the search description', async ({
+  page,
+}) => {
+  const api = await setup(page, true);
+  await stopClock(page);
+  delete api.prompts.parent;
+  api.setExcerpt('A matching session');
+  await page.goto('/#/home');
+  await page.getByRole('searchbox').fill('session');
+  await advanceTime(page, 500);
+  const button = entry(page, 'parent').locator('button.title');
+  await expect(button).toHaveAccessibleName('Atlas · test0001');
+  await expect(button).toHaveAccessibleDescription('A matching session');
+  await button.focus();
+  api.prompts.parent = 'Count apples';
+  api.publish();
+  await advanceTime(page, 5000);
+  await expect(button).toHaveAccessibleName('Count apples');
+  await expect(button).toHaveAccessibleDescription(/test0001.*A matching session/);
+  await expect(button).toBeFocused();
+  await expect(line(page, 'parent')).toHaveCount(0);
+});
+
+test('catalogue-only Home distinguishes missing OpenCode titles from a literal name', async ({
   page,
 }) => {
   await mockApi(page);
@@ -119,7 +156,15 @@ test('catalogue-only Home distinguishes a null OpenCode title from a literal nam
         firstPrompt: 'Count apples',
         fallbackId: 'oc-123',
       });
-      response.sessions.total = response.sessions.matches = 2;
+      response.sessions.total = response.sessions.matches = 4;
+      response.sessions.items.push(
+        { ...item, id: 'blank', metadata: { ...item.metadata, title: '', fallbackId: 'oc-456' } },
+        {
+          ...item,
+          id: 'waiting',
+          metadata: { ...item.metadata, title: '   ', firstPrompt: null, fallbackId: 'oc-789' },
+        },
+      );
       response.sessions.items.push({
         ...item,
         id: 'named',
@@ -131,6 +176,11 @@ test('catalogue-only Home distinguishes a null OpenCode title from a literal nam
   await page.goto('/#/home');
   await expect(entry(page, 'browser-smoke').locator('button.title')).toHaveText('Count apples');
   await expect(entry(page, 'browser-smoke')).toContainText('Atlas · OpenCode · oc-123');
+  await expect(entry(page, 'blank').locator('button.title')).toHaveAccessibleName('Count apples');
+  await expect(entry(page, 'blank').locator('button.title')).toHaveAccessibleDescription(/oc-456/);
+  await expect(entry(page, 'waiting').locator('button.title')).toHaveAccessibleName(
+    'Untitled session',
+  );
   await expect(entry(page, 'named').locator('button.title')).toHaveText('Untitled session');
   await expect(line(page, 'named')).toHaveText('Count apples');
 });
@@ -145,7 +195,8 @@ test('rows and child rows show a first prompt that says more than the title', as
   await page.getByRole('button', { name: 'Show 1 child of Parent session' }).click();
   await expect(line(page, 'child')).toHaveText('Count the pears');
   await expect(entry(page, 'heading').locator('button.title')).toHaveText('## Count apples');
-  for (const id of ['same', 'heading', 'none', 'filler-0']) {
+  await expect(entry(page, 'nested').locator('button.title')).toHaveText('# Apples');
+  for (const id of ['same', 'heading', 'nested', 'none', 'filler-0']) {
     await expect(line(page, id)).toHaveCount(0);
     await expect(entry(page, id)).not.toHaveAttribute('title');
   }

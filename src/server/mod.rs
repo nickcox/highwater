@@ -259,7 +259,7 @@ pub(crate) struct SessionFile {
     path: String,
     file_name: String,
     pub(crate) display_name: String,
-    /// Only for generated titles. Empty if the title contains just the project.
+    /// Only for Home fallback titles. Empty if no identifier survives the title limit.
     #[serde(skip)]
     pub(crate) fallback_id: Option<String>,
     pub(crate) working_directory: Option<String>,

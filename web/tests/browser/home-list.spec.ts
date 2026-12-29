@@ -94,6 +94,53 @@ async function setup(page: Page) {
   };
 }
 for (const width of [1280, 390]) {
+  test(`grouped promoted titles keep their arrows and identify missing parents at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    const { change } = await setup(page);
+    const prompt = 'Check the orchard report for missing apple and pear harvests. '
+      .repeat(4)
+      .trim();
+    change(({ sessions }) => {
+      for (const { id, metadata } of sessions.items) {
+        if (id === 'root' || id === 'child' || id === 'fork') {
+          Object.assign(metadata, {
+            agent: 'claude-code',
+            isChild: id !== 'root',
+            title: id === 'root' ? 'Atlas · test0001' : `Subagent · ${id}`,
+            fallbackId: id === 'root' ? 'test0001' : id,
+            firstPrompt: id === 'fork' ? 'Count pears' : prompt,
+            gitBranch: null,
+            gitBranches: [],
+          });
+        }
+      }
+    });
+    await page.getByRole('searchbox').fill('many');
+    const root = page.locator('tr[data-session="root"]');
+    const child = page.locator('tr[data-session="child"]');
+    const orphan = page.locator('tr[data-session="fork"]');
+    await root.getByRole('button', { name: `Show 51 children of ${prompt}` }).click();
+    for (const row of [root, child]) {
+      const button = row.getByRole('button', { name: prompt, exact: true });
+      await expect(button).toBeVisible();
+      const arrow = (await row.locator('.expand').boundingBox())!;
+      const title = (await button.boundingBox())!;
+      expect(title.x).toBeGreaterThanOrEqual(arrow.x + arrow.width);
+      expect(Math.abs(title.y - arrow.y)).toBeLessThan(1);
+      const lineHeight = await button.evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+      expect(title.height).toBeCloseTo(2 * lineHeight, 0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      width,
+    );
+    await expect(orphan.locator('.title')).toHaveText('Count pears');
+    await expect(orphan).toContainText('Parent unavailable');
+    await expect(child).not.toContainText('Parent unavailable');
+    await child.locator('.expand').click();
+    await expect(page.getByText('Nested session')).toBeVisible();
+  });
   test(`clearing a shared filter and search removes actionable results immediately at ${width}px`, async ({
     page,
   }) => {
