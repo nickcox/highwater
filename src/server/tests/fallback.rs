@@ -124,7 +124,8 @@ async fn subscribers_share_scans_and_reconnect_after_expiry() {
     );
     assert_eq!(h.live_state.borrow().revision, 1);
     let mut text = fs::read_to_string(&path).unwrap();
-    text.push_str("\n{\"type\":\"session_info\",\"name\":\"updated\"}\n");
+    text.push_str("\n{\"type\":\"session_info\",\"name\":\"original\"}\n");
+    text.push_str("{\"type\":\"session_info\",\"name\":\"updated\"}\n");
     fs::write(&path, &text).unwrap();
     advance(INTERVAL).await;
     until(|| h.live_state.borrow().revision == 2).await;
@@ -132,6 +133,10 @@ async fn subscribers_share_scans_and_reconnect_after_expiry() {
         assert!(next_sse_event(stream).await.contains("\"revision\":\"2\""));
     }
     assert_eq!(started(&h), 3);
+    assert_eq!(
+        h.catalog.snapshot().unwrap().sessions[0].display_name,
+        "updated"
+    );
     let mut req = request(&id);
     req.headers_mut()
         .insert(header::IF_NONE_MATCH, analysis_tag.clone());
@@ -139,10 +144,13 @@ async fn subscribers_share_scans_and_reconnect_after_expiry() {
     assert_eq!(analysis.status(), StatusCode::OK);
     assert_ne!(analysis.headers()[header::ETAG], analysis_tag);
     drop(first);
-    rewrite_with_changed_mtime(&path, text.replace("updated", "renamed").as_bytes());
+    rewrite_with_changed_mtime(&path, text.replace("updated", "       ").as_bytes());
     advance(INTERVAL).await;
     until(|| h.live_state.borrow().revision == 3).await;
     assert_eq!(scanner.pi_listing_reads(), 3);
+    let cleared = &h.catalog.snapshot().unwrap().sessions[0];
+    assert_eq!(cleared.display_name, "project");
+    assert_eq!(cleared.id, id);
     let renamed = dir.path().join("second.jsonl");
     fs::rename(path, &renamed).unwrap();
     advance(INTERVAL).await;

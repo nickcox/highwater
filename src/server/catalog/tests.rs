@@ -314,15 +314,38 @@ fn pi_catalogue_waits_for_assistant_and_caches_unlisted_sessions() {
 }
 
 #[test]
-fn pi_names_are_latest_nonempty_even_beyond_message_budget() {
+fn pi_session_names_clear_or_ignore_invalid_records() {
+    let temp = TempRoot::new();
+    let path = temp.0.join("session.jsonl");
+    let named = "{\"type\":\"session\",\"cwd\":\"/tmp/project\"}\n{\"type\":\"session_info\",\"name\":\"Original\"}\n";
+    for (record, expected) in [
+        (r#"{"type":"session_info"}"#, "project"),
+        (r#"{"type":"session_info","name":null}"#, "project"),
+        (r#"{"type":"session_info","name":""}"#, "project"),
+        (r#"{"type":"session_info","name":"  "}"#, "project"),
+        (r#"{"type":"session_info","name":42}"#, "Original"),
+        (r#"{"type":"session_info","name":"broken""#, "Original"),
+    ] {
+        fs::write(&path, format!("{named}{record}\n")).unwrap();
+        let listing = session_listing_metadata(&path, "session.jsonl").unwrap();
+        assert_eq!(listing.display_name, expected, "{record}");
+    }
+}
+
+#[test]
+fn pi_names_can_change_and_clear_beyond_message_budget() {
     let temp = TempRoot::new();
     let path = temp.0.join("session_12345678.jsonl");
     let mut bytes = b"{\"type\":\"session\",\"id\":\"named\",\"cwd\":\"/tmp/project\"}\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\"}}\n{\"type\":\"session_info\",\"name\":\"First name\"}\n".to_vec();
     bytes.extend_from_slice(&vec![b' '; 1024 * 1024]);
     bytes.extend_from_slice(b"\n{\"type\" : \"session_info\", \"name\": \"  Latest name  \"}\n{\"type\":\"session_info\",\"name\":\"   \"}\n{\"type\":\"title\",\"title\":\"Ignored\"}\n");
+    fs::write(&path, &bytes).unwrap();
+    let cleared = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
+    assert_eq!(cleared.display_name, "project · 12345678");
+    bytes.extend_from_slice(b"{\"type\" : \"session_info\", \"name\": \"  Renamed  \"}\n");
     fs::write(&path, bytes).unwrap();
     let listing = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
-    assert_eq!(listing.display_name, "Latest name");
+    assert_eq!(listing.display_name, "Renamed");
     assert_eq!(listing.first_prompt.as_deref(), Some("Hello"));
     assert!(listing.has_responses);
     fs::write(&path, format!("{{\"type\":\"session\",\"id\":\"late\"}}\n{}\n{{\"type\":\"message\",\"message\":{{\"role\":\"assistant\"}}}}\n{{\"type\":\"session_info\",\"name\":\"Late name\"}}\n", " ".repeat(1024 * 1024))).unwrap();

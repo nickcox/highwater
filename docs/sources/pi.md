@@ -13,7 +13,7 @@ Pi writes one JSON Lines file per session under `~/.pi/agent/sessions`. Without 
 
 `--pi-root` (repeatable) replaces these folders. A file found through two folders, such as a folder and a folder inside it, is listed once. Other sources still use their defaults. To read only the locations you specify, add `--no-default-sources`.
 
-The catalogue reads the first line of each file, the `session` header, for the session ID, working directory (`cwd`) and start time. The public reference is `pi-` followed by 12 hexadecimal characters of a BLAKE3 hash of the session ID. A file without a valid header is still listed, under a reference derived from its first line. The title is the working directory's folder name and the suffix of the file name.
+The catalogue reads the `session` header for the session ID, working directory (`cwd`) and start time. The public reference is `pi-` followed by 12 hexadecimal characters of a BLAKE3 hash of the session ID. A file without a valid header is still listed, under a reference derived from its first line.
 
 Pi records no Git branch in its session files, so the session table leaves the branch blank. Highwater does not read the folder's current checkout.
 
@@ -78,6 +78,10 @@ A session's analysis is identified by the file's size and modification time when
 
 The catalogue prefers the first ordinary user message and skips extension messages, commands and branch summaries. With no typed or inherited prompt, it shows the first line of the first bb message. It shows a leading skill block as `/skill:<name>` followed by the user’s text. For a fork, it shows up to 100 characters of the first inherited prompt, then ` → ` and the fork’s own first prompt. If the fork’s own prompt is missing or falls beyond the first 1 MiB, it shows the shortened inherited prompt alone. Prompt and assistant-message detection both use that 1 MiB limit. Sessions without an assistant message in that range are unavailable in the catalogue or by direct reference.
 
-The header is the first `session` record in the first five lines, allowing a preceding non-header record. The latest non-empty `session_info.name` supplies the display name, falling back to the project and short ID. Names set by `/name`, `--name` or `pi.setSessionName()` are supported; undocumented `title` records are not used as names. The listing scans the whole file for names, but after the bounded message search it parses only lines whose text contains `"session_info"`. Listings are cached by file size and modification time, so unchanged files are not read again.
+The header is the first `session` record in the first five lines, allowing a preceding non-header record. The catalogue applies `session_info` records in file order across all branches. It trims `name` and keeps the first 160 characters. A missing, null, empty or whitespace-only name clears the previous name. Malformed records and other non-string values leave the name unchanged.
+
+For unnamed sessions, including those whose names were cleared, the catalogue uses the working directory’s folder name. If the file name without its extension has a non-empty suffix after the last `_`, it appends ` · ` and the first eight characters of that suffix. Without a folder name, it uses the first 48 characters of the file name without its extension.
+
+Names set by `/name`, `--name` or `pi.setSessionName()` are supported; undocumented `title` records are not used as names. The listing scans the whole file for names, but after the bounded message search it parses only lines whose text contains `"session_info"`. Listings are cached by file size and modification time, so unchanged files are not read again.
 
 Highwater reads each file in full in the background. On Home, **Model**, **Calls**, **Peak input** and **Cost (USD)** cover calls on the active branch that match the selected dates and filters. They exclude abandoned branches.

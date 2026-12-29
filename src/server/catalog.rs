@@ -539,16 +539,14 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
                 forked_at = crate::pi::prompt::forked_at(&value);
                 header = Some(value);
             }
-            Some("session_info") => {
-                if let Some(text) = value
-                    .get("name")
-                    .and_then(Value::as_str)
-                    .map(str::trim)
-                    .filter(|text| !text.is_empty())
-                {
-                    name = Some(text.chars().take(160).collect::<String>());
+            Some("session_info") => match &value["name"] {
+                Value::Null => name = None,
+                Value::String(text) => {
+                    let text = text.trim();
+                    name = (!text.is_empty()).then(|| text.chars().take(160).collect::<String>());
                 }
-            }
+                _ => {}
+            },
             Some("message") if needs_messages => {
                 has_responses |= value["message"]["role"] == "assistant";
                 if !prompts.has_own_or_task() {

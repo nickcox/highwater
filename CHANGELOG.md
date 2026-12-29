@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- When you clear a Pi session name, Highwater now uses the same title as for an unnamed session in listings, search and reports.
+
 ## 1.2.1 – 2026-12-27
 
 - **Home** shows progress while reading sessions, then lists sessions even when figures are unavailable. Refreshes keep your place in the list and charts. Continuous writes can still delay updates.
