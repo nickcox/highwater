@@ -80,6 +80,10 @@ Current exceptions:
 
 After updates, rebuild the embed and regenerate the release notices as described under Releases. With both npm projects installed, run `python3 integrations/bb/scripts/generate-bb-notices.py` and then `scripts/check.sh --full`. The full check verifies the bb notices after installing the plugin dependencies. Include the rebuilt `web/dist/` and embed in the change.
 
+## Highwater logo
+
+`docs/images/logo.svg` is the E6 reference. Keep `web/public/favicon.svg` and `integrations/bb/assets/logo.svg` byte-for-byte identical to it and match the inline artwork in `web/src/App.svelte`. The bb mask (`integrations/bb/assets/icon.svg`) uses a solid wavy H on transparent ground because the dash gaps blur at small sizes. Run `bash scripts/build-web.sh` before rebuilding the Rust binary.
+
 ## Colour schemes
 
 `web/src/lib/theme/palettes.ts` is the single source for named palette metadata, interface tokens, item-type colours and the ten individual-item colours. Add a complete entry to `palettes` to add a scheme; its ID must match its registry key. Set `colorScheme` to the native browser appearance it should use. System always resolves to the registered Dark or Light palette. The top-right picker labels this preference Auto. It shows a three-way Light / Dark / Auto toggle for the two built-in palettes and automatically uses a dropdown when more palettes are registered.

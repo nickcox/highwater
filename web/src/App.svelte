@@ -426,17 +426,40 @@
     <div class="title-summary">
       <h1 aria-label="Highwater">
         <a href={homeHash(returnVisit(false).view)} onclick={goHome} aria-label="Highwater Home">
-          <svg class="logo" viewBox="6 19 52 36" width="30" height="21" aria-hidden="true">
-            <path d="M8 54 C20 52 30 40 56 30 L56 54 Z" fill="var(--item-type-toolResult)" />
-            <path d="M8 54 C22 53 32 46 56 40 L56 54 Z" fill="var(--item-type-assistantMessage)" />
-            <path d="M8 54 C24 54 36 50 56 48 L56 54 Z" fill="var(--item-type-userMessage)" />
-            <path
-              d="M8 22 H56"
-              stroke="var(--accent)"
-              stroke-opacity="0.75"
-              stroke-width="2.25"
-              stroke-dasharray="3.5 3.5"
+          <svg class="logo" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
+            <rect width="64" height="64" rx="14" fill="#11171c" />
+            <defs>
+              <path
+                id="e6-shape"
+                d="M13 12H22V52H13ZM42 12H51V52H42ZM13 32C25 42 39 20 51 27V36C39 29 25 51 13 41Z"
+              />
+              <clipPath id="e6-lower">
+                <path d="M13 36.5C25 46.5 39 24.5 51 31.5L54 57H10Z" />
+              </clipPath>
+              <path
+                id="e6-wave"
+                d="M13 36.5C25 46.5 39 24.5 51 31.5"
+                fill="none"
+                pathLength="100"
+              />
+            </defs>
+            <use href="#e6-shape" fill="#a0e6d2" />
+            <use href="#e6-shape" fill="#70b1d5" clip-path="url(#e6-lower)" />
+            <use
+              href="#e6-wave"
+              stroke="#11171c"
+              stroke-width="5"
               stroke-linecap="round"
+              stroke-dasharray="82 18"
+              stroke-dashoffset="-9"
+            />
+            <use
+              href="#e6-wave"
+              stroke="#f1c66e"
+              stroke-width="2.8"
+              stroke-linecap="round"
+              stroke-dasharray="12 11"
+              stroke-dashoffset="-9.5"
             />
           </svg>
           Highwater
