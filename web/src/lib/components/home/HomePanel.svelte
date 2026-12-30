@@ -146,7 +146,7 @@
     overflow: hidden;
   }
   section {
-    margin-top: 16px;
+    margin-top: 4px;
     display: grid;
     align-content: start;
     overflow-anchor: none;

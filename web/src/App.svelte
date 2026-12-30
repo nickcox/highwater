@@ -48,6 +48,7 @@
   );
   let origin = $state.raw<Visit | undefined>(visits.read());
   let copySequence = 0;
+  let copiedTimer = $state<number>();
   const initialLink = parseViewLink(
     typeof window === 'undefined' ? '' : window.location.hash,
     storedPresentation.river.display,
@@ -153,7 +154,7 @@
     return () => {
       urlMounted = false;
       home?.dispose();
-      copySequence++;
+      clearCopy();
       cancelRangeUrl();
       window.removeEventListener('click', followSession);
       window.removeEventListener('hashchange', afterNavigation);
@@ -188,6 +189,8 @@
   }
   function clearCopy() {
     copySequence++;
+    window.clearTimeout(copiedTimer);
+    copiedTimer = undefined;
     copyLinkNotice = '';
     fallbackViewUrl = '';
   }
@@ -383,12 +386,17 @@
     try {
       await navigator.clipboard.writeText(url.href);
       if (sequence !== copySequence) return;
-      copyLinkNotice = atHome
-        ? 'View link copied.'
-        : 'View link copied. Recipients need access to this session.';
+      if (atHome) {
+        copyLinkNotice = '';
+        window.clearTimeout(copiedTimer);
+        copiedTimer = window.setTimeout(() => (copiedTimer = undefined), 2000);
+      } else {
+        copyLinkNotice = 'View link copied. Recipients need access to this session.';
+      }
       fallbackViewUrl = '';
     } catch {
       if (sequence !== copySequence) return;
+      clearCopy();
       copyLinkNotice = 'Clipboard access is unavailable. Copy the view link below.';
       fallbackViewUrl = url.href;
       await tick();
@@ -422,7 +430,7 @@
 </script>
 
 <main bind:this={appRoot}>
-  <header class="titlebar">
+  <header class={['titlebar', { home: atHome }]}>
     <div class="title-summary">
       <h1 aria-label="Highwater">
         <a href={homeHash(returnVisit(false).view)} onclick={goHome} aria-label="Highwater Home">
@@ -475,7 +483,30 @@
               </a>
             {/if}
             / <span aria-current="page">Session</span>
-          {:else if home}<button onclick={copyViewLink}>Copy view link</button>{/if}
+          {:else if home}
+            <button type="button" class="copy-view" onclick={copyViewLink}>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                {#if copiedTimer}
+                  <path d="m4 12 5 5L20 6" />
+                {:else}
+                  <path d="M9 15l6-6M10 7l3-3a5 5 0 0 1 7 7l-3 3M14 17l-3 3a5 5 0 0 1-7-7l3-3" />
+                {/if}
+              </svg>
+              <span class={{ hidden: copiedTimer !== undefined }}>Copy view link</span>
+              {#if copiedTimer}<span>Copied</span>{/if}
+            </button>
+            <span class="sr-only" role="status">{copiedTimer ? 'View link copied.' : ''}</span>
+          {/if}
         </nav>
         <div class="status-row">
           <p class="live-status">
@@ -606,6 +637,28 @@
     max-width: 100%;
     font-size: var(--text-sm);
   }
+  .copy-view {
+    display: grid;
+    grid-template-columns: auto auto;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 6px;
+    border: 0;
+    background: transparent;
+    color: var(--secondary);
+    font: inherit;
+    text-align: left;
+  }
+  .copy-view:hover {
+    background: transparent;
+    color: var(--accent);
+  }
+  .copy-view span {
+    grid-area: 1 / 2;
+  }
+  .copy-view .hidden {
+    visibility: hidden;
+  }
   .titlebar {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -616,6 +669,14 @@
     align-items: center;
     gap: 10px 24px;
     min-width: 0;
+  }
+  .titlebar.home {
+    grid-template-areas:
+      'title theme'
+      'status status';
+  }
+  .home nav a {
+    color: var(--accent);
   }
   .title-summary {
     display: contents;
@@ -731,6 +792,12 @@
         'title'
         'theme'
         'session'
+        'status';
+    }
+    .titlebar.home {
+      grid-template-areas:
+        'title'
+        'theme'
         'status';
     }
     .theme-controls {

@@ -517,7 +517,7 @@ test('figure cards keep their height while figures load at 390', async ({ page }
   expect(await heights()).toEqual(first);
 });
 
-for (const width of [1920, 390, 320])
+for (const width of [1920, 390, 360, 320])
   test(`the custom date form is one group below the date buttons at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     await mockApi(page);
@@ -529,7 +529,15 @@ for (const width of [1920, 390, 320])
     await home.getByRole('button', { name: 'Custom' }).click();
     const box = async (target: Locator) => (await target.boundingBox())!;
     const button = (name: string) => box(home.getByRole('button', { name }));
-    const ranges = await box(home.getByRole('group', { name: 'Date range' }));
+    const group = home.getByRole('group', { name: 'Date range' });
+    const ranges = await box(group);
+    expect(ranges.x + ranges.width).toBeLessThanOrEqual(width);
+    const segments = await group.getByRole('button').all();
+    const first = await box(segments[0]);
+    for (const segment of segments) {
+      expect((await box(segment)).y).toBe(first.y);
+      expect(await segment.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    }
     const from = await box(home.getByLabel('From'));
     const to = await box(home.getByLabel('To', { exact: true }));
     const apply = await button('Apply dates');

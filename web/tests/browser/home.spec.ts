@@ -59,6 +59,33 @@ async function setup(page: Page) {
     },
   };
 }
+
+test('Home confirms keyboard copies in place and resets after the latest success', async ({
+  page,
+}) => {
+  await setup(page);
+  await stopClock(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async () => {} } });
+  });
+  await page.goto('/' + filtered);
+  await expect(page.getByText('101 matching sessions')).toBeVisible();
+  const button = page.getByRole('navigation').getByRole('button');
+  const status = page.getByTestId('live-status');
+  const before = await status.boundingBox();
+  await button.press('Enter');
+  await expect(button).toHaveAccessibleName('Copied');
+  await expect(button).toBeFocused();
+  await expect(page.getByRole('navigation').getByRole('status')).toHaveText('View link copied.');
+  expect(await status.boundingBox()).toEqual(before);
+  await advanceTime(page, 1500);
+  await button.press('Space');
+  await advanceTime(page, 1000);
+  await expect(button).toHaveAccessibleName('Copied');
+  await advanceTime(page, 1000);
+  await expect(button).toHaveAccessibleName('Copy view link');
+});
+
 for (const width of [1280, 360])
   test(`Home holds list height during a refresh at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 700 });
@@ -146,6 +173,10 @@ for (const width of [1280, 360])
     await page.getByRole('button', { name: 'Copy view link' }).click();
     const input = page.getByRole('textbox', { name: 'View link' });
     await expect(input).toBeFocused();
+    await expect(page.getByRole('button', { name: 'Copy view link' })).toBeVisible();
+    await expect(page.getByRole('status', { name: 'View link status' })).toContainText(
+      'Clipboard access is unavailable',
+    );
     expect(await input.inputValue()).toContain(
       'period=30d&granularity=daily&metric=costPerPrompt&groupBy=model',
     );

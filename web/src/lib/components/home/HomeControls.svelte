@@ -174,6 +174,24 @@
     justify-content: flex-end;
     gap: 6px;
   }
+  .toggle-group {
+    gap: 2px;
+    padding: 2px;
+    border: 1px solid var(--control-border);
+    border-radius: var(--control-radius);
+    background: var(--surface);
+  }
+  .toggle-group button {
+    border-radius: var(--radius-small);
+  }
+  .toggle-group button[aria-pressed='false'] {
+    border-color: transparent;
+    color: var(--secondary);
+  }
+  .toggle-group button[aria-pressed='false']:hover {
+    background: var(--surface-raised);
+    color: var(--text);
+  }
   .dates strong {
     color: var(--text);
     font-size: var(--text-lg);
@@ -245,7 +263,7 @@
       width: 100%;
     }
     .toggle-group button {
-      flex: 1;
+      flex: 1 auto;
       padding-inline: 2px;
       font-size: var(--text-xs);
     }
