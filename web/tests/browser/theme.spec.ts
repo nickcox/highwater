@@ -267,18 +267,22 @@ for (const width of process.env.HIGHWATER_BASELINE_SCREENSHOTS
       });
     }
     if (width === 390) {
-      await page.setViewportSize({ width: 360, height: 900 });
-      const stacked = (await page.locator('.theme-controls').boundingBox())!;
+      await page.setViewportSize({ width: 320, height: 900 });
+      const theme = (await page.locator('.theme-controls').boundingBox())!;
       const title = (await page
         .getByRole('heading', { name: 'Highwater', exact: true })
         .boundingBox())!;
-      expect(stacked.y).toBeGreaterThanOrEqual(bottom(title));
-      expect(stacked.x).toBeCloseTo(title.x, 0);
-      expect(bottom(stacked)).toBeLessThanOrEqual(
+      const nav = (await page.getByRole('navigation', { name: 'View' }).boundingBox())!;
+      const status = (await page.locator('.status-row').boundingBox())!;
+      expect(middle(theme)).toBeCloseTo(middle(title), 0);
+      expect(middle(nav)).toBeCloseTo(middle(title), 0);
+      expect(right(nav)).toBeLessThanOrEqual(theme.x);
+      expect(status.y).toBeGreaterThanOrEqual(bottom(theme));
+      expect(bottom(status)).toBeLessThanOrEqual(
         (await page.locator('.session-label').boundingBox())!.y,
       );
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
-        360,
+        320,
       );
     }
   });

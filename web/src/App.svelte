@@ -436,9 +436,13 @@
   <header class={['titlebar', { home: atHome }]}>
     <div class="title-summary">
       <h1 aria-label="Highwater">
-        <a href={homeHash(returnVisit(false).view)} onclick={goHome} aria-label="Highwater Home">
-          <svg class="logo" viewBox="0 0 64 64" width="30" height="30" aria-hidden="true">
-            <rect width="64" height="64" rx="14" fill="#11171c" />
+        <a
+          href={homeHash(returnVisit(false).view)}
+          onclick={goHome}
+          aria-label="Highwater Home"
+          title="Highwater"
+        >
+          <svg class="logo" viewBox="7 7 50 50" width="34" height="34" aria-hidden="true">
             <defs>
               <path
                 id="e6-shape"
@@ -454,11 +458,11 @@
                 pathLength="100"
               />
             </defs>
-            <use href="#e6-shape" fill="#a0e6d2" />
-            <use href="#e6-shape" fill="#70b1d5" clip-path="url(#e6-lower)" />
+            <use href="#e6-shape" fill="#43ad92" />
+            <use href="#e6-shape" fill="#488dbb" clip-path="url(#e6-lower)" />
             <use
               href="#e6-wave"
-              stroke="#11171c"
+              stroke="#152e37"
               stroke-width="5"
               stroke-linecap="round"
               stroke-dasharray="82 18"
@@ -473,7 +477,6 @@
               stroke-dashoffset="-9.5"
             />
           </svg>
-          Highwater
         </a>
       </h1>
       <div class="title-status">
@@ -647,11 +650,10 @@
   h1 a {
     display: flex;
     align-items: center;
-    gap: 8px;
-    color: inherit;
-    text-decoration: none;
   }
   nav {
+    grid-area: nav;
+    min-width: 0;
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
@@ -684,36 +686,22 @@
   }
   .titlebar {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-areas:
-      'title theme'
-      'session session'
-      'status status';
+    grid-template-columns: auto fit-content(40%) minmax(0, 1fr) auto;
+    grid-template-areas: 'title nav status theme';
     align-items: center;
-    gap: 10px 24px;
-    min-width: 0;
+    gap: 10px 18px;
   }
-  .titlebar.home {
+  .titlebar:not(.home) {
     grid-template-areas:
-      'title theme'
-      'status status';
+      'title nav status theme'
+      'session session session session';
   }
   .home nav a {
     color: var(--accent);
   }
-  .title-summary {
-    display: contents;
-  }
-  .title-summary > h1 {
-    grid-area: title;
-  }
+  .title-summary,
   .title-status {
-    grid-area: status;
-    min-width: 0;
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 4px 20px;
+    display: contents;
   }
   .session-label {
     overflow-wrap: anywhere;
@@ -728,12 +716,8 @@
     max-width: 100%;
   }
   h1 {
+    grid-area: title;
     margin: 0;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 24px;
-    letter-spacing: -0.03em;
   }
   .titlebar p {
     color: var(--secondary);
@@ -744,9 +728,8 @@
     align-items: center;
     gap: 10px;
     min-width: 0;
-    flex: 1 1 240px;
+    grid-area: status;
     max-width: 720px;
-    margin-top: 4px;
     font-size: var(--text-sm);
     min-height: calc(1.4em + 6px);
   }
@@ -812,23 +795,35 @@
       padding: 16px;
     }
   }
-  @container highwater (max-width: 380px) {
+  @container highwater (max-width: 740px) {
     .titlebar {
-      grid-template-columns: minmax(0, 1fr);
+      grid-template-columns: auto minmax(0, 1fr) auto;
       grid-template-areas:
-        'title'
-        'theme'
-        'session'
-        'status';
+        'title nav theme'
+        'status status status';
+      gap: 6px 12px;
     }
-    .titlebar.home {
+    .titlebar:not(.home) {
       grid-template-areas:
-        'title'
-        'theme'
-        'status';
+        'title nav theme'
+        'status status status'
+        'session session session';
     }
-    .theme-controls {
-      justify-self: start;
+  }
+  @container highwater (max-width: 370px) {
+    .titlebar,
+    nav {
+      column-gap: 10px;
+    }
+    .copy-view {
+      padding-inline: 0;
+      grid-template-columns: auto;
+    }
+    .copy-view svg {
+      display: none;
+    }
+    .copy-view span {
+      grid-column: 1;
     }
   }
 </style>

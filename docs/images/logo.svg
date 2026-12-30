@@ -1,12 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#11171c"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="7 7 50 50">
   <defs>
     <path id="e6-shape" d="M13 12H22V52H13ZM42 12H51V52H42ZM13 32C25 42 39 20 51 27V36C39 29 25 51 13 41Z"/>
     <clipPath id="e6-lower"><path d="M13 36.5C25 46.5 39 24.5 51 31.5L54 57H10Z"/></clipPath>
     <path id="e6-wave" d="M13 36.5C25 46.5 39 24.5 51 31.5" fill="none" pathLength="100"/>
   </defs>
-  <use href="#e6-shape" fill="#a0e6d2"/>
-  <use href="#e6-shape" fill="#70b1d5" clip-path="url(#e6-lower)"/>
-  <use href="#e6-wave" stroke="#11171c" stroke-width="5" stroke-linecap="round" stroke-dasharray="82 18" stroke-dashoffset="-9"/>
+  <use href="#e6-shape" fill="#43ad92"/>
+  <use href="#e6-shape" fill="#488dbb" clip-path="url(#e6-lower)"/>
+  <use href="#e6-wave" stroke="#152e37" stroke-width="5" stroke-linecap="round" stroke-dasharray="82 18" stroke-dashoffset="-9"/>
   <use href="#e6-wave" stroke="#f1c66e" stroke-width="2.8" stroke-linecap="round" stroke-dasharray="12 11" stroke-dashoffset="-9.5"/>
 </svg>

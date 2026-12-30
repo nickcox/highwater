@@ -82,7 +82,7 @@ After updates, rebuild the embed and regenerate the release notices as described
 
 ## Highwater logo
 
-`docs/images/logo.svg` is the E6 reference. Keep `web/public/favicon.svg` and `integrations/bb/assets/logo.svg` byte-for-byte identical to it and match the inline artwork in `web/src/App.svelte`. The bb mask (`integrations/bb/assets/icon.svg`) uses a solid wavy H on transparent ground because the dash gaps blur at small sizes. Run `bash scripts/build-web.sh` before rebuilding the Rust binary.
+`docs/images/logo.svg` is the transparent E6 reference. Keep `integrations/bb/assets/logo.svg` byte-for-byte identical to it and match the inline artwork in `web/src/App.svelte` in both themes. Use the same paths and colours in `web/public/favicon.svg`, but keep its dark rounded square and `0 0 64 64` viewBox. The bb mask (`integrations/bb/assets/icon.svg`) uses a solid wavy H on transparent ground because the dash gaps blur at small sizes. Run `bash scripts/build-web.sh` before rebuilding the Rust binary.
 
 ## Colour schemes
 
