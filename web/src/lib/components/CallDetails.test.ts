@@ -39,6 +39,60 @@ it.each([null, undefined, 'newPolicy'])(
 
 afterEach(cleanup);
 
+it('copies only call identifiers and codes, ignoring late clipboard results after a selection change', async () => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  const [first, , third] = indexed.analysis.modelCalls;
+  first.tokenAnalysis.explanationCodes = ['future-token-note'];
+  first.economics.explanationCodes = ['future-cost-note'];
+  let finish!: () => void;
+  const writeText = vi
+    .fn<(value: string) => Promise<void>>()
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve;
+        }),
+    )
+    .mockResolvedValue(undefined);
+  vi.stubGlobal('navigator', { clipboard: { writeText } });
+  try {
+    const view = render(CallDetails, { props: { call: first, indexed } });
+    await fireEvent.click(view.container.querySelector('.call-diagnostics summary')!);
+    const copy = () =>
+      fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostic details' }));
+    expect(screen.getByText('future-token-note')).toBeInTheDocument();
+    expect(screen.getByText('future-cost-note')).toBeInTheDocument();
+    expect(writeText).not.toHaveBeenCalled();
+    await copy();
+    expect(JSON.parse(writeText.mock.calls[0][0])).toEqual({
+      callIndex: 1,
+      sourceRecordId: first.sourceRecordId,
+      tokenizationProfileId: first.tokenizationProfileId,
+      policyId: first.economics.policyId,
+      compactionBefore: null,
+      summaryCompactionIds: [],
+      toolCallIds: ['tool-1'],
+      explanationCodes: ['future-token-note'],
+      economicsExplanationCodes: ['future-cost-note'],
+    });
+    await view.rerender({ call: third });
+    finish();
+    await tick();
+    expect(screen.queryByText('Diagnostic details copied.')).toBeNull();
+    await copy();
+    expect(JSON.parse(writeText.mock.calls[1][0])).toMatchObject({
+      callIndex: 3,
+      compactionBefore: 'compact-1',
+      toolCallIds: [],
+    });
+    expect(screen.getByText('Diagnostic details copied.')).toBeInTheDocument();
+    await view.rerender({ call: first });
+    expect(screen.queryByText('Diagnostic details copied.')).toBeNull();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 it.each([
   [null, null, 0, 2, 0, 'Unknown', 'No call in this turn has recorded usage.'],
   [null, 560, 1, 1, 0, '560', '1 of 2 calls'],
@@ -659,6 +713,9 @@ describe('CallDetails change lists', () => {
     });
     const label = screen.getByText('Response time (approx.)');
     expect(label.nextElementSibling).toHaveTextContent('Unavailable');
+    expect(
+      screen.getByText('Effective output rate').closest('.essential-metrics'),
+    ).toBeInTheDocument();
     expect(screen.getByText('Effective output rate').nextElementSibling).toHaveTextContent(
       'Unavailable',
     );
@@ -837,21 +894,23 @@ describe('CallDetails change lists', () => {
     [0, '0%', '0'],
     [1, '<0.1%', '1'],
     [76640, '95.8%', '76.6K'],
+    [79999, '>99.9%', '80K'],
+    [80000, '100.0%', '80K'],
   ] as const)('shows %i reads on the first call without a comparison', (reads, percent, count) => {
     const indexed = measuredCalls();
     const call = indexed.analysis.modelCalls[0];
     call.usage.cacheRead = reads;
+    call.usage.input = 80000 - reads;
+    call.economics.freshRatio = call.usage.input / 80000;
     call.economics.promptTokens = 80000;
     call.economics.cacheReadRatio = reads / 80000;
     const { container } = render(CallDetails, { props: { call, indexed } });
     const row = container.querySelector('.cache-share')!;
     expect(row).toHaveTextContent(`Cache-read share ${percent} ${count} / 80K`);
     expect(row).toHaveTextContent('out of 80,000 prompt tokens');
-    expect(
-      screen
-        .getByText('Cache-read share', { selector: 'dt' })
-        .nextElementSibling?.textContent?.trim(),
-    ).toBe(percent);
+    expect(breakdownValue('Cache read')).toBe(`${count} (${percent})`);
+    if (reads === 79999) expect(breakdownValue('Fresh input')).toBe('1 (<0.1%)');
+    if (reads === 80000) expect(breakdownValue('Fresh input')).toBe('0 (0%)');
     expect(row.querySelector('button')).toBeNull();
   });
 
@@ -873,7 +932,7 @@ describe('CallDetails change lists', () => {
       expect(!!container.querySelector('.ratio-discontinuity')).toBe(known);
       expect(
         screen.getByText('Cache read', { selector: 'dt' }).nextElementSibling?.textContent?.trim(),
-      ).toBe(known ? '0' : 'Unknown');
+      ).toBe(known ? '0 (0%)' : 'Unknown');
     },
   );
 
@@ -901,13 +960,63 @@ describe('CallDetails change lists', () => {
       const { container } = render(CallDetails, { props: { call, indexed } });
       const known = kind === 'measured';
       expect(container.querySelector('.essential-metrics')).toHaveTextContent('1K');
-      expect(breakdownValue('Cache read')).toBe(known ? '0' : 'Unknown');
-      expect(breakdownValue('Fresh input')).toBe(known ? '800' : 'Unknown');
-      expect(breakdownValue('Fresh-input share')).toBe(known ? '80%' : 'Unknown');
-      expect(breakdownValue('Cache write')).toBe('200');
-      expect(breakdownValue('Cache-write share')).toBe('20%');
+      expect(breakdownValue('Cache read')).toBe(known ? '0 (0%)' : 'Unknown');
+      expect(breakdownValue('Fresh input')).toBe(known ? '800 (80%)' : 'Unknown');
+      expect(breakdownValue('Cache write')).toBe('200 (20%)');
     },
   );
+
+  it.each(['legacy', 'unmeasured', 'measured'])(
+    'handles %s Codex zero reads without a ratio',
+    (kind) => {
+      const indexed = measuredCalls();
+      indexed.analysis.session.source = 'codex';
+      const call = indexed.analysis.modelCalls[0];
+      Object.assign(call.usage, { input: 750, cacheRead: 0 });
+      Object.assign(call.economics, {
+        policyId: 'openai-responses-cache-read-v1',
+        usageCompleteness: 'partial',
+        cacheReadRatio: null,
+        freshRatio: null,
+        promptTokens: null,
+      });
+      if (kind === 'legacy') delete call.economics.cacheReadMeasured;
+      else call.economics.cacheReadMeasured = kind === 'measured';
+      const { container } = render(CallDetails, { props: { call, indexed } });
+      const measured = kind === 'measured';
+      expect(container.querySelector('.cache-share')).toHaveTextContent('Cache-read share Unknown');
+      expect(breakdownValue('Cache read')).toBe(
+        `${measured ? '0' : 'Unknown'} (Provider usage incomplete)`,
+      );
+      expect(breakdownValue('Non-cache-read input (may include writes)')).toBe(
+        `${measured ? '750' : 'Unknown'} (Fresh / uncached share: Unavailable; writes may be included in non-read input)`,
+      );
+    },
+  );
+
+  it.each(['partial', 'empty'])('keeps recorded buckets when the prompt is %s', (kind) => {
+    const indexed = measuredCalls();
+    const call = indexed.analysis.modelCalls[0];
+    const empty = kind === 'empty';
+    Object.assign(call.usage, {
+      input: empty ? 0 : 200,
+      cacheRead: empty ? 0 : 500,
+      cacheWrite: 0,
+    });
+    Object.assign(call.economics, {
+      usageCompleteness: empty ? 'complete' : 'partial',
+      promptTokens: empty ? 0 : null,
+      cacheWriteStatus: 'reported',
+      cacheReadRatio: null,
+      cacheWriteRatio: null,
+      freshRatio: null,
+    });
+    render(CallDetails, { props: { call, indexed } });
+    const reason = empty ? 'No prompt tokens' : 'Provider usage incomplete';
+    expect(breakdownValue('Cache read')).toBe(`${empty ? 0 : 500} (${reason})`);
+    expect(breakdownValue('Fresh input')).toBe(`${empty ? 0 : 200} (${reason})`);
+    expect(breakdownValue('Cache write')).toBe(`0 (${reason})`);
+  });
 
   it('keeps positive recorded reads when inconsistent totals rule out a share', () => {
     const { call, indexed } = changedShare();
@@ -918,8 +1027,7 @@ describe('CallDetails change lists', () => {
     call.economics.cacheRatioDiscontinuity.currentRatio = 0.05;
     const { container } = render(CallDetails, { props: { call, indexed } });
     expect(container.querySelector('.cache-share')).toHaveTextContent('Cache-read share Unknown');
-    expect(breakdownValue('Cache read')).toBe('50');
-    expect(breakdownValue('Cache-read share')).toBe('Unknown');
+    expect(breakdownValue('Cache read')).toBe('50 (Unknown)');
     expect(container.querySelector('.ratio-discontinuity')).toBeNull();
   });
 
@@ -975,6 +1083,11 @@ describe('CallDetails change lists', () => {
       expect(container.querySelector('.cache-share')).toHaveTextContent(
         /^Cache-read share Unknown$/,
       );
+      if (kind === 'placeholder') {
+        expect(breakdownValue('Cache read (raw placeholder)')).toBe('0');
+        expect(breakdownValue('Cache write (raw placeholder)')).toBe('0');
+        expect(breakdownValue('Input (raw placeholder)')).toBe('0');
+      }
     },
   );
 

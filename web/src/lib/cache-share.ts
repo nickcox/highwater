@@ -2,7 +2,7 @@ import { cachePolicy } from './economics-policy';
 import { formatRatioPercent } from './context-river/format';
 import type { ModelCall } from './types';
 
-function hasMeasuredReads(call: ModelCall, source: string) {
+export function hasMeasuredReads(call: ModelCall, source: string) {
   // Older Pi and Claude Code readers kept absent counters distinct from zero.
   return (
     call.economics.cacheReadMeasured ??

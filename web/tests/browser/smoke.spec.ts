@@ -775,8 +775,9 @@ test('Copilot Responses shows read/write/fresh cache bars and qualified model-ra
   await expect(details).toContainText('Fresh input');
   await expect(fill).toHaveAttribute('aria-label', /55,485/);
   await expect(fill).toHaveAttribute('aria-label', /55,482/);
-  await expect(details).toContainText('55.5K');
-  await expect(details).toContainText('Cache-write share');
+  await expect(details).toContainText('Fresh input 3 (<0.1%)');
+  await expect(details).toContainText('Cache read 0 (0%)');
+  await expect(details).toContainText('Cache write 55.5K (>99.9%)');
   await expect(details).toContainText(
     'do not measure GitHub Copilot subscription charges or premium requests',
   );
@@ -1253,12 +1254,35 @@ test('call timing follows each pinned response with qualified rates and explicit
   await next.click();
   const metrics = page.locator('.call-details .essential-metrics');
   await expect(metrics.getByText('Response time (approx.)')).toBeVisible();
+  await expect(metrics.getByText('Effective output rate')).toBeVisible();
+  await expect(metrics.getByText('Stop reason')).toBeVisible();
   await expect(metrics.getByText('2 s', { exact: true })).toBeVisible();
   await expect(metrics.getByText('1 tok/s', { exact: true })).toHaveAttribute(
     'title',
     timingExplanation('pi-message-timestamps', false),
   );
+  await page.evaluate(() => {
+    let copied = '';
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (value: string) => {
+          copied = value;
+        },
+        readText: async () => copied,
+      },
+    });
+  });
+  const diagnostics = page.locator('.call-diagnostics');
+  await diagnostics.locator('summary').click();
+  const copy = diagnostics.getByRole('button', { name: 'Copy diagnostic details' });
+  await copy.click();
+  await expect(diagnostics.getByRole('status')).toHaveText('Diagnostic details copied.');
+  const copied = async () => JSON.parse(await page.evaluate(() => navigator.clipboard.readText()));
+  expect(await copied()).toMatchObject({ callIndex: 1, toolCallIds: ['tool-1'] });
   await next.click();
+  await expect(diagnostics.getByRole('status')).toBeEmpty();
+  await copy.click();
+  expect(await copied()).toMatchObject({ callIndex: 2, toolCallIds: [] });
   await expect(metrics.getByText('1 s', { exact: true })).toBeVisible();
   await expect(metrics.getByText('2 tok/s', { exact: true })).toBeVisible();
   await next.click();
@@ -3206,13 +3230,29 @@ test('quiet defaults, explicit preferences, staged Escape and inspector remount 
   const occupiedWidth = (await host.boundingBox())!.width;
   expect(emptyWidth - occupiedWidth).toBeGreaterThan(300);
   const item = page.locator('.item-details');
-  await item.getByText('Technical identifiers', { exact: true }).click();
-  await expect(item.locator('.technical-identifiers')).toHaveAttribute('open', '');
+  await item.getByText('Diagnostics', { exact: true }).click();
+  await expect(item.locator('.item-diagnostics')).toHaveAttribute('open', '');
+  await page.evaluate(() => {
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: {
+        writeText: async () => {
+          throw new Error('Denied');
+        },
+      },
+    });
+  });
+  await item.getByRole('button', { name: 'Copy diagnostic details' }).click();
+  const fallback = item.getByRole('textbox', { name: 'diagnostic details' });
+  await expect(fallback).toBeVisible();
+  expect(JSON.parse(await fallback.inputValue())).toHaveProperty('contextId');
+  await expect(fallback).not.toHaveValue(/npm test|metadata|preview/);
   await page.getByRole('button', { name: 'Close context item', exact: true }).click();
   await expect(page.locator('#selected-item-summary')).toHaveCount(0);
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
   await page.getByRole('button', { name: 'bash: npm test', exact: true }).press('Enter');
-  await expect(item.locator('.technical-identifiers')).toHaveAttribute('open', '');
+  await expect(item.locator('.item-diagnostics')).toHaveAttribute('open', '');
+  await expect(fallback).toHaveCount(0);
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
   expect((await host.boundingBox())!.width).toBeCloseTo(occupiedWidth, 1);
   await page.getByRole('button', { name: 'Visible calls', exact: true }).click();

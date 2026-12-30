@@ -667,7 +667,8 @@ describe('Context River interactions', () => {
     expect(screen.getByText('Tools invoked after this response')).toBeInTheDocument();
     expect(document.querySelector('.tool-chip')).toHaveTextContent('bash');
     expect(screen.queryByText('Dropped items (0)')).not.toBeInTheDocument();
-    expect(screen.getByText('Technical identifiers')).toBeInTheDocument();
+    expect(screen.queryByText('Technical identifiers')).not.toBeInTheDocument();
+    expect(screen.getByText('Stop reason').closest('.essential-metrics')).toBeInTheDocument();
   });
 
   it('keeps call and item inspectors compact until diagnostic disclosures are opened', async () => {
@@ -675,15 +676,13 @@ describe('Context River interactions', () => {
     await fireEvent.click(screen.getByRole('button', { name: 'Pin model call 1' }));
 
     const callDetails = container.querySelector('.call-details')!;
-    expect(callDetails.querySelectorAll('.essential-metrics > div')).toHaveLength(5);
+    expect(callDetails.querySelectorAll('.essential-metrics > div')).toHaveLength(6);
     expect(callDetails.textContent).toContain('Context changes · 2 added / 0 retained / 0 dropped');
     expect(
       callDetails.querySelector('.usage-breakdown')?.querySelector('summary'),
     ).toHaveTextContent('Usage, cache and cost');
     expect((callDetails.querySelector('.usage-breakdown') as HTMLDetailsElement).open).toBe(false);
-    expect((callDetails.querySelector('.technical-identifiers') as HTMLDetailsElement).open).toBe(
-      false,
-    );
+    expect((callDetails.querySelector('.call-diagnostics') as HTMLDetailsElement).open).toBe(false);
 
     await fireEvent.click(callDetails.querySelector('.usage-breakdown summary')!);
     expect(callDetails.querySelector('.usage-breakdown')).toHaveTextContent('Input as recorded');
@@ -703,10 +702,13 @@ describe('Context River interactions', () => {
     expect(
       within(itemDetails as HTMLElement).getByText('Estimate basis', { exact: true }),
     ).toBeInTheDocument();
-    expect((itemDetails.querySelector('.technical-identifiers') as HTMLDetailsElement).open).toBe(
-      false,
+    expect((itemDetails.querySelector('.item-diagnostics') as HTMLDetailsElement).open).toBe(false);
+    expect(itemDetails.querySelector('.item-diagnostics')).not.toHaveTextContent(
+      'Profile estimates',
     );
-    expect(itemDetails.querySelector('.item-diagnostics')).toHaveTextContent('Profile estimates');
+    expect(itemDetails.querySelector('.item-diagnostics')).toHaveTextContent(
+      'Copy diagnostic details',
+    );
   });
 
   it('highlights only the selected ribbon and its direct compaction successor', async () => {

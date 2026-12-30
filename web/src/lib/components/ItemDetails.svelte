@@ -26,9 +26,9 @@
   import {
     coverageLabel,
     formatTokenTurns,
+    formatInteger,
     formatMetric,
     formatPresenceRanges,
-    formatWeight,
   } from '../context-river/format';
 
   let {
@@ -114,21 +114,61 @@
         )
       : undefined,
   );
-  let selectedProfile = $derived(
-    selectedEstimate
-      ? (indexed.analysis.tokenAnalysis.profiles.find(
-          (profile) => profile.id === selectedEstimate.profileId,
-        ) ?? null)
-      : null,
-  );
+  function profileFor(id: string) {
+    return indexed.analysis.tokenAnalysis.profiles.find((profile) => profile.id === id) ?? null;
+  }
+  function profileLabel(id: string, index: number) {
+    const profile = profileFor(id);
+    if (!profile?.model) return `Unknown model ${index + 1}`;
+    const sameModel = item?.tokenEstimates.some(
+      (estimate) =>
+        estimate.profileId !== id && profileFor(estimate.profileId)?.model === profile.model,
+    );
+    return sameModel
+      ? [profile.provider, profile.model, profile.api].filter(Boolean).join(' / ')
+      : profile.model;
+  }
+  let selectedProfile = $derived(selectedEstimate ? profileFor(selectedEstimate.profileId) : null);
   let legacyExpanded = $derived(sections.expandedPreview);
   function toggleLegacyPreview(): void {
     legacyExpanded = !legacyExpanded;
     sections.expandedPreview = legacyExpanded;
   }
+  let showProfiles = $derived.by(() => {
+    const values =
+      item?.tokenEstimates.flatMap(({ tokens }) => (tokens === null ? [] : [tokens])) ?? [];
+    if (values.length < 2) return false;
+    const largest = Math.max(...values);
+    const spread = largest - Math.min(...values);
+    return spread >= 10 && spread >= largest * 0.05;
+  });
+
   let itemDiagnosticCodes = $derived([
     ...new Set(item?.tokenEstimates.flatMap((estimate) => estimate.noteCodes) ?? []),
   ]);
+
+  let details = $derived(
+    item
+      ? JSON.stringify(
+          {
+            contextId: item.id,
+            sourceRecordId: item.sourceRecordId,
+            sourceToolCallId: item.sourceToolCallId,
+            callIndex: selectedCall?.index,
+            estimateProfileId: selectedEstimate?.profileId,
+            profileIds: item.tokenEstimates.map((estimate) => estimate.profileId),
+            compactionIds: [
+              ...sourceCompactions,
+              ...retainedCompactions,
+              ...(indexed.compactionsBySummaryId.get(item.id) ?? []),
+            ].map((event) => event.id),
+            diagnosticCodes: itemDiagnosticCodes,
+          },
+          null,
+          2,
+        )
+      : '',
+  );
 
   function itemLabel(id: string): string {
     return displayItemLabel(indexed.itemById.get(id), id);
@@ -200,7 +240,7 @@
             No model-call presence
           {:else}
             {formatPresenceRanges(item.presence)} · present in {formatMetric(presenceCount(item))} of
-            {formatMetric(callCount)} calls ({formatMetric(item.presence.length)} ranges)
+            {formatMetric(callCount)} calls
           {/if}
         </dd>
       </div>
@@ -342,6 +382,7 @@
 
     <details class="item-diagnostics" use:rememberSection={{ state: sections, key: 'diagnostics' }}>
       <summary>Diagnostics</summary>
+      {#key details}<CopyButton value={details} label="diagnostic details" manualFallback />{/key}
       <dl class="detail-rows">
         <div>
           <dt>Estimate basis</dt>
@@ -371,30 +412,16 @@
             calls covered
           </dd>
         </div>
-        <div>
-          <dt>Serialized diagnostic size</dt>
-          <dd>{formatWeight(item.displayWeight, 'serializedBytes')}</dd>
-        </div>
-        {#if selectedEstimate}
-          <div>
-            <dt>Selected estimate method</dt>
-            <dd>{selectedEstimate.method}</dd>
-          </div>
-          <div>
-            <dt>Selected estimate coverage</dt>
-            <dd>{selectedEstimate.coverage}</dd>
-          </div>
-        {/if}
       </dl>
-      <h4>Profile estimates</h4>
-      {#if item.tokenEstimates.length === 0}
-        <p>Unavailable</p>
-      {:else}
+      {#if showProfiles}
+        <h4>Profile estimates</h4>
         <ul>
-          {#each item.tokenEstimates as estimate (estimate.profileId)}
+          {#each item.tokenEstimates as estimate, i (estimate.profileId)}
             <li>
-              <b>{estimate.profileId}</b> · {formatMetric(estimate.tokens)} tokens ·
-              {estimate.method} · {estimate.coverage}
+              <b>{profileLabel(estimate.profileId, i)}</b> · {estimate.tokens === null
+                ? 'Unknown'
+                : formatInteger(estimate.tokens)} tokens ·
+              {estimateMethodLabel(estimate.method)} · {estimate.coverage}
             </li>
           {/each}
         </ul>
@@ -407,53 +434,11 @@
             <li>
               {#if description}<b>{description.title}</b>{#if description.impact}
                   – {description.impact}{/if}
-              {:else}<b>Unrecognised diagnostic</b>. See the code in Technical identifiers.{/if}
+              {:else}<b>Unrecognised diagnostic</b>: <code>{code}</code>{/if}
             </li>
           {/each}
         </ul>
       {/if}
-    </details>
-
-    <details
-      class="technical-identifiers"
-      use:rememberSection={{ state: sections, key: 'identifiers' }}
-    >
-      <summary>Technical identifiers</summary>
-      <dl class="identifier-list">
-        {#if selectedEstimate}<div>
-            <dt>Estimate profile ID</dt>
-            <dd>
-              <code>{selectedEstimate.profileId}</code>
-              <CopyButton value={selectedEstimate.profileId} label="estimate profile ID" />
-            </dd>
-          </div>{/if}
-        <div>
-          <dt>Context ID</dt>
-          <dd><code>{item.id}</code><CopyButton value={item.id} label="context ID" /></dd>
-        </div>
-        {#if item.sourceRecordId}<div>
-            <dt>Source record ID</dt>
-            <dd>
-              <code>{item.sourceRecordId}</code>
-              <CopyButton value={item.sourceRecordId} label="source record ID" />
-            </dd>
-          </div>{/if}
-        {#if item.sourceToolCallId}<div>
-            <dt>Source tool-call ID</dt>
-            <dd>
-              <code>{item.sourceToolCallId}</code>
-              <CopyButton value={item.sourceToolCallId} label="source tool-call ID" />
-            </dd>
-          </div>{/if}
-      </dl>
-      {#if Object.keys(item.metadata).length > 0}<h4>Source metadata</h4>
-        <ul>
-          {#each Object.entries(item.metadata) as [key, value]}<li><b>{key}</b>: {value}</li>{/each}
-        </ul>{/if}
-      {#if itemDiagnosticCodes.length > 0}<h4>Raw diagnostic codes</h4>
-        <ul>
-          {#each itemDiagnosticCodes as code (code)}<li><code>{code}</code></li>{/each}
-        </ul>{/if}
     </details>
   {:else}
     <p>Select an item to inspect its context.</p>
@@ -567,30 +552,16 @@
     margin-top: 10px;
   }
   .diagnostics,
-  .item-diagnostics ul,
-  .technical-identifiers ul {
+  .item-diagnostics ul {
     margin: 4px 0 0;
     padding-left: 18px;
     overflow-wrap: anywhere;
     font-size: var(--text-sm);
   }
-  .identifier-list {
-    display: grid;
-    gap: 7px;
-    margin: 8px 0 0;
-  }
-  .identifier-list dd {
-    display: grid;
-    justify-items: start;
-    gap: 4px;
-  }
   code {
     color: var(--secondary);
     overflow-wrap: anywhere;
     user-select: all;
-  }
-  .technical-identifiers code {
-    display: block;
   }
   p {
     margin: 8px 0 0;

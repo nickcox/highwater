@@ -10,6 +10,91 @@ import { inspectorSections } from '../state/inspector-sections';
 
 afterEach(cleanup);
 
+it('offers only the current item diagnostic fields for manual copying without a clipboard', async () => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  const item = indexed.itemById.get('a')!;
+  item.metadata = { path: '/private/path' };
+  item.tokenEstimates[0].noteCodes = ['new-item-note'];
+  const view = render(ItemDetails, { props: { item, indexed, callIndex: 1, pinnedCallIndex: 1 } });
+  await fireEvent.click(view.container.querySelector('.item-diagnostics summary')!);
+  expect(screen.getByText('new-item-note')).toBeInTheDocument();
+  const copy = () =>
+    fireEvent.click(screen.getByRole('button', { name: 'Copy diagnostic details' }));
+  await copy();
+  const fallback = () =>
+    screen.getByRole('textbox', { name: 'diagnostic details' }) as HTMLTextAreaElement;
+  expect(fallback().readOnly).toBe(true);
+  expect(JSON.parse(fallback().value)).toEqual({
+    contextId: 'a',
+    sourceRecordId: item.sourceRecordId,
+    sourceToolCallId: 'tool-1',
+    callIndex: 1,
+    estimateProfileId: 'profile-1',
+    profileIds: ['profile-1'],
+    compactionIds: ['compact-1'],
+    diagnosticCodes: ['new-item-note'],
+  });
+  await view.rerender({ item: indexed.itemById.get('retained')! });
+  expect(screen.queryByRole('textbox')).toBeNull();
+  expect(screen.queryByText(/Clipboard is unavailable/)).toBeNull();
+  await copy();
+  expect(JSON.parse(fallback().value)).toMatchObject({
+    contextId: 'retained',
+    compactionIds: ['compact-1'],
+  });
+  expect(fallback().value).not.toContain('new-item-note');
+});
+
+it('shows exact counts and distinguishes profiles with the same model name', () => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  const profiles = indexed.analysis.tokenAnalysis.profiles;
+  profiles.push({ ...profiles[0], id: 'second-profile', provider: 'other', api: 'responses' });
+  const item = indexed.itemById.get('a')!;
+  const estimate = item.tokenEstimates[0];
+  item.tokenEstimates = [
+    { ...estimate, tokens: 1060 },
+    { ...estimate, profileId: 'second-profile', tokens: 1120 },
+    { ...estimate, profileId: 'missing-profile', tokens: null },
+  ];
+  const view = render(ItemDetails, { props: { item, indexed, pinnedCallIndex: 1 } });
+  const rows = view.container.querySelectorAll('.item-diagnostics ul:first-of-type li');
+  expect(rows[0]).toHaveTextContent('test / m · 1,060 tokens · Character heuristic');
+  expect(rows[1]).toHaveTextContent('other / m / responses · 1,120 tokens · Character heuristic');
+  expect(rows[2]).toHaveTextContent('Unknown model 3 · Unknown tokens');
+  expect(screen.getByText('Profile estimates').nextElementSibling).not.toHaveTextContent(
+    /profile-|second-profile|characterHeuristic|1.1K/,
+  );
+});
+
+it.each([
+  [190, 200, true],
+  [191, 201, false],
+  [91, 100, false],
+  [90, 100, true],
+  [0, 10, true],
+  [100, 100, false],
+  [null, 200, false],
+] as const)('compares profile estimates %s and %s', (low, high, visible) => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  const original = indexed.itemById.get('a')!;
+  const estimate = original.tokenEstimates[0]!;
+  const item = {
+    ...original,
+    tokenEstimates: [
+      { ...estimate, tokens: low },
+      { ...estimate, tokens: high, profileId: 'missing-profile' },
+    ],
+  };
+  const view = render(ItemDetails, { props: { item, indexed, pinnedCallIndex: 1 } });
+  expect(Boolean(screen.queryByText('Profile estimates'))).toBe(visible);
+  if (visible) {
+    const list = view.container.querySelector('.item-diagnostics ul')!;
+    expect(list).toHaveTextContent(indexed.analysis.tokenAnalysis.profiles[0]!.model);
+    expect(list).toHaveTextContent('Unknown model 2');
+    expect(list).not.toHaveTextContent(/missing-profile|profile-1/);
+  }
+});
+
 describe('ItemDetails presence feedback', () => {
   it('inspects first inclusion independently of estimate and pin, hiding only at that pin', async () => {
     const indexed = indexTestAnalysis(testAnalysis());
@@ -46,7 +131,7 @@ describe('ItemDetails presence feedback', () => {
     const indexed = indexTestAnalysis(testAnalysis());
     const sections = {
       ...inspectorSections(),
-      identifiers: true,
+      diagnostics: true,
       preview: true,
       expandedPreview: true,
     };
@@ -62,26 +147,24 @@ describe('ItemDetails presence feedback', () => {
     };
     const view = render(ItemDetails, { props: { item, indexed, sections, pinnedCallIndex: 1 } });
     expect(screen.queryByRole('button', { name: 'Collapse details' })).toBeNull();
-    expect(view.container.querySelector('.technical-identifiers')).toHaveAttribute('open', '');
+    expect(view.container.querySelector('.item-diagnostics')).toHaveAttribute('open', '');
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
     await view.rerender({ item: null });
     await view.rerender({ item });
-    expect(view.container.querySelector('.technical-identifiers')).toHaveAttribute('open', '');
+    expect(view.container.querySelector('.item-diagnostics')).toHaveAttribute('open', '');
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute(
       'aria-expanded',
       'true',
     );
-    const identifiers = view.container.querySelector(
-      '.technical-identifiers',
-    ) as HTMLDetailsElement;
-    identifiers.open = false;
-    await fireEvent(identifiers, new Event('toggle'));
+    const diagnostics = view.container.querySelector('.item-diagnostics') as HTMLDetailsElement;
+    diagnostics.open = false;
+    await fireEvent(diagnostics, new Event('toggle'));
     await view.rerender({ item: null });
     await view.rerender({ item });
-    expect(view.container.querySelector('.technical-identifiers')).not.toHaveAttribute('open', '');
+    expect(view.container.querySelector('.item-diagnostics')).not.toHaveAttribute('open', '');
     expect(screen.getByRole('button', { name: 'Show less' })).toHaveAttribute(
       'aria-expanded',
       'true',

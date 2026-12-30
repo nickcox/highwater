@@ -4,7 +4,6 @@ export function inspectorSections() {
     expandedPreview: false,
     basis: false,
     diagnostics: false,
-    identifiers: false,
     changes: false,
     usage: false,
     estimator: false,

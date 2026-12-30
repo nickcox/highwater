@@ -19,7 +19,12 @@
     formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
   import { tokenizerNote, estimateMethodLabel } from '../token-estimate';
   import { sessionWideExplanationCodes } from '../estimate-quality';
-  import { comparableChange, comparisonPercent, measuredShare } from '../cache-share';
+  import {
+    comparableChange,
+    comparisonPercent,
+    hasMeasuredReads,
+    measuredShare,
+  } from '../cache-share';
   import type { IndexedAnalysis, ModelCall } from '../types';
   import { displayItemLabel as originalDisplayItemLabel } from '../item-label';
   import { describeTokenDiagnostic } from '../diagnostics';
@@ -146,20 +151,21 @@
   }
 
   function sharePercent(ratio: number) {
+    if (ratio > 0.999 && ratio < 1) return '>99.9%';
     return ratio === 0 ? '0%' : comparisonPercent(ratio);
   }
 
-  let share = $derived(measuredShare(call, indexed.analysis.session.source));
+  let share = $derived(measuredShare(call, source));
+  let inputCategory = $derived(cachePolicy(call?.economics.policyId)?.inputCategory);
   // Some readers subtract a default zero from the prompt to get the input bucket.
   let ambiguousZero = $derived(
-    call && call.economics.cacheReadRatio !== null && !share && call.usage.cacheRead === 0,
+    call && inputCategory && call.usage.cacheRead === 0 && !hasMeasuredReads(call, source),
   );
   let change = $derived(
     comparableChange(call, indexed.analysis.session.source, indexed.callByIndex),
   );
   let drop = $derived(change?.direction === 'drop' ? change : null);
 
-  let inputCategory = $derived(cachePolicy(call?.economics.policyId)?.inputCategory);
   const inputBucketLabels = {
     fresh: 'Fresh input',
     uncached: 'Uncached input',
@@ -182,11 +188,9 @@
     }
   }
 
-  const inputShareLabels = {
-    fresh: 'Fresh-input share',
-    uncached: 'Uncached-input share',
-    nonRead: 'Fresh / uncached input share',
-  };
+  function withShare(count: string, share: string): string {
+    return count === share ? count : `${count} (${share})`;
+  }
 
   function cacheWriteLabel(): string {
     if (!call) return 'Cache write';
@@ -196,7 +200,9 @@
   }
 
   function ratioValue(value: number | null): string {
-    if (value !== null) return formatPercent(value);
+    if (value !== null) {
+      return sharePercent(value).replace('.0%', '%');
+    }
     if (!call) return 'Unknown';
     if (call.economics.usageCompleteness === 'unsupported') return 'Unsupported policy';
     if (call.economics.usageCompleteness === 'missing') return 'Provider usage missing';
@@ -220,10 +226,32 @@
   function freshRatioValue(): string {
     if (!call) return 'Unknown';
     if (inputCategory === 'nonRead') {
-      return 'Unavailable; writes may be included in non-read input';
+      return 'Fresh / uncached share: Unavailable; writes may be included in non-read input';
     }
-    return ambiguousZero ? 'Unknown' : ratioValue(call.economics.freshRatio);
+    if (ambiguousZero && call.economics.freshRatio !== null) return 'Unknown';
+    return ratioValue(call.economics.freshRatio);
   }
+  let details = $derived(
+    call
+      ? JSON.stringify(
+          {
+            callIndex: call.index,
+            sourceRecordId: call.sourceRecordId,
+            tokenizationProfileId: call.tokenizationProfileId,
+            policyId: call.economics.policyId,
+            compactionBefore: call.compactionBefore,
+            summaryCompactionIds: indexed.analysis.compactions
+              .filter((event) => event.details.summaryCall === call.index)
+              .map((event) => event.id),
+            toolCallIds: call.toolCallsAfter.map((tool) => tool.id),
+            explanationCodes,
+            economicsExplanationCodes,
+          },
+          null,
+          2,
+        )
+      : '',
+  );
 </script>
 
 {#if call}
@@ -328,6 +356,10 @@
           </dd>
         </div>
       {/if}
+      <div>
+        <dt>Stop reason</dt>
+        <dd>{call.stopReason ?? 'Unknown'}</dd>
+      </div>
     </dl>
     {#if showTimingMetrics}<span class="timing-explanation" id={`${contributionId}-timing`}>
         {timingText}
@@ -489,37 +521,29 @@
       <dl class="detail-rows">
         <div>
           <dt>{inputCategory ? inputBucketLabels[inputCategory] : 'Input as recorded'}</dt>
-          <dd>{ambiguousZero && inputCategory ? 'Unknown' : formatMetric(call.usage.input)}</dd>
+          <dd>
+            {withShare(
+              ambiguousZero ? 'Unknown' : formatMetric(call.usage.input),
+              freshRatioValue(),
+            )}
+          </dd>
         </div>
         <div>
           <dt>{inputCategory ? 'Cache read' : 'Cache read (raw field)'}</dt>
           <dd>
-            {ambiguousZero ? 'Unknown' : formatMetric(call.usage.cacheRead)}
+            {withShare(
+              ambiguousZero ? 'Unknown' : formatMetric(call.usage.cacheRead),
+              share
+                ? sharePercent(share.ratio)
+                : call.economics.cacheReadRatio === null
+                  ? ratioValue(null)
+                  : 'Unknown',
+            )}
           </dd>
         </div>
         <div>
           <dt>{cacheWriteLabel()}</dt>
-          <dd>{cacheWriteValue()}</dd>
-        </div>
-        <div>
-          <dt>Cache-read share</dt>
-          <dd>
-            {share
-              ? sharePercent(share.ratio)
-              : call.economics.cacheReadRatio === null
-                ? ratioValue(null)
-                : 'Unknown'}
-          </dd>
-        </div>
-        <div>
-          <dt>Cache-write share</dt>
-          <dd>{cacheWriteShareValue()}</dd>
-        </div>
-        <div>
-          <dt>
-            {inputCategory ? inputShareLabels[inputCategory] : 'Fresh / uncached input share'}
-          </dt>
-          <dd>{freshRatioValue()}</dd>
+          <dd>{withShare(cacheWriteValue(), cacheWriteShareValue())}</dd>
         </div>
         {#if showCostComponents && source !== 'copilot'}
           <div>
@@ -591,7 +615,7 @@
             <li>
               {#if description}<b>{description.title}</b>{#if description.impact}
                   – {description.impact}{/if}
-              {:else}<b>Unrecognised cache or cost note</b>. See the code in Technical identifiers.{/if}
+              {:else}<b>Unrecognised cache or cost note</b>: <code>{code}</code>{/if}
             </li>
           {/each}
         </ul>
@@ -649,13 +673,6 @@
           <dt>Dropped tokens</dt>
           <dd>{approximate(call.tokenAnalysis.droppedTokens, formatMetric, partialMetrics)}</dd>
         </div>
-        <div>
-          <dt>Oldest / median live age</dt>
-          <dd>
-            {formatMetric(call.tokenAnalysis.age.oldestLiveItemAgeCalls)} /
-            {formatMetric(call.tokenAnalysis.age.medianLiveItemAgeCalls)} calls
-          </dd>
-        </div>
       </dl>
       {#if callExplanationCodes.length > 0}
         <h4>Diagnostic explanations</h4>
@@ -665,7 +682,7 @@
             <li>
               {#if description}<b>{description.title}</b>{#if description.impact}
                   – {description.impact}{/if}
-              {:else}<b>Unrecognised diagnostic</b>. See the code in Technical identifiers.{/if}
+              {:else}<b>Unrecognised diagnostic</b>: <code>{code}</code>{/if}
             </li>
           {/each}
         </ul>
@@ -674,6 +691,7 @@
 
     <details class="call-diagnostics" use:rememberSection={{ state: sections, key: 'estimator' }}>
       <summary>Diagnostics</summary>
+      {#key details}<CopyButton value={details} label="diagnostic details" manualFallback />{/key}
       <dl class="detail-rows">
         {#if !call.usage.placeholder}
           <div>
@@ -689,22 +707,6 @@
             <dd>{formatMetric(call.reportedCompletionTokens)}</dd>
           </div>
         {/if}
-        <div>
-          <dt>Cumulative prompt</dt>
-          <dd>{formatMetric(call.cumulativeReportedPromptTokens)}</dd>
-        </div>
-        <div>
-          <dt>Cumulative completion (including reasoning)</dt>
-          <dd>{formatMetric(call.cumulativeReportedCompletionTokens)}</dd>
-        </div>
-        <div>
-          <dt>Cumulative reasoning</dt>
-          <dd>{formatMetric(call.cumulativeReportedReasoningTokens)}</dd>
-        </div>
-        <div>
-          <dt>Cumulative usage completeness</dt>
-          <dd>{call.cumulativeReportedUsageCompleteness}</dd>
-        </div>
         <div>
           <dt>Estimate coverage</dt>
           <dd>
@@ -749,86 +751,7 @@
             )} calls
           </dd>
         </div>
-        <div>
-          <dt>Items aged ≥5 / ≥10 / ≥20 calls</dt>
-          <dd>
-            {formatInteger(call.tokenAnalysis.age.itemsAtLeast5CallsOld)} /
-            {formatInteger(call.tokenAnalysis.age.itemsAtLeast10CallsOld)} /
-            {formatInteger(call.tokenAnalysis.age.itemsAtLeast20CallsOld)}
-          </dd>
-        </div>
       </dl>
-    </details>
-
-    <details
-      class="technical-identifiers"
-      use:rememberSection={{ state: sections, key: 'identifiers' }}
-    >
-      <summary>Technical identifiers</summary>
-      <dl class="identifier-list">
-        <div>
-          <dt>Source record ID</dt>
-          <dd>
-            <code>{call.sourceRecordId}</code>
-            <CopyButton value={call.sourceRecordId} label="source record ID" />
-          </dd>
-        </div>
-        {#if call.tokenizationProfileId}<div>
-            <dt>Tokenization profile ID</dt>
-            <dd>
-              <code>{call.tokenizationProfileId}</code>
-              <CopyButton value={call.tokenizationProfileId} label="tokenization profile ID" />
-            </dd>
-          </div>{/if}
-        {#if call.economics.policyId}<div>
-            <dt>Economics policy ID</dt>
-            <dd>
-              <code>{call.economics.policyId}</code>
-              <CopyButton value={call.economics.policyId} label="economics policy ID" />
-            </dd>
-          </div>{/if}
-      </dl>
-      <dl class="technical-values">
-        <div>
-          <dt>Stop reason</dt>
-          <dd>{call.stopReason ?? 'Unknown'}</dd>
-        </div>
-        {#if compaction}<div>
-            <dt>Compaction before this call</dt>
-            <dd>
-              {formatInteger(compaction.sourceItemIds.length)} removed ·
-              {formatInteger(compaction.retainedItemIds.length)} retained
-            </dd>
-          </div>
-          <div>
-            <dt>Compaction ID</dt>
-            <dd><code>{compaction.id}</code></dd>
-          </div>{/if}
-      </dl>
-      {#if toolSummaries.length > 0}
-        <h4>Tool-call IDs</h4>
-        <ul class="tool-identifiers">
-          {#each call.toolCallsAfter as tool (tool.id)}
-            <li>
-              {tool.name} <code>{tool.id}</code>
-              <CopyButton value={tool.id} label={`${tool.name} tool-call ID`} />
-              {#if tool.failed}<span class="error-mark">failed</span>{/if}
-            </li>
-          {/each}
-        </ul>
-      {/if}
-      {#if explanationCodes.length > 0}
-        <h4>Raw diagnostic codes</h4>
-        <ul>
-          {#each explanationCodes as code (code)}<li><code>{code}</code></li>{/each}
-        </ul>
-      {/if}
-      {#if economicsExplanationCodes.length > 0}
-        <h4>Raw economics codes</h4>
-        <ul>
-          {#each economicsExplanationCodes as code (code)}<li><code>{code}</code></li>{/each}
-        </ul>
-      {/if}
     </details>
   </section>
 {/if}
@@ -878,8 +801,7 @@
     margin-top: 2px;
   }
   .essential-metrics,
-  .detail-rows,
-  .technical-values {
+  .detail-rows {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(var(--detail-column-width), 1fr));
     gap: 7px var(--detail-column-gap);
@@ -1011,8 +933,7 @@
   .tool-chip.failed {
     color: var(--error);
   }
-  .detail-rows,
-  .technical-values {
+  .detail-rows {
     margin-top: 8px;
   }
   .economics-note,
@@ -1050,19 +971,6 @@
   .diagnostics {
     font-size: var(--text-sm);
   }
-  .identifier-list {
-    display: grid;
-    gap: 7px;
-    margin: 8px 0 0;
-  }
-  .identifier-list dd {
-    display: grid;
-    justify-items: start;
-    gap: 4px;
-  }
-  .tool-identifiers li {
-    margin-top: 5px;
-  }
   code {
     color: var(--secondary);
     overflow-wrap: anywhere;
@@ -1071,9 +979,5 @@
   button:not(.copy-control button) {
     max-width: 100%;
     overflow-wrap: anywhere;
-  }
-  .error-mark {
-    color: var(--error);
-    margin-left: 6px;
   }
 </style>
