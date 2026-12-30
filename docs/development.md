@@ -155,7 +155,12 @@ Follow these steps for the final Highwater commit and again for the separate plu
 
    When the [Nix path filter](../.github/workflows/nix.yml) applies, require a successful Linux job and read **Log macOS Nix selection** in that job. The Cargo version changes match the filter; a pin-only change does not. Expect a macOS Nix job unless that run explicitly reports `Intel mode; macOS Nix intentionally omitted`. Only then is macOS Nix not applicable. Never infer Intel mode from a missing job.
 
-   Require every applicable job to pass. For Highwater, report failures confined to GitHub's macOS jobs without blocking the release. Unexpectedly missing, pending, skipped or cancelled jobs still block the release, including on macOS. All local checks must pass.
+   All local checks must pass. Require every applicable GitHub job to pass, with two exceptions for Highwater only:
+
+   - Report failures confined to GitHub's macOS jobs without blocking the release.
+   - For a completed GitHub macOS job with conclusion `cancelled`, check GitHub's evidence for that job in the required run on the exact SHA. Proceed only if GitHub confirms that a hosted runner infrastructure problem caused the cancellation. For example, GitHub may report that it could not allocate a hosted runner after repeated attempts or that it cancelled the job because it lost the runner. A general capacity notice or missing logs are not enough. Report the job link and reason. The job remains applicable and did not pass.
+
+   Unexpectedly missing, pending or skipped jobs and all other cancellations, including manual or unexplained ones, block the release.
 6. Recheck the SHA and clean status. Confirm the current remote `main` can fast-forward to that SHA. Get the maintainer's approval, then fast-forward `main` to that SHA and push `main`. Keep unrelated changes out of `main` until the plugin pin commit is in `main`.
 7. Verify the `main` push and exact SHA in GitHub Actions. Apply the job checks in step 5 even if there was no branch push. Verify Nix selection from the `main` run itself when applicable. **For a bb pin, every applicable job on `main` must pass, including macOS.** Before tagging, verify that remote `main` and `HEAD` still point to the recorded SHA and the working tree is clean.
 
