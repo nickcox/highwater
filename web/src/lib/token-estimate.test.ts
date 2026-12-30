@@ -4,10 +4,10 @@ import { tokenizerNote } from './token-estimate';
 describe('Tokenizer notes', () => {
   it('names the reconstructed tokenizer generation', () => {
     expect(tokenizerNote({ tokenizerFamily: 'ctok-claude-v4.8', rule: 'claude-v4.8-ctok' })).toBe(
-      'Reconstructed tokenizer (ctok) for Claude Opus 4.8, Sonnet 5 and Fable 5',
+      'Reconstructed tokeniser (ctok) for Claude Opus 4.8, Sonnet 5 and Fable 5',
     );
     expect(tokenizerNote({ tokenizerFamily: 'ctok-claude-v3', rule: 'claude-v3-ctok' })).toBe(
-      'Reconstructed tokenizer (ctok) for Claude 3 to Opus 4.6',
+      'Reconstructed tokeniser (ctok) for Claude 3 to Opus 4.6',
     );
   });
 

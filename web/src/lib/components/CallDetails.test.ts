@@ -39,6 +39,62 @@ it.each([null, undefined, 'newPolicy'])(
 
 afterEach(cleanup);
 
+it.each([
+  ['o200k', 'assumed-gpt6-o200k-base', 'modelTokenizer', 'o200k_base (assumed)'],
+  ['o200k', 'tiktoken-o200k-base', 'modelTokenizer', 'o200k_base'],
+  ['cl100k', 'tiktoken-cl100k-base', 'modelTokenizer', 'cl100k_base'],
+  [
+    'unicode-scalar-div-4',
+    'forced-character-heuristic',
+    'characterHeuristic',
+    'Character-based approximation',
+  ],
+  [
+    'unicode-scalar-div-4',
+    'provider-api-serialization-estimate',
+    'apiSerializationEstimate',
+    'Estimated API serialisation · Character-based approximation',
+  ],
+  [
+    'ctok-claude-v4.7',
+    'claude-v4.7-ctok',
+    'apiSerializationEstimate',
+    'Estimated API serialisation · Reconstructed tokeniser (ctok) for Claude Opus 4.7',
+  ],
+  [
+    'gemma4-gemini',
+    'gemini-4-gemma4-vocabulary',
+    'apiSerializationEstimate',
+    'Estimated API serialisation · Gemma 4 vocabulary; Gemini 4 counts differ slightly, especially for code and whitespace',
+  ],
+  ['future-family', 'future-rule', 'modelTokenizer', 'Model tokeniser (family unavailable)'],
+  ['unavailable', 'no-matched-tokenizer', 'unavailable', 'Unavailable'],
+] as const)(
+  'explains call token estimation for %s with rule %s',
+  (tokenizerFamily, rule, method, expected) => {
+    const indexed = indexTestAnalysis(testAnalysis());
+    const call = indexed.analysis.modelCalls[0];
+    Object.assign(indexed.analysis.tokenAnalysis.profiles[0], { tokenizerFamily, rule, method });
+    const view = render(CallDetails, { props: { call, indexed } });
+    expect(view.container.querySelector('.call-details header')).toHaveTextContent('test / m');
+    expect(screen.getByText('Token estimation').nextElementSibling?.textContent?.trim()).toBe(
+      expected,
+    );
+    expect(screen.queryByText('Model / tokenizer')).toBeNull();
+  },
+);
+
+it('does not expose a missing profile ID in the token estimation row', () => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  const call = indexed.analysis.modelCalls[0];
+  call.tokenizationProfileId = 'missing-profile-id';
+  const view = render(CallDetails, { props: { call, indexed } });
+  expect(screen.getByText('Token estimation').nextElementSibling).toHaveTextContent(
+    /^Unavailable$/,
+  );
+  expect(view.container).not.toHaveTextContent('missing-profile-id');
+});
+
 it('copies only call identifiers and codes, ignoring late clipboard results after a selection change', async () => {
   const indexed = indexTestAnalysis(testAnalysis());
   const [first, , third] = indexed.analysis.modelCalls;

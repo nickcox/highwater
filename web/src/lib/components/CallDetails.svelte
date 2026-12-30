@@ -17,7 +17,7 @@
   const { labels: threadLabels } = useThreadMentions();
   const displayItemLabel: typeof originalDisplayItemLabel = (...args) =>
     formatThreadMentions(originalDisplayItemLabel(...args), $threadLabels);
-  import { tokenizerNote, estimateMethodLabel } from '../token-estimate';
+  import { tokenEstimation } from '../token-estimate';
   import { sessionWideExplanationCodes } from '../estimate-quality';
   import {
     comparableChange,
@@ -725,21 +725,8 @@
           </div>
         {/if}
         <div>
-          <dt>Model / tokenizer</dt>
-          <dd>
-            {#if tokenProfile}
-              {tokenProfile.provider} / {tokenProfile.model} · {estimateMethodLabel(
-                tokenProfile.method,
-              )}
-              {#if tokenizerNote(tokenProfile)}<small class="metric-note">
-                  {tokenizerNote(tokenProfile)}
-                </small>{/if}
-            {:else if call.tokenizationProfileId}
-              Tokenizer profile unavailable · {call.tokenizationProfileId}
-            {:else}
-              Unavailable
-            {/if}
-          </dd>
+          <dt>Token estimation</dt>
+          <dd>{tokenEstimation(tokenProfile)}</dd>
         </div>
         <div>
           <dt>Token-weighted mean age</dt>

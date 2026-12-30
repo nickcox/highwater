@@ -22,9 +22,36 @@ export function tokenizerNote(
       : undefined;
   if (!profile || !generation) return null;
   if (profile.rule === 'assumed-latest-claude-ctok') {
-    return `Reconstructed tokenizer (ctok) for the newest measured generation, ${generation}; this model has not been measured`;
+    return `Reconstructed tokeniser (ctok) for the newest measured generation, ${generation}; this model has not been measured`;
   }
-  return `Reconstructed tokenizer (ctok) for ${generation}`;
+  return `Reconstructed tokeniser (ctok) for ${generation}`;
+}
+
+export function tokenEstimation(
+  profile: TokenizationProfileSummary | null | undefined,
+  method = profile?.method,
+): string {
+  // An item can use a different method from the call's default.
+  if (method === 'reportedUsage') return estimateMethodLabel(method);
+  if (method === 'characterHeuristic') return 'Character-based approximation';
+  if (method !== 'modelTokenizer' && method !== 'apiSerializationEstimate') return 'Unavailable';
+
+  let basis = tokenizerNote(profile);
+  switch (profile?.tokenizerFamily) {
+    case 'o200k':
+      basis = profile.rule === 'assumed-gpt6-o200k-base' ? 'o200k_base (assumed)' : 'o200k_base';
+      break;
+    case 'cl100k':
+      basis = 'cl100k_base';
+      break;
+    case 'unicode-scalar-div-4':
+      basis = 'Character-based approximation';
+      break;
+  }
+  if (method === 'apiSerializationEstimate') {
+    return basis ? `Estimated API serialisation · ${basis}` : 'Estimated API serialisation';
+  }
+  return basis ?? 'Model tokeniser (family unavailable)';
 }
 
 const METHOD_LABELS: Readonly<Partial<Record<TokenizationMethod, string>>> = {

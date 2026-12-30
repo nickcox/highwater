@@ -10,6 +10,57 @@ import { inspectorSections } from '../state/inspector-sections';
 
 afterEach(cleanup);
 
+it.each([
+  ['assumed-gpt6-o200k-base', 'modelTokenizer', 'o200k_base (assumed)'],
+  ['tiktoken-o200k-base', 'modelTokenizer', 'o200k_base'],
+  ['tiktoken-o200k-base', 'apiSerializationEstimate', 'Estimated API serialisation · o200k_base'],
+  ['assumed-gpt6-o200k-base', 'reportedUsage', 'From reported usage'],
+  ['assumed-gpt6-o200k-base', 'characterHeuristic', 'Character-based approximation'],
+  ['assumed-gpt6-o200k-base', 'unavailable', 'Unavailable'],
+] as const)('keeps the item method for %s with %s', (rule, method, expected) => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  Object.assign(indexed.analysis.tokenAnalysis.profiles[0], {
+    provider: 'openai',
+    model: 'example',
+    tokenizerFamily: 'o200k',
+    rule,
+    method: 'modelTokenizer',
+  });
+  const item = indexed.itemById.get('a')!;
+  Object.assign(item.tokenEstimates[0], { method, coverage: 'partial' });
+  render(ItemDetails, { props: { item, indexed, callIndex: 1, pinnedCallIndex: 1 } });
+  expect(
+    screen.getByText('Estimate basis').nextElementSibling?.textContent?.trim().replace(/\s+/g, ' '),
+  ).toBe(`openai / example · ${expected} · call 1 · partial`);
+});
+
+it('keeps the item method and call context when the profile is missing', () => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  indexed.analysis.tokenAnalysis.profiles = [];
+  const item = indexed.itemById.get('a')!;
+  render(ItemDetails, { props: { item, indexed, callIndex: 1, pinnedCallIndex: 1 } });
+  expect(screen.getByText('Estimate basis').nextElementSibling).toHaveTextContent(
+    /^test \/ m · Character-based approximation · call 1 · complete$/,
+  );
+});
+
+it('keeps the unmeasured Claude qualification once in the item estimate basis', () => {
+  const indexed = indexTestAnalysis(testAnalysis());
+  Object.assign(indexed.analysis.tokenAnalysis.profiles[0], {
+    tokenizerFamily: 'ctok-claude-v5',
+    rule: 'assumed-latest-claude-ctok',
+    method: 'apiSerializationEstimate',
+  });
+  const item = indexed.itemById.get('a')!;
+  item.tokenEstimates[0].method = 'apiSerializationEstimate';
+  render(ItemDetails, { props: { item, indexed, callIndex: 1, pinnedCallIndex: 1 } });
+  const basis = screen.getByText('Estimate basis').nextElementSibling!;
+  expect(basis).toHaveTextContent(
+    /Reconstructed tokeniser \(ctok\) for the newest measured generation.*this model has not been measured/,
+  );
+  expect(basis.textContent?.match(/ctok/g)).toHaveLength(1);
+});
+
 it('offers only the current item diagnostic fields for manual copying without a clipboard', async () => {
   const indexed = indexTestAnalysis(testAnalysis());
   const item = indexed.itemById.get('a')!;
