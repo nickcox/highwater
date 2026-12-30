@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.3 – 2026-12-30
+
+- The viewer now uses a compact H logo with a transparent background. The bb plugin has a matching icon and logo.
+
+- **Home** groups the date range buttons and highlights the selected range. **Copy view link** briefly shows **Copied** when the link is on the clipboard.
+
+- A ring beside the session count on Home shows progress as Highwater reads sessions.
+
+- Fixed a bug where the breadcrumbs on Home omitted the selected project.
+
 ## 1.2.2 – 2026-12-30
 
 - **Home** now uses the first prompt as the title for unnamed sessions when available. It still shows session IDs beside the agent when available, so you can tell similar sessions apart.
