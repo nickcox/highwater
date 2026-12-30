@@ -72,6 +72,7 @@ const header = (page: Page) => page.getByTestId('live-status');
 const home = (page: Page) => page.getByRole('region', { name: 'Home', exact: true });
 const announced = (page: Page) => page.getByRole('status', { name: 'Reading progress' });
 const watching = 'Watching for changes';
+const ring = (page: Page) => page.locator('.reading-ring');
 
 /** Record every header text and position of the page's parts, from now on. */
 async function record(page: Page) {
@@ -138,6 +139,7 @@ async function onset(page: Page) {
   await advanceTime(page, 1000);
   await expect(header(page)).toHaveText(watching);
   expect((await snapshot(page)).texts).toEqual([watching]);
+  await expect(ring(page)).toHaveCount(0);
   await advanceTime(page, 1000);
 }
 
@@ -161,7 +163,7 @@ test('short work is not mentioned and moves nothing', async ({ page }) => {
   await expect(home(page)).not.toContainText(/incomplete|during reading/);
 });
 
-for (const width of [390, 1280]) {
+for (const width of [320, 390, 1280]) {
   test(`long work is shown in the header without moving anything at ${width}`, async ({ page }) => {
     await page.setViewportSize({ width, height: 800 });
     const api = await setup(page);
@@ -175,6 +177,12 @@ for (const width of [390, 1280]) {
     await onset(page);
     await expect(header(page)).toHaveText('Reading sessions: 1,200 of 2,861');
     expect((await snapshot(page)).times[1] - since).toBe(2000);
+    await expect(ring(page)).toBeVisible();
+    await expect(ring(page)).toHaveAttribute('aria-hidden', 'true');
+    expect(await ring(page).boundingBox()).toMatchObject({ width: 14, height: 14 });
+    const arc = ring(page).locator('circle').last();
+    await expect(arc).toHaveAttribute('pathLength', String(total));
+    await expect(arc).toHaveAttribute('stroke-dasharray', `1200 ${total}`);
     // One line, not cut off.
     expect(await header(page).evaluate((e) => e.parentElement!.scrollWidth)).toBeLessThanOrEqual(
       await header(page).evaluate((e) => e.parentElement!.clientWidth),
@@ -184,10 +192,12 @@ for (const width of [390, 1280]) {
     await advanceTime(page, 1000);
     await expect(header(page)).toHaveText('Reading sessions: 1,800 of 2,861', { timeout: 2000 });
     await expect(announced(page)).toHaveText('Reading sessions');
+    await expect(arc).toHaveAttribute('stroke-dasharray', `1800 ${total}`);
     const loaded = api.reports.filter((r) => !r.choices).length;
     api.change({ checked: total });
     await advanceTime(page, 1000);
     await expect(header(page)).toHaveText(watching, { timeout: 2000 });
+    await expect(ring(page)).toHaveCount(0);
     // The finished figures are loaded at once, and only once.
     await expect
       .poll(() => api.reports.filter((r) => !r.choices).length, { timeout: 1000 })
@@ -224,6 +234,7 @@ test('sessions changed during reading follow the same rule', async ({ page }) =>
   await onset(page);
   await expect(header(page)).toHaveText('Sessions changed during reading: 300');
   await expect(announced(page)).toHaveText('Sessions changed during reading');
+  await expect(ring(page)).toHaveCount(0);
   api.change({ changed: 0 });
   await advanceTime(page, 1000);
   await expect(header(page)).toHaveText(watching, { timeout: 2000 });
@@ -258,6 +269,7 @@ for (const width of [390, 1280])
     await page.goto('/#/home');
     await expect(header(page)).toHaveText('Loading statistics…');
     await expect(announced(page)).toHaveText('Loading statistics…');
+    await expect(ring(page)).toHaveCount(0);
     await record(page);
     api.respond();
     await expect(page.getByText('1 matching session')).toBeVisible();
@@ -325,16 +337,29 @@ test('the message goes once only a few sessions are left', async ({ page }) => {
 test('an incomplete session list is said once checked, without frequent checks', async ({
   page,
 }) => {
-  const api = await setup(page, { catalogComplete: false });
+  const api = await setup(page, { catalogComplete: false, total: 0 });
   await stopClock(page);
   await open(page);
   await record(page);
   await onset(page);
   await expect(header(page)).toHaveText('Session list incomplete');
   await expect(announced(page)).toHaveText('Session list incomplete');
+  await expect(ring(page)).toHaveCount(0);
   const count = api.checks.length;
   await advanceTime(page, 3000);
   expect(api.checks.length - count).toBeLessThanOrEqual(1);
+});
+
+test('opening a session removes the reading ring', async ({ page }) => {
+  await setup(page, { checked: 737 });
+  await stopClock(page);
+  await open(page);
+  await record(page);
+  await onset(page);
+  await expect(ring(page)).toBeVisible();
+  await page.evaluate(() => (location.hash = '#/session/browser-smoke'));
+  await expect(page.locator('nav [aria-current="page"]')).toHaveText('Session');
+  await expect(ring(page)).toHaveCount(0);
 });
 
 test('the message never hides a live update warning', async ({ page }) => {
@@ -352,5 +377,6 @@ test('the message never hides a live update warning', async ({ page }) => {
   await expect(header(page)).toHaveText('Reading sessions: 1 of 2,861');
   await page.evaluate(() => window.dispatchEvent(new Event('mockLiveError')));
   await expect(header(page)).toHaveText('Reconnecting for live updates');
+  await expect(ring(page)).toHaveCount(0);
   expect(api.checks.length).toBeGreaterThan(0);
 });

@@ -6,7 +6,7 @@ const worthMentioning = 2000;
 const checkEvery = 1000;
 // Limit rapid checks while waiting for the first publication.
 const pendingChecks = 10;
-const listIncomplete = 'Session list incomplete';
+const listIncomplete = { text: 'Session list incomplete' };
 
 function describe({ status, catalogComplete, progress }: Status) {
   if (status === 'disabled' || status === 'calendarUnavailable')
@@ -15,8 +15,11 @@ function describe({ status, catalogComplete, progress }: Status) {
   // A session being written to stays unread for a while, so a few are not worth mentioning.
   const few = Math.max(1, Math.min(10, total / 10));
   if (total - checked > few)
-    return `Reading sessions: ${formatInteger(checked)} of ${formatInteger(total)}`;
-  if (changed > few) return `Sessions changed during reading: ${formatInteger(changed)}`;
+    return {
+      text: `Reading sessions: ${formatInteger(checked)} of ${formatInteger(total)}`,
+      progress: status === 'loading' && total > 0 ? { checked, total } : undefined,
+    };
+  if (changed > few) return { text: `Sessions changed during reading: ${formatInteger(changed)}` };
   if (!catalogComplete && checked >= total) return listIncomplete;
 }
 
@@ -26,7 +29,7 @@ function describe({ status, catalogComplete, progress }: Status) {
  * It also checks often for the first publication, because there is nothing to show without one.
  */
 export class Reading {
-  message = $state.raw<string>();
+  message = $state.raw<{ text: string; progress?: { checked: number; total: number } }>();
   private since?: number;
   private timer?: ReturnType<typeof setTimeout>;
   private request?: AbortController;
@@ -39,13 +42,13 @@ export class Reading {
 
   /** Call with each status as it arrives. */
   note(status: Status) {
-    const text = describe(status);
+    const message = describe(status);
     this.pending = status.status === 'pending';
     if (!this.pending) this.checkedPending = 0;
-    if (!text && !this.pending) return this.stop();
-    if (text) {
+    if (!message && !this.pending) return this.stop();
+    if (message) {
       this.since ??= Date.now();
-      if (Date.now() - this.since >= worthMentioning) this.message = text;
+      if (Date.now() - this.since >= worthMentioning) this.message = message;
     } else this.since = this.message = undefined;
     // Once nothing is left to read and this is said, or the server stays pending, the usual
     // poll is enough.

@@ -43,7 +43,7 @@
   let atHome = $state(startHome);
   let home = $state.raw<Home>();
   const homeProgress = $derived(
-    home?.reading.message ??
+    home?.reading.message?.text ??
       (home && !home.status && !home.error ? 'Loading statistics…' : undefined),
   );
   let origin = $state.raw<Visit | undefined>(visits.read());
@@ -85,6 +85,9 @@
       viewState = null;
     },
   });
+  const reading = $derived(
+    $sessionController.liveStatus === 'live' ? home?.reading.message?.progress : undefined,
+  );
   let indexed = $derived($sessionController.indexed);
   let selectedSessionListing = $derived(
     $sessionController.sessions.find(
@@ -510,7 +513,27 @@
         </nav>
         <div class="status-row">
           <p class="live-status">
-            <span data-testid="live-status">
+            {#if reading}
+              <svg
+                class="reading-ring"
+                width="14"
+                height="14"
+                fill="none"
+                stroke-width="2"
+                aria-hidden="true"
+              >
+                <circle cx="7" cy="7" r="6" stroke="var(--separator)" />
+                <circle
+                  cx="7"
+                  cy="7"
+                  r="6"
+                  stroke="var(--accent)"
+                  transform="rotate(-90 7 7)"
+                  pathLength={reading.total}
+                  stroke-dasharray={`${reading.checked} ${reading.total}`}
+                />
+              </svg>
+            {/if}<span data-testid="live-status">
               {$sessionController.liveStatus === 'live'
                 ? (homeProgress ?? 'Watching for changes')
                 : $sessionController.liveStatus === 'reconnecting'
@@ -731,6 +754,10 @@
     flex: 0 1 auto;
     min-width: 0;
     margin: 0;
+  }
+  .reading-ring {
+    vertical-align: middle;
+    margin-right: 5px;
   }
   .status-refresh {
     flex: none;
