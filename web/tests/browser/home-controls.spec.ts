@@ -335,6 +335,8 @@ for (const recovery of ['More', 'poll'])
   }) => {
     await page.clock.install();
     await mockApi(page);
+    const width = recovery === 'More' ? 320 : 390;
+    await page.setViewportSize({ width, height: 800 });
     const name = 'Atlas'.repeat(210);
     const limits: number[] = [];
     await page.route('**/api/statistics', (route) => {
@@ -369,12 +371,18 @@ for (const recovery of ['More', 'poll'])
     await page.goto('/#/home?project=saved');
     await failed;
     const project = page.getByRole('combobox', { name: 'Project', exact: true });
+    const current = page.locator('nav [aria-current="page"]');
+    await expect(current).toHaveText('Project');
     await expect(project.locator('option:checked')).toHaveText('Selected project');
     if (recovery === 'More') await page.getByRole('button', { name: 'More projects' }).click();
     else await page.clock.fastForward(5001);
     await expect(project.locator('option:checked')).toHaveText(name);
+    await expect(current).toHaveText(name);
+    const header = page.locator('header.titlebar');
+    expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     await page.getByRole('button', { name: 'Synthetic session', exact: true }).click();
     await expect(page.getByRole('link', { name, exact: true })).toBeVisible();
+    expect(await header.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     expect(limits).toEqual([1, recovery === 'More' ? 128 : 1]);
   });
 

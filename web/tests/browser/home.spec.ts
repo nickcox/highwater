@@ -6,6 +6,28 @@ import type { Catalogue, Report, StatisticsRequest, Status } from '../../src/lib
 
 const filtered = '#/home?period=30d&project=p7k2&metric=costPerPrompt&groupBy=model';
 const weekly = '#/home?from=2026-06-01&to=2026-06-30&granularity=weekly&interval=2026-06-08';
+async function breadcrumbs(page: Page, current: string, ...ancestors: string[]) {
+  const nav = page.getByRole('navigation', { name: 'View' });
+  await expect(nav.locator('[aria-current]')).toHaveText([current]);
+  await expect(nav.locator('a[aria-current]')).toHaveCount(0);
+  await expect(nav.locator('[aria-current]')).toHaveAttribute('aria-current', 'page');
+  const links = nav.getByRole('link');
+  await expect(links).toHaveText(ancestors);
+  for (const link of await links.all()) {
+    await expect(link).toHaveCSS('text-decoration-line', 'underline');
+    expect(
+      await link.evaluate((a) => {
+        const probe = document.createElement('span');
+        probe.style.color = 'var(--accent)';
+        a.append(probe);
+        const matches = getComputedStyle(a).color === getComputedStyle(probe).color;
+        probe.remove();
+        return matches;
+      }),
+    ).toBe(true);
+  }
+}
+
 async function setup(page: Page) {
   await mockApi(page);
   let publication = 1;
@@ -59,6 +81,34 @@ async function setup(page: Page) {
     },
   };
 }
+
+test('breadcrumbs follow project selection, bookmarks and session origin', async ({ page }) => {
+  await mockApi(page);
+  await page.route('**/api/statistics', (route) => {
+    const body = route.request().postDataJSON();
+    const r = report(body);
+    const project = { total: 2, items: [...r.options.items, { ref: 'none', name: null }] };
+    r.filterOptions = { project, agent: r.options, model: r.options, provider: r.options };
+    return route.fulfill({ json: r });
+  });
+  await page.goto('/#/home');
+  const project = page.getByRole('combobox', { name: 'Project', exact: true });
+  const session = page.getByRole('button', { name: 'Synthetic session', exact: true });
+  await breadcrumbs(page, 'Home');
+  await project.selectOption('p7k2');
+  await breadcrumbs(page, 'Atlas', 'Home');
+  await expect(page).toHaveURL(/project=p7k2/);
+  await page.reload();
+  await breadcrumbs(page, 'Atlas', 'Home');
+  await project.selectOption('none');
+  await breadcrumbs(page, 'No project', 'Home');
+  await project.selectOption('');
+  await breadcrumbs(page, 'Home');
+  await session.press('Enter');
+  await breadcrumbs(page, 'Session', 'Home');
+  await page.getByRole('link', { name: 'Home', exact: true }).press('Enter');
+  await breadcrumbs(page, 'Home');
+});
 
 test('Home confirms keyboard copies in place and resets after the latest success', async ({
   page,
@@ -152,9 +202,11 @@ for (const width of [1280, 360])
     await child.press('Enter');
     await expect(page.getByRole('heading', { name: 'Context River' })).toBeVisible();
     await expect(page).toHaveURL(/#\/session\/browser-smoke\?view=river/);
+    await breadcrumbs(page, 'Session', 'Home', 'Atlas');
     await expect(page.getByRole('link', { name: 'Atlas' })).toBeVisible();
     expect(analyses[0]).toMatch(/\/api\/sessions\/browser-smoke\/analysis$/);
     await page.goBack();
+    await breadcrumbs(page, 'Atlas', 'Home');
     await expect(child).toBeVisible();
     await expect(search).toHaveValue('private words');
     if (width > 760)
@@ -165,10 +217,14 @@ for (const width of [1280, 360])
     else await expect(page.getByLabel('Sort by')).toHaveValue('cost');
     await expect.poll(() => page.evaluate(() => scrollY)).toBe(y);
     await page.goForward();
+    await breadcrumbs(page, 'Session', 'Home', 'Atlas');
     await page.getByRole('link', { name: 'Atlas' }).click();
+    await breadcrumbs(page, 'Atlas', 'Home');
+    await expect(page.getByRole('combobox', { name: 'Project' })).toHaveValue('p7k2');
     await expect(child).toBeVisible();
     await page.getByRole('link', { name: 'Home', exact: true }).click();
     await expect(search).toHaveValue('private words');
+    await breadcrumbs(page, 'Home');
     expect(page.url()).not.toContain('project=');
     await page.getByRole('button', { name: 'Copy view link' }).click();
     const input = page.getByRole('textbox', { name: 'View link' });
@@ -332,6 +388,7 @@ test('session links do not activate Home; explicit links override the manual gra
 }) => {
   const { posts } = await setup(page);
   await page.goto('/#/session/browser-smoke?call=2');
+  await breadcrumbs(page, 'Session', 'Home');
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
   expect(posts).toEqual([]);
   await page.getByRole('link', { name: 'Highwater Home' }).press('Enter');

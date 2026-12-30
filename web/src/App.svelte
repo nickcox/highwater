@@ -47,6 +47,10 @@
       (home && !home.status && !home.error ? 'Loading statistics…' : undefined),
   );
   let origin = $state.raw<Visit | undefined>(visits.read());
+  const breadcrumbVisit = $derived(atHome ? home?.current : origin);
+  const projectLabel = $derived(
+    breadcrumbVisit?.view.filters.project ? breadcrumbVisit.projectLabel || 'Project' : undefined,
+  );
   let copySequence = 0;
   let copiedTimer = $state<number>();
   const initialLink = parseViewLink(
@@ -481,15 +485,27 @@
       </h1>
       <div class="title-status">
         <nav aria-label="View">
-          <a href={homeHash(returnVisit(false).view)} onclick={goHome}>Home</a>
-          {#if !atHome}
-            {#if origin?.view.filters.project}
-              / <a href={homeHash(origin.view)} onclick={(e) => goHome(e, true)}>
-                {origin.projectLabel ?? 'Project'}
-              </a>
+          <span>
+            {#if atHome && !projectLabel}
+              <span aria-current="page">Home</span>
+            {:else}
+              <a href={homeHash(returnVisit(false).view)} onclick={goHome}>Home</a>
             {/if}
-            / <span aria-current="page">Session</span>
-          {:else if home}
+            {#if projectLabel}
+              /
+              {#if atHome}
+                <span aria-current="page">{projectLabel}</span>
+              {:else if origin}
+                <a href={homeHash(origin.view)} onclick={(e) => goHome(e, true)}>
+                  {projectLabel}
+                </a>
+              {/if}
+            {/if}
+            {#if !atHome}
+              / <span aria-current="page">Session</span>
+            {/if}
+          </span>
+          {#if home}
             <button type="button" class="copy-view" onclick={copyViewLink}>
               <svg
                 width="14"
@@ -696,8 +712,10 @@
       'title nav status theme'
       'session session session session';
   }
-  .home nav a {
+  nav a,
+  nav a:visited {
     color: var(--accent);
+    text-decoration: underline;
   }
   .title-summary,
   .title-status {

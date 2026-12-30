@@ -79,7 +79,7 @@ Home keeps your selected dates. If a model, provider, cost or **Today** filter c
 
 `--no-prompt-search` keeps catalogue search and statistics, and `--no-session-cache` keeps figures and search in memory. See [Figures cache and prompt search](#figures-cache-and-prompt-search).
 
-Click a session title or focus it and press Enter to open the full session. Its heading shows the title, project and last change when recorded. **Home** and the logo return to Home without a project filter. A project link returns to that project. Back restores the previous list, including its search, sort order, expanded rows and scroll position.
+Click a session title or focus it and press Enter to open the full session. Its heading shows the title, project and last change when recorded. **Home** and the logo return to Home without a project filter. When you filter Home by project, the breadcrumb shows the project name. Open a session and that name becomes a link back to the filtered list. Back restores the previous list, including its search, sort order, expanded rows and scroll position.
 
 Under the session summary, a session lists its child sessions and a child session links to its parent. That link opens the parent with the tool call that started the child selected. In the parent, the item details of that tool call's result link to the child session. The session chart covers only the open session.
 
