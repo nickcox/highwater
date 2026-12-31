@@ -265,6 +265,35 @@ mod tests {
     }
 
     #[test]
+    fn database_handler_sends_hints_for_database_and_wal_writes() {
+        let root = PathBuf::from("data");
+        let write = EventKind::Modify(ModifyKind::Data(notify::event::DataChange::Content));
+        for name in ["opencode.db", "agent-traces.db"] {
+            let database = root.join(name);
+            let (send, mut hints) = mpsc::channel(1);
+            let mut handle =
+                event_handler(root.clone(), send, Arc::default(), Some(database.clone()));
+
+            handle(Ok(notify::Event::new(write).add_path(root.join("other.db"))));
+            assert!(matches!(
+                hints.try_recv(),
+                Err(mpsc::error::TryRecvError::Empty)
+            ));
+
+            for path in [database, root.join(format!("{name}-wal"))] {
+                handle(Ok(notify::Event::new(write).add_path(path.clone())));
+                assert!(
+                    matches!(hints.try_recv(), Ok(WatchHint::Filesystem)),
+                    "{path:?}"
+                );
+            }
+        }
+    }
+
+    // macOS FSEvents can miss SQLite writes or report setup events instead.
+    // The handler test above checks both writes without relying on native delivery.
+    #[cfg(not(target_os = "macos"))]
+    #[test]
     fn native_database_watch_reports_sqlite_database_and_wal_writes() {
         for name in ["opencode.db", "agent-traces.db"] {
             let directory = tempfile::tempdir().unwrap();
