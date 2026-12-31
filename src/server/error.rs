@@ -150,6 +150,8 @@ pub(crate) enum AppError {
     Shared(#[source] Arc<FlightError>),
     #[error("catalogue refresh is unavailable")]
     CatalogRefreshUnavailable,
+    #[error("OpenCode database is unavailable")]
+    OpenCodeUnavailable,
     #[error("{0}")]
     Message(String),
     #[error("cannot serialize response")]
@@ -221,6 +223,11 @@ impl IntoResponse for AppError {
                 "requests must address this server as 127.0.0.1 or localhost on its own port",
             ),
             Self::Shared(error) => error.details(),
+            Self::OpenCodeUnavailable => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "SESSION_SOURCE_UNAVAILABLE",
+                "Cannot check an OpenCode database. Check that each database is a readable file, not a symbolic link.",
+            ),
             Self::CatalogRefreshUnavailable => (
                 StatusCode::SERVICE_UNAVAILABLE,
                 "CATALOG_REFRESH_UNAVAILABLE",

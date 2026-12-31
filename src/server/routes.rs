@@ -89,10 +89,12 @@ async fn resolve_thread(
     else {
         return Ok(StatusCode::BAD_REQUEST.into_response());
     };
-    state
-        .refresh_catalogue()
-        .await
-        .map_err(|_| AppError::CatalogRefreshUnavailable)?;
+    if !target.is_database() {
+        state
+            .refresh_catalogue()
+            .await
+            .map_err(|_| AppError::CatalogRefreshUnavailable)?;
+    }
     let id = lazy_work(&state, move |lazy, catalog| lazy.resolve(catalog, &target)).await?;
     Ok((
         [(header::CACHE_CONTROL, "private, no-store")],

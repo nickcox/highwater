@@ -19,7 +19,7 @@ Highwater runs on your machine and never changes the session files.
 
 ## bb plugin
 
-The [bb plugin](integrations/bb/README.md) adds a live **Context** tab and a compact context summary to Pi, Claude Code and Codex threads. You don't need to install Highwater first: if the plugin can't find a suitable version on the agent machine's `PATH`, it downloads one and verifies it. The plugin sends analyses, which include session content, through your bb server to your bb client.
+The [bb plugin](integrations/bb/README.md) adds a live **Context** tab and a compact context summary to Pi, Claude Code, Codex and OpenCode threads. If the plugin can't find a suitable version on the agent machine's `PATH`, it downloads one and verifies it. OpenCode needs a binary with lazy OpenCode lookup, which the published Highwater 1.3.0 binary lacks. You can [choose a local build](integrations/bb/README.md) instead. The plugin sends analyses, which include session content, through your bb server to your bb client.
 
 ## Install
 

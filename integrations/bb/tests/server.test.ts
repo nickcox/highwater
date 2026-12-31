@@ -106,8 +106,10 @@ describe('thread resolution states', () => {
     [
       'unsupportedAgent',
       ({ harness }) =>
-        harness.sdk.stub('threads.get', async () => makeThreadResponse({ providerId: 'opencode' })),
-      { state: 'unsupportedAgent', providerId: 'opencode' },
+        harness.sdk.stub('threads.get', async () =>
+          makeThreadResponse({ providerId: 'other-agent' }),
+        ),
+      { state: 'unsupportedAgent', providerId: 'other-agent' },
     ],
     [
       'noEnvironment',
@@ -279,6 +281,37 @@ describe('identity history', () => {
       expect(host.driver).not.toHaveBeenCalled();
     },
   );
+  it('uses the latest ACP OpenCode identity on resume and fork and keeps bb usage', async () => {
+    const host = setup();
+    host.harness.sdk.stub('threads.get', async () =>
+      makeThreadResponse({ providerId: 'acp-opencode', environmentId: 'env_test' }),
+    );
+    const events = [identity(10, 'ses_source')];
+    host.harness.sdk.stub('threads.events.list', async () => events);
+    const first = await host.rpc();
+    expect(first).toMatchObject({
+      state: 'ok',
+      usage: { usedTokens: 0, contextWindowTokens: 200_000 },
+    });
+    expect(JSON.stringify(first)).not.toContain('ses_source');
+    events.unshift(identity(11, 'ses_source'));
+    expect(await host.rpc()).toEqual(first);
+    events.unshift(identity(12, 'ses_fork'));
+    expect(await host.rpc()).not.toEqual(first);
+    events.unshift(operation(13));
+    expect(await host.rpc()).toEqual({ state: 'noSession' });
+    expect(
+      host.driver.mock.calls
+        .filter(([call]) => call.method === 'findSession')
+        .map(([call]) => call.input),
+    ).toEqual(
+      ['ses_source', 'ses_source', 'ses_fork'].map((providerThreadId) => ({
+        binaryPath: null,
+        harness: 'opencode',
+        providerThreadId,
+      })),
+    );
+  });
   it('resolves again after edits, clears and new or duplicate identities, including Claude Code', async () => {
     const host = setup();
     host.harness.sdk.stub('threads.get', async () =>

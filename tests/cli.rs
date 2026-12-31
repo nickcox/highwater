@@ -276,6 +276,40 @@ fn occupied_port_is_reported_before_discovery() {
 }
 
 #[test]
+fn lazy_opencode_accepts_an_explicit_database_alone_but_does_not_create_one() {
+    let home = tempfile::tempdir().unwrap();
+    let database = home.path().join("example.db");
+    let serve = || {
+        let mut command = cli(home.path());
+        command
+            .args([
+                "serve",
+                "--port",
+                "0",
+                "--lazy-discovery",
+                "--no-default-sources",
+                "--no-session-figures",
+                "--opencode-db",
+            ])
+            .arg(&database);
+        command
+    };
+    let missing = serve().output().unwrap();
+    assert!(!missing.status.success());
+    assert!(!database.exists());
+    common::seed_legacy_opencode(&rusqlite::Connection::open(&database).unwrap());
+    let mut child = serve().stdout(Stdio::piped()).spawn().unwrap();
+    let lines = common::startup_lines(child.stdout.take().unwrap());
+    let _ = child.kill();
+    let _ = child.wait();
+    let lines = lines.unwrap();
+    assert!(lines
+        .iter()
+        .any(|line| line == "Highwater capability: lazy-opencode-v1"));
+    assert!(lines.last().unwrap().starts_with(common::LISTENING_PREFIX));
+}
+
+#[test]
 fn empty_discovery_explains_the_locations_in_serve_report_and_list() {
     let home = tempfile::tempdir().unwrap();
     let mut child = cli(home.path())

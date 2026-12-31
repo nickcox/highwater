@@ -8,7 +8,7 @@ export function stateMessage(state: ThreadState): { title: string; detail: strin
     case 'unsupportedAgent':
       return {
         title: 'Agent not supported',
-        detail: 'The Highwater plugin supports threads from Pi, Claude Code and Codex.',
+        detail: 'The Highwater plugin supports threads from Pi, Claude Code, Codex and OpenCode.',
       };
     case 'noEnvironment':
       return {
@@ -35,12 +35,24 @@ export function stateMessage(state: ThreadState): { title: string; detail: strin
     case 'startFailed':
       return { title: 'Highwater could not start', detail: state.message };
     case 'sessionNotFound':
+      if (state.providerThreadId === null)
+        return {
+          title: 'OpenCode session not found',
+          detail:
+            'Check the OpenCode databases on the environment host. New sessions appear after the first assistant response.',
+        };
       return {
         title: 'Session file not found',
         detail: `Highwater could not find session ${state.providerThreadId}. New session files can take a moment to appear.`,
       };
     case 'error':
-      return { title: 'Analysis could not be updated', detail: state.message };
+      return {
+        title:
+          state.code === 'openCodeUnsupported'
+            ? 'OpenCode needs an updated Highwater binary'
+            : 'Analysis could not be updated',
+        detail: state.message,
+      };
   }
 }
 export function ContextState({

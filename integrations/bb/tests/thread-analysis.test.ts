@@ -76,6 +76,25 @@ describe('per-thread analysis store', () => {
     await vi.advanceTimersByTimeAsync(2000);
     expect(load.mock.calls.at(-1)?.[1]).toBeNull();
   });
+  it('automatically retries a busy session source without another thread event', async () => {
+    const load = vi
+      .fn(async () => ok())
+      .mockRejectedValueOnce(
+        new ThreadStateError({
+          state: 'error',
+          httpStatus: 503,
+          code: 'SESSION_SOURCE_UNAVAILABLE',
+          message: 'busy',
+        }),
+      );
+    const thread = setup(load);
+    cleanups.push(thread.subscribe(() => {}));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(load).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(thread.getSnapshot().analysis?.etag).toBe('"v1"');
+  });
   it('ignores late results after the last visible subscriber leaves', async () => {
     const pending = deferred<AnalysisFetchResult>();
     const thread = setup(() => pending.promise);
@@ -168,7 +187,7 @@ describe('analysis HTTP client', () => {
   });
   it.each([
     { state: 'noSession' },
-    { state: 'unsupportedAgent', providerId: 'opencode' },
+    { state: 'unsupportedAgent', providerId: 'other-agent' },
     { state: 'sessionNotFound', providerThreadId: 'native' },
   ])('validates resolution states', async (state) => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json(state, { status: 409 }));

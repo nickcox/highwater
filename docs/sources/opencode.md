@@ -61,13 +61,15 @@ In both layouts, **Cache-read share** in Session details uses the recorded input
 
 ## Freshness and limits
 
-Each analysis reads a committed snapshot of the database, and checks a digest of the session's content before reusing a cached result or answering `304`. Highwater watches the database and its `-wal` and `-shm` files and polls every two seconds to refresh the catalogue and detect database replacements. If one database fails to read, the others keep updating, and the failed one keeps the last catalogue it read successfully.
+Each analysis reads a committed snapshot of the database, and checks a digest of the session's content before reusing a cached result or answering `304`. In [lazy discovery](../data-semantics.md#lazy-discovery), used by bb, Highwater checks just the requested ID on demand, including new sessions and committed changes. A modern fork is looked up by its own ID. Highwater does not follow `fork_session_id` to reconstruct history from the original session.
+
+In normal catalogue mode, Highwater watches the database and its `-wal` and `-shm` files and polls every two seconds to refresh the catalogue and detect database replacements. If one database fails to read, the others keep updating, and the failed one keeps the last catalogue it read successfully.
 
 Reads from SQLite are limited to 32 MiB per value or row, 256 MiB of loaded strings in total, 200,000 rows (legacy messages and parts, or modern messages) and 50,000 sessions, with a 250 ms busy timeout. These limit what is read from the database, not the server's total memory: a stress test with a large database and oversized responses used about 848 MiB, so very large sessions need plenty of memory. A conditional request still reads and hashes the current snapshot, which took about 445 ms for a synthetic 128 MiB database. Responses larger than the 16 MiB response cache are rebuilt even for conditional requests. A response reflects the snapshot its request read; later writes appear on the next refresh.
 
 ## Not supported
 
-- Compactions that keep a recorded tail (`tail_start_id`), reverts and forks, multi-step or retried calls in legacy histories, and synthetic shell or subtask assistants. Highwater rejects sessions with these histories.
+- Compactions that keep a recorded tail (`tail_start_id`), reverts and forks that require reconstructing the source history, multi-step or retried calls in legacy histories, and synthetic shell or subtask assistants. Highwater rejects sessions with these histories.
 - Populated alternate modern storage, and cache or output policies that would need to know which OpenCode version and provider API wrote each message.
 - The system instructions, tool schemas, environment, skills and plugin transforms that OpenCode assembles at request time. Stored chat is not the exact request, and current project files or settings cannot reconstruct it.
 

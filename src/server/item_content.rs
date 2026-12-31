@@ -40,6 +40,18 @@ pub(super) async fn read(
                     source::load_file_from(file, &mut std::io::BufReader::new(input), true)
                         .map_err(FlightError::Source)
                 })
+        } else if let (
+            true,
+            SessionLocator::OpenCode {
+                database,
+                native_id,
+            },
+        ) = (lazy, &locator)
+        {
+            crate::opencode::storage::load_lazy_session(database, native_id)
+                .map_err(source::LoadError::Storage)
+                .and_then(source::load_opencode)
+                .map_err(FlightError::from)
         } else {
             source::load(&locator, None).map_err(FlightError::from)
         }

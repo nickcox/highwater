@@ -1,4 +1,4 @@
-//! Inventory filenames first. Only a requested provider thread needs a listing.
+//! Inventory filenames first. Only a requested thread needs a listing or a SQLite lookup.
 use super::*;
 use crate::discovery::{FileStamp, ListedFile};
 use crate::server::catalog::{self, PiFile, PiListingCache, SessionCatalog};
@@ -13,6 +13,40 @@ pub(in crate::server) use safe_file::open;
 pub(in crate::server) struct Target {
     harness: Harness,
     name: String,
+}
+
+// Older binaries ignore this option but reject --opencode-db in lazy mode.
+// Only the environment host supplies these paths, never an HTTP request.
+pub(in crate::server) fn host_databases() -> Result<Vec<PathBuf>, AppError> {
+    let Some(value) = std::env::var_os("HIGHWATER_LAZY_OPENCODE_DBS") else {
+        return Ok(Vec::new());
+    };
+    parse_databases(&value)
+}
+
+fn parse_databases(value: &std::ffi::OsStr) -> Result<Vec<PathBuf>, AppError> {
+    let invalid = || AppError::Message("Invalid HIGHWATER_LAZY_OPENCODE_DBS".into());
+    let paths: Vec<PathBuf> =
+        serde_json::from_str(value.to_str().ok_or_else(invalid)?).map_err(|_| invalid())?;
+    let mut databases = Vec::new();
+    for path in paths {
+        if !path.is_absolute() {
+            return Err(invalid());
+        }
+        // Resolve the parent (including Windows path prefixes), not the file.
+        // An inaccessible path fails only OpenCode lookups, not server startup.
+        let path = match (
+            path.parent().and_then(|p| p.canonicalize().ok()),
+            path.file_name(),
+        ) {
+            (Some(parent), Some(name)) => parent.join(name),
+            _ => path,
+        };
+        if !databases.contains(&path) {
+            databases.push(path);
+        }
+    }
+    Ok(databases)
 }
 
 fn uuid(id: &str) -> bool {
@@ -46,10 +80,15 @@ impl Target {
             "claude-code" if !id.contains(['/', '\\']) && !matches!(id, "." | "..") => {
                 (Harness::ClaudeCode, id.to_owned())
             }
+            "opencode" => (Harness::OpenCode, id.to_owned()),
             "codex" if uuid(id) => (Harness::Codex, id.to_ascii_lowercase()),
             _ => return None,
         };
         Some(Self { harness, name })
+    }
+
+    pub(in crate::server) fn is_database(&self) -> bool {
+        self.harness == Harness::OpenCode
     }
 
     fn filename(harness: Harness, filename: &str) -> Option<Self> {
@@ -195,12 +234,22 @@ struct Inventory {
     // filename to take over a previously issued reference.
     issued: HashMap<String, (Target, SessionLocator)>,
     incomplete: HashSet<Harness>,
+    databases: HashMap<String, DatabaseBinding>,
+    // On Windows each identity owns an open handle. Keep one per path, not per session.
+    identities: HashMap<PathBuf, Arc<storage::FileIdentity>>,
+}
+
+struct DatabaseBinding {
+    path: PathBuf,
+    native_id: String,
+    identity: std::sync::Weak<storage::FileIdentity>,
 }
 
 pub(in crate::server) struct Discovery {
     pi: Vec<PathBuf>,
     claude: Vec<PathBuf>,
     codex: Vec<PathBuf>,
+    databases: Vec<PathBuf>,
     inventory: Mutex<Inventory>,
     pub(in crate::server) retry_needed: AtomicBool,
     pub(in crate::server) permit: Arc<tokio::sync::Semaphore>,
@@ -253,6 +302,7 @@ impl Discovery {
             pi: sources.pi_roots.clone(),
             claude: sources.claude_roots.clone(),
             codex: sources.codex_homes.clone(),
+            databases: sources.databases.clone(),
             inventory: Mutex::default(),
             retry_needed: AtomicBool::new(false),
             permit: Arc::new(tokio::sync::Semaphore::new(1)),
@@ -331,6 +381,50 @@ impl Discovery {
             .map_err(|e| ScanError::Transient(e.to_string()))
     }
 
+    // Never infer uniqueness from a partial set of databases. Recheck even on a
+    // cache hit: a commit in another WAL can introduce a duplicate or remove it.
+    fn database(
+        &self,
+        native_id: &str,
+        identities: &mut HashMap<PathBuf, Arc<storage::FileIdentity>>,
+    ) -> Result<Option<DatabaseBinding>, AppError> {
+        let mut found = None;
+        for path in &self.databases {
+            let identity = || {
+                if !fs::symlink_metadata(path).is_ok_and(|m| m.is_file())
+                    || !fs::canonicalize(path).is_ok_and(|actual| actual == *path)
+                {
+                    return Err(AppError::OpenCodeUnavailable);
+                }
+                storage::file_identity(path).map_err(|_| AppError::OpenCodeUnavailable)
+            };
+            let before = identity()?;
+            // Replacing the sole strong reference invalidates all previously issued
+            // bindings for this path, even if the old file is later restored.
+            if identities.get(path).map(Arc::as_ref) != Some(&before) {
+                identities.insert(path.clone(), Arc::new(before));
+            }
+            let current = &identities[path];
+            let listed = storage::has_main_session(path, native_id)
+                .map_err(crate::source::LoadError::Storage)
+                .map_err(|error| AppError::Shared(Arc::new(error.into())))?;
+            if identity()? != **current {
+                return Err(AppError::OpenCodeUnavailable);
+            }
+            if listed {
+                if found.is_some() {
+                    return Err(AppError::AmbiguousSession);
+                }
+                found = Some(DatabaseBinding {
+                    path: path.clone(),
+                    native_id: native_id.into(),
+                    identity: Arc::downgrade(current),
+                });
+            }
+        }
+        Ok(found)
+    }
+
     // An explicit resolve can follow a move. A read by reference must still point
     // to the issued path, even if a watcher removed its old listing on append.
     pub(in crate::server) fn locator(
@@ -342,6 +436,23 @@ impl Discovery {
             .inventory
             .lock()
             .map_err(|_| AppError::CatalogRefreshUnavailable)?;
+        let Inventory {
+            databases,
+            identities,
+            ..
+        } = &mut *inventory;
+        if let Some(binding) = databases.get(id) {
+            if !self
+                .database(&binding.native_id, identities)?
+                .is_some_and(|current| current.identity.ptr_eq(&binding.identity))
+            {
+                return Err(AppError::NotFound);
+            }
+            return Ok(SessionLocator::OpenCode {
+                database: binding.path.clone(),
+                native_id: binding.native_id.clone(),
+            });
+        }
         let (target, issued) = inventory
             .issued
             .get(id)
@@ -375,6 +486,21 @@ impl Discovery {
             .inventory
             .lock()
             .map_err(|_| AppError::CatalogRefreshUnavailable)?;
+        if target.is_database() {
+            let Some(binding) = self.database(&target.name, &mut inventory.identities)? else {
+                return Ok(None);
+            };
+            let id = opencode_reference(&target.name);
+            if inventory
+                .databases
+                .get(&id)
+                .is_some_and(|previous| previous.native_id != target.name)
+            {
+                return Err(AppError::AmbiguousSession);
+            }
+            inventory.databases.insert(id.clone(), binding);
+            return Ok(Some(id));
+        }
         let Some(id) = inventory.list(catalog, target)? else {
             return Ok(None);
         };

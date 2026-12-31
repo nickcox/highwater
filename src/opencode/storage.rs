@@ -146,13 +146,22 @@ fn cancelled(signal: Option<&AtomicBool>) -> Result<(), StorageError> {
 }
 
 fn open(path: &Path, signal: Option<Arc<AtomicBool>>) -> Result<Connection, StorageError> {
+    open_database(path, signal, false)
+}
+
+fn open_database(
+    path: &Path,
+    signal: Option<Arc<AtomicBool>>,
+    lazy: bool,
+) -> Result<Connection, StorageError> {
     cancelled(signal.as_deref())?;
+    let mut flags = OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    if lazy {
+        flags |= OpenFlags::SQLITE_OPEN_NOFOLLOW;
+    }
     // Deliberately do not enable SQLITE_OPEN_URI: a filename must never opt into
     // immutable=1 (which would ignore active WAL commits) or writable URI flags.
-    let mut connection = Connection::open_with_flags(
-        path,
-        OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+    let mut connection = Connection::open_with_flags(path, flags)?;
     connection.busy_timeout(BUSY_TIMEOUT)?;
     connection.set_limit(Limit::SQLITE_LIMIT_LENGTH, MAX_SQLITE_VALUE_BYTES)?;
     if let Some(signal) = signal {
@@ -444,11 +453,11 @@ fn charge(bytes: &mut usize, amount: usize, limit: usize) -> Result<(), StorageE
 }
 
 #[cfg(windows)]
-type FileIdentity = same_file::Handle;
+pub(crate) type FileIdentity = same_file::Handle;
 
 #[cfg(not(windows))]
 #[derive(PartialEq, Eq)]
-struct FileIdentity {
+pub(crate) struct FileIdentity {
     #[cfg(unix)]
     device: u64,
     #[cfg(unix)]
@@ -458,12 +467,12 @@ struct FileIdentity {
 }
 
 #[cfg(windows)]
-fn file_identity(path: &Path) -> Result<FileIdentity, StorageError> {
+pub(crate) fn file_identity(path: &Path) -> Result<FileIdentity, StorageError> {
     same_file::Handle::from_path(path).map_err(StorageError::Io)
 }
 
 #[cfg(not(windows))]
-fn file_identity(path: &Path) -> Result<FileIdentity, StorageError> {
+pub(crate) fn file_identity(path: &Path) -> Result<FileIdentity, StorageError> {
     let metadata = std::fs::metadata(path).map_err(StorageError::Io)?;
     #[cfg(unix)]
     {
@@ -834,6 +843,28 @@ fn first_prompt(
     }
 }
 
+/// Match only the requested session, using the same migration and response rules as discovery.
+pub(crate) fn has_main_session(path: &Path, id: &str) -> Result<bool, StorageError> {
+    let mut connection = open_database(path, None, true)?;
+    let tx = connection.transaction()?;
+    let layout = validate_layout(&tx)?;
+    let mut statement = tx.prepare(&format!(
+        "SELECT *, {} AS responded FROM ({}) AS s WHERE s.id = ?1",
+        has_responses(layout),
+        sessions_query(layout, SessionSelection::ById)
+    ))?;
+    let mut rows = statement.query([id])?;
+    let Some(row) = rows.next()? else {
+        return Ok(false);
+    };
+    let session = metadata(row)?;
+    let listed = row.get::<_, bool>(10)? && session.parent_id.is_none();
+    if session.id != id || rows.next()?.is_some() {
+        return Err(StorageError::InvalidRecords);
+    }
+    Ok(listed)
+}
+
 fn discover_with_prompt(
     path: &Path,
     signal: Option<Arc<AtomicBool>>,
@@ -1030,33 +1061,33 @@ fn load_with_limits(
     max_rows: usize,
     max_bytes: usize,
 ) -> Result<SessionSnapshot, StorageError> {
-    load_with_selection(
-        path,
-        native_id,
-        signal,
-        max_rows,
-        max_bytes,
-        SessionSelection::ById,
-    )
+    load_snapshot(path, native_id, signal, max_rows, max_bytes, false)
 }
 
-fn load_with_selection(
+pub(crate) fn load_lazy_session(
+    path: &Path,
+    native_id: &str,
+) -> Result<SessionSnapshot, StorageError> {
+    load_snapshot(path, native_id, None, MAX_ROWS, MAX_SNAPSHOT_BYTES, true)
+}
+
+fn load_snapshot(
     path: &Path,
     native_id: &str,
     signal: Option<Arc<AtomicBool>>,
     max_rows: usize,
     max_bytes: usize,
-    selection: SessionSelection,
+    lazy: bool,
 ) -> Result<SessionSnapshot, StorageError> {
     let limits = (max_rows, max_bytes);
-    let mut connection = open(path, signal.clone())?;
+    let mut connection = open_database(path, signal.clone(), lazy)?;
     let tx = connection.transaction()?;
     let mut hasher = blake3::Hasher::new_derive_key("Highwater OpenCode snapshot v1");
     let mut bytes = 0;
     let (session, generation, mixed) = select_session(
         &tx,
         native_id,
-        selection,
+        SessionSelection::ById,
         Some(&mut hasher),
         &mut bytes,
         max_bytes,

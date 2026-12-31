@@ -66,7 +66,7 @@ export const hostContract = defineRpcContract({
   findSession: {
     input: binary
       .extend({
-        harness: z.enum(['pi', 'claude-code', 'codex']),
+        harness: z.enum(['pi', 'claude-code', 'codex', 'opencode']),
         providerThreadId: z.string().min(1).max(256),
       })
       .strict(),

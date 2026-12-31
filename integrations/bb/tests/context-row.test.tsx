@@ -226,7 +226,7 @@ describe('Context row and segment', () => {
       const fetcher = vi.fn<typeof fetch>().mockImplementation(async () =>
         Response.json({
           ok: true,
-          result: state === 'unsupportedAgent' ? { state, providerId: 'opencode' } : { state },
+          result: state === 'unsupportedAgent' ? { state, providerId: 'other-agent' } : { state },
         }),
       );
       vi.stubGlobal('fetch', fetcher);
@@ -254,11 +254,12 @@ describe('Context row and segment', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it('stops redundant realtime reads once an immutable unsupported provider is known', async () => {
-    const fetcher = vi
-      .fn<typeof fetch>()
-      .mockImplementation(async () =>
-        Response.json({ ok: true, result: { state: 'unsupportedAgent', providerId: 'opencode' } }),
-      );
+    const fetcher = vi.fn<typeof fetch>().mockImplementation(async () =>
+      Response.json({
+        ok: true,
+        result: { state: 'unsupportedAgent', providerId: 'other-agent' },
+      }),
+    );
     vi.stubGlobal('fetch', fetcher);
     const threadId = `thr_row${++serial}`;
     const slot = await mount('card', threadId);
@@ -322,6 +323,15 @@ describe('Context row and segment', () => {
   );
   it.each([
     [{ state: 'noEnvironment' }, 'No machine assigned'],
+    [
+      {
+        state: 'error',
+        httpStatus: 501,
+        code: 'openCodeUnsupported',
+        message: 'Set Highwater binary in the plugin settings.',
+      },
+      'OpenCode needs an updated Highwater binary',
+    ],
     [
       { state: 'error', httpStatus: 503, code: 'busy', message: 'Please retry' },
       'Analysis could not be updated',

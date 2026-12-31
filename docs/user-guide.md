@@ -201,11 +201,11 @@ Select an item's label to keep your pin, or click its bar to pin the nearest cal
 
 ## In bb
 
-In a Pi, Claude Code or Codex thread, select the **Context** summary or choose **+ → Context** in the right panel. **Latest call** shows input changes, cost, added and dropped items, tools and the largest items. Choose **Details** for the inspector.
+In a Pi, Claude Code, Codex or OpenCode thread, select the **Context** summary or choose **+ → Context** in the right panel. **Latest call** shows input changes, cost, added and dropped items, tools and the largest items. Choose **Details** for the inspector.
 
 **Follow latest** pins each new call. If you pin another call or move the newest marker out of view, the tab stops following. Choose **Follow latest** to resume; **Fit all** alone won't restart it. The tab uses bb's theme and defaults to the **Visible calls** scale.
 
-See the plugin guide for [installation](../integrations/bb/README.md#installation-and-upgrades), [refresh behaviour and downloads](../integrations/bb/README.md#refreshes-and-errors) and [remote access](../integrations/bb/README.md#server-behaviour).
+OpenCode requires a Highwater binary with lazy OpenCode lookup. See the plugin guide for [installation](../integrations/bb/README.md#installation-and-upgrades), [refresh behaviour and downloads](../integrations/bb/README.md#refreshes-and-errors) and [remote access](../integrations/bb/README.md#server-behaviour).
 
 ## View links
 

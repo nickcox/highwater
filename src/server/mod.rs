@@ -142,7 +142,7 @@ pub(crate) struct ServeArgs {
         value_parser = clap::builder::FalseyValueParser::new()
     )]
     pub no_session_figures: bool,
-    /// Resolve individual Pi, Claude Code or Codex threads instead of building the full list.
+    /// Resolve individual Pi, Claude Code, Codex or OpenCode threads instead of building the full list.
     #[arg(long, env = "HIGHWATER_LAZY_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
     pub lazy_discovery: bool,
     /// Use this SQLite file to cache session figures and store typed prompts for search.
@@ -539,17 +539,32 @@ async fn run_with_watcher(
     if args.lazy_discovery
         && (!args.no_session_figures
             || !source_args.no_default_sources
-            || !source_args.opencode_db.is_empty()
             || !source_args.copilot_home.is_empty()
             || !source_args.vscode_user_dir.is_empty()
             || (source_args.pi_root.is_empty()
                 && source_args.claude_root.is_empty()
-                && source_args.codex_home.is_empty()))
+                && source_args.codex_home.is_empty()
+                && source_args.opencode_db.is_empty()))
     {
-        return Err("--lazy-discovery requires --no-default-sources, --no-session-figures and only explicit Pi, Claude Code or Codex sources".into());
+        return Err("--lazy-discovery requires --no-default-sources, --no-session-figures and only explicit Pi, Claude Code, Codex or OpenCode sources".into());
     }
-    let sources =
-        tokio::task::spawn_blocking(move || configured_sources(source_args, None)).await??;
+    let (sources, lazy) = tokio::task::spawn_blocking(move || {
+        let mut sources = configured_sources(source_args, None)?;
+        let lazy = if args.lazy_discovery {
+            if sources.databases.is_empty() {
+                sources.databases = sources::lazy::host_databases()?;
+            }
+            let discovery = sources::lazy::Discovery::new(&sources);
+            // Do not start catalogue watchers, polling or prompt workers. Lazy
+            // lookups query SQLite directly, including after WAL commits.
+            sources.databases.clear();
+            Some(discovery)
+        } else {
+            None
+        };
+        Ok::<_, AppError>((sources, lazy))
+    })
+    .await??;
     let root = sources.pi_roots.first().cloned().unwrap_or_default();
     let generation = new_generation()?;
     let diagnostics = Arc::new(Diagnostics::default());
@@ -599,10 +614,9 @@ async fn run_with_watcher(
         start_watcher,
     );
     let scanner = Arc::new(sources::MixedScanner::new(&sources, Arc::clone(&signals)));
-    let catalog = if args.lazy_discovery {
+    let catalog = if let Some(lazy) = lazy {
         let mut catalog =
             SessionCatalog::with_figures(generation.clone(), Vec::new(), false, false);
-        let lazy = sources::lazy::Discovery::new(&sources);
         tokio::task::spawn_blocking(move || {
             lazy.refresh(&catalog, &AtomicBool::new(false))?;
             catalog.lazy = Some(lazy);
@@ -774,17 +788,19 @@ async fn run_with_watcher(
             tokenization: args.tokenization.into(),
             perf_diagnostics,
         },
-        analysis: Arc::new(AnalysisService::new(Arc::new(if args.lazy_discovery {
-            analysis::execute_lazy
+        analysis: Arc::new(if args.lazy_discovery {
+            AnalysisService::lazy()
         } else {
-            execute_analysis
-        }))),
+            AnalysisService::new(Arc::new(execute_analysis))
+        }),
     };
     // Use the bound port so `--port 0` still accepts its own Host header.
     let address = listener.local_addr()?;
     let app = local_origin::protect(routes::router(state, args.latest), address.port());
     // External clients discover an ephemeral port by reading this stable stdout line.
     if args.lazy_discovery {
+        println!("Highwater capability: lazy-opencode-v1");
+        // Older clients recognise lazy discovery only immediately before the listening line.
         println!("Highwater capability: lazy-discovery-v1");
     }
     println!("{}", listening_message(address));

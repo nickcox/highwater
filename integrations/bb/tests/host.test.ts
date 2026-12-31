@@ -298,7 +298,7 @@ describe.each(binaries)('host RPC with real binary %s', (binary) => {
     await expect(
       harness.experimental_call('findSession', {
         binaryPath,
-        harness: 'opencode' as 'pi',
+        harness: 'acp-opencode' as 'pi',
         providerThreadId: 'not-enabled',
       }),
     ).rejects.toThrow();

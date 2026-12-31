@@ -1,6 +1,46 @@
 use super::*;
 use std::time::{Duration, UNIX_EPOCH};
 
+#[test]
+fn lazy_opencode_host_paths_require_absolute_paths_and_remove_duplicates() {
+    for value in ["not json", r#"["relative.db"]"#] {
+        assert!(parse_databases(value.as_ref()).is_err());
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let db = dir.path().canonicalize().unwrap().join("opencode.db");
+    let paths = serde_json::to_string(&[&db, &db]).unwrap();
+    assert_eq!(parse_databases(paths.as_ref()).unwrap(), [db]);
+}
+
+#[test]
+fn lazy_opencode_bindings_share_one_identity_per_database() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().canonicalize().unwrap().join("opencode.db");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(include_str!(
+        "../../../../fixtures/opencode/modern-schema.sql"
+    ))
+    .unwrap();
+    let records = include_str!("../../../../fixtures/opencode/modern.sql");
+    db.execute_batch(records).unwrap();
+    db.execute_batch(
+        &records
+            .replace("ses_modern", "ses_other")
+            .replace("msg_", "other_msg_"),
+    )
+    .unwrap();
+    let mut catalog = setup(dir.path());
+    catalog.lazy.as_mut().unwrap().databases.push(path);
+    for id in ["ses_modern", "ses_other"] {
+        assert!(resolve(&catalog, "opencode", id).unwrap().is_some());
+    }
+    let inventory = catalog.lazy.as_ref().unwrap().inventory.lock().unwrap();
+    assert_eq!(inventory.identities.len(), 1);
+    let identity = inventory.identities.values().next().unwrap();
+    assert_eq!(Arc::strong_count(identity), 1);
+    assert_eq!(Arc::weak_count(identity), 2);
+}
+
 fn setup(root: &Path) -> SessionCatalog {
     setup_with_codex(root, Path::new("fixtures/codex/home"))
 }

@@ -1,6 +1,7 @@
 export interface HighwaterServer {
   baseUrl: string;
   lazyDiscovery?: boolean;
+  lazyOpenCode?: boolean;
   generation: number;
   signal: AbortSignal;
   version: string;

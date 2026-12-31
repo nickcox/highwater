@@ -121,6 +121,222 @@ impl DatabaseFixture {
         self.writer.execute_batch("PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; PRAGMA wal_checkpoint(TRUNCATE);").expect("WAL fixture");
     }
 }
+fn lazy_app(databases: &[&DatabaseFixture]) -> (axum::Router, Arc<SessionCatalog>) {
+    let mut sources = databases[0].sources();
+    sources.databases = databases
+        .iter()
+        .map(|db| db.path.canonicalize().unwrap())
+        .collect();
+    let mut state = app_state(vec![], Arc::new(AnalysisService::lazy()));
+    Arc::get_mut(&mut state.catalog).unwrap().lazy = Some(sources::lazy::Discovery::new(&sources));
+    let catalog = state.catalog.clone();
+    (router(state), catalog)
+}
+
+fn lookup(id: &str) -> Request<Body> {
+    Request::builder()
+        .uri(format!(
+            "/api/sessions/resolve?harness=opencode&providerThreadId={id}"
+        ))
+        .body(Body::empty())
+        .unwrap()
+}
+
+async fn assert_lookup_error(response: axum::response::Response, status: StatusCode, code: &str) {
+    assert_eq!(response.status(), status);
+    let body = to_bytes(response.into_body(), 4096).await.unwrap();
+    let error: Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(error["error"]["code"], code);
+    assert!(!error.to_string().contains("ses_example"));
+    assert!(!error.to_string().contains("synthetic.db"));
+}
+
+#[tokio::test]
+async fn lazy_opencode_classifies_locked_unsupported_and_invalid_sources() {
+    let db = DatabaseFixture::new();
+    let (app, _) = lazy_app(&[&db]);
+    let resolve = || app.clone().oneshot(lookup("ses_example"));
+    db.writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    assert_lookup_error(
+        resolve().await.unwrap(),
+        StatusCode::SERVICE_UNAVAILABLE,
+        "SESSION_SOURCE_UNAVAILABLE",
+    )
+    .await;
+    db.writer.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(resolve().await.unwrap().status(), StatusCode::OK);
+    db.writer
+        .execute_batch("UPDATE session SET version=''")
+        .unwrap();
+    assert_lookup_error(
+        resolve().await.unwrap(),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "SESSION_PARSE_FAILED",
+    )
+    .await;
+    db.writer.execute_batch("DROP TABLE part").unwrap();
+    assert_lookup_error(
+        resolve().await.unwrap(),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "SESSION_SOURCE_UNSUPPORTED",
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn lazy_opencode_reads_only_requested_main_sessions_and_rechecks_wal() {
+    let db = DatabaseFixture::new();
+    db.wal();
+    db.writer.execute_batch("INSERT INTO session (id, directory, title, version, time_created, time_updated) VALUES ('broken', '/', 'broken', '', 0, 0)").unwrap();
+    db.writer.execute_batch("INSERT INTO session (id, directory, title, version, time_created, time_updated) VALUES ('empty', '/', 'Empty', '1', 0, 0)").unwrap();
+    let (app, catalog) = lazy_app(&[&db]);
+    let id = crate::source::opencode_reference("ses_example");
+    assert_eq!(
+        app.clone()
+            .oneshot(request(&id, None))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_FOUND
+    );
+    for missing in [
+        "empty",
+        "ses_modern",
+        "SES_EXAMPLE",
+        "ses_exam",
+        "%27%20OR%201",
+    ] {
+        assert_eq!(
+            response_json(&app, lookup(missing)).await,
+            json!({"sessionId":null})
+        );
+    }
+    assert_eq!(
+        response_json(&app, lookup("ses_example")).await,
+        json!({"sessionId":id})
+    );
+    let first = app.clone().oneshot(request(&id, None)).await.unwrap();
+    assert_eq!(first.status(), StatusCode::OK);
+    let etag = first.headers()[header::ETAG].to_str().unwrap();
+    db.writer.execute_batch("BEGIN").unwrap();
+    db.edit();
+    assert_eq!(
+        app.clone()
+            .oneshot(request(&id, Some(etag)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::NOT_MODIFIED
+    );
+    db.writer.execute_batch("COMMIT").unwrap();
+    assert_eq!(
+        app.clone()
+            .oneshot(request(&id, Some(etag)))
+            .await
+            .unwrap()
+            .status(),
+        StatusCode::OK
+    );
+    db.writer
+        .execute_batch(include_str!("../../fixtures/opencode/modern-schema.sql"))
+        .unwrap();
+    db.writer
+        .execute_batch(include_str!("../../fixtures/opencode/modern.sql"))
+        .unwrap();
+    let modern = crate::source::opencode_reference("ses_modern");
+    assert_eq!(
+        response_json(&app, lookup("ses_modern")).await,
+        json!({"sessionId":modern})
+    );
+    assert_eq!(
+        response_json(&app, request(&modern, None)).await["session"]["id"],
+        "ses_modern"
+    );
+    db.writer
+        .execute_batch("UPDATE session_v2 SET parent_id='ses_example'")
+        .unwrap();
+    assert_eq!(
+        response_json(&app, lookup("ses_modern")).await,
+        json!({"sessionId":null})
+    );
+    assert_eq!(
+        app.oneshot(request(&modern, None)).await.unwrap().status(),
+        StatusCode::NOT_FOUND
+    );
+    assert!(catalog.snapshot().unwrap().sessions.is_empty());
+}
+
+#[tokio::test]
+async fn lazy_opencode_requires_a_new_lookup_after_replacement() {
+    let db = DatabaseFixture::new();
+    let (app, _) = lazy_app(&[&db]);
+    let result = response_json(&app, lookup("ses_example")).await;
+    let id = result["sessionId"].as_str().unwrap();
+    drop(db.writer);
+    let moved = db.path.with_extension("original");
+    std::fs::rename(&db.path, &moved).unwrap();
+    #[cfg(unix)]
+    {
+        std::os::unix::fs::symlink(&moved, &db.path).unwrap();
+        let response = app.clone().oneshot(request(id, None)).await.unwrap();
+        assert_lookup_error(
+            response,
+            StatusCode::SERVICE_UNAVAILABLE,
+            "SESSION_SOURCE_UNAVAILABLE",
+        )
+        .await;
+        std::fs::remove_file(&db.path).unwrap();
+    }
+    std::fs::copy(moved, &db.path).unwrap();
+    let response = app.clone().oneshot(request(id, None)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(response_json(&app, lookup("ses_example")).await, result);
+    assert_eq!(
+        app.oneshot(request(id, None)).await.unwrap().status(),
+        StatusCode::OK
+    );
+}
+
+#[tokio::test]
+async fn lazy_opencode_rejects_ambiguous_missing_and_changed_databases() {
+    let a = DatabaseFixture::new();
+    let b = DatabaseFixture::new();
+    let (app, _) = lazy_app(&[&a, &b]);
+    let resolve = || app.clone().oneshot(lookup("ses_example"));
+    assert_eq!(resolve().await.unwrap().status(), StatusCode::CONFLICT);
+    b.writer
+        .execute_batch("UPDATE session SET id='other'")
+        .unwrap();
+    let id = response_json(&app, lookup("ses_example")).await["sessionId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let read = || app.clone().oneshot(request(&id, None));
+    b.writer
+        .execute_batch("UPDATE session SET id='ses_example'")
+        .unwrap();
+    assert_eq!(read().await.unwrap().status(), StatusCode::CONFLICT);
+    a.writer.execute_batch("DELETE FROM session").unwrap();
+    assert_eq!(read().await.unwrap().status(), StatusCode::NOT_FOUND);
+    assert_eq!(resolve().await.unwrap().status(), StatusCode::OK);
+    drop(a.writer);
+    std::fs::remove_file(&a.path).unwrap();
+    assert_lookup_error(
+        read().await.unwrap(),
+        StatusCode::SERVICE_UNAVAILABLE,
+        "SESSION_SOURCE_UNAVAILABLE",
+    )
+    .await;
+    assert!(!a.path.exists());
+    std::fs::write(&a.path, b"invalid database").unwrap();
+    assert_lookup_error(
+        resolve().await.unwrap(),
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "SESSION_PARSE_FAILED",
+    )
+    .await;
+}
+
 #[test]
 fn statistics_follow_database_revisions_and_keep_partial_results() {
     let db = DatabaseFixture::new();

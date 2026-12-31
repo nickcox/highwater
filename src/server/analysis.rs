@@ -176,8 +176,15 @@ pub(super) struct AnalysisService {
     pub permits: Arc<Semaphore>,
     executor: Arc<AnalysisExecutor>,
     reporter: Arc<FailureReporter>,
+    lazy: bool,
 }
 impl AnalysisService {
+    pub fn lazy() -> Self {
+        Self {
+            lazy: true,
+            ..Self::new(Arc::new(execute_lazy))
+        }
+    }
     pub fn new(executor: Arc<AnalysisExecutor>) -> Self {
         Self::with_state(Arc::new(Mutex::new(AnalysisState::default())), executor)
     }
@@ -186,6 +193,7 @@ impl AnalysisService {
             state,
             permits: Arc::new(Semaphore::new(super::ANALYSIS_CONCURRENCY_LIMIT)),
             executor,
+            lazy: false,
             reporter: Arc::new(|error| {
                 write_failure_diagnostic(&mut std::io::stderr().lock(), error)
             }),
@@ -293,9 +301,13 @@ impl AnalysisService {
         // Database mtime, size and WAL notifications cannot validate a cache hit or 304 without a
         // committed snapshot.
         let snapshot_started = Instant::now();
-        let snapshot = storage::load_session(&locator.database, &locator.native_id, None)
-            .map_err(LoadError::Storage)
-            .map_err(FlightError::from)?;
+        let snapshot = if self.lazy {
+            storage::load_lazy_session(&locator.database, &locator.native_id)
+        } else {
+            storage::load_session(&locator.database, &locator.native_id, None)
+        }
+        .map_err(LoadError::Storage)
+        .map_err(FlightError::from)?;
         if config.perf_diagnostics {
             eprintln!(
                 "opencode_snapshot_perf snapshot_ms={:.3} source_bytes={} messages={} parts={}",

@@ -1,8 +1,8 @@
 import { execFile, spawn, type ChildProcess } from 'node:child_process';
 import { constants } from 'node:fs';
-import { access, mkdir, stat } from 'node:fs/promises';
+import { access, lstat, mkdir, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { delimiter, join, resolve } from 'node:path';
+import { delimiter, isAbsolute, join, resolve } from 'node:path';
 import gte from 'semver/functions/gte.js';
 import lt from 'semver/functions/lt.js';
 import valid from 'semver/functions/valid.js';
@@ -43,6 +43,7 @@ async function directory(path: string): Promise<boolean> {
 interface SourceRoots {
   pi: string;
   others: string[];
+  databases?: string[];
 }
 
 export class HighwaterProcess {
@@ -176,7 +177,22 @@ export class HighwaterProcess {
     const codex = this.env.CODEX_HOME || join(this.home, '.codex');
     if (await directory(claude)) others.push('--claude-root', claude);
     if (await directory(codex)) others.push('--codex-home', codex);
-    return { pi: piRoot, others };
+    const xdg = this.env.XDG_DATA_HOME;
+    const data = xdg && isAbsolute(xdg) ? xdg : join(this.home, '.local', 'share');
+    const databases: string[] = [];
+    for (const name of ['opencode.db', 'opencode-stable.db']) {
+      const path = resolve(data, 'opencode', name);
+      try {
+        const entry = await lstat(path);
+        // Rust rejects links without following them. Omitting one could hide a duplicate.
+        if (entry.isFile() || entry.isSymbolicLink()) databases.push(path);
+      } catch (error) {
+        // An inaccessible database makes uniqueness uncertain, not a reason to stop Pi.
+        if (!['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? ''))
+          databases.push(path);
+      }
+    }
+    return { pi: piRoot, others, databases };
   }
   private async ensure(
     override: string | null,
@@ -326,6 +342,8 @@ export class HighwaterProcess {
           ...this.env,
           HIGHWATER_NO_SESSION_FIGURES: '1',
           HIGHWATER_LAZY_DISCOVERY: '1',
+          // Older binaries reject --opencode-db in lazy mode but ignore this variable.
+          HIGHWATER_LAZY_OPENCODE_DBS: JSON.stringify(roots.databases ?? []),
         },
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -367,11 +385,11 @@ export class HighwaterProcess {
         }
         settled = true;
         clearTimeout(timer);
+        const announcements = stdout.slice(0, match.index).split(/\r?\n/);
         const running = {
           baseUrl: `http://127.0.0.1:${port}`,
-          lazyDiscovery: /(?:^|\n)Highwater capability: lazy-discovery-v1\r?$/.test(
-            stdout.slice(0, match.index),
-          ),
+          lazyDiscovery: announcements.includes('Highwater capability: lazy-discovery-v1'),
+          lazyOpenCode: announcements.includes('Highwater capability: lazy-opencode-v1'),
           generation: ++this.generation,
           version,
           pid: child.pid!,

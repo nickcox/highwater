@@ -27,6 +27,25 @@ const entries = [
   { id: 'claude-main', harness: 'claude-code', fileName: 'main.jsonl', parentReference: null },
 ];
 describe('catalogue', () => {
+  it.each([true, false])(
+    'never guesses an OpenCode filename on older binaries (lazy: %s)',
+    async (lazyDiscovery) => {
+      const fetcher = vi.fn<typeof fetch>();
+      const catalogue = new SessionCatalogue(1000, fetcher);
+      await expect(
+        catalogue.find(
+          { ...testServer(), version: '1.3.0', lazyDiscovery },
+          'opencode',
+          'ses_example',
+          new AbortController().signal,
+        ),
+      ).rejects.toMatchObject({
+        code: 'openCodeUnsupported',
+        message: expect.stringMatching(/OpenCode.*Highwater binary/),
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    },
+  );
   it('distinguishes a lazy miss from invalid data and server errors without requesting the list', async () => {
     const fetcher = vi
       .fn<typeof fetch>()

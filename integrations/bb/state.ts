@@ -6,7 +6,7 @@ export const threadIdSchema = z
   .regex(/^thr_[A-Za-z0-9]+$/)
   .max(160);
 /**
- * The agent's ID for the session a response is about, where the server got that far. The app uses
+ * The agent's session ID (a digest for OpenCode), if the server resolved the identity. The app uses
  * it to avoid keeping one session's figures for another.
  */
 const session = z.string().optional();
@@ -18,7 +18,9 @@ export const threadStateSchema = z.discriminatedUnion('state', [
   z.object({ state: z.literal('installing'), session }).strict(),
   z.object({ state: z.literal('binaryMissing'), session }).strict(),
   z.object({ state: z.literal('startFailed'), message: z.string(), session }).strict(),
-  z.object({ state: z.literal('sessionNotFound'), providerThreadId: z.string() }).strict(),
+  z
+    .object({ state: z.literal('sessionNotFound'), providerThreadId: z.string().nullable() })
+    .strict(),
   z
     .object({
       state: z.literal('error'),

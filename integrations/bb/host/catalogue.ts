@@ -69,11 +69,18 @@ export class SessionCatalogue {
 
   async find(
     server: HighwaterServer,
-    harness: 'pi' | 'claude-code' | 'codex',
+    harness: 'pi' | 'claude-code' | 'codex' | 'opencode',
     providerThreadId: string,
     signal: AbortSignal,
   ): Promise<string | null> {
-    if (!server.lazyDiscovery)
+    if (harness === 'opencode') {
+      if (!server.lazyDiscovery || !server.lazyOpenCode)
+        throw new HostFailure(
+          501,
+          'openCodeUnsupported',
+          'To look up OpenCode threads, set Highwater binary in the plugin settings to a build with lazy OpenCode support.',
+        );
+    } else if (!server.lazyDiscovery)
       return matchSession(await waitFor(this.list(server), signal), harness, providerThreadId);
     if (harness === 'codex' && !codexId.test(providerThreadId)) return null;
     const query = new URLSearchParams({ harness, providerThreadId });

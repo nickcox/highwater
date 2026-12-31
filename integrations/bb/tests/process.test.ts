@@ -1,15 +1,23 @@
-import { chmod, copyFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { DatabaseSync } from 'node:sqlite';
+import { chmod, copyFile, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readBody, request, waitFor, type HostFailure } from '../host/http';
 import { HighwaterProcess } from '../host/process';
 import { SessionCatalogue } from '../host/catalogue';
 import { pinnedRelease } from '../host/provision';
-import { binaries, claudeFixtures, tempDirectory, writePi, expectedVersion } from './helpers';
+import {
+  binaries,
+  claudeFixtures,
+  repository,
+  tempDirectory,
+  writePi,
+  expectedVersion,
+} from './helpers';
 
 async function resolve(
   server: Awaited<ReturnType<HighwaterProcess['get']>>,
-  harness: 'pi' | 'claude-code' = 'pi',
+  harness: 'pi' | 'claude-code' | 'opencode' = 'pi',
   id = 'probe-main',
 ) {
   expect(server.lazyDiscovery).toBe(true);
@@ -60,6 +68,48 @@ describe.each(binaries)('real process: %s', (binary) => {
     expect(restarted.signal.aborted).toBe(true);
     expect(() => process.kill(restarted.pid, 0)).toThrow();
   });
+  it('isolates a broken default OpenCode database and detects its appearance', async () => {
+    const { home, value } = await setup();
+    await writePi(home);
+    const first = await value.get(binary);
+    expect(first.lazyOpenCode).toBe(true);
+    expect(await resolve(first, 'opencode', 'ses_missing')).toBeNull();
+    const dir = join(home, '.local/share/opencode');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'opencode.db'), 'not SQLite');
+    const next = await value.get(binary);
+    expect(next.generation).toBeGreaterThan(first.generation);
+    await expect(resolve(next, 'opencode', 'ses_missing')).rejects.toMatchObject({
+      httpStatus: 422,
+      code: 'SESSION_PARSE_FAILED',
+    });
+    expect(await resolve(next)).toMatch(/^pi-/);
+    expect((await value.get(binary)).pid).toBe(next.pid);
+  });
+  it('rejects a symlink instead of choosing another OpenCode database and keeps Pi available', async () => {
+    const { home, value } = await setup();
+    await writePi(home);
+    const dir = join(home, '.local/share/opencode');
+    await mkdir(dir, { recursive: true });
+    const db = new DatabaseSync(join(dir, 'opencode.db'));
+    try {
+      for (const name of ['modern-schema.sql', 'modern.sql'])
+        db.exec(await readFile(join(repository, 'fixtures/opencode', name), 'utf8'));
+    } finally {
+      db.close();
+    }
+    const link = join(dir, 'opencode-stable.db');
+    await symlink('opencode.db', link);
+    const server = await value.get(binary);
+    await expect(resolve(server, 'opencode', 'ses_modern')).rejects.toMatchObject({
+      httpStatus: 503,
+      code: 'SESSION_SOURCE_UNAVAILABLE',
+      message: expect.stringContaining('symbolic link'),
+    });
+    expect(await resolve(server)).toMatch(/^pi-/);
+    await rm(link);
+    expect(await resolve(await value.get(binary), 'opencode', 'ses_modern')).toMatch(/^opencode-/);
+  });
   it('rejects invalid queries and foreign origins and refreshes new and deleted files', async () => {
     const { home, value } = await setup();
     await writePi(home);
@@ -70,7 +120,8 @@ describe.each(binaries)('real process: %s', (binary) => {
       'harness=pi',
       'harness=pi&providerThreadId=',
       'harness=codex&providerThreadId=short',
-      'harness=opencode&providerThreadId=test',
+      'harness=acp-opencode&providerThreadId=test',
+      'harness=opencode&providerThreadId=bad%00id',
       'harness=pi&providerThreadId=a&path=b',
       'harness=claude-code&providerThreadId=..%2Ffile',
       `harness=pi&providerThreadId=${'a'.repeat(257)}`,
@@ -286,7 +337,7 @@ describe('process states', () => {
       });
     },
   );
-  it.skipIf(process.platform === 'win32').each(['0.9.0'])(
+  it.skipIf(process.platform === 'win32').each(['0.9.0', '1.3.0'])(
     'starts %s once with the correct source options and disables session figures',
     async (version) => {
       const { home, value } = await setup({
@@ -298,6 +349,9 @@ describe('process states', () => {
       await claudeFixtures(home);
       const codex = join(home, '.codex');
       await mkdir(codex);
+      const dir = join(home, '.local/share/opencode');
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, 'opencode.db'), 'unused');
       const starts = join(home, 'starts');
       const path = await executable(
         home,
@@ -308,12 +362,15 @@ else {
       process.env.HIGHWATER_NO_SESSION_CACHE !== undefined ||
       process.env.HIGHWATER_NO_PROMPT_SEARCH !== undefined) process.exit(2);
   require('node:http').createServer().listen(0, '127.0.0.1', function () {
+    if ('${version}' === '1.3.0') console.log('Highwater capability: lazy-discovery-v1');
     console.log('Listening on http://127.0.0.1:' + this.address().port);
   });
 }`,
       );
       expect(await value.status(path)).toEqual({ state: 'ready', version });
-      expect((await value.get(path)).lazyDiscovery).toBe(false);
+      const server = await value.get(path);
+      expect(server.lazyDiscovery).toBe(version === '1.3.0');
+      expect(server.lazyOpenCode).toBe(false);
       const pi = join(home, 'data', 'empty-pi-sessions');
       const piArgs = ['--pi-root', pi, '--no-default-sources'];
       expect(JSON.parse(await readFile(starts, 'utf8'))).toEqual([

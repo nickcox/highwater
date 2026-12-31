@@ -204,21 +204,24 @@ pub(crate) fn load(
         SessionLocator::OpenCode {
             database,
             native_id,
-        } => {
-            let snapshot = storage::load_session(database, native_id, cancelled)?;
-            let records = snapshot
-                .messages
-                .iter()
-                .map(|message| 1 + message.parts.len())
-                .sum();
-            let reconstructed = replay::reconstruct(snapshot)?;
-            Ok(LoadedSession {
-                normalized: reconstructed.session,
-                stats: LoadStats::all(records),
-                limitations: reconstructed.limitations,
-            })
-        }
+        } => load_opencode(storage::load_session(database, native_id, cancelled)?),
     }
+}
+
+pub(crate) fn load_opencode(
+    snapshot: storage::SessionSnapshot,
+) -> Result<LoadedSession, LoadError> {
+    let records = snapshot
+        .messages
+        .iter()
+        .map(|message| 1 + message.parts.len())
+        .sum();
+    let reconstructed = replay::reconstruct(snapshot)?;
+    Ok(LoadedSession {
+        normalized: reconstructed.session,
+        stats: LoadStats::all(records),
+        limitations: reconstructed.limitations,
+    })
 }
 
 pub(crate) fn load_file_for_statistics(

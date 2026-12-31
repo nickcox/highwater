@@ -245,7 +245,16 @@ describe('Context tab', () => {
   });
   const cases: [ThreadState, string][] = [
     [{ state: 'unknownThread' }, 'Thread not found'],
-    [{ state: 'unsupportedAgent', providerId: 'opencode' }, 'Agent not supported'],
+    [{ state: 'unsupportedAgent', providerId: 'other-agent' }, 'Agent not supported'],
+    [
+      {
+        state: 'error',
+        httpStatus: 501,
+        code: 'openCodeUnsupported',
+        message: 'Set Highwater binary in the plugin settings.',
+      },
+      'OpenCode needs an updated Highwater binary',
+    ],
     [{ state: 'noEnvironment' }, 'No machine assigned'],
     [{ state: 'noSession' }, 'No session yet'],
     [{ state: 'binaryMissing' }, 'Highwater binary not found'],

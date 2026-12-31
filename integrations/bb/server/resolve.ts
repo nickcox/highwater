@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { BbPluginApi, ExperimentalHostClient } from '@get-bb/plugin-sdk';
 import {
   hostContract,
@@ -36,9 +37,15 @@ export async function resolveThread(
     throw error;
   });
   if (!thread) return { state: 'unknownThread' };
-  const harness = thread.providerId;
-  if (harness !== 'pi' && harness !== 'claude-code' && harness !== 'codex')
-    return { state: 'unsupportedAgent', providerId: harness };
+  const { providerId } = thread;
+  if (
+    providerId !== 'pi' &&
+    providerId !== 'claude-code' &&
+    providerId !== 'codex' &&
+    providerId !== 'acp-opencode'
+  )
+    return { state: 'unsupportedAgent', providerId };
+  const harness = providerId === 'acp-opencode' ? 'opencode' : providerId;
   if (!thread.environmentId) return { state: 'noEnvironment' };
 
   let providerThreadId: string | undefined;
@@ -78,7 +85,12 @@ export async function resolveThread(
       throw new Error('bb returned a non-advancing thread event page.');
     beforeSeq = String(next);
   }
-  identified?.(providerThreadId);
+  // The row and tab compare identities across requests, but need no SQLite key.
+  identified?.(
+    harness === 'opencode'
+      ? createHash('sha256').update(providerThreadId).digest('hex')
+      : providerThreadId,
+  );
   const environment = await sdk.environments
     .get({ environmentId: thread.environmentId, signal })
     .catch((error: unknown) => {
@@ -101,7 +113,11 @@ export async function resolveThread(
   }
   const found = await host.call('findSession', { binaryPath, harness, providerThreadId }, options);
   if ('status' in found) return hostErrorState(found);
-  if (!found.found) return { state: 'sessionNotFound', providerThreadId };
+  if (!found.found)
+    return {
+      state: 'sessionNotFound',
+      providerThreadId: harness === 'opencode' ? null : providerThreadId,
+    };
   return {
     state: 'resolved',
     hostId: environment.hostId,
