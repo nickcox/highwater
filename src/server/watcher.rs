@@ -220,6 +220,40 @@ mod tests {
         }
     }
 
+    // FSEvents can start delivering callbacks well after watch() returns. Use
+    // fresh paths so a missed first write cannot leave the test waiting for it.
+    // Keep probes outside the directory that the test renames.
+    #[cfg(target_os = "macos")]
+    fn wait_for_fsevents(root: &Path, events: &Receiver<notify::Result<notify::Event>>) {
+        let start = Instant::now();
+        let deadline = start + Duration::from_secs(45);
+        let mut probes = Vec::new();
+        while Instant::now() < deadline {
+            let probe = root.join(format!("ready-{}.tmp", probes.len()));
+            fs::write(&probe, b"ready").unwrap();
+            probes.push(probe);
+            let next = deadline.min(Instant::now() + Duration::from_secs(1));
+            while let Some(remaining) = next.checked_duration_since(Instant::now()) {
+                match events.recv_timeout(remaining) {
+                    Ok(result) => {
+                        let event = result.expect("watcher callback failed during setup");
+                        if !matches!(event.kind, EventKind::Access(_))
+                            && event.paths.iter().any(|path| probes.contains(path))
+                        {
+                            return;
+                        }
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => break,
+                    Err(err) => panic!("watcher disconnected during setup: {err}"),
+                }
+            }
+        }
+        panic!(
+            "no FSEvents probe callback for {root:?} after {:?}",
+            start.elapsed()
+        );
+    }
+
     #[test]
     fn native_recursive_watch_reports_new_appended_and_renamed_sessions() {
         // A worktree-local directory lets the same test register a relative root
@@ -238,6 +272,8 @@ mod tests {
             let (send, events) = channel();
             let mut watcher = notify::recommended_watcher(send).unwrap();
             watcher.watch(&root, RecursiveMode::Recursive).unwrap();
+            #[cfg(target_os = "macos")]
+            wait_for_fsevents(&root, &events);
 
             let session = nested.join("session.jsonl");
             fs::write(&session, "{}\n").unwrap();
