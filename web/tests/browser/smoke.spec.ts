@@ -1486,6 +1486,13 @@ test('lifespan pointer positions pin calls while labels and keyboard preserve th
   const row = page.locator('[data-lifespan-item-id="a"]');
   await row.locator('.track').scrollIntoViewIfNeeded();
   const track = (await row.locator('.track').boundingBox())!;
+  const card = page.locator('.item-hover-card');
+  await page.mouse.move(track.x + 3, track.y + track.height / 2);
+  await expect(card.locator('dt').first()).toHaveText('Tokens at call 1');
+  await page.mouse.move(track.x + track.width / 3, track.y + track.height / 2);
+  await expect(card.locator('dt').first()).toHaveText('Tokens at call 2');
+  await expect(card.locator('dd').first()).toHaveText('80');
+  await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 4');
   await page.mouse.click(track.x + track.width / 3, track.y + track.height / 2);
   await expect(page.locator('#selected-item-summary')).toHaveText('bash: npm test');
   await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 2');
@@ -2603,6 +2610,45 @@ test('wide exploration keeps a bounded sticky inspector beside the chart', async
   const stickyTop = await inspector.evaluate((element) => element.getBoundingClientRect().top);
   expect(stickyTop).toBeGreaterThanOrEqual(12);
   expect(stickyTop).toBeLessThanOrEqual(32);
+});
+
+test('ribbon hover follows the pointer across token profiles despite a pinned call', async ({
+  page,
+}) => {
+  test.skip(integrated, 'Requires mocked token profiles.');
+  const analysis = testAnalysis();
+  analysis.tokenAnalysis.profiles.push({ ...analysis.tokenAnalysis.profiles[0], id: 'profile-2' });
+  analysis.modelCalls[1].tokenizationProfileId = 'profile-2';
+  const item = analysis.contextItems.find((item) => item.id === 'a')!;
+  item.tokenEstimates.push({ ...item.tokenEstimates[0], profileId: 'profile-2', tokens: 90 });
+  item.tokenTurns = 170;
+  const retained = analysis.contextItems.find((item) => item.id === 'retained')!;
+  retained.tokenEstimates.push({ ...retained.tokenEstimates[0], profileId: 'profile-2' });
+  await mockApi(page, analysis);
+  await page.goto('/#/session/browser-smoke');
+  await assertLoaded(page);
+  await page.getByRole('button', { name: 'Items', exact: true }).click();
+  await page.getByRole('button', { name: 'Pin model call 1', exact: true }).click();
+  const hit = page.locator('.ribbon-hit[aria-label*="npm test"]').first();
+  const card = page.locator('.item-hover-card');
+  for (const [call, tokens] of [
+    [1, 80],
+    [2, 90],
+  ]) {
+    const marker = await page.locator(`[aria-label="Pin model call ${call}"]`).boundingBox();
+    await hit.dispatchEvent('pointermove', { clientX: marker!.x + marker!.width / 2 });
+    await expect(card.locator('dt')).toHaveText([
+      `Tokens at call ${call}`,
+      'Lifetime',
+      'Whole-session exposure',
+    ]);
+    await expect(card.locator('dd')).toHaveText([
+      String(tokens),
+      'Calls 1–2 · 2 calls',
+      '170 token-turns',
+    ]);
+  }
+  await expect(page.locator('#pinned-call-summary')).toHaveText('Pinned call 1');
 });
 
 test('hover previews are measured and clamped at viewport edges', async ({ page }) => {

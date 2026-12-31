@@ -12,11 +12,39 @@
     coverageLabel,
     formatTokenTurns,
     formatInteger,
-    formatWeight,
+    formatMetric,
   } from '../context-river/format';
   import { presenceCount, tokenTurnExposure } from '../context-river/lifespans';
+  import { itemPresentAtCall } from '../context-river/reveal';
 
-  let { item, indexed }: { item: ContextItem | null; indexed: IndexedAnalysis } = $props();
+  let {
+    item,
+    indexed,
+    hoveredCallIndex,
+  }: {
+    item: ContextItem | null;
+    indexed: IndexedAnalysis;
+    hoveredCallIndex: number | null;
+  } = $props();
+
+  function lifetime(item: ContextItem): string {
+    const count = presenceCount(item);
+    if (count === 1) return `Call ${item.firstModelCall}`;
+    const ranges =
+      item.presence.length > 1 ? ` in ${formatInteger(item.presence.length)} ranges` : '';
+    return `Calls ${item.firstModelCall}–${item.lastModelCall} · ${formatInteger(count)} calls${ranges}`;
+  }
+
+  let call = $derived(
+    item && hoveredCallIndex !== null && itemPresentAtCall(item.presence, hoveredCallIndex)
+      ? indexed.callByIndex.get(hoveredCallIndex)
+      : null,
+  );
+  let tokens = $derived(
+    item && call?.tokenizationProfileId
+      ? indexed.itemEstimateByProfile.get(item.id)?.get(call.tokenizationProfileId)?.tokens
+      : null,
+  );
 
   let sourceCompactions = $derived(item ? (indexed.compactionBySourceId.get(item.id) ?? []) : []);
   let summaryCompaction = $derived(item ? latestCompactionForSummary(indexed, item.id) : null);
@@ -37,32 +65,31 @@
       </p>{/if}
     {#if item.preview?.truncated}<p class="preview-note">Preview truncated</p>{/if}
     <dl>
-      <div>
-        <dt>Present</dt>
-        <dd>Calls {item.firstModelCall}–{item.lastModelCall}</dd>
-      </div>
+      {#if call}
+        <div>
+          <dt>Tokens at call {call.index}</dt>
+          <dd>{formatMetric(tokens)}</dd>
+        </div>
+      {/if}
       <div>
         <dt>Lifetime</dt>
-        <dd>
-          {presenceCount(item)} calls · {item.presence.length} range{item.presence.length === 1
-            ? ''
-            : 's'}
-        </dd>
+        <dd>{lifetime(item)}</dd>
       </div>
       <div>
-        <dt>Serialized size</dt>
-        <dd>{formatWeight(item.displayWeight, 'serializedBytes')}</dd>
-      </div>
-      <div>
-        <dt>Calculated token-turns</dt>
+        <dt>Whole-session exposure</dt>
         <dd>{formatTokenTurns(tokenTurnExposure(item))}</dd>
       </div>
-      <div>
-        <dt>Token coverage</dt>
-        <dd>
-          {coverageLabel(item.tokenTurnsCoverage.coveredCalls, item.tokenTurnsCoverage.totalCalls)}
-        </dd>
-      </div>
+      {#if item.tokenTurnsCoverage.coveredCalls < item.tokenTurnsCoverage.totalCalls}
+        <div>
+          <dt>Token coverage</dt>
+          <dd>
+            {coverageLabel(
+              item.tokenTurnsCoverage.coveredCalls,
+              item.tokenTurnsCoverage.totalCalls,
+            )}
+          </dd>
+        </div>
+      {/if}
     </dl>
     {#if lineageText}<p class="lineage">{lineageText}</p>{/if}
   </section>
@@ -99,11 +126,14 @@
   }
   dl {
     display: grid;
-    grid-template-columns: repeat(2, minmax(120px, 1fr));
     gap: 7px;
     margin: 0;
   }
   dl div {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
     background: var(--plot);
     border-radius: var(--control-radius);
     padding: 6px 8px;
@@ -113,7 +143,8 @@
     font-size: var(--text-sm);
   }
   dd {
-    margin: 1px 0 0;
+    text-align: right;
+    margin: 0;
     color: var(--text-strong);
   }
   p {

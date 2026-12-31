@@ -110,7 +110,11 @@
     lastVisibleCallIndex: null,
   });
   let viewportStatus = $state.raw(initialViewportStatus());
-  let hoveredItemPoint = $state.raw<{ x: number; y: number } | null>(null);
+  let hoveredItemPoint = $state.raw<{
+    x: number;
+    y: number;
+    lifespanCallIndex?: number | null;
+  } | null>(null);
   let riverSelectionVisibility = $state.raw<{ itemId: string; visible: boolean } | null>(null);
   let hoverCardHost = $state<HTMLDivElement | null>(null);
   let hoverCardPosition = $state.raw<{ left: number; top: number } | null>(null);
@@ -541,12 +545,16 @@
     domRoot(appRoot).getElementById(tabId)?.focus();
   }
 
-  function hoverItem(id: string | null, event?: PointerEvent): void {
+  function hoverItem(
+    id: string | null,
+    event?: PointerEvent,
+    lifespanCallIndex?: number | null,
+  ): void {
     if (id === null) {
       hoveredItemPoint = null;
       hoverCardPosition = null;
     } else if (event) {
-      hoveredItemPoint = { x: event.clientX, y: event.clientY };
+      hoveredItemPoint = { x: event.clientX, y: event.clientY, lifespanCallIndex };
     }
     if (interaction.hoveredItemId !== id) interaction = { ...interaction, hoveredItemId: id };
   }
@@ -882,7 +890,13 @@
                     bind:this={hoverCardHost}
                     style={`left:${hoverCardPosition?.left ?? 12}px;top:${hoverCardPosition?.top ?? 12}px`}
                   >
-                    <ItemHoverCard item={hoveredItem} {indexed} />
+                    <ItemHoverCard
+                      item={hoveredItem}
+                      {indexed}
+                      hoveredCallIndex={hoveredItemPoint?.lifespanCallIndex === undefined
+                        ? interaction.hoveredCallIndex
+                        : hoveredItemPoint.lifespanCallIndex}
+                    />
                   </div>
                 {/if}
               </div>

@@ -45,7 +45,7 @@
     selectedItemId?: string | null;
     pinnedCallIndex?: number | null;
     onSelectItem: (id: string, callIndex?: number) => void;
-    onHoverItem: (id: string | null, event?: PointerEvent) => void;
+    onHoverItem: (id: string | null, event?: PointerEvent, callIndex?: number | null) => void;
     findRequest?: { requestId: number; itemId: string } | null;
     compact?: boolean;
   } = $props();
@@ -213,18 +213,17 @@
     return callCount <= 1 ? 50 : (index / (callCount - 1)) * 100;
   }
 
-  function selectSegment(event: MouseEvent, id: string, range: PresenceRange): void {
-    // Keyboard and assistive activation are selection-only, like the item label.
-    if (event.detail === 0) {
-      onSelectItem(id);
-      return;
-    }
+  function segmentCall(event: MouseEvent, range: PresenceRange): number | null {
     const track = (event.currentTarget as HTMLElement).closest('.track');
     const bounds = track?.getBoundingClientRect();
-    const callIndex =
-      bounds && bounds.width > 0
-        ? nearestLifespanCall(callIndices, range, (event.clientX - bounds.left) / bounds.width)
-        : null;
+    return bounds && bounds.width > 0
+      ? nearestLifespanCall(callIndices, range, (event.clientX - bounds.left) / bounds.width)
+      : null;
+  }
+
+  function selectSegment(event: MouseEvent, id: string, range: PresenceRange): void {
+    // Keyboard and assistive activation are selection-only, like the item label.
+    const callIndex = event.detail === 0 ? null : segmentCall(event, range);
     if (callIndex === null) onSelectItem(id);
     else onSelectItem(id, callIndex);
   }
@@ -598,8 +597,10 @@
                           replacesBefore,
                           replacedAfter,
                         )}
-                        onpointerenter={(event) => onHoverItem(version.id, event)}
-                        onpointermove={(event) => onHoverItem(version.id, event)}
+                        onpointerenter={(event) =>
+                          onHoverItem(version.id, event, segmentCall(event, range))}
+                        onpointermove={(event) =>
+                          onHoverItem(version.id, event, segmentCall(event, range))}
                         onpointerleave={() => onHoverItem(null)}
                         onclick={(event) => selectSegment(event, version.id, range)}
                       ></button>
