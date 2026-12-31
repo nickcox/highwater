@@ -28,7 +28,9 @@ rustup toolchain install 1.97.0 --profile minimal --component rustfmt --componen
 RUSTUP_TOOLCHAIN=1.97.0 scripts/check.sh
 ```
 
-`--full` includes the standard checks, so there is no need to run both before merging. After installing the frontend dependencies, the script builds the frontend and starts the release build in the background. The Rust checks and contract check run in order in one group, while the embed, notices and frontend checks run in another. With `--skip-rust-checks`, the Rust group runs only the contract check.
+Before merging into `main`, run `scripts/check.sh --full` on the branch and require it to pass. The Highwater release script runs `--full` for you. Only a [verified bb pin](#check-each-release-commit) may use focused checks instead.
+
+`--full` includes the standard checks. After installing the frontend dependencies, `scripts/check.sh` builds the frontend and starts the release build in the background. The Rust checks and contract check run in order in one group, while the embed, notices and frontend checks run in another. With `--skip-rust-checks`, the Rust group runs only the contract check.
 
 Three Python processes start alongside the Rust checks. Each discovers `scripts/tests`, sorts the tests by ID and runs every third test from a different starting point. Discovery must find at least one test overall, but individual groups can be empty. To rerun one group, use `python3 scripts/check-python.py 1` (or `2` or `3`).
 
@@ -38,7 +40,7 @@ The frontend output stays live. The Rust group, release build and each Python gr
 
 The checks install npm dependencies with `scripts/npm-install.sh`, which runs `npm ci` in CI and `npm install` locally, so an unchanged folder is not reinstalled. They build the frontend with `scripts/build-web.sh`, which replaces only the `web/dist/` files whose contents changed, so an unchanged frontend does not make Cargo rebuild the release binary.
 
-`.github/workflows/check.yml` runs on GitHub Actions for every branch push and pull request, but not for tag pushes, because a tag points at a commit already checked on its branch. It runs the Rust checks on 1.97 and stable, and `scripts/check.sh --full --skip-rust-checks` on Node 24. It also runs the Rust tests on Windows, and the Rust tests and `scripts/check-bb-plugin.sh` on macOS. `.github/workflows/nix.yml` runs when the flake, a package source or the workflow itself changes. It always builds on Linux and also builds on macOS unless [Intel mode](#choosing-a-macos-host) is selected. Its path list must match the fileset in `flake.nix`. Every check also runs locally.
+`.github/workflows/check.yml` runs on GitHub Actions for every branch push and pull request, but not for tag pushes, because a tag points at a commit already checked on its branch. It runs the Rust checks on 1.97 and stable, and `scripts/check.sh --full --skip-rust-checks` on Node 24. It also runs the Rust tests on Windows, and the Rust tests and `scripts/check-bb-plugin.sh` on macOS. `.github/workflows/nix.yml` runs when the flake, a package source or the workflow itself changes. It always builds on Linux and also builds on macOS unless [Intel mode](#choosing-a-macos-host) is selected. Its path list must match the fileset in `flake.nix`.
 
 **Contract check.** `check-contract.sh` runs a test-only Rust exporter that uses the production parser, analyser and serialiser, then passes its 138 fresh outputs to the frontend's production `indexAnalysis` validator. The cases cover every tokenisation policy, profile IDs, exposure and economics coverage, summaries at the end of a session, per-call timing and its sources, the largest safe numbers, and totals that exceed them. Controlled estimates go through the same production stages without needing huge test inputs, and invalid inputs must be rejected in Rust before they are exported. The temporary export folder is always removed, and the contract tests fail, rather than skip, when the exports are missing. They have their own Vitest config, so the normal frontend tests never depend on generated files.
 
@@ -114,7 +116,7 @@ Display preferences use the supplied storage key. Theme changes update only the 
 
 `scripts/check-bb-plugin.sh` installs the frontend dependencies, checks the vendor module, builds the release Highwater binary, installs the plugin's dependencies, checks formatting and types, runs unit, server contract, UI slot, scheduler and real-binary host/server round-trip tests, then builds the plugin with its pinned bb toolchain. Tests create only disposable fixtures under the repository's ignored `target/` directory. The ordinary repository check does not require bb tooling; `--full` runs this additional script, skipping the frontend install and vendor module check that `check.sh` has already done. CI runs it on Linux as part of the full check, and in a separate job on macOS.
 
-For a focused iteration after installing dependencies and building the release binary, run `npm --prefix integrations/bb run check`, `npm --prefix integrations/bb test` and `npm --prefix integrations/bb run build`. `bb plugin types integrations/bb --check` checks the SDK pin against a running bb installation. The plugin has no CLI command, agent tool or injected skill. `npm --prefix integrations/bb run test:release` is an explicit network acceptance suite: it downloads and verifies all pinned platform archives, then starts the native binary with an empty PATH and reuses it offline. Ordinary tests and full checks do not require release downloads.
+For a focused iteration after installing dependencies and building the release binary, run `npm --prefix integrations/bb run check`, `npm --prefix integrations/bb test` and `npm --prefix integrations/bb run build`. `bb plugin types integrations/bb --check` checks the SDK pin against a running bb installation. The plugin has no CLI command, agent tool or injected skill. `npm --prefix integrations/bb run test:release` runs the [release acceptance suite](#check-each-release-commit) and needs network access. Ordinary tests and full checks do not require release downloads.
 
 ## Releases
 
@@ -139,18 +141,31 @@ The generator uses Cargo's locked dependency graph for every release target and 
 
 ### Check each release commit
 
-Follow these steps for the final Highwater commit and again for the separate plugin pin commit after publication. Get the maintainer's approval before pushing a branch, updating `main`, creating or pushing tags, editing or publishing a release, or submitting a marketplace entry.
+Check the final Highwater commit and the bb pin commit separately. Get the maintainer's approval before pushing a branch, updating `main`, creating or pushing tags, editing or publishing a release, or submitting a marketplace entry.
 
-1. On a local branch other than `main`, record the final commit's full SHA with `git rev-parse HEAD` and confirm `git status --porcelain` prints nothing.
+1. On a local branch other than `main`, record the commit's full SHA with `git rev-parse HEAD` and confirm `git status --short --untracked-files=all` prints nothing.
 
-   **For a bb pin only:** Confirm the [independent archive checks in publication step 2](#publish-highwater-and-release-the-plugin) are complete. Verify that the published `vX.Y.Z` commit is the sole parent and only `integrations/bb/host/binary-release.json` changed. Run `python3 integrations/bb/scripts/check-bb-release.py --plugin-tag bb/vX.Y.Z` to validate the proposed tag, pin version and pin-only diff. The script does not check the parent.
-2. Push the release branch for GitHub checks. You can run the local check while GitHub runs.
+   **For a bb pin only:** Confirm the [independent archive checks in publication step 2](#publish-highwater-and-release-the-plugin) are complete. The sole parent must be the checked and published `vX.Y.Z` commit. Replace `X.Y.Z` with the release version and verify that `git show -s --format=%P HEAD` prints only the SHA from `git rev-parse 'vX.Y.Z^{commit}'`.
 
-   **Exception:** Only a bb pin verified in step 1 may skip the branch push (step 2) and its GitHub checks (step 5). No remote pin branch is required in this case. Complete steps 3, 4, 6 and 7 in order.
-3. On a clean checkout of that SHA, with `cargo` on PATH, run `scripts/check-release.sh` once. It checks metadata with `integrations/bb/scripts/check-bb-release.py` and runs `scripts/check.sh --full` including Rust checks. **A successful run satisfies the local full check for this commit.** There is no need to run `scripts/check.sh --full` separately.
+   For that pin, run this command from the repository root to validate the proposed tag and versions and confirm that only `integrations/bb/host/binary-release.json` changed. The script does not check the parent:
 
-   The release script fails if the rebuild changes the committed frontend or embed module. It then tests the pinned published archives and native binary, installs only the plugin's runtime dependencies in a temporary folder and checks that each loads.
-4. After the entire script finishes, repeat both Git commands from step 1. Require a successful script run, the same SHA and a clean working tree. The script checks cleanliness after the full check, not after its final steps, and does not compare SHAs.
+   ```bash
+   python3 integrations/bb/scripts/check-bb-release.py --plugin-tag bb/vX.Y.Z
+   ```
+2. Push the release branch for GitHub checks. You can run the local checks while GitHub runs. Only a bb pin verified in step 1 may skip the branch push and its GitHub checks (step 5).
+3. Run the local checks from the repository root on a clean checkout of the recorded SHA:
+
+   **Highwater:** Run `scripts/check-release.sh` with `cargo` on PATH. It checks release metadata and runs `scripts/check.sh --full` including Rust checks. It fails if the rebuild changes the committed frontend or embed module. It then runs the release acceptance suite, installs only the plugin's runtime dependencies in a temporary folder and checks that each loads.
+
+   **Verified bb pin only:** Instead of repeating `scripts/check-release.sh` or `scripts/check.sh --full`, install the plugin's locked dependencies (including development dependencies) and run the release acceptance suite against the new pin:
+
+   ```bash
+   npm --prefix integrations/bb ci --include=dev &&
+     npm --prefix integrations/bb run test:release
+   ```
+
+   The suite downloads, verifies and extracts every pinned platform archive. It starts the native binary with no Highwater on `PATH`, then reuses the cached binary offline.
+4. After all local checks finish, repeat `git rev-parse HEAD` and `git status --short --untracked-files=all`. Stop if any check failed, the SHA changed or the working tree is no longer clean.
 5. For the branch push in step 2, verify the `push` event, release branch and exact SHA in GitHub Actions. Wait for every [Checks](../.github/workflows/check.yml) job. A pull request run may test a merge commit and does not replace the branch run.
 
    When the [Nix path filter](../.github/workflows/nix.yml) applies, require a successful Linux job and read **Log macOS Nix selection** in that job. The Cargo version changes match the filter; a pin-only change does not. Expect a macOS Nix job unless that run explicitly reports `Intel mode; macOS Nix intentionally omitted`. Only then is macOS Nix not applicable. Never infer Intel mode from a missing job.
@@ -171,7 +186,7 @@ If a blocking check fails, the checkout changes or a fast-forward is not possibl
 1. With approval, tag the checked Highwater SHA `vX.Y.Z`, push the tag and publish the release as described above. The acceptance suite for this commit tested the previous release.
 2. After publication, start a clean local branch at `vX.Y.Z`. From the repository root, run `python3 integrations/bb/scripts/pin-bb-binary-release.py X.Y.Z`. The script replaces the previous pin and saves the release archives under `target/bb-release-pins/X.Y.Z/`. The macOS and Linux archives are named `highwater-X.Y.Z-<target>.tar.gz`, and the Windows archive is named `highwater-X.Y.Z-x86_64-pc-windows-msvc.zip`.
 
-   Independently verify that the published archives came from the Release run for the tagged SHA. Check each archive's contents and compare its licence with `LICENSE` at `vX.Y.Z`. Recompute the SHA-256 hashes of the archive, executable and licence and compare them with the pin. Check the archive hash against `SHA256SUMS` and GitHub's asset digest too. Open each saved archive and read `THIRD_PARTY_NOTICES.md` inside its top-level `highwater-X.Y.Z-<target>/` directory. You can extract the archive and open the Markdown file, or print it directly as shown below for macOS arm64 and Windows x64. Replace `X.Y.Z` with the release version and use the target from the archive name.
+   Independently verify that the published archives came from the Release run for the tagged SHA. Check each archive's contents and compare its licence with `LICENSE` at `vX.Y.Z`. Compare the archive and executable sizes in bytes with the pin and the archive size with GitHub's asset size. Recompute the SHA-256 hashes of the archive, executable and licence and compare them with the pin. Check the archive hash against `SHA256SUMS` and GitHub's asset digest too. Open each saved archive and read `THIRD_PARTY_NOTICES.md` inside its top-level `highwater-X.Y.Z-<target>/` directory. You can extract the archive and open the Markdown file, or print it directly as shown below for macOS arm64 and Windows x64. Replace `X.Y.Z` with the release version and use the target from the archive name.
 
    ```bash
    tar -xOzf target/bb-release-pins/X.Y.Z/highwater-X.Y.Z-aarch64-apple-darwin.tar.gz highwater-X.Y.Z-aarch64-apple-darwin/THIRD_PARTY_NOTICES.md
@@ -179,7 +194,7 @@ If a blocking check fails, the checkout changes or a fast-forward is not possibl
    ```
 
    Check that the licences and attributions cover the components bundled in that release. The pinning script checks the archive members before computing the executable and licence digests. It accepts older archives published before the notices file was introduced. The plugin verifies the entire archive against the pin and installs only the executable and licence. Confirm the release predates the file before accepting an archive without it.
-3. On that local branch, commit only `integrations/bb/host/binary-release.json`. Repeat [the release checks](#check-each-release-commit) for this new SHA, including acceptance against the newly published binaries and the checks on `main`.
+3. On that local branch, commit only `integrations/bb/host/binary-release.json`. Follow [the bb pin checks](#check-each-release-commit) for this new SHA, including the checks on `main`.
 4. After the pin passes the `main` checks in [release check step 7](#check-each-release-commit), get separate maintainer approval to tag the checked pin commit `bb/vX.Y.Z` and push the tag. The bb marketplace finds plugin releases by tags named after the plugin's directory (`bb` for `integrations/bb`, listed in `.bb/plugins.json`), so its Highwater listing installs only `bb/vX.Y.Z` tags. Releases up to 0.8.0 were tagged `bb-plugin-vX.Y.Z`; do not create those tags any more. Pushing the tag runs `.github/workflows/bb-plugin-release.yml`, which checks that the tag matches the plugin version, that the pin is the same version, and that the commit differs from `vX.Y.Z` only in the pin file, so the plugin's UI and binary come from the same source.
 
 A draft release is not linked to its tag until it is published, so it appears as `untagged-…` and `gh release view vX.Y.Z` cannot find it; list releases with `gh api repos/nickcox/highwater/releases` instead. When editing a draft through the API, send `tag_name` with the change: an edit without it can publish the release under the `untagged-…` name. Before publishing, check that the release's tag is `vX.Y.Z`. If a release was published under the wrong tag, set its `tag_name` to `vX.Y.Z` and delete the `untagged-…` tag that publishing created.
