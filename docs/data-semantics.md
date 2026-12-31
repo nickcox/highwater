@@ -16,6 +16,18 @@ GPT-6 models on OpenAI, OpenAI Codex and GitHub Copilot's OpenAI Responses route
 
 `--tokenization strict` reports models it cannot count instead of falling back to the character estimate, `heuristic` uses the character estimate for everything, and `off` turns token counting off. `--perf-diagnostics` prints how long each stage took and how many operations it ran, without any session content.
 
+### Estimate quality and profile comparisons
+
+The information button beside **Estimates** explains the rating, how Highwater counted tokens and any known gaps, such as system instructions the agent didn't record. **Estimates: unavailable** means the River uses placeholder sizes. Otherwise Highwater uses the first applicable rule:
+
+1. For each call with known request framing, Highwater adds the framing to the estimated visible context. It divides the absolute difference from reported input by reported input. It uses the median of these percentages if available. Calls with missing or zero reported input don't contribute.
+2. Otherwise, Highwater compares the River's estimated context with positive reported input where it has complete usage and a token estimate for a single request. It divides the [unreconciled input](viewer-reference.md#read-the-markers-and-scale) by reported input and takes the median. Here an estimate above reported input gives a gap of zero.
+3. With neither comparison, any character-count estimate gives **rough**. Otherwise, complete coverage using only the model tokeniser gives **good**. All remaining cases give **partial**.
+
+For either comparison, the rating is **good** up to and including 2%, **partial** above 2% up to and including 10%, and **rough** above 10%.
+
+An item's **Diagnostics** shows **Profile estimates** only when at least two profiles have numeric estimates. The gap between the largest and smallest must be at least 10 tokens and at least 5% of the largest estimate.
+
 ### Claude models
 
 Anthropic publishes no tokeniser for Claude 3 or later. Highwater counts Claude models with a Rust port of [ctok](https://github.com/sanderland/ctok) (MIT, commit `8c43ffd`), which reconstructs each tokeniser generation from `count_tokens` measurements. The vocabularies are in `data/tokenization/`, converted by `scripts/convert-ctok-vocabulary.py`. The v5 generation's trailing whitespace rule is from [tokwc](https://github.com/hourianto/tokwc) 0.1.0 (MIT). On 6 December 2026, the port's counts matched `count_tokens` exactly on all 2,202 text samples from local sessions, for each of the 13 Claude models listed below.
@@ -53,6 +65,12 @@ Each source has its own reader, described on its own page:
 
 ## Prompt search API
 
+Home combines two searches. [Catalogue search](home-api.md#session-list) checks fields such as the title and first prompt, even when typed prompt search is off. Highwater indexes the text each [source reader](#sources) identifies as typed, including queued prompts and slash commands when recorded and recognised. The reader can omit a final unanswered message or a branch the user rewound.
+
+The index excludes assistant replies, tool results, inherited prompts, recognised parent tasks and messages marked as bb or agent traffic. An unmarked task from another bb thread can look like a typed prompt. In a Claude Code subagent, Highwater treats the first eligible prompt outside inherited history as the parent's task. The catalogue can still show that task, inherited text or a bb message as the [first prompt](#session-catalogue).
+
+[OpenCode search](sources/opencode.md#typed-prompts) skips child sessions and reads user text directly from the selected database layout.
+
 The HTTP API is internal to Highwater and its bb plugin and may change between releases.
 
 `GET /api/sessions/search?q=<text>` searches typed prompt text for sessions in the current catalogue. It requires all whitespace-separated words and matches the final word as a prefix. Matching ignores case and diacritics. The server treats the query as text and builds the SQLite FTS5 expression itself.
@@ -68,7 +86,7 @@ The HTTP API is internal to Highwater and its bb plugin and may change between r
 
 Home uses the [statistics API](home-api.md#session-list) for every search, including when figures are unavailable. The server combines catalogue matches with typed prompt matches when prompt search is enabled. Search narrows the list, not the statistics.
 
-A missing or whitespace-only query, or a query over 64 words or 1,000 characters, returns HTTP 400. The index removes the two highlight marker characters from stored prompt text. When prompt search is disabled or the server cannot create an in-memory fallback, the endpoint returns HTTP 404. It uses the same local host and origin checks as the other API routes.
+A missing or whitespace-only query, or a query over 64 words or 1,000 characters, returns HTTP 400. The index removes the two highlight marker characters from stored prompt text. When prompt search is disabled or the server cannot create an in-memory fallback, the endpoint returns HTTP 404. It uses the same [local host and origin checks](architecture.md#local-access-and-storage) as the other API routes.
 
 ## Analysis API
 
@@ -209,17 +227,17 @@ Analysis output version 23 excludes repeated Codex usage, marks failed Codex too
 
 Analysis output version 24 removes `additionShare`, `removalShare` and `churn` from each call's `tokenAnalysis`. Its `age` still counts items at least 5, 10 and 20 calls old but no longer totals their tokens. The session's `reconciliationComparableCalls`, `reconciliationCompleteCalls`, `calculatedTokenTurns` and `calculatedTokenTurnsCoverage` are no longer duplicated under `tokenAnalysis`. The analysis also omits `tokenAnalysis.callsMissingProviderUsage` and `session.missingProviderUsageCalls`. Reported usage coverage is unchanged. The schema remains at version 1.
 
-Each model call has a `costAssessment`, and the session has a `costSummary` that keeps cost for calls billed per token separate from cost for calls covered by a subscription. Why the price data is shaped this way is in [data/prices/README.md](../data/prices/README.md#why-costs-are-assessed).
+Each model call has a `costAssessment`. The session's `costSummary` separates per-token costs from API-equivalent costs. See [why Highwater assesses costs](../data/prices/README.md#why-costs-are-assessed).
 
 | Billing | Situation | Kind | Amount |
 | --- | --- | --- | --- |
 | Per token | The agent recorded a cost above $0 | `recorded` | The recorded cost |
 | Per token | The recorded cost is $0 or missing, and the provider listed the model at $0 then | `free` | $0 |
 | Per token | The recorded cost is $0 or missing, and the provider listed a price then | `estimated` | Token counts × the provider's rate on that date |
-| Subscription | Any | `apiEquivalent` | Token counts × the lab's API rate on that date |
+| Subscription or the Claude Code and Codex cases below | Any | `apiEquivalent` | Token counts × the lab's API rate on that date |
 | Any | Missing provider, model or call time, missing rates or token counts needed for an estimate, or a failed attempt with [placeholder counters](#usage-and-missing-values) | `unknown` | None |
 
-- **Billing mode** comes from `data/prices/billing-modes.toml`. Pi's `openai-codex` provider is a ChatGPT-plan subscription. GitHub Copilot was a subscription (charged per request) before 1 June 2026, and per token from then. OpenCode records a ChatGPT-plan login under the plain `openai` provider, so an OpenCode `openai` call recorded at $0, at a time when models.dev lists a price for that model, is treated as a subscription, and the call details say so. Claude Code transcripts do not record whether a session used a subscription or an API key. Its `anthropic` calls are treated as a subscription (`apiEquivalent`) and priced at Anthropic's API rate, which is also what an API key pays, so the amount is the same either way; the interface shows them at the API rate without saying which applies. The session summary shows one cost and splits it into per-token and subscription amounts only when a session has both. It labels the amount **Estimated cost (USD)** when API estimates account for the entire amount, including subscription calls. Diagnostics shows the separate total recorded by the agent, if available, and its coverage.
+- **Billing mode** comes from `data/prices/billing-modes.toml`. Pi's `openai-codex` provider is a ChatGPT-plan subscription. GitHub Copilot was a subscription (charged per request) before 1 June 2026, and per token from then. OpenCode records a ChatGPT-plan login under the plain `openai` provider, so an OpenCode `openai` call recorded at $0, at a time when models.dev lists a price for that model, is treated as a subscription, and the call details say so. Claude Code's `anthropic` calls and Codex's `openai` calls don't distinguish subscriptions from API keys. Highwater prices these calls at Anthropic's or OpenAI's API rate (`apiEquivalent`). The call inspector says **API rate**. See [session details](viewer-reference.md#session-details) for subtotals and the agent's recorded total.
 - **Prices** come from `data/prices/prices.json`, generated from models.dev's git history plus amendments, including corrections converted from wakamex/model-prices; see [data/prices/README.md](../data/prices/README.md). Each rate records when it started and how that date is known: documented, first seen on a pricing page, or the date of a models.dev commit, which can be days after the provider's change. A call before a model's first listed price uses that first price. Highwater never downloads prices.
 - **The calculation** is uncached input, cache reads, cache writes and output, each times its rate, using whichever long-prompt tier applies. A missing cache-read or short cache-write rate falls back to the input rate. When usage identifies one-hour cache writes, both the report and the cost assessment use Anthropic's twice-input-rate rule, even if the short write rate is missing. The report exposes base rates, while whole-call costs use the applicable tier. Output must include reasoning exactly once. When that can't be established for a call (see [OpenCode usage](sources/opencode.md#usage-and-cost)), the amount is a range from output alone to output plus reasoning, shown when the ends differ by at least 1%.
 - **Pi's own figure** for subscription calls is kept in `recordedByHarness` but not used as the amount, so Pi and OpenCode calls are priced the same way. Pi recorded its figure at the time of the call with its own rates, which can differ: for example, for GPT-5.6 Sol calls after OpenAI's price cut on 21 August 2026.
@@ -251,7 +269,7 @@ A session is **active** if it has a matching call. A prompt alone can affect Cos
 
 ### Cost, tokens and cache reads
 
-- **Cost (USD)** combines [recorded charges, estimates and subscription API equivalents](#cost-assessment). It is not a bill. Known free calls contribute zero. Highwater adds the unrounded lower and upper amounts separately. An exact price contributes the same amount to both totals. The chart, ranking and Cost per prompt use the lower total. **Coverage & dates** shows the total or range, how many calls were priced and why other calls could not be priced.
+- **Cost (USD)** combines [costs recorded by the agent, estimates and API equivalents](#cost-assessment). It is not a bill. Known free calls contribute zero. Highwater adds the unrounded lower and upper amounts separately. An exact price contributes the same amount to both totals. The chart, ranking and Cost per prompt use the lower total. **Coverage & dates** shows the total or range, how many calls were priced and why other calls could not be priced.
 - **Tokens** is the sum of full reported input and [normalised output](#usage-and-missing-values) for calls with both values. Input includes cache reads and writes. Output counts reasoning once when known. If either value is missing, neither contributes. The separate input and output totals in a session or [report](report.md#json) can cover different calls, so adding them can give a different result. Home does not use local context estimates.
 - **Cache-read share** uses the [session summary rules](#cache-and-cost-policies), not the River's per-call display. It divides total explicit cache reads by total input on the same qualifying calls. With positive input, zero recorded reads give 0%. Missing reads do not count as zero. If calls match but none qualify or their total input is zero, the share is **Unknown**.
 

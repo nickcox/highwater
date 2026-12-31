@@ -10,17 +10,33 @@ Requires bb 0.51 or later.
 
 ## Try the Context tab
 
-Once the plugin is installed and enabled, open a Pi, Claude Code or Codex thread, show its right panel, select **+** (New tab), then **Context**. You can also find Context in the panel's file/action search. The tab shows the session summary, a Latest call panel, River, Composition, inspector and lifespans. While Follow latest is on, each new call is pinned and summarised in the Latest call panel, and the River shows the most recent calls that fit at about 4 pixels per call. The tab starts in **Item types** unless you previously selected **Items**. The tab starts with the Visible calls scale; if you choose Session scale, the tab remembers your choice. The tab uses the embed's compact density: smaller text, controls and gaps than the standalone viewer.
+In a Pi, Claude Code or Codex thread, select the [Context summary](#context-summary) or choose **+ → Context** in the right panel. You can also find Context in the panel's file/action search. The tab shows the session summary, **Latest call**, River, Composition, inspector and lifespans. It follows bb's theme and uses smaller text, controls and gaps than the standalone viewer. Standalone theme controls and view links aren't available in the tab.
 
-Panning or zooming until the newest call marker is out of view stops following without changing your pin or selected item. Pinning another call or selecting the highlighted **Follow latest** button also stops following. Moving back to the newest call, using **Fit all** or resizing the panel does not resume following. Select **Follow latest** to resume.
+The River defaults to **Item types** with the **Visible calls** scale, so recent calls fill the chart's height. Choose **Session scale** to compare them with the whole session. The tab saves your scale and display choices.
 
-In a single column, the River and Composition header shows **View call ↓** for a pinned call and **View item ↓** for a selected item. Each button takes you to the corresponding detail panel. In a wide view, **Clear selection** replaces these buttons and clears both the item and the pin. While **Follow latest** is on, it clears only the item and keeps the latest call pinned.
+### Follow latest
 
-In the Latest call panel, **Details** opens the model call inspector. **Back to latest call** returns to the panel without changing the selection.
+While **Follow latest** is highlighted, each new call becomes the pinned call. A green dot means the view is current and an amber dot means it's updating. The River shows as many recent calls as fit at about four pixels per call. **Fit all** shows the whole session. Neither **Fit all** nor resizing the panel changes whether you're following.
 
-The view follows bb's light or dark theme. It only requests analyses while visible. Hiding the tab pauses requests without losing pins or selections; reopening it checks for changes. Editing a message or clearing context resolves the session again, so an old session is not kept on screen. If a refresh fails, the tab keeps its last analysis, and the Context row and compact summary keep their last figures; their tooltips say that the figures may be out of date and why. An error replaces the figures only when there are none for the current session.
+To stop following and keep the pin, select **Follow latest** again. You can also pan or zoom until the newest call marker leaves the view. Your pin and selected item stay as they were. Pinning another call or closing the pinned call also stops following.
+
+While following is off, new calls leave the River where you put it. Moving back to the newest call doesn't resume following. Select **Follow latest** to resume.
+
+In a single column, the River and Composition header shows **View call ↓** for a pinned call and **View item ↓** for a selected item. Each button takes you to the corresponding detail panel. In a wide view, **Clear selection** replaces these buttons and clears both the item and the pin. While following, **Clear selection** and Escape clear the item but leave the latest call pinned.
+
+### Inspect the latest call
+
+**Latest call** shows input and its change since the previous call, cost, tools invoked after the response and the largest items in context. The panel lists up to five added items and five dropped items, largest first. Where available, it gives estimated tokens for each item and totals for all additions and removals. When you stop following, the panel describes the pinned call instead.
+
+Choose **Details** to open the model call inspector. **Back to latest call** returns without changing the selection. In Claude Code threads that use the Agent SDK, the transcript can lack turn duration markers. Highwater then [estimates elapsed time](../../docs/sources/claude-code.md#calls-and-context) from the prompt and final reply where possible.
+
+### Refreshes and errors
+
+The tab only requests analyses while visible. Hiding the tab pauses requests without losing pins or selections; reopening it checks for changes. Editing a message or clearing context resolves the session again, so an old session is not kept on screen. If a refresh fails, the tab keeps its last analysis, and the Context row and compact summary keep their last figures; their tooltips say that the figures may be out of date and why. An error replaces the figures only when there are none for the current session.
 
 Refreshes start at least two seconds apart. The usual interval is five times the previous request and JSON processing time, up to 30 seconds. Retry and opening a view use the two-second minimum. Signals received during a request are retained. When a bb thread becomes idle, the plugin schedules a final refresh after at least one second, subject to the same rate limit. Large sessions can therefore update more slowly. A new session file that is not found yet, and temporary failures such as a session that changed while being analysed, an unavailable source, a timeout or a stopped Highwater process, are retried up to three times under the same rate limit. After that the next thread event tries again, and opening the tab or showing the row starts a new set of retries. Other errors are not retried automatically.
+
+If download or startup fails, check the error message in the tab and choose **Retry**.
 
 Analyses contain session content and travel through bb. The plugin tries the first Highwater executable on the agent machine’s PATH if it reports the pinned version or newer. If there is no compatible executable or it fails to start, the plugin uses its privately cached release or downloads it, verifies the archive’s SHA-256 hash and checks the executable’s version. GitHub receives only binary download requests, not session content. Later starts recheck the cached executable and work offline. If the download takes longer than ten seconds, the Context tab and row show that Highwater is downloading. They check again every three seconds while visible. These checks do not count towards automatic retries or delay later refreshes. Closing the tab does not cancel the download.
 
@@ -37,7 +53,7 @@ Install from the bb marketplace with `bb plugin install highwater` or from GitHu
 
 Above the composer, the summary shows a coloured bar beside bb's current context-window percentage. Each segment is sized by its share of estimated input tokens in the latest recorded model call and uses the matching Context River colour. Hover over the summary or focus it with the keyboard to see each item type’s percentage share and token count. When the latest call has no usable token estimates, the summary shows only the usage percentage.
 
-In the wider thread card, the Context row shows the label, the same coloured bar when estimates are available, and bb's current usage on one line. Its tooltip distinguishes current window usage reported by bb from the bar's estimate of the latest call's composition. It also shows the number of calls and compactions when present. Both layouts indicate when usage is unavailable.
+In the wider thread card, the **Context** row shows the same bar when estimates are available, alongside tokens used and total window capacity. Its tooltip shows bb's usage percentage separately from the estimated breakdown of the latest call. It also shows the number of calls and compactions when present. Both layouts indicate when usage is unavailable.
 
 Select the summary to open the Context tab. **Show context summary** is on by default. Turn it off in Highwater's plugin settings to hide the summary in both layouts. You can still open the Context tab from the panel menu. Unsupported agents and threads with no session have no summary. Missing binaries and other failures show a short message that opens the tab for details, unless there are earlier figures for the session to keep showing.
 

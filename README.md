@@ -63,7 +63,7 @@ There is one cache file, `sessions-<hash>.db`, for each set of session locations
 
 Only one standalone server uses a given cache file at a time. If another server holds the lock, Highwater warns once and uses memory until restart. Recomputing figures and Home statistics and rebuilding prompt search can take more time, CPU and memory.
 
-Use `--no-prompt-search` to stop storing and searching typed prompts. To delete prompts already stored, follow the steps in [the user guide](docs/user-guide.md#figures-cache-and-prompt-search).
+Use `--no-prompt-search` to stop storing and searching typed prompts. To delete prompts already stored, follow the steps in [the user guide](docs/user-guide.md#delete-stored-prompts).
 
 ### Options
 
@@ -115,11 +115,12 @@ Each location option can be repeated and replaces only that agent's default loca
 
 Session files record how many input tokens each call used, and some record its cost, but none record how those tokens divide between items. Highwater estimates each item's tokens locally with a tokeniser for OpenAI, Claude or Gemini models, or from the number of characters for other models. It compares the total with the input each call reported, and the **Estimates** indicator rates how closely they match.
 
-Some content is not recorded at all, such as the system prompt in Claude Code. Highwater shows it as a separate item instead of guessing its contents. Costs are recorded charges where the agent logs them, and otherwise estimates from bundled price data. [Data semantics](docs/data-semantics.md) explains what is recorded, what is estimated and how missing values are kept apart.
+Some content is not recorded at all, such as the system prompt in Claude Code. Highwater shows it as a separate item instead of guessing its contents. Highwater uses costs recorded by the agent or estimates from bundled prices. It uses API rates for subscriptions and for Claude Code and Codex calls where the logs don't distinguish subscriptions from API keys. The total can differ from what you paid. [Data semantics](docs/data-semantics.md) explains what is recorded, what is estimated and how missing values are kept apart.
 
 ## Documentation
 
 - [User guide](docs/user-guide.md): Home, project grouping, the Context River, Composition, lifespans and view links.
+- [Viewer reference](docs/viewer-reference.md): viewer controls, links and preferences.
 - [Glossary](docs/glossary.md): the terms used in the viewer and reports.
 - [Data semantics](docs/data-semantics.md): tokenisation, cost, the analysis API, and what each number means.
 - [Token reports](docs/report.md): `highwater report`, `session list`, `session turns`, `session show` and the `token-efficiency` skill.

@@ -16,6 +16,16 @@ The server reads session files, rebuilds each model call's context, counts token
 - **Commands:** `src/main.rs` runs `serve` (the server, and the default command), `report`, `session` and `skill`. `serve`'s options are also accepted without the command, but only `serve --help` lists them.
 - **Reports:** `src/report/` runs `highwater report`, `highwater session` and `highwater skill` without starting the server. It reads the catalogue once through the same discovery code, analyses the chosen sessions on one thread per processor, and builds its report from the normalised sessions and their analyses. See [Token reports](report.md).
 
+## Local access and storage
+
+The standalone server listens on `127.0.0.1` and reads session files without modifying them or sending their contents off the machine. Every request must name `127.0.0.1` or `localhost` and the listening port in `Host` (or the URI authority if `Host` is absent). Browsers can omit `Origin`. When present, it must use `http://`, one of those local names and the listening port. An omitted port means 80. The [bb plugin](#bb-integration) transfers analyses through bb instead.
+
+The standalone viewer stores data in three places:
+
+- **Browser settings.** One local storage entry, `highwater.presentation.v1`, holds the River scale and display, whether **Cache & cost** is open, its mode and its cache units. It contains no session names, content or selections. Theme, Home chart frequency, sort and child grouping use separate settings. Searches and filters aren't saved as preferences. [View links](viewer-reference.md#view-links-and-browser-history) can restore filters.
+- **Recent analyses.** The page keeps up to three analyses in memory. When you revisit a cached session, the viewer shows it immediately and checks its ETag with the server in the background. If that check fails, the previous analysis stays visible with a warning. Reloading clears the page's in-memory cache.
+- **Figures and typed prompts.** By default, the server uses a SQLite file for each set of session locations. See [cache options and deletion](user-guide.md#figures-cache-and-prompt-search) and [how the server updates the cache](#live-updates). If another server holds the file lock, prompt matches may be incomplete while the second server builds its own index in memory.
+
 ## Frontend
 
 - TypeScript validates and indexes the analysis response. It never counts tokens or fills in missing values.
@@ -26,12 +36,14 @@ The server reads session files, rebuilds each model call's context, counts token
 
   | Layout | Enters at or below | Leaves above |
   | --- | --- | --- |
-  | One-line summary and a single column of call-overview lists | 760px | 780px |
-  | Shorter chart header controls and a menu for lifespan filters | 520px | 540px |
-  | River zoom and call navigation in the Zoom & jump menu, standard density | 540px | 560px |
-  | River zoom and call navigation in the Zoom & jump menu, compact density | 510px | 530px |
+  | Compact summary and stacked call overview lists | 760px | 780px |
+  | Composition defaults to List; lifespan filters move into a menu | 520px | 540px |
+  | Zoom menu in the standalone viewer | 540px | 560px |
+  | Zoom menu in bb | 510px | 530px |
 
-  Outside the Zoom & jump layout, the navigation and the scale and display controls each fit on one row. At narrower widths the scale and display controls wrap as needed. The embed supplies the density, which determines the width used for the navigation menu.
+  The compact summary can wrap. On wide screens the toolbar has one row of navigation controls. At narrower widths **Zoom** contains the zoom controls and **Fit all**. The call field stays between **Previous call** and **Next call**. **Vertical scale** and **Display** stay visible on a separate row and wrap when needed.
+
+  The viewer uses one column up to 1050px wide. Within the River panel, header labels shorten at 610px or less. Lifespan labels move above their bars when the lifespan panel is 470px wide or less. See [narrow-window controls](viewer-reference.md#preferences-and-narrow-windows).
 
 - Responsive rules use the named `highwater` container, rather than the browser's width. Shared styles and palette declarations stay inside the embedded shadow root. DOM lookups use the owning root, so multiple mounted views can keep their focus and selections independent.
 
@@ -68,9 +80,9 @@ The [Home statistics API](home-api.md) activates daily figures on demand. Only H
 
 `GET /api/sessions` returns the current catalogue, with its generation, revision, availability and ETag in headers. `GET /api/events` sends Server-Sent Events that carry no session content and only say that something changed; the browser then fetches the catalogue again rather than treating the events as a log.
 
-On macOS, filesystem notifications can arrive late even when the watcher reports no error. With file sources and no OpenCode database, the scan worker also checks for changes four seconds after each successful catalogue installation, including unchanged scans. It schedules this check only while live updates are active and at least one event stream is connected. A new subscription wakes the worker, which checks again for subscribers before starting work. Native notifications still use the usual debounce and can trigger a scan sooner.
+On macOS, filesystem notifications can arrive late even when the watcher reports no error. With file sources and no OpenCode database, the scan worker also checks for changes four seconds after each successful catalogue installation, including unchanged scans. It schedules this check only while live updates are active and at least one event stream is connected. The scan uses CPU even if the connected viewer is in a background tab. A new subscription wakes the worker, which checks again for subscribers before starting work. Native notifications still use the usual debounce and can trigger a scan sooner.
 
-In the same configuration, `GET /api/sessions` and `POST /api/statistics` ask the worker to refresh if due before reading the catalogue. They share pending or running scans and wait up to one second, including time in the queue. If the wait expires, the request uses the current catalogue and the scan continues. Degraded requests keep their separate five-second deadline and rate limit. OpenCode already polls the whole catalogue, so it needs no extra scans.
+In the same configuration, `GET /api/sessions` and `POST /api/statistics` ask the worker to refresh if due before reading the catalogue. This includes session list requests from bb when it uses [full discovery](../integrations/bb/README.md#host-behaviour). They share pending or running scans and wait up to one second, including time in the queue. If the wait expires, the request uses the current catalogue and the scan continues. Degraded requests keep their separate five-second deadline and rate limit. OpenCode already polls the whole catalogue, so it needs no extra scans.
 
 In [lazy discovery mode](data-semantics.md#lazy-discovery), the same watcher and refresh schedule maintain an in-memory index of candidate files instead of building a complete catalogue. `GET /api/sessions/resolve` asks for a refresh if due, then checks current file stamps and reads listings only for the matching provider and filename. A single blocking job at a time resolves requests. Inventory refreshes and lookups take the same lock while updating the catalogue so one cannot overwrite another thread's result. Analysis and item content use the normal services with additional checks on the resolved file before reading and before returning a response.
 

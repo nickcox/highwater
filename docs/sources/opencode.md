@@ -12,7 +12,7 @@ OpenCode records no Git branch. Its project table records `worktree` and `vcs`, 
 
 ## Typed prompts
 
-OpenCode discovery reads the first prompt from the session database. The loaded session does not yet expose a list of typed prompts.
+The catalogue reads the first prompt separately from the [prompt search index](../data-semantics.md#prompt-search-api). The index skips child sessions. For legacy sessions it joins each user message's text parts, excluding synthetic and ignored parts. For modern sessions it reads only the inline text of `user` records, excluding injected skill text, working directory changes and shell execution records. Both layouts skip blank text and recognised bb messages. The loaded session itself does not expose a list of typed prompts.
 
 ## Format
 
@@ -26,9 +26,9 @@ Modern `synthetic` and `skill` messages remain user-message items with `sentBy: 
 
 - **Layouts.** Highwater reads the legacy `session`, `message` and `part` tables and the modern `session_v2` and `session_message` tables, including databases with only the modern ones. Modern records are read in their own `seq` order. When a database has both layouts, each session is read from one of them, never a mix of the two. The experimental context and input tables are not supported.
 - **Duplicate sessions.** When both layouts hold the same session, a legacy row that is strictly newer wins; otherwise the modern one does. If the modern session has no messages, the legacy one is used only when their timestamps are equal and it has messages. A newer, empty modern session never brings back older legacy content. This is a rule based on recency, not proof of which version OpenCode last wrote.
-- **Legacy sessions.** A tool part holds both the call and its result. When OpenCode prunes an old tool result, calls before and after the pruning see different versions of it. A compaction starts with a `compaction` part on a user message. The part's `auto` flag indicates whether the compaction was automatic or manual. The model call that writes the following summary message is the compaction's own call. The compaction keeps only the summary (rule `summaryOnly`).
+- **Legacy sessions.** A tool part holds both the call and its result. When OpenCode prunes an old tool result, calls before and after the pruning see different versions of it. A compaction starts with a `compaction` part on a user message. The part's `auto` flag indicates whether the compaction was automatic or manual. Highwater links the compaction to the model call that wrote the summary. OpenCode doesn't record the compaction prompt, so the call includes **Unrecorded compaction prompt** alongside the history. The compaction keeps only the summary (rule `summaryOnly`).
 - **Child sessions.** A child session's `parent_id` identifies its parent. The task tool that started it records the child's ID in `state.metadata.sessionId`, so the tool's result links to the child session (the item's `childSession` metadata).
-- **Modern sessions.** Reasoning and tool calls inside messages, assistant records that carry only usage, recorded system prompt updates and injected context are all read. A completed compaction replaces the history with the recorded summary and the recent exchange OpenCode saved with it (rule `recentExchange`). Its trigger is the compaction's `reason` (`auto` or `manual`), and the call added for its recorded usage is its own call. A failed or still-running compaction leaves the history as it was. A compaction at the very end of a session, or one replaced by a later one, is shown but appears in no call's context.
+- **Modern sessions.** Reasoning and tool calls inside messages, assistant records that carry only usage, recorded system prompt updates and injected context are all read. A completed compaction replaces the history with the recorded summary and the recent exchange OpenCode saved with it (rule `recentExchange`). Its trigger is the compaction's `reason` (`auto` or `manual`). When OpenCode records tokens or cost, Highwater adds one `compaction-aggregate` call. Its totals can cover several requests, including retries, so Highwater shows **Unrecorded compaction inputs and prompt** instead of attributing usage to individual items. Without either figure, Highwater shows the completed compaction without adding a call. A failed or still-running compaction leaves the history as it was. A compaction at the very end of a session, or one replaced by a later one, is shown but appears in no call's context.
 - **Rejected sessions.** Sessions with reverts, OpenCode's encrypted checkpoints, unknown record types, or legacy histories with tails, synthetic messages or multiple steps that have not been checked against OpenCode's source are rejected rather than guessed at.
 
 ## Viewer turns in legacy sessions
@@ -70,7 +70,6 @@ Reads from SQLite are limited to 32 MiB per value or row, 256 MiB of loaded stri
 - Compactions that keep a recorded tail (`tail_start_id`), reverts and forks, multi-step or retried calls in legacy histories, and synthetic shell or subtask assistants. Highwater rejects sessions with these histories.
 - Populated alternate modern storage, and cache or output policies that would need to know which OpenCode version and provider API wrote each message.
 - The system instructions, tool schemas, environment, skills and plugin transforms that OpenCode assembles at request time. Stored chat is not the exact request, and current project files or settings cannot reconstruct it.
-- The compaction's own model call, which has its own prompt and is not stored as a normal call.
 
 ## Upstream source used as evidence
 
