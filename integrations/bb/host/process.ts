@@ -325,6 +325,7 @@ export class HighwaterProcess {
         env: {
           ...this.env,
           HIGHWATER_NO_SESSION_FIGURES: '1',
+          HIGHWATER_LAZY_DISCOVERY: '1',
         },
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -368,6 +369,9 @@ export class HighwaterProcess {
         clearTimeout(timer);
         const running = {
           baseUrl: `http://127.0.0.1:${port}`,
+          lazyDiscovery: /(?:^|\n)Highwater capability: lazy-discovery-v1\r?$/.test(
+            stdout.slice(0, match.index),
+          ),
           generation: ++this.generation,
           version,
           pid: child.pid!,

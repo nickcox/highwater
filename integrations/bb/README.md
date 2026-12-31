@@ -2,7 +2,7 @@
 
 The Context tab works for Pi, Claude Code and Codex threads. It uses the shared Highwater session view and updates from bb thread events. A Context row in the thread card, or a segment above the composer in narrow panes, shows a small summary and opens the tab.
 
-The plugin runs a private Highwater server on the agent's machine, reads its catalogue and analyses through the existing HTTP API, and prepares compressed transfers and small summaries for bb. It does not read or modify session files itself.
+The plugin runs a private Highwater server on the agent's machine, finds the current session through its HTTP API, and prepares compressed analyses and small summaries for bb. It does not read or modify session files itself.
 
 ## Requirements
 
@@ -78,6 +78,8 @@ For local development, install from the repository root with `bb plugin install 
 ## Host behaviour
 
 - No process starts when the module is loaded. The first request starts a server on an ephemeral loopback port.
+- The host sets `HIGHWATER_NO_SESSION_FIGURES=1` and `HIGHWATER_LAZY_DISCOVERY=1`. If Highwater announces `Highwater capability: lazy-discovery-v1` before its listening line, the host uses `/api/sessions/resolve` instead of downloading a session list. Highwater still walks the configured folders, but only reads transcript metadata for matching filenames. It cannot detect a duplicate native ID under an unrelated filename until that file is requested. The [API documentation](../../docs/data-semantics.md#lazy-discovery) describes matching and refresh behaviour.
+- Binaries without the announcement use the original catalogue and ETag checks. Version alone does not select the lookup method. A lookup failure is not a missing session and does not trigger a catalogue download.
 - Each plugin release pins the Highwater release with the same version, because the plugin's embedded UI is built from the same source as that binary. The PATH executable must report the pinned version or newer. The managed release must match the pin exactly. An explicit binary must report at least 0.9.0. The Context tab header shows one version when the pinned and running versions match. Otherwise it shows both, pinned first (`?` if the running version is unknown). Newer versions are shown without a warning. Older or unknown versions warn that some views may not work. Hover over the versions for details. If the tab cannot find an executable at the explicit path, correct or clear `binaryPath` in the Highwater plugin settings. Downloads are available for macOS arm64/x64, Linux arm64/x64 (glibc 2.35 or newer), and Windows x64. On other platforms, use a compatible executable on PATH or set an explicit override.
 - The plugin downloads the pinned archive over HTTPS and lets `fetch` follow redirects. It checks the final URL uses HTTPS and verifies the archive’s size and SHA-256 hash before opening it. Downloads can take up to five minutes. Downloads stop after 30 seconds without data. Extraction and validation have a separate 20-second limit. Archive and executable hashes are pinned in `host/binary-release.json`; remote checksums are never trusted at runtime.
 - The plugin writes the executable and MIT licence to a private staging directory, checks that the executable reports the pinned version and installs the directory by atomic rename. No system installer, elevation or PATH change is used. Existing OS security settings are not changed.

@@ -1,3 +1,5 @@
+pub(super) mod lazy;
+
 use super::{
     catalog::{canonical_source, session_name, ScanError},
     watcher::WatchSignals,

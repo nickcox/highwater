@@ -21,6 +21,7 @@ pub(super) struct ItemContentPage {
 pub(super) async fn read(
     analysis: &AnalysisService,
     locator: SessionLocator,
+    lazy: bool,
     item_id: String,
     native_session_id: Option<String>,
     cursor: Option<String>,
@@ -32,8 +33,17 @@ pub(super) async fn read(
         .map_err(|_| AppError::Shared(Arc::new(FlightError::Unavailable)))?;
     tokio::task::spawn_blocking(move || {
         let _permit = permit;
-        let loaded = source::load(&locator, None)
-            .map_err(|error| AppError::Shared(Arc::new(error.into())))?;
+        let loaded = if let (true, SessionLocator::File(file)) = (lazy, &locator) {
+            super::sources::lazy::open(&file.path)
+                .map_err(FlightError::Io)
+                .and_then(|input| {
+                    source::load_file_from(file, &mut std::io::BufReader::new(input), true)
+                        .map_err(FlightError::Source)
+                })
+        } else {
+            source::load(&locator, None).map_err(FlightError::from)
+        }
+        .map_err(|error| AppError::Shared(Arc::new(error)))?;
         if native_session_id.is_some_and(|id| id != loaded.normalized.id) {
             return Err(AppError::ItemContentChanged);
         }

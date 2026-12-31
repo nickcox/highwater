@@ -161,7 +161,11 @@ fn metadata_path(transcript: &Path) -> PathBuf {
 /// Use a cheap text check before parsing large records. Leave invalid lines to the full reader so
 /// they do not prevent listing.
 pub(crate) fn read_listing(file: &TranscriptFile) -> io::Result<Listing> {
-    let mut reader = BufReader::with_capacity(128 * 1024, fs::File::open(&file.path)?);
+    read_listing_from(file, fs::File::open(&file.path)?)
+}
+
+pub(crate) fn read_listing_from(file: &TranscriptFile, input: fs::File) -> io::Result<Listing> {
+    let mut reader = BufReader::with_capacity(128 * 1024, input);
     let mut listing = Listing::default();
     let mut custom_title = None;
     let mut generated_title = None;
@@ -251,7 +255,7 @@ pub(crate) fn read_listing(file: &TranscriptFile) -> io::Result<Listing> {
     }
     prompt_reader.finish(|prompt| prompts.observe(prompt));
     listing.first_prompt = prompts.finish();
-    listing.last_activity_at = last_activity(&file.path)?;
+    listing.last_activity_at = last_activity(reader.into_inner())?;
     listing.title = custom_title.or(generated_title);
     if file.kind == FileKind::Subagent {
         if listing.agent_id.is_none() {
@@ -268,8 +272,7 @@ pub(crate) fn read_listing(file: &TranscriptFile) -> io::Result<Listing> {
     Ok(listing)
 }
 
-fn last_activity(path: &Path) -> io::Result<Option<String>> {
-    let mut file = fs::File::open(path)?;
+fn last_activity(mut file: fs::File) -> io::Result<Option<String>> {
     let mut position = file.seek(SeekFrom::End(0))?;
     let mut chunk = [0; ACTIVITY_CHUNK_BYTES];
     // Store the partial line backwards so long records need no repeated copying.

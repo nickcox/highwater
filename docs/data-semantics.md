@@ -80,6 +80,24 @@ The top-level `schemaVersion` is the only version number in the response; the cu
 
 The analysis holds labels, structural metadata, short previews of each item's content, and normalised usage and cost. It does not repeat raw session records or provider payloads.
 
+### Lazy discovery
+
+`highwater serve --lazy-discovery` (or `HIGHWATER_LAZY_DISCOVERY=1`) is for local clients that need individual threads rather than the Home view. It requires `--no-default-sources`, `--no-session-figures` and at least one explicit `--pi-root`, `--claude-root` or `--codex-home`. Other sources are not supported. The server inventories filenames and file stamps before announcing `Highwater capability: lazy-discovery-v1` and the normal listening line. It does not read transcripts or calculate statistics at startup. `GET /api/sessions` and `POST /api/statistics` return `501` rather than partial results. Ordinary servers do not offer the resolver.
+
+`GET /api/sessions/resolve?harness=pi&providerThreadId=example` takes a provider and an ID, not a path. URL-encode the ID. It must contain 1 to 256 UTF-16 code units and no control characters. A successful response is `{"sessionId":"pi-…"}` or `{"sessionId":null}` for a miss. Use the returned reference with the usual analysis and item-content endpoints on the same server. Resolve again on refresh or after a restart. Invalid queries return `400`, ambiguous references `409` and unavailable discovery `503`. If a file changes during a listing read, Highwater retries that file up to twice. Three consecutive changes return `409 SESSION_SOURCE_CHANGED`.
+
+- `pi` matches the bridge filename, replacing each code unit outside `A-Z`, `a-z`, `0-9`, `.`, `_` and `-` with `_` and appending `.jsonl`. The transcript header can have a different ID.
+- `claude-code` matches `<id>.jsonl` across projects, excluding subagent directories. Directory separators and `.` or `..` are invalid IDs.
+- `codex` requires a complete UUID. It matches the UUID suffix of active and archived `rollout-…-UUID.jsonl` and `.jsonl.zst` files without regard to UUID case. As in ordinary discovery, the newest copy of a Codex reference wins.
+
+Only matching files are read. Forks are eligible, subagents and transcripts without responses are not. The newest listed modification time wins, including nanoseconds, then the lowest reference. More than 64 candidates for one ID is treated as ambiguous. The watcher refreshes the inventory and invalidates changed or missing listings without reading transcripts. A new file may not match until the next refresh.
+
+Analysis and item-content requests recheck the issued path and reference before and after reading. If the file grows, Highwater checks the current listing for the same provider and filename. An analysis already in progress can return its original snapshot. A different reference, a move or an ambiguous match cannot silently replace the requested session. Resolve again to follow a move. As with ordinary discovery, listing and analysis caches use file size and modification time, so a rewrite preserving both can go undetected.
+
+If a folder scan fails, the server drops that folder's candidates and retries discovery on the two-second polling cycle. Healthy folders remain usable. If no session matches and any configured folder for that provider could not be scanned, lookup returns `503` instead of a miss.
+
+Unlike full discovery, this mode cannot detect a duplicate reference hidden in an unrequested filename. It rejects collisions among discovered listings and remembers which provider filename identity received each successful reference until the process exits. A different filename identity cannot take over that reference after deletion. A move that preserves the filename identity, including archiving a Codex rollout, can be resolved again.
+
 ### Context items
 
 `ContextItem.label` is a short title, also used for accessibility, worded for each source. Pi tool results are labelled from their matching tool call on the selected branch where there is one: **Assistant · write** labels the call, and **Write result · filename** labels its result (likewise Read, Edit, Bash, Grep and Find). Previews are kept separately and are never read back as tool arguments. An image's preview gives the size of its encoded data, usually base64, not of the decoded image.

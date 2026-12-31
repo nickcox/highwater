@@ -2,10 +2,11 @@
 
 use super::FlightError;
 use crate::discovery::FileStamp;
+#[cfg(test)]
+use std::path::Path;
 use std::{
     fs::File,
     io::{self, BufRead, BufReader, Read},
-    path::Path,
 };
 
 const ATTEMPTS: usize = 3;
@@ -14,12 +15,20 @@ const ATTEMPTS: usize = 3;
 /// returned only if those bytes are still the start of the file afterwards, so appended records
 /// are left for a later read and a truncated, replaced or rewritten file is read again. The bytes
 /// are compared by hash even when a replacement has the same size and modification time.
+#[cfg(test)]
 pub(super) fn read<T>(
     path: &Path,
+    load: impl FnMut(&mut dyn BufRead) -> Result<T, FlightError>,
+) -> Result<(T, FileStamp), FlightError> {
+    read_with(|| File::open(path), load)
+}
+
+pub(super) fn read_with<T>(
+    open: impl Fn() -> io::Result<File>,
     mut load: impl FnMut(&mut dyn BufRead) -> Result<T, FlightError>,
 ) -> Result<(T, FileStamp), FlightError> {
     for _ in 0..ATTEMPTS {
-        let file = File::open(path).map_err(FlightError::Io)?;
+        let file = open().map_err(FlightError::Io)?;
         let stamp = FileStamp::of(&file.metadata().map_err(FlightError::Io)?);
         let mut input = BufReader::with_capacity(
             64 * 1024,
@@ -30,7 +39,7 @@ pub(super) fn read<T>(
         );
         let result = load(&mut input);
         let read = input.into_inner().hasher;
-        let file = File::open(path).map_err(FlightError::Io)?;
+        let file = open().map_err(FlightError::Io)?;
         // A failure, or a read that stopped early, is only reliable if the file did not change.
         if (result.is_err() || read.count() != stamp.byte_size)
             && FileStamp::of(&file.metadata().map_err(FlightError::Io)?) != stamp

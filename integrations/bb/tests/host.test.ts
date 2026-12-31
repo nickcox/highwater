@@ -1,7 +1,7 @@
 import { gunzipSync } from 'node:zlib';
 import { randomBytes } from 'node:crypto';
 import { join } from 'node:path';
-import { rm } from 'node:fs/promises';
+import { rm, writeFile } from 'node:fs/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { experimental_createHostEntryHarness } from '@get-bb/plugin-sdk/testing/host';
 import { createHighwaterEntry } from '../host';
@@ -74,7 +74,44 @@ it('retains the worker between installation polls and releases it after failure'
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
 
-it('shares startup, catalogue validation and analysis across row/tab callers, with independent ETags', async () => {
+it('uses the real catalogue and revalidates membership when the binary does not announce lazy discovery', async () => {
+  const home = await tempDirectory();
+  directories.push(home);
+  // Exercise the eager HTTP server even on machines without a previous release installed.
+  const wrapper = join(home, 'eager');
+  await writeFile(
+    wrapper,
+    `#!/bin/sh\nunset HIGHWATER_LAZY_DISCOVERY\nexec '${binaries[0].replaceAll("'", "'\\''")}' "$@"\n`,
+    { mode: 0o700 },
+  );
+  const requests: string[] = [];
+  const { harness, binaryPath } = await setup(process.env.HIGHWATER_TEST_LEGACY_BINARY || wrapper, {
+    fetcher: (url, init) => {
+      requests.push(new URL(String(url)).pathname);
+      return fetch(url, init);
+    },
+  });
+  const session = await harness.experimental_call('findSession', {
+    binaryPath,
+    harness: 'pi',
+    providerThreadId: 'probe-main',
+  });
+  if (!('found' in session) || !session.found) throw new Error('Fixture was not found');
+  expect(
+    await harness.experimental_call('summary', {
+      binaryPath,
+      sessionId: session.sessionId,
+      ifNoneMatch: null,
+    }),
+  ).toMatchObject({ status: 'ok' });
+  expect(requests).toEqual([
+    '/api/sessions',
+    '/api/sessions',
+    `/api/sessions/${session.sessionId}/analysis`,
+  ]);
+});
+
+it('shares startup and analysis across row/tab callers, with independent ETags', async () => {
   const fetcher = vi
     .fn<typeof fetch>()
     .mockImplementation(async (url) =>

@@ -142,6 +142,9 @@ pub(crate) struct ServeArgs {
         value_parser = clap::builder::FalseyValueParser::new()
     )]
     pub no_session_figures: bool,
+    /// Resolve individual Pi, Claude Code or Codex threads instead of building the full list.
+    #[arg(long, env = "HIGHWATER_LAZY_DISCOVERY", value_parser = clap::builder::FalseyValueParser::new())]
+    pub lazy_discovery: bool,
     /// Use this SQLite file to cache session figures and store typed prompts for search.
     #[arg(long, env = "HIGHWATER_SESSION_CACHE")]
     pub session_cache: Option<PathBuf>,
@@ -533,6 +536,18 @@ async fn run_with_watcher(
         .await
         .map_err(|error| port_error(args.port, &error))?;
     let source_args = args.sources;
+    if args.lazy_discovery
+        && (!args.no_session_figures
+            || !source_args.no_default_sources
+            || !source_args.opencode_db.is_empty()
+            || !source_args.copilot_home.is_empty()
+            || !source_args.vscode_user_dir.is_empty()
+            || (source_args.pi_root.is_empty()
+                && source_args.claude_root.is_empty()
+                && source_args.codex_home.is_empty()))
+    {
+        return Err("--lazy-discovery requires --no-default-sources, --no-session-figures and only explicit Pi, Claude Code or Codex sources".into());
+    }
     let sources =
         tokio::task::spawn_blocking(move || configured_sources(source_args, None)).await??;
     let root = sources.pi_roots.first().cloned().unwrap_or_default();
@@ -584,25 +599,37 @@ async fn run_with_watcher(
         start_watcher,
     );
     let scanner = Arc::new(sources::MixedScanner::new(&sources, Arc::clone(&signals)));
-    let initial_scanner = Arc::clone(&scanner);
-    let sessions = tokio::task::spawn_blocking(move || {
-        initial_scanner.initial_server_scan(Arc::new(AtomicBool::new(false)))
-    })
-    .await??;
-    diagnostics
-        .catalogue_sessions
-        .store(sessions.len() as u64, Ordering::Relaxed);
-    println!("{}", discovery_summary(&sessions));
-    if sessions.is_empty() {
-        println!("{}", sources::empty_state_text(&sources.searched));
-    }
+    let catalog = if args.lazy_discovery {
+        let mut catalog =
+            SessionCatalog::with_figures(generation.clone(), Vec::new(), false, false);
+        let lazy = sources::lazy::Discovery::new(&sources);
+        tokio::task::spawn_blocking(move || {
+            lazy.refresh(&catalog, &AtomicBool::new(false))?;
+            catalog.lazy = Some(lazy);
+            Ok::<_, ScanError>(Arc::new(catalog))
+        })
+        .await??
+    } else {
+        let initial_scanner = Arc::clone(&scanner);
+        let sessions = tokio::task::spawn_blocking(move || {
+            initial_scanner.initial_server_scan(Arc::new(AtomicBool::new(false)))
+        })
+        .await??;
+        diagnostics
+            .catalogue_sessions
+            .store(sessions.len() as u64, Ordering::Relaxed);
+        println!("{}", discovery_summary(&sessions));
+        if sessions.is_empty() {
+            println!("{}", sources::empty_state_text(&sources.searched));
+        }
 
-    let catalog = Arc::new(SessionCatalog::with_figures(
-        generation.clone(),
-        sessions,
-        !signals.sources_degraded.load(Ordering::Acquire),
-        !args.no_session_figures,
-    ));
+        Arc::new(SessionCatalog::with_figures(
+            generation.clone(),
+            sessions,
+            !signals.sources_degraded.load(Ordering::Acquire),
+            !args.no_session_figures,
+        ))
+    };
     let fallback = discovery_fallback(cfg!(target_os = "macos"), &sources).then(Instant::now);
     // Only SSE streams should hold receivers, even while the server is idle.
     let (live_state, _) = watch::channel(LiveState {
@@ -674,7 +701,11 @@ async fn run_with_watcher(
     // Trace writes do not change the session listing, even on a full scan.
     let poll_opencode = !sources.databases.is_empty();
     let users = sources.vscode_user_dirs;
-    let poller = if !poll_opencode && users.is_empty() && folders.is_empty() {
+    let poller = if !poll_opencode
+        && users.is_empty()
+        && folders.is_empty()
+        && catalog.lazy.is_none()
+    {
         None
     } else {
         let mut stop = shutdown.subscribe();
@@ -704,7 +735,9 @@ async fn run_with_watcher(
                             });
                         }
                         // OpenCode checks data_version during a scan.
-                        if (changed || poll_opencode) && hint_sender.try_send(watcher::WatchHint::Filesystem).is_err() {
+                        // Retry incomplete inventories without making healthy lookups wait for a scan.
+                        let retry = catalog.lazy.as_ref().is_some_and(|lazy| lazy.retry_needed.load(Ordering::Acquire));
+                        if (changed || poll_opencode || retry) && hint_sender.try_send(watcher::WatchHint::Filesystem).is_err() {
                             signals.overflow.store(true, Ordering::Release);
                             signals.wake.notify_one();
                         }
@@ -726,7 +759,11 @@ async fn run_with_watcher(
         ))
     });
     let state = AppState {
-        projects: Arc::new(projects::Projects::load(args.projects_file)),
+        projects: Arc::new(if args.lazy_discovery {
+            projects::Projects::default()
+        } else {
+            projects::Projects::load(args.projects_file)
+        }),
         catalog,
         source_locations: sources.searched.into(),
         prompt_index,
@@ -737,12 +774,19 @@ async fn run_with_watcher(
             tokenization: args.tokenization.into(),
             perf_diagnostics,
         },
-        analysis: Arc::new(AnalysisService::new(Arc::new(execute_analysis))),
+        analysis: Arc::new(AnalysisService::new(Arc::new(if args.lazy_discovery {
+            analysis::execute_lazy
+        } else {
+            execute_analysis
+        }))),
     };
     // Use the bound port so `--port 0` still accepts its own Host header.
     let address = listener.local_addr()?;
     let app = local_origin::protect(routes::router(state, args.latest), address.port());
     // External clients discover an ephemeral port by reading this stable stdout line.
+    if args.lazy_discovery {
+        println!("Highwater capability: lazy-discovery-v1");
+    }
     println!("{}", listening_message(address));
     axum::serve(listener, app)
         .with_graceful_shutdown(shutdown_signal(shutdown.clone()))
@@ -816,9 +860,9 @@ fn new_generation() -> Result<String, AppError> {
     Ok(bytes.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
-async fn wait_for_scan(
-    active: &mut Option<JoinHandle<Result<Vec<SessionFile>, ScanError>>>,
-) -> Result<Vec<SessionFile>, ScanError> {
+async fn wait_for_scan<T>(
+    active: &mut Option<JoinHandle<Result<T, ScanError>>>,
+) -> Result<T, ScanError> {
     let handle = active
         .as_mut()
         .expect("wait_for_scan called without an active scan");
@@ -917,15 +961,15 @@ fn handle_scan_failure(
     }
 }
 
-async fn drain_active_scan(
-    active: &mut Option<JoinHandle<Result<Vec<SessionFile>, ScanError>>>,
+async fn drain_active_scan<T>(
+    active: &mut Option<JoinHandle<Result<T, ScanError>>>,
     diagnostics: &Diagnostics,
 ) {
     drain_active_scan_with_timeout(active, diagnostics, SCAN_SHUTDOWN_DRAIN).await;
 }
 
-async fn drain_active_scan_with_timeout(
-    active: &mut Option<JoinHandle<Result<Vec<SessionFile>, ScanError>>>,
+async fn drain_active_scan_with_timeout<T>(
+    active: &mut Option<JoinHandle<Result<T, ScanError>>>,
     diagnostics: &Diagnostics,
     timeout_duration: Duration,
 ) {
@@ -989,7 +1033,11 @@ async fn scan_worker(
         scanner,
     } = context;
     let cancelled = Arc::new(AtomicBool::new(false));
-    let mut active: Option<JoinHandle<Result<Vec<SessionFile>, ScanError>>> = None;
+    enum ScanResult {
+        Eager(Vec<SessionFile>),
+        Lazy { changed: bool },
+    }
+    let mut active: Option<JoinHandle<Result<ScanResult, ScanError>>> = None;
     let mut scheduler = ScanScheduler::new(true);
     if let Some(installed) = fallback {
         scheduler.enable_fallback(installed);
@@ -1045,9 +1093,17 @@ async fn scan_worker(
             let scan_root = root.clone();
             let scan_cancelled = Arc::clone(&cancelled);
             let scan_operation = Arc::clone(&scanner);
+            let scan_catalog = Arc::clone(&catalog);
             active = Some(tokio::spawn(async move {
-                match tokio::task::spawn_blocking(move || scan_operation(scan_root, scan_cancelled))
-                    .await
+                match tokio::task::spawn_blocking(move || {
+                    if let Some(lazy) = &scan_catalog.lazy {
+                        lazy.refresh(&scan_catalog, &scan_cancelled)
+                            .map(|changed| ScanResult::Lazy { changed })
+                    } else {
+                        scan_operation(scan_root, scan_cancelled).map(ScanResult::Eager)
+                    }
+                })
+                .await
                 {
                     Ok(result) => result,
                     Err(error) => Err(ScanError::Transient(format!(
@@ -1093,9 +1149,15 @@ async fn scan_worker(
                     break;
                 }
                 match result.expect("active scan result") {
-                    Ok(sessions) => {
-                        diagnostics.catalogue_sessions.store(sessions.len() as u64, Ordering::Relaxed);
-                        match catalog.install(sessions, !signals.sources_degraded.load(Ordering::Acquire)) {
+                    Ok(scan) => {
+                        let installed = match scan {
+                            ScanResult::Lazy { changed } => Ok(changed),
+                            ScanResult::Eager(sessions) => {
+                                diagnostics.catalogue_sessions.store(sessions.len() as u64, Ordering::Relaxed);
+                                catalog.install(sessions, !signals.sources_degraded.load(Ordering::Acquire))
+                            }
+                        };
+                        match installed {
                             Ok(changed) => {
                                 if changed {
                                     diagnostics.watch_refreshes_changed.fetch_add(1, Ordering::Relaxed);

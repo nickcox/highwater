@@ -4,7 +4,7 @@ import {
 } from '@get-bb/plugin-sdk/host';
 import { hostContract } from './contract';
 import { Analyses, type AnalysisEntry, type AnalysisOptions } from './host/analysis';
-import { SessionCatalogue, matchSession } from './host/catalogue';
+import { SessionCatalogue } from './host/catalogue';
 import { HighwaterProcess, type ProcessOptions } from './host/process';
 import {
   HostFailure,
@@ -93,8 +93,10 @@ export function createHighwaterEntry(options: HostOptions = {}) {
       // Share startup too, or the first analysis can finish while another caller waits to start.
       work = (async () => {
         const server = await process.get(input.binaryPath);
-        const sessions = await catalogue.list(server);
-        if (!sessions.some((session) => session.id === input.sessionId)) {
+        if (
+          !server.lazyDiscovery &&
+          !(await catalogue.list(server)).some((session) => session.id === input.sessionId)
+        ) {
           throw new HostFailure(
             404,
             'SESSION_NOT_FOUND',
@@ -119,8 +121,7 @@ export function createHighwaterEntry(options: HostOptions = {}) {
         boundary(context, async () => {
           const find = async ({ process, catalogue }: SourceRuntime) => {
             const server = await process.get(input.binaryPath, context.signal);
-            const entries = await waitFor(catalogue.list(server), context.signal);
-            return matchSession(entries, input.harness, input.providerThreadId);
+            return catalogue.find(server, input.harness, input.providerThreadId, context.signal);
           };
           const primary = getSource(context);
           const sessionId = await find(primary);

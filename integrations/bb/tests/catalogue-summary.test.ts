@@ -27,6 +27,31 @@ const entries = [
   { id: 'claude-main', harness: 'claude-code', fileName: 'main.jsonl', parentReference: null },
 ];
 describe('catalogue', () => {
+  it('distinguishes a lazy miss from invalid data and server errors without requesting the list', async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(response({ sessionId: null }))
+      .mockResolvedValueOnce(response({ sessionId: '../bad' }))
+      .mockResolvedValueOnce(new Response('not JSON'))
+      .mockResolvedValueOnce(new Response('x'.repeat(1025)))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }));
+    const catalogue = new SessionCatalogue(1000, fetcher);
+    const find = () =>
+      catalogue.find(
+        { ...testServer(), lazyDiscovery: true },
+        'pi',
+        'name & more',
+        new AbortController().signal,
+      );
+    await expect(find()).resolves.toBeNull();
+    for (let i = 0; i < 3; i++)
+      await expect(find()).rejects.toMatchObject({ code: 'catalogueInvalid' });
+    await expect(find()).rejects.toMatchObject({ httpStatus: 503 });
+    for (const [url] of fetcher.mock.calls)
+      expect(String(url)).toBe(
+        testServer().baseUrl + '/api/sessions/resolve?harness=pi&providerThreadId=name+%26+more',
+      );
+  });
   it('accepts session lists over 8 MiB and names the list above 64 MiB', async () => {
     const fetcher = vi
       .fn<typeof fetch>()

@@ -1,6 +1,16 @@
 import { z } from 'zod';
 import { sessionReferenceSchema } from '../contract';
-import { HostFailure, highwaterError, readBody, request, type HighwaterServer } from './http';
+import {
+  HostFailure,
+  highwaterError,
+  readBody,
+  request,
+  waitFor,
+  type HighwaterServer,
+} from './http';
+
+const resolution = z.object({ sessionId: sessionReferenceSchema.nullable() }).strict();
+const codexId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const entrySchema = z.object({
   id: sessionReferenceSchema,
@@ -26,11 +36,7 @@ export function matchSession(
   harness: 'pi' | 'claude-code' | 'codex',
   providerThreadId: string,
 ): string | null {
-  if (
-    harness === 'codex' &&
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(providerThreadId)
-  )
-    return null;
+  if (harness === 'codex' && !codexId.test(providerThreadId)) return null;
   const filename = `${harness === 'pi' ? providerThreadId.replace(/[^A-Za-z0-9._-]/g, '_') : providerThreadId}.jsonl`;
   const matchesName = (name: string): boolean =>
     harness === 'codex'
@@ -60,6 +66,41 @@ export class SessionCatalogue {
     private readonly timeoutMs = 20_000,
     private readonly fetcher: typeof fetch = fetch,
   ) {}
+
+  async find(
+    server: HighwaterServer,
+    harness: 'pi' | 'claude-code' | 'codex',
+    providerThreadId: string,
+    signal: AbortSignal,
+  ): Promise<string | null> {
+    if (!server.lazyDiscovery)
+      return matchSession(await waitFor(this.list(server), signal), harness, providerThreadId);
+    if (harness === 'codex' && !codexId.test(providerThreadId)) return null;
+    const query = new URLSearchParams({ harness, providerThreadId });
+    return request(
+      server,
+      `/api/sessions/resolve?${query}`,
+      null,
+      this.timeoutMs,
+      async (response) => {
+        if (response.status !== 200) return highwaterError(response);
+        const invalid = () =>
+          new HostFailure(
+            502,
+            'catalogueInvalid',
+            'Highwater returned an invalid session resolution.',
+          );
+        const body = await readBody(response, 1024, invalid);
+        try {
+          return resolution.parse(JSON.parse(body.toString('utf8'))).sessionId;
+        } catch {
+          throw invalid();
+        }
+      },
+      this.fetcher,
+      { signal },
+    );
+  }
 
   list(server: HighwaterServer): Promise<CatalogueEntry[]> {
     if (this.generation !== server.generation) {

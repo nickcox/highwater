@@ -560,15 +560,49 @@ fn execute_analysis_observed(
     locator: FileLocator,
     config: AnalysisConfig,
     response_key: FileAnalysisKey,
+    opened: impl FnMut(),
+) -> Result<Arc<CachedResponse>, FlightError> {
+    execute_with(
+        locator,
+        config,
+        response_key,
+        |path| fs::File::open(path),
+        opened,
+    )
+}
+
+pub(super) fn execute_lazy(
+    locator: FileLocator,
+    config: AnalysisConfig,
+    response_key: FileAnalysisKey,
+) -> Result<Arc<CachedResponse>, FlightError> {
+    execute_with(
+        locator,
+        config,
+        response_key,
+        super::sources::lazy::open,
+        || {},
+    )
+}
+
+pub(super) fn execute_with(
+    locator: FileLocator,
+    config: AnalysisConfig,
+    response_key: FileAnalysisKey,
+    open: impl Fn(&Path) -> std::io::Result<fs::File>,
     mut opened: impl FnMut(),
 ) -> Result<Arc<CachedResponse>, FlightError> {
     let started = Instant::now();
-    let ((mut identity, loaded), stamp) = snapshot::read(&locator.path, |input| {
-        let identity = file_identity(&locator.path, locator.reader)?;
-        opened();
-        let loaded = source::load_file_from(&locator, input, true).map_err(FlightError::Source)?;
-        Ok((identity, loaded))
-    })?;
+    let ((mut identity, loaded), stamp) = snapshot::read_with(
+        || open(&locator.path),
+        |input| {
+            let identity = file_identity(&locator.path, locator.reader)?;
+            opened();
+            let loaded =
+                source::load_file_from(&locator, input, true).map_err(FlightError::Source)?;
+            Ok((identity, loaded))
+        },
+    )?;
     // The key describes what was read, which may be newer than what the request saw.
     identity.byte_size = stamp.byte_size;
     identity.modified_nanos = stamp.modified_nanos.unwrap_or_default();

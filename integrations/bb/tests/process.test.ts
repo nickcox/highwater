@@ -3,8 +3,18 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readBody, request, waitFor, type HostFailure } from '../host/http';
 import { HighwaterProcess } from '../host/process';
+import { SessionCatalogue } from '../host/catalogue';
 import { pinnedRelease } from '../host/provision';
 import { binaries, claudeFixtures, tempDirectory, writePi, expectedVersion } from './helpers';
+
+async function resolve(
+  server: Awaited<ReturnType<HighwaterProcess['get']>>,
+  harness: 'pi' | 'claude-code' = 'pi',
+  id = 'probe-main',
+) {
+  expect(server.lazyDiscovery).toBe(true);
+  return new SessionCatalogue().find(server, harness, id, new AbortController().signal);
+}
 
 const processes: HighwaterProcess[] = [];
 const directories: string[] = [];
@@ -39,7 +49,8 @@ describe.each(binaries)('real process: %s', (binary) => {
     const servers = await Promise.all(Array.from({ length: 5 }, () => value.get(binary)));
     expect(new Set(servers.map((server) => server.pid)).size).toBe(1);
     const first = servers[0];
-    expect((await fetch(first.baseUrl + '/api/sessions')).status).toBe(200);
+    expect(await resolve(first)).toMatch(/^pi-/);
+    expect((await fetch(first.baseUrl + '/api/sessions')).status).toBe(501);
     process.kill(first.pid, 'SIGTERM');
     await expect.poll(() => first.signal.aborted).toBe(true);
     const restarted = await value.get(binary);
@@ -49,15 +60,69 @@ describe.each(binaries)('real process: %s', (binary) => {
     expect(restarted.signal.aborted).toBe(true);
     expect(() => process.kill(restarted.pid, 0)).toThrow();
   });
+  it('rejects invalid queries and foreign origins and refreshes new and deleted files', async () => {
+    const { home, value } = await setup();
+    await writePi(home);
+    const server = await value.get(binary);
+    const endpoint = server.baseUrl + '/api/sessions/resolve?';
+    for (const query of [
+      '',
+      'harness=pi',
+      'harness=pi&providerThreadId=',
+      'harness=codex&providerThreadId=short',
+      'harness=opencode&providerThreadId=test',
+      'harness=pi&providerThreadId=a&path=b',
+      'harness=claude-code&providerThreadId=..%2Ffile',
+      `harness=pi&providerThreadId=${'a'.repeat(257)}`,
+    ]) {
+      expect((await fetch(endpoint + query)).status).toBe(400);
+    }
+    expect(
+      (
+        await fetch(endpoint + 'harness=pi&providerThreadId=probe-main', {
+          headers: { Origin: 'https://example.org' },
+        })
+      ).status,
+    ).toBe(403);
+    const first = await resolve(server);
+    const path = await writePi(home, 'later');
+    await expect.poll(() => resolve(server, 'pi', 'later'), { timeout: 10000 }).toMatch(/^pi-/);
+    await rm(path);
+    await expect.poll(() => resolve(server, 'pi', 'later'), { timeout: 10000 }).toBeNull();
+    expect(await resolve(server)).toBe(first);
+  });
+  it('serves Pi through appends and recovers from an unreadable Codex folder', async () => {
+    const { home, value } = await setup();
+    const path = await writePi(home);
+    const codex = join(home, '.codex');
+    await mkdir(codex);
+    const sessions = join(codex, 'sessions');
+    await writeFile(sessions, 'not a directory');
+    const server = await value.get(binary);
+    const id = await resolve(server);
+    expect(id).toMatch(/^pi-/);
+    const check = () =>
+      fetch(
+        `${server.baseUrl}/api/sessions/resolve?harness=codex&providerThreadId=01a10000-0000-7000-8000-000000000006`,
+      );
+    expect((await check()).status).toBe(503);
+    await writeFile(path, '\n', { flag: 'a' });
+    const analysis = () => fetch(`${server.baseUrl}/api/sessions/${id}/analysis`);
+    expect((await analysis()).status).toBe(200);
+    await writeFile(path, '\n', { flag: 'a' });
+    await rm(sessions);
+    await mkdir(sessions);
+    await expect.poll(async () => (await check()).status, { timeout: 10000 }).toBe(200);
+    expect(await (await check()).json()).toEqual({ sessionId: null });
+    expect((await analysis()).status).toBe(200);
+    expect((await value.get(binary)).pid).toBe(server.pid);
+  });
   it('uses a placeholder to suppress default sources, then restarts when the real Pi root appears', async () => {
     const { home, value } = await setup();
     await claudeFixtures(home);
     const initial = await value.get(binary);
-    const list = (await (await fetch(initial.baseUrl + '/api/sessions')).json()) as {
-      sessions: { harness: string }[];
-    };
-    expect(list.sessions.length).toBeGreaterThan(0);
-    expect(list.sessions.every((session) => session.harness === 'claude-code')).toBe(true);
+    expect(await resolve(initial)).toBeNull();
+    expect(await resolve(initial, 'claude-code', 'simple')).toMatch(/^claude-code-/);
     const { locations } = await (await fetch(initial.baseUrl + '/api/source-locations')).json();
     expect(locations.filter(({ paths }: { paths: string[] }) => paths.length > 0)).toEqual([
       { label: 'Pi', option: '--pi-root', paths: [join(home, 'data', 'empty-pi-sessions')] },
@@ -67,10 +132,7 @@ describe.each(binaries)('real process: %s', (binary) => {
     const next = await value.get(binary);
     expect(next.pid).not.toBe(initial.pid);
     expect(initial.signal.aborted).toBe(true);
-    const updated = (await (await fetch(next.baseUrl + '/api/sessions')).json()) as {
-      sessions: { fileName: string }[];
-    };
-    expect(updated.sessions.some((session) => session.fileName === 'probe-main.jsonl')).toBe(true);
+    expect(await resolve(next)).toMatch(/^pi-/);
   });
 });
 
@@ -196,7 +258,7 @@ describe('process states', () => {
     await chmod(path, 0o700);
     const server = await value.get(null);
     expect(server.version).toBe(expectedVersion);
-    expect((await fetch(server.baseUrl + '/api/sessions')).status).toBe(200);
+    expect(await resolve(server)).toBeNull();
     expect((await value.get(null)).pid).toBe(server.pid);
     expect(await value.status(join(home, 'missing-override'))).toEqual({ state: 'missing' });
     expect(server.signal.aborted).toBe(true);
@@ -242,7 +304,7 @@ describe('process states', () => {
         `if (process.argv.includes('--version')) console.log('highwater ${version}');
 else {
   require('node:fs').appendFileSync(${JSON.stringify(starts)}, JSON.stringify(process.argv.slice(2)) + '\\n');
-  if (process.env.HIGHWATER_NO_SESSION_FIGURES !== '1' ||
+  if (process.env.HIGHWATER_LAZY_DISCOVERY !== '1' || process.env.HIGHWATER_NO_SESSION_FIGURES !== '1' ||
       process.env.HIGHWATER_NO_SESSION_CACHE !== undefined ||
       process.env.HIGHWATER_NO_PROMPT_SEARCH !== undefined) process.exit(2);
   require('node:http').createServer().listen(0, '127.0.0.1', function () {
@@ -251,6 +313,7 @@ else {
 }`,
       );
       expect(await value.status(path)).toEqual({ state: 'ready', version });
+      expect((await value.get(path)).lazyDiscovery).toBe(false);
       const pi = join(home, 'data', 'empty-pi-sessions');
       const piArgs = ['--pi-root', pi, '--no-default-sources'];
       expect(JSON.parse(await readFile(starts, 'utf8'))).toEqual([
@@ -371,9 +434,6 @@ else {
       },
     });
     const server = await value.get(binaries[0]);
-    const listed = (await (await fetch(server.baseUrl + '/api/sessions')).json()) as {
-      sessions: { fileName: string }[];
-    };
-    expect(listed.sessions.some((session) => session.fileName === 'probe-main.jsonl')).toBe(true);
+    expect(await resolve(server)).toMatch(/^pi-/);
   });
 });

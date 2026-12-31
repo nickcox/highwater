@@ -17,10 +17,17 @@ for (const binaryPath of binaries) {
         const providerId = source === 'legacy Pi' ? 'pi' : source;
         const home = await tempDirectory();
         const plugins = join(home, '.bb/plugins');
+        const requests: string[] = [];
         const host = experimental_createHostEntryHarness(
           createHighwaterEntry({
             process: { home, env: { PATH: process.env.PATH } },
-            analysis: { pieceBytes: 1024 },
+            analysis: {
+              pieceBytes: 1024,
+              fetcher: (url, init) => {
+                requests.push(new URL(String(url)).pathname);
+                return fetch(url, init);
+              },
+            },
           }),
           {
             experimental_paths: {
@@ -170,6 +177,8 @@ for (const binaryPath of binaries) {
           expect(
             await server.harness.behavior.callRpc('threadSummary', { threadId, ifNoneMatch: etag }),
           ).toEqual({ state: 'notModified', etag, usage: null, session: expect.any(String) });
+          expect(requests).toContain('/api/sessions/resolve');
+          expect(requests).not.toContain('/api/sessions');
         } finally {
           await server.harness.lifecycle.dispose();
           await host.experimental_dispose();

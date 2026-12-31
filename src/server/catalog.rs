@@ -15,7 +15,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         Arc, RwLock,
     },
-    time::UNIX_EPOCH,
+    time::SystemTime,
 };
 
 #[cfg(test)]
@@ -88,6 +88,18 @@ impl CatalogSnapshot {
     }
 }
 
+pub(super) fn resolve_session<'a>(
+    sessions: &'a [SessionFile],
+    id: &str,
+) -> Result<&'a SessionFile, AppError> {
+    let mut matches = sessions.iter().filter(|session| session.id == id);
+    let session = matches.next().ok_or(AppError::NotFound)?;
+    if matches.next().is_some() {
+        return Err(AppError::AmbiguousSession);
+    }
+    Ok(session)
+}
+
 fn total_keys(sessions: &[SessionFile]) -> HashMap<SessionLocator, TotalKey> {
     sessions
         .iter()
@@ -98,6 +110,7 @@ fn total_keys(sessions: &[SessionFile]) -> HashMap<SessionLocator, TotalKey> {
 
 #[derive(Debug)]
 pub(super) struct SessionCatalog {
+    pub(super) lazy: Option<super::sources::lazy::Discovery>,
     snapshot: RwLock<CatalogSnapshot>,
     pub(super) sessions_changed: tokio::sync::Notify,
     pub(super) first_list_served: tokio::sync::Notify,
@@ -117,6 +130,7 @@ impl SessionCatalog {
         figures_enabled: bool,
     ) -> Self {
         Self {
+            lazy: None,
             snapshot: RwLock::new(CatalogSnapshot {
                 generation,
                 revision: 0,
@@ -505,9 +519,12 @@ pub(super) fn session_name(
     }
 }
 
+#[cfg(test)]
 fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<ListingMetadata> {
-    let mut reader = BufReader::with_capacity(128 * 1024, File::open(path)?);
-    read_listing_metadata(&mut reader, file_name)
+    read_listing_metadata(
+        BufReader::with_capacity(128 * 1024, File::open(path)?),
+        file_name,
+    )
 }
 
 fn read_listing_metadata(
@@ -640,7 +657,8 @@ pub(super) enum ScanError {
 
 pub(super) struct PiFile {
     path: PathBuf,
-    stamp: crate::discovery::FileStamp,
+    pub(super) modified: Option<SystemTime>,
+    pub(super) stamp: crate::discovery::FileStamp,
 }
 impl crate::discovery::ListedFile for PiFile {
     fn path(&self) -> &Path {
@@ -665,16 +683,37 @@ pub(super) fn discover_cached(
     cancelled: Option<&AtomicBool>,
     cache: &mut PiListingCache,
 ) -> Result<Vec<SessionFile>, ScanError> {
+    let files = pi_files(root, cancelled)?;
+    cache.retain(&files);
     let mut output = Vec::new();
+    for file in &files {
+        if cancelled.is_some_and(|value| value.load(Ordering::Acquire)) {
+            return Err(ScanError::Cancelled);
+        }
+        if let Some(entry) = pi_entry(file, cache, |path| File::open(path))? {
+            output.push(entry);
+        }
+    }
+    output.sort_by(|left, right| {
+        right
+            .modified_nanos
+            .cmp(&left.modified_nanos)
+            .then_with(|| left.id.cmp(&right.id))
+    });
+    Ok(output)
+}
+
+pub(super) fn pi_files(
+    root: &Path,
+    cancelled: Option<&AtomicBool>,
+) -> Result<Vec<PiFile>, ScanError> {
     let mut identities = HashSet::new();
     let mut files = Vec::new();
     fn walk(
         root: &Path,
         path: &Path,
-        output: &mut Vec<SessionFile>,
         identities: &mut HashSet<PathBuf>,
         cancelled: Option<&AtomicBool>,
-        cache: &mut PiListingCache,
         files: &mut Vec<PiFile>,
     ) -> Result<(), ScanError> {
         if cancelled.is_some_and(|value| value.load(Ordering::Acquire)) {
@@ -695,9 +734,7 @@ pub(super) fn discover_cached(
                 continue;
             }
             if file_type.is_dir() {
-                walk(
-                    root, &candidate, output, identities, cancelled, cache, files,
-                )?;
+                walk(root, &candidate, identities, cancelled, files)?;
                 continue;
             }
             if !file_type.is_file()
@@ -734,73 +771,64 @@ pub(super) fn discover_cached(
             if !identities.insert(canonical.clone()) {
                 continue;
             }
-            let file_name = canonical
-                .file_name()
-                .and_then(|name| name.to_str())
-                .unwrap_or_default()
-                .to_owned();
-            let file = PiFile {
-                path: canonical.clone(),
+            files.push(PiFile {
+                path: canonical,
                 stamp: crate::discovery::FileStamp::of(&metadata),
-            };
-            let listing = cache
-                .listing(&file, |file| {
-                    session_listing_metadata(&file.path, &file_name)
-                })
-                .map_err(|error| ScanError::Transient(error.to_string()))?;
-            files.push(file);
-            let Some(listing) = listing.filter(|listing| listing.has_responses) else {
-                continue;
-            };
-            let modified_nanos = metadata
-                .modified()
-                .ok()
-                .and_then(|modified| modified.duration_since(UNIX_EPOCH).ok())
-                .map(|duration| duration.as_nanos());
-            let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
-                path: canonical.clone(),
-                reader: crate::source::FileReader::Pi,
-            });
-            output.push(SessionFile {
-                git_branch: None,
-                git_branches: Vec::new(),
-                first_prompt: listing.first_prompt,
-                id: listing.reference,
-                path: canonical.to_string_lossy().into_owned(),
-                file_name,
-                display_name: listing.display_name,
-                fallback_id: listing.fallback_id,
-                working_directory: listing.working_directory,
-                started_at: listing.started_at,
-                last_activity_at: None,
-                byte_size: Some(metadata.len()),
-                modified_at: metadata.modified().ok().map(DateTime::<Utc>::from),
-                modified_nanos,
-                harness: locator.harness(),
-                parent_reference: None,
-                forked_from_reference: None,
-                subagent_type: None,
-                locator,
-                opencode: None,
+                modified: metadata.modified().ok(),
             });
         }
         Ok(())
     }
-    walk(
-        root,
-        root,
-        &mut output,
-        &mut identities,
-        cancelled,
-        cache,
-        &mut files,
-    )?;
-    cache.retain(&files);
-    output.sort_by(|left, right| {
-        right
-            .modified_nanos
-            .cmp(&left.modified_nanos)
-            .then_with(|| left.id.cmp(&right.id))
+    walk(root, root, &mut identities, cancelled, &mut files)?;
+    Ok(files)
+}
+
+pub(super) fn pi_entry(
+    file: &PiFile,
+    cache: &mut PiListingCache,
+    open: impl FnOnce(&Path) -> std::io::Result<File>,
+) -> Result<Option<SessionFile>, ScanError> {
+    let canonical = &file.path;
+    let file_name = canonical
+        .file_name()
+        .and_then(|name| name.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    let listing = cache
+        .listing(file, |file| {
+            read_listing_metadata(
+                BufReader::with_capacity(128 * 1024, open(&file.path)?),
+                &file_name,
+            )
+        })
+        .map_err(|error| ScanError::Transient(error.to_string()))?;
+    let Some(listing) = listing.filter(|listing| listing.has_responses) else {
+        return Ok(None);
+    };
+    let locator = crate::source::SessionLocator::File(crate::source::FileLocator {
+        path: canonical.clone(),
+        reader: crate::source::FileReader::Pi,
     });
-    Ok(output)
+    Ok(Some(SessionFile {
+        git_branch: None,
+        git_branches: Vec::new(),
+        first_prompt: listing.first_prompt,
+        id: listing.reference,
+        path: canonical.to_string_lossy().into_owned(),
+        file_name,
+        display_name: listing.display_name,
+        fallback_id: listing.fallback_id,
+        working_directory: listing.working_directory,
+        started_at: listing.started_at,
+        last_activity_at: None,
+        byte_size: Some(file.stamp.byte_size),
+        modified_at: file.modified.map(DateTime::<Utc>::from),
+        modified_nanos: file.stamp.modified_nanos,
+        harness: locator.harness(),
+        parent_reference: None,
+        forked_from_reference: None,
+        subagent_type: None,
+        locator,
+        opencode: None,
+    }))
 }

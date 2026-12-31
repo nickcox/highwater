@@ -121,7 +121,14 @@ fn session_file(home: &Path, path: &Path) -> Result<Option<SessionFile>, Discove
 /// A fork may need a full scan to find its first local prompt. Leave malformed lines to the full
 /// reader.
 pub(crate) fn read_listing(file: &SessionFile) -> io::Result<Listing> {
-    let mut reader = super::open_text(&file.path)?;
+    read_listing_text(super::open_text(&file.path)?)
+}
+
+pub(crate) fn read_listing_from(file: &SessionFile, input: fs::File) -> io::Result<Listing> {
+    read_listing_text(super::text_reader(&file.path, io::BufReader::new(input))?)
+}
+
+fn read_listing_text(mut reader: impl BufRead) -> io::Result<Listing> {
     let mut listing = Listing::default();
     let mut raw = Vec::new();
     let mut first = true;

@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it } from 'vitest';
 import { BinaryProvisioner, pinnedRelease } from '../host/provision';
 import { HighwaterProcess } from '../host/process';
+import { SessionCatalogue } from '../host/catalogue';
 import { tempDirectory, writePi } from './helpers';
 
 const directories: string[] = [];
@@ -38,8 +39,13 @@ it('starts the published native binary with no Highwater on PATH, then reuses it
   processes.push(first);
   const server = await first.get(null);
   expect(server.version).toBe(pinnedRelease.version);
-  const response = await fetch(server.baseUrl + '/api/sessions');
-  expect(response.status).toBe(200);
+  const session = await new SessionCatalogue().find(
+    server,
+    'pi',
+    'probe-main',
+    new AbortController().signal,
+  );
+  expect(session).toMatch(/^pi-/);
   await first.dispose();
   const cached = new HighwaterProcess({
     ...options,

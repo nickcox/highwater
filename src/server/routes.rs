@@ -1,10 +1,10 @@
 use super::{
     analysis::CachedResponse,
-    catalog::{CatalogSnapshot, DisplayFigures},
+    catalog::{resolve_session, CatalogSnapshot, DisplayFigures, SessionCatalog},
     error::AppError,
     events::{self, LiveAvailability},
     prompt_index,
-    sources::{SearchLocation, SOURCES_HELP_URL},
+    sources::{lazy, SearchLocation, SOURCES_HELP_URL},
     AppState, SessionFile,
 };
 use axum::{
@@ -17,13 +17,21 @@ use axum::{
 use serde::{Deserialize, Serialize};
 
 pub(super) fn router(state: AppState, latest: bool) -> Router {
-    Router::new()
-        .route(
-            "/api/statistics",
-            axum::routing::post(super::home::handle)
-                .layer(axum::extract::DefaultBodyLimit::max(16384)),
-        )
-        .route("/api/sessions", get(sessions))
+    let router = if state.catalog.lazy.is_some() {
+        Router::new()
+            .route("/api/sessions/resolve", get(resolve_thread))
+            .route("/api/sessions", get(lazy_unsupported))
+            .route("/api/statistics", axum::routing::post(lazy_unsupported))
+    } else {
+        Router::new()
+            .route(
+                "/api/statistics",
+                axum::routing::post(super::home::handle)
+                    .layer(axum::extract::DefaultBodyLimit::max(16384)),
+            )
+            .route("/api/sessions", get(sessions))
+    };
+    router
         .route("/api/source-locations", get(source_locations))
         .route("/api/sessions/search", get(search_sessions))
         .route("/api/events", get(events::handler))
@@ -32,6 +40,67 @@ pub(super) fn router(state: AppState, latest: bool) -> Router {
         .fallback(move |uri| super::assets::static_file(uri, latest))
         .with_state(state)
 }
+async fn lazy_unsupported() -> Response {
+    (
+        StatusCode::NOT_IMPLEMENTED,
+        "Full catalogue unavailable in lazy discovery mode",
+    )
+        .into_response()
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ResolveQuery {
+    harness: String,
+    provider_thread_id: String,
+}
+
+// Acquire before spawning. If the client disconnects, the running job still holds
+// its permit and later requests cannot fill the blocking pool with mutex waiters.
+async fn lazy_work<T: Send + 'static>(
+    state: &AppState,
+    work: impl FnOnce(&lazy::Discovery, &SessionCatalog) -> Result<T, AppError> + Send + 'static,
+) -> Result<T, AppError> {
+    let catalog = state.catalog.clone();
+    let permit = catalog
+        .lazy
+        .as_ref()
+        .expect("lazy route")
+        .permit
+        .clone()
+        .acquire_owned()
+        .await
+        .map_err(|_| AppError::CatalogRefreshUnavailable)?;
+    tokio::task::spawn_blocking(move || {
+        let _permit = permit;
+        work(catalog.lazy.as_ref().expect("lazy route"), &catalog)
+    })
+    .await
+    .map_err(|_| AppError::CatalogRefreshUnavailable)?
+}
+
+async fn resolve_thread(
+    State(state): State<AppState>,
+    query: Result<Query<ResolveQuery>, axum::extract::rejection::QueryRejection>,
+) -> Result<Response, AppError> {
+    let Some(target) = query
+        .ok()
+        .and_then(|Query(q)| lazy::Target::new(&q.harness, &q.provider_thread_id))
+    else {
+        return Ok(StatusCode::BAD_REQUEST.into_response());
+    };
+    state
+        .refresh_catalogue()
+        .await
+        .map_err(|_| AppError::CatalogRefreshUnavailable)?;
+    let id = lazy_work(&state, move |lazy, catalog| lazy.resolve(catalog, &target)).await?;
+    Ok((
+        [(header::CACHE_CONTROL, "private, no-store")],
+        axum::Json(serde_json::json!({"sessionId":id})),
+    )
+        .into_response())
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct SourceLocations<'a> {
@@ -216,17 +285,42 @@ fn list_etag(snapshot: &CatalogSnapshot) -> String {
     hasher.update(&snapshot.revision.to_le_bytes());
     format!("\"{}\"", hasher.finalize().to_hex())
 }
+
+async fn session_locator(
+    state: &AppState,
+    id: &str,
+) -> Result<crate::source::SessionLocator, AppError> {
+    if state.catalog.lazy.is_some() {
+        let id = id.to_owned();
+        return lazy_work(state, move |lazy, catalog| lazy.locator(catalog, &id)).await;
+    }
+    let snapshot = state.catalog.snapshot()?;
+    Ok(resolve_session(&snapshot.sessions, id)?
+        .source_locator()
+        .clone())
+}
+
+async fn check_locator(
+    state: &AppState,
+    id: &str,
+    expected: &crate::source::SessionLocator,
+) -> Result<(), AppError> {
+    if state.catalog.lazy.is_some() && session_locator(state, id).await? != *expected {
+        return Err(AppError::NotFound);
+    }
+    Ok(())
+}
+
 async fn session_analysis(
     State(state): State<AppState>,
     Path(id): Path<String>,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
-    let snapshot = state.catalog.snapshot()?;
-    let session = resolve_session(&snapshot.sessions, &id)?;
+    let locator = session_locator(&state, &id).await?;
     let response = state
         .analysis
         .response_source(
-            session.source_locator().clone(),
+            locator.clone(),
             state.config,
             headers
                 .get("X-Highwater-Preview")
@@ -234,6 +328,7 @@ async fn session_analysis(
         )
         .await
         .map_err(AppError::Shared)?;
+    check_locator(&state, &id, &locator).await?;
     response_for(&response, &headers)
 }
 
@@ -253,31 +348,22 @@ async fn item_content(
     if query.item_id.is_empty() || query.item_id.len() > 4096 {
         return Err(AppError::InvalidItemContentRequest);
     }
-    let snapshot = state.catalog.snapshot()?;
-    let locator = resolve_session(&snapshot.sessions, &id)?
-        .source_locator()
-        .clone();
+    let locator = session_locator(&state, &id).await?;
     let page = super::item_content::read(
         &state.analysis,
-        locator,
+        locator.clone(),
+        state.catalog.lazy.is_some(),
         query.item_id,
         query.native_session_id,
         query.cursor,
     )
     .await?;
+    check_locator(&state, &id, &locator).await?;
     Ok((
         [(header::CACHE_CONTROL, "private, no-store")],
         axum::Json(page),
     )
         .into_response())
-}
-fn resolve_session<'a>(sessions: &'a [SessionFile], id: &str) -> Result<&'a SessionFile, AppError> {
-    let mut matches = sessions.iter().filter(|session| session.id == id);
-    let session = matches.next().ok_or(AppError::NotFound)?;
-    if matches.next().is_some() {
-        return Err(AppError::AmbiguousSession);
-    }
-    Ok(session)
 }
 
 fn response_for(response: &CachedResponse, headers: &HeaderMap) -> Result<Response, AppError> {

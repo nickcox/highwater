@@ -380,7 +380,11 @@ describe('binary provisioning', () => {
     release();
     const server = await second;
     expect(server.version).toBe(expectedVersion);
-    expect((await fetch(server.baseUrl + '/api/sessions')).status).toBe(200);
+    expect(server.lazyDiscovery).toBe(true);
+    expect(
+      (await fetch(server.baseUrl + '/api/sessions/resolve?harness=pi&providerThreadId=missing'))
+        .status,
+    ).toBe(200);
     expect(fetcher).toHaveBeenCalledTimes(1);
     await p.get(null);
     expect(fetcher).toHaveBeenCalledTimes(1);
