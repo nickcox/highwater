@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pricedCalls } from './figures';
   import { untrack } from 'svelte';
   import type { Home } from '../../state/home.svelte';
   import {
@@ -100,7 +101,7 @@
   let group = $derived(shown?.group ?? view.group);
   let label = $derived(group[0].toUpperCase() + group.slice(1));
   const columns = {
-    cost: ['Priced', 'Cost', 'priced calls'],
+    cost: ['Priced calls', 'Cost', 'priced calls'],
     tokens: ['Paired', 'Tokens', 'calls with both token totals'],
     perPrompt: ['Prompts', 'Per prompt', 'prompts'],
     cacheShare: ['Calls', 'Share', 'calls in the share'],
@@ -113,7 +114,7 @@
     if (metric === 'tokens') return d.tokens.qualifying;
     if (metric === 'perPrompt') return f.prompts;
     if (metric === 'cacheShare') return d.cache.qualifying;
-    return d.recorded.qualifying + d.estimated.qualifying + d.apiEquivalent.qualifying + d.free;
+    return pricedCalls(d);
   }
 
   let panel: HTMLElement;
@@ -289,6 +290,9 @@
     font-size: var(--text-xs);
     color: var(--secondary);
     white-space: nowrap;
+  }
+  .columns span:nth-child(3) {
+    white-space: normal;
   }
   .columns span:first-child,
   .name {

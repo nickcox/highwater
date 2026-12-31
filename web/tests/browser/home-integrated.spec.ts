@@ -148,13 +148,13 @@ test('integrated Home token coverage tells zero, unknown and no activity apart',
     .filter({ has: page.getByText('Tokens', { exact: true }) })
     .first();
   for (const line of [
-    'Qualifying calls 1',
+    'Calls included 1',
     'Missing input only 1',
     'Missing output only 1',
     'Missing both 1',
   ])
     await expect(coverage).toContainText(line);
-  await expect(home(page).locator('dl:visible').first()).toContainText('Failed placeholders 1');
+  await expect(home(page).locator('dl:visible').first()).toContainText('Failed attempts 1');
 
   const agent = new URL(page.url().replace('#/home', '')).searchParams.get('agent');
   await open(page, `from=2026-08-04&to=2026-08-09&agent=${agent}`);

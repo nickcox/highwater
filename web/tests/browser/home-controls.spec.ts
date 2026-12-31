@@ -60,8 +60,13 @@ for (const width of [390, 1280])
     await home.getByLabel('Group by').selectOption('model');
     await expect(page).toHaveURL(/interval=/);
     await home.getByText('Coverage & dates', { exact: false }).first().press('Enter');
+    await expect(
+      home.getByText(
+        'Failed attempts with placeholder counters count as model calls but do not contribute to the four metrics. Failed calls with measured usage can still contribute.',
+      ),
+    ).toBeVisible();
     for (const reason of [
-      'Failed placeholders',
+      'Failed attempts',
       'Missing input only',
       'Missing output only',
       'Missing both',
@@ -74,7 +79,7 @@ for (const width of [390, 1280])
           .locator('xpath=following-sibling::dd[1]'),
       ).toHaveText('1');
     await expect(
-      home.locator('dl:visible').filter({ hasText: 'Tokens' }).locator('dd').nth(1),
+      home.locator('dl:visible').filter({ hasText: 'Tokens' }).locator('dd').nth(3),
     ).toHaveText('1');
     const mark = home.getByLabel('Missing measurements');
     await expect(mark).toBeVisible();
@@ -201,17 +206,21 @@ test('mixed cost coverage includes free calls, ranges, exclusions and undated ac
   await expect(home.getByRole('button', { name: /Cost .*3 unpriced calls/ })).toBeVisible();
   await expect(home.getByLabel('Missing measurements')).toBeVisible();
   await home.locator('summary').filter({ hasText: 'Coverage & dates' }).click();
-  const cost = home.locator('dl:visible').filter({ hasText: 'Recorded' });
+  const cost = home.locator('dl:visible').filter({ hasText: 'Cost (USD)' });
+  const help = cost.getByRole('button', { name: 'About Home cost' });
+  await help.press('Enter');
+  await expect(cost.getByRole('note')).toHaveText(
+    'Costs are recorded by the agent or estimated using published provider and API rates. They do not necessarily reflect what you paid.',
+  );
+  await help.press('Escape');
+  await expect(help).toBeFocused();
+  await expect(cost.locator('dt')).toHaveCount(5);
   for (const text of [
     '$6.00 to $7.00',
-    'Recorded 1 · $1.00',
-    'Estimated 1 · $2.00 to $3.00',
-    'Subscription API equivalent 1 · $3.00',
-    'Qualifying calls 4',
-    'Free 1',
+    'Priced calls 4',
     'Missing time 1',
     'Missing usage 1',
-    'No price 1',
+    'Not priced 1',
   ])
     await expect(cost).toContainText(text);
   await home.getByText('Undated activity: 1 call, 0 prompts').click();

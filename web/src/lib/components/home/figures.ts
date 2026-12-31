@@ -14,6 +14,9 @@ export const metrics = {
   perPrompt: 'Cost per prompt',
   cacheShare: 'Cache-read share',
 };
+export function pricedCalls(d: Details) {
+  return d.recorded.qualifying + d.estimated.qualifying + d.apiEquivalent.qualifying + d.free;
+}
 export function unpriced(d: Details) {
   return d.missingTime + d.missingUsage + d.noPrice;
 }

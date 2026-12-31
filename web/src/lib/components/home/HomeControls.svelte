@@ -143,7 +143,8 @@
   </summary>
   <p>
     Calls and prompts count on their own dates. Only matching calls determine session rows and
-    active counts. Failed placeholders are excluded from all metrics.
+    active counts. Failed attempts with placeholder counters count as model calls but do not
+    contribute to the four metrics. Failed calls with measured usage can still contribute.
   </p>
   <p>
     {promptContributions}

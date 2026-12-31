@@ -897,10 +897,30 @@ test('one unreadable session does not make empty days Unknown', async ({ page })
   await expect(cell(page, 3)).toHaveAttribute('aria-label', /No activity$/);
   await cell(page, 3).click();
   await expect(rows(page).first()).toBeVisible();
-  await page.getByText('Interval and group details').click();
+  await page.getByText('Breakdown details').click();
   await expect(breakdown(page).getByRole('heading', { name: /^Interval ·/ })).toBeVisible();
   await expect(breakdown(page).locator('dl').first()).toContainText('Cost per prompt No activity');
   await expect(breakdown(page).locator('details')).not.toContainText('Unknown');
+});
+
+test('Priced calls fits and aligns with the count at desktop and narrow widths', async ({
+  page,
+}) => {
+  await setup(page);
+  await open(page);
+  const heading = breakdown(page)
+    .locator('.row.columns')
+    .getByText('Priced calls', { exact: true });
+  const count = rows(page).first().locator(':scope > span').nth(2);
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 850 });
+    await expect(heading).toBeVisible();
+    expect(await heading.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    expect(await heading.evaluate((el) => el.getBoundingClientRect().right)).toBeCloseTo(
+      await count.evaluate((el) => el.getBoundingClientRect().right),
+      0,
+    );
+  }
 });
 
 test('breakdown pages through every group and filters from a row', async ({ page }) => {
@@ -962,7 +982,7 @@ test('group details and contribution labels', async ({ page }) => {
   await cell(page, 1).hover();
   await expect(tooltip(page)).toContainText('Contributions');
   await expect(chart(page)).not.toContainText('not averages');
-  await page.getByText('Interval and group details').click();
+  await page.getByText('Breakdown details').click();
   await breakdown(page).getByLabel('Details for').selectOption('g2');
   await expect(breakdown(page).getByRole('heading', { name: /^Relay ·/ })).toBeVisible();
   await expect(breakdown(page)).toContainText('not averages');

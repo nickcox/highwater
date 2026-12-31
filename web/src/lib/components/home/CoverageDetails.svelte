@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Figures, Details } from '../../api/statistics';
   import { formatCost, formatInteger } from '../../context-river/format';
-  import { prompts, value } from './figures';
+  import InfoPopover from '../InfoPopover.svelte';
+  import { pricedCalls, value } from './figures';
+  const id = $props.id();
   let { figures: f }: { figures: Figures } = $props();
   let d = $derived(f.details);
   function bounds(b: Details['bounds']) {
@@ -16,34 +18,28 @@
   <dl>
     <dt>Active sessions</dt>
     <dd>{formatInteger(f.active)}</dd>
-    {@render count('Model calls', d.calls, true)}{@render count(
-      'Combined entries',
-      d.combinedEntries,
-    )}{@render count('Failed placeholders', d.failedPlaceholders)}{@render count(
-      'Sessions missing calls',
-      f.missing.calls,
-    )}{@render count('Sessions missing prompts', f.missing.prompts)}
+    <dt>{f.missing.prompts && f.prompts ? 'Known prompts' : 'Prompts'}</dt>
+    <dd>{f.missing.prompts && !f.prompts ? 'Prompt data missing' : formatInteger(f.prompts)}</dd>
     <dt>Cost per prompt</dt>
     <dd>{value(f, 'perPrompt', true)}</dd>
-    <dt>Denominator</dt>
-    <dd>{prompts(f)}</dd>
+    {@render count('Model calls', d.calls, true)}
+    {@render count('Combined entries', d.combinedEntries)}
+    {@render count('Failed attempts', d.failedPlaceholders)}
+    {@render count('Sessions missing calls', f.missing.calls)}
+    {@render count('Sessions missing prompts', f.missing.prompts)}
   </dl>
   <dl>
-    <dt>Cost (USD)</dt>
+    <dt>
+      Cost (USD)<InfoPopover id="{id}-cost" label="About Home cost">
+        Costs are recorded by the agent or estimated using published provider and API rates. They do
+        not necessarily reflect what you paid.
+      </InfoPopover>
+    </dt>
     <dd>{d.calls ? bounds(d.bounds) : value(f, 'cost')}</dd>
-    {@render count(
-      'Qualifying calls',
-      d.recorded.qualifying + d.estimated.qualifying + d.apiEquivalent.qualifying + d.free,
-      true,
-    )}
-    {#each [['Recorded', d.recorded], ['Estimated', d.estimated], ['Subscription API equivalent', d.apiEquivalent]] as const as [label, charge]}{#if charge.qualifying}<dt>
-          {label}
-        </dt>
-        <dd>{formatInteger(charge.qualifying)} · {bounds(charge.bounds)}</dd>{/if}{/each}
-    {@render count('Free', d.free)}{@render count('Missing time', d.missingTime)}{@render count(
-      'Missing usage',
-      d.missingUsage,
-    )}{@render count('No price', d.noPrice)}
+    {@render count('Priced calls', pricedCalls(d), true)}
+    {@render count('Not priced', d.noPrice)}
+    {@render count('Missing time', d.missingTime)}
+    {@render count('Missing usage', d.missingUsage)}
   </dl>
   {#each ['tokens', 'cache'] as key}{@const tokens = key === 'tokens'}{@const s = tokens
       ? d.tokens
@@ -51,17 +47,15 @@
     <dl>
       <dt>{tokens ? 'Tokens' : 'Cache-read share'}</dt>
       <dd>{value(f, tokens ? 'tokens' : 'cacheShare', true)}</dd>
-      {@render count('Qualifying calls', s.qualifying, true)}{#if s.sums}{@render count(
-          'Input',
-          s.sums[0],
-          true,
-        )}{@render count(tokens ? 'Output' : 'Cache reads', s.sums[1], true)}{/if}{@render count(
-        'Missing input only',
-        s.missingInput,
-      )}{@render count(`Missing ${second} only`, s.missingSecond)}{@render count(
-        'Missing both',
-        s.missingBoth,
-      )}{@render count('Unavailable', s.unavailable)}
+      {#if s.sums}
+        {@render count('Input', s.sums[0], true)}
+        {@render count(tokens ? 'Output' : 'Cache reads', s.sums[1], true)}
+      {/if}
+      {@render count('Calls included', s.qualifying, true)}
+      {@render count('Missing input only', s.missingInput)}{@render count(
+        `Missing ${second} only`,
+        s.missingSecond,
+      )}{@render count('Missing both', s.missingBoth)}{@render count('Unavailable', s.unavailable)}
     </dl>{/each}
 </div>
 

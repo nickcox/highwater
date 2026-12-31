@@ -26,7 +26,7 @@
 </script>
 
 <details>
-  <summary class="disclosure">Interval and group details</summary>
+  <summary class="disclosure">Breakdown details</summary>
   {#if selected || rows.length}
     <select
       aria-label="Details for"
