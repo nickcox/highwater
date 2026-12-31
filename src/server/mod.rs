@@ -585,9 +585,10 @@ async fn run_with_watcher(
     );
     let scanner = Arc::new(sources::MixedScanner::new(&sources, Arc::clone(&signals)));
     let initial_scanner = Arc::clone(&scanner);
-    let sessions =
-        tokio::task::spawn_blocking(move || initial_scanner.scan(Arc::new(AtomicBool::new(false))))
-            .await??;
+    let sessions = tokio::task::spawn_blocking(move || {
+        initial_scanner.initial_server_scan(Arc::new(AtomicBool::new(false)))
+    })
+    .await??;
     diagnostics
         .catalogue_sessions
         .store(sessions.len() as u64, Ordering::Relaxed);

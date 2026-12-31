@@ -930,31 +930,113 @@ impl MixedScanner {
             .sum()
     }
 
-    /// The scanner mutex never crosses an await because source reads run on a blocking worker.
     pub fn scan(&self, cancelled: Arc<AtomicBool>) -> Result<Vec<SessionFile>, ScanError> {
+        self.scan_providers(cancelled, false)
+    }
+
+    pub(super) fn initial_server_scan(
+        &self,
+        cancelled: Arc<AtomicBool>,
+    ) -> Result<Vec<SessionFile>, ScanError> {
+        self.scan_providers(cancelled, true)
+    }
+
+    /// The scanner mutex never crosses an await because source reads run on a blocking worker.
+    fn scan_providers(
+        &self,
+        cancelled: Arc<AtomicBool>,
+        parallel: bool,
+    ) -> Result<Vec<SessionFile>, ScanError> {
         let mut state = self
             .state
             .lock()
             .map_err(|_| ScanError::Transient("source catalogue unavailable".into()))?;
-        let mut failed = false;
-        for source in &mut state.pi {
-            match fs::metadata(&source.root) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    source.last_good.clear();
-                    source.listings.clear();
-                }
-                _ => match super::catalog::discover_cached(
-                    &source.root,
-                    Some(&cancelled),
-                    &mut source.listings,
-                ) {
-                    Ok(entries) => source.last_good = entries,
-                    Err(ScanError::Cancelled) => return Err(ScanError::Cancelled),
-                    Err(_) => failed = true,
-                },
-            }
+        let failed = self.discover(&mut state, cancelled, parallel)?;
+        Ok(self.aggregate(&state, failed))
+    }
+
+    fn discover(
+        &self,
+        state: &mut DiscoveryState,
+        cancelled: Arc<AtomicBool>,
+        parallel: bool,
+    ) -> Result<bool, ScanError> {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(ScanError::Cancelled);
         }
-        for source in &mut state.databases {
+        type Job<'a> = Box<dyn FnMut() -> Result<bool, ScanError> + Send + 'a>;
+        let mut jobs: Vec<Job<'_>> = Vec::new();
+        if !state.pi.is_empty() {
+            jobs.push(Box::new(|| scan_pi(&mut state.pi, &cancelled)));
+        }
+        if !state.databases.is_empty() {
+            jobs.push(Box::new(|| {
+                self.scan_databases(&mut state.databases, &cancelled)
+            }));
+        }
+        if !state.claude_code.is_empty() {
+            jobs.push(Box::new(|| scan_claude(&mut state.claude_code, &cancelled)));
+        }
+        if !state.vscode_copilot.is_empty() {
+            jobs.push(Box::new(|| {
+                scan_vscode(&mut state.vscode_copilot, &cancelled)
+            }));
+        }
+        if !state.codex.is_empty() {
+            jobs.push(Box::new(|| scan_codex(&mut state.codex, &cancelled)));
+        }
+        if !state.copilot.is_empty() {
+            jobs.push(Box::new(|| scan_copilot(&mut state.copilot, &cancelled)));
+        }
+        let mut results = Vec::new();
+        results.resize_with(jobs.len(), || None);
+        if parallel && jobs.len() > 1 {
+            std::thread::scope(|scope| {
+                for (job, result) in jobs.iter_mut().zip(&mut results) {
+                    // If spawning fails, the empty result makes us run this job after joining.
+                    let _ =
+                        std::thread::Builder::new().spawn_scoped(scope, || *result = Some(job()));
+                }
+            });
+        }
+        let mut failed = false;
+        for (job, result) in jobs.into_iter().zip(results) {
+            failed |= result.unwrap_or_else(job)?;
+        }
+        Ok(failed)
+    }
+}
+
+fn scan_pi(sources: &mut [PiSource], cancelled: &AtomicBool) -> Result<bool, ScanError> {
+    let mut failed = false;
+    for source in sources {
+        match fs::metadata(&source.root) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                source.last_good.clear();
+                source.listings.clear();
+            }
+            _ => match super::catalog::discover_cached(
+                &source.root,
+                Some(cancelled),
+                &mut source.listings,
+            ) {
+                Ok(entries) => source.last_good = entries,
+                Err(ScanError::Cancelled) => return Err(ScanError::Cancelled),
+                Err(_) => failed = true,
+            },
+        }
+    }
+    Ok(failed)
+}
+
+impl MixedScanner {
+    fn scan_databases(
+        &self,
+        sources: &mut [DatabaseSource],
+        cancelled: &Arc<AtomicBool>,
+    ) -> Result<bool, ScanError> {
+        let mut failed = false;
+        for source in sources {
             if cancelled.load(Ordering::Acquire) {
                 return Err(ScanError::Cancelled);
             }
@@ -998,9 +1080,9 @@ impl MixedScanner {
                     source.after_first_row.take()
                 };
                 let sessions = if self.read_opencode_prompts {
-                    storage::discover(&source.path, Some(Arc::clone(&cancelled)))?
+                    storage::discover(&source.path, Some(Arc::clone(cancelled)))?
                 } else {
-                    storage::discover_listing(&source.path, Arc::clone(&cancelled), || {
+                    storage::discover_listing(&source.path, Arc::clone(cancelled), || {
                         #[cfg(test)]
                         if let Some(hook) = after_first_row.take() {
                             hook();
@@ -1073,57 +1155,89 @@ impl MixedScanner {
                 Err(_) => failed = true,
             }
         }
-        for source in &mut state.claude_code {
-            if cancelled.load(Ordering::Acquire) {
-                return Err(ScanError::Cancelled);
-            }
-            match fs::metadata(&source.root) {
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                    source.last_good.clear();
-                    continue;
-                }
-                Err(_) => {
-                    failed = true;
-                    continue;
-                }
-                Ok(_) => {}
-            }
-            match source.discover(&cancelled) {
-                Ok(entries) => source.last_good = entries,
-                Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
-                Err(_) => failed = true,
-            }
+        Ok(failed)
+    }
+}
+
+fn scan_claude(
+    sources: &mut [ClaudeCodeSource],
+    cancelled: &AtomicBool,
+) -> Result<bool, ScanError> {
+    let mut failed = false;
+    for source in sources {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(ScanError::Cancelled);
         }
-        for source in &mut state.vscode_copilot {
-            if cancelled.load(Ordering::Acquire) {
-                return Err(ScanError::Cancelled);
+        match fs::metadata(&source.root) {
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                source.last_good.clear();
+                continue;
             }
-            match source.discover(&cancelled) {
-                Ok(entries) => source.last_good = entries,
-                Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
-                Err(_) => failed = true,
+            Err(_) => {
+                failed = true;
+                continue;
             }
+            Ok(_) => {}
         }
-        for source in &mut state.codex {
-            if cancelled.load(Ordering::Acquire) {
-                return Err(ScanError::Cancelled);
-            }
-            match source.discover(&cancelled) {
-                Ok(entries) => source.last_good = entries,
-                Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
-                Err(_) => failed = true,
-            }
+        match source.discover(cancelled) {
+            Ok(entries) => source.last_good = entries,
+            Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
+            Err(_) => failed = true,
         }
-        for source in &mut state.copilot {
-            if cancelled.load(Ordering::Acquire) {
-                return Err(ScanError::Cancelled);
-            }
-            match source.discover(&cancelled) {
-                Ok(entries) => source.last_good = entries,
-                Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
-                Err(_) => failed = true,
-            }
+    }
+    Ok(failed)
+}
+
+fn scan_vscode(
+    sources: &mut [VsCodeCopilotSource],
+    cancelled: &AtomicBool,
+) -> Result<bool, ScanError> {
+    let mut failed = false;
+    for source in sources {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(ScanError::Cancelled);
         }
+        match source.discover(cancelled) {
+            Ok(entries) => source.last_good = entries,
+            Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
+            Err(_) => failed = true,
+        }
+    }
+    Ok(failed)
+}
+
+fn scan_codex(sources: &mut [CodexSource], cancelled: &AtomicBool) -> Result<bool, ScanError> {
+    let mut failed = false;
+    for source in sources {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(ScanError::Cancelled);
+        }
+        match source.discover(cancelled) {
+            Ok(entries) => source.last_good = entries,
+            Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
+            Err(_) => failed = true,
+        }
+    }
+    Ok(failed)
+}
+
+fn scan_copilot(sources: &mut [CopilotSource], cancelled: &AtomicBool) -> Result<bool, ScanError> {
+    let mut failed = false;
+    for source in sources {
+        if cancelled.load(Ordering::Acquire) {
+            return Err(ScanError::Cancelled);
+        }
+        match source.discover(cancelled) {
+            Ok(entries) => source.last_good = entries,
+            Err(DiscoveryError::Cancelled) => return Err(ScanError::Cancelled),
+            Err(_) => failed = true,
+        }
+    }
+    Ok(failed)
+}
+
+impl MixedScanner {
+    fn aggregate(&self, state: &DiscoveryState, failed: bool) -> Vec<SessionFile> {
         // A successful scan clears a transient read failure without reinstalling healthy watchers.
         self.signals
             .sources_degraded
@@ -1244,7 +1358,7 @@ impl MixedScanner {
                 .cmp(&left.modified_at)
                 .then_with(|| left.id.cmp(&right.id))
         });
-        Ok(entries)
+        entries
     }
 }
 

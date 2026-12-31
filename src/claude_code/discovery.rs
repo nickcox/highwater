@@ -161,7 +161,7 @@ fn metadata_path(transcript: &Path) -> PathBuf {
 /// Use a cheap text check before parsing large records. Leave invalid lines to the full reader so
 /// they do not prevent listing.
 pub(crate) fn read_listing(file: &TranscriptFile) -> io::Result<Listing> {
-    let mut reader = BufReader::new(fs::File::open(&file.path)?);
+    let mut reader = BufReader::with_capacity(128 * 1024, fs::File::open(&file.path)?);
     let mut listing = Listing::default();
     let mut custom_title = None;
     let mut generated_title = None;

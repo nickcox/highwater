@@ -124,8 +124,10 @@ async fn subscribers_share_scans_and_reconnect_after_expiry() {
     );
     assert_eq!(h.live_state.borrow().revision, 1);
     let mut text = fs::read_to_string(&path).unwrap();
-    text.push_str("\n{\"type\":\"session_info\",\"name\":\"original\"}\n");
-    text.push_str("{\"type\":\"session_info\",\"name\":\"updated\"}\n");
+    text.insert_str(
+        text.find('\n').unwrap() + 1,
+        "{\"type\":\"session_info\",\"name\":\"original\"}\n{\"type\":\"session_info\",\"name\":\"updated\"}\n",
+    );
     fs::write(&path, &text).unwrap();
     advance(INTERVAL).await;
     until(|| h.live_state.borrow().revision == 2).await;

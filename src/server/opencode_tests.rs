@@ -871,6 +871,77 @@ fn synchronous_catalogue_includes_opencode_prompts() {
 }
 
 #[test]
+fn initial_scan_matches_serial_order_and_reuses_provider_caches() {
+    let fixture = DatabaseFixture::new();
+    let mut sources = fixture.sources();
+    let root = std::fs::canonicalize("fixtures/pi").unwrap();
+    sources.pi_roots = vec![root.clone(), root.join("missing"), root];
+    let claude = std::fs::canonicalize("fixtures/claude-code/projects").unwrap();
+    sources.claude_roots = vec![claude.clone(), claude];
+    let serial = scan(&scanner(&sources));
+    let signals = Arc::new(watcher::WatchSignals::default());
+    let scanner = MixedScanner::new(&sources, Arc::clone(&signals));
+    let initial = scanner
+        .initial_server_scan(Arc::new(AtomicBool::new(false)))
+        .unwrap();
+    let reads = scanner.pi_listing_reads();
+    assert!(reads > 0);
+    assert!(initial
+        .iter()
+        .any(|entry| entry.harness == Harness::ClaudeCode));
+    assert!(!signals.sources_degraded.load(Ordering::Acquire));
+    let expected = serde_json::to_value(serial).unwrap();
+    assert_eq!(serde_json::to_value(initial).unwrap(), expected);
+    assert_eq!(serde_json::to_value(scan(&scanner)).unwrap(), expected);
+    assert_eq!(scanner.pi_listing_reads(), reads);
+    assert_eq!(scanner.database_discovery_attempts(), [1]);
+}
+
+#[test]
+fn cancelled_initial_listing_retries_on_the_next_serial_scan() {
+    let fixture = DatabaseFixture::new();
+    let mut sources = fixture.sources();
+    sources
+        .pi_roots
+        .push(std::fs::canonicalize("fixtures/pi").unwrap());
+    let scanner = scanner(&sources);
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&cancelled);
+    scanner.after_first_database_row(&fixture.path, move || flag.store(true, Ordering::Release));
+    assert!(matches!(
+        scanner.initial_server_scan(cancelled),
+        Err(ScanError::Cancelled)
+    ));
+    let entries = scan(&scanner);
+    assert!(entries
+        .iter()
+        .any(|entry| entry.harness == Harness::OpenCode));
+    assert!(entries.iter().any(|entry| entry.harness == Harness::Pi));
+    assert_eq!(scanner.database_discovery_attempts(), [2]);
+}
+
+#[test]
+fn initial_database_failure_keeps_pi_and_recovers_on_refresh() {
+    let fixture = DatabaseFixture::new();
+    let mut sources = fixture.sources();
+    sources
+        .pi_roots
+        .push(std::fs::canonicalize("fixtures/pi").unwrap());
+    let signals = Arc::new(watcher::WatchSignals::default());
+    let scanner = MixedScanner::new(&sources, Arc::clone(&signals));
+    fixture.writer.execute_batch("BEGIN EXCLUSIVE").unwrap();
+    let initial = scanner
+        .initial_server_scan(Arc::new(AtomicBool::new(false)))
+        .unwrap();
+    assert!(signals.sources_degraded.load(Ordering::Acquire));
+    assert!(!initial.is_empty());
+    assert!(initial.iter().all(|entry| entry.harness == Harness::Pi));
+    fixture.writer.execute_batch("ROLLBACK").unwrap();
+    assert_eq!(scan(&scanner).len(), initial.len() + 1);
+    assert!(!signals.sources_degraded.load(Ordering::Acquire));
+}
+
+#[test]
 fn mixed_catalog_metadata_has_harness_relationships_and_no_database_locator() {
     let fixture = DatabaseFixture::new();
     fixture.writer.execute("INSERT INTO session (id,parent_id,directory,title,version,time_created,time_updated) VALUES ('ses_child','ses_example','/synthetic','Child','1.4.0',20,200)", []).expect("child");

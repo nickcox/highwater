@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::{
     collections::{HashMap, HashSet},
     fs::{self, File},
-    io::{BufRead, BufReader},
+    io::{BufRead, BufReader, Read},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -506,8 +506,14 @@ pub(super) fn session_name(
 }
 
 fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<ListingMetadata> {
-    const MAX_LISTING_BYTES: u64 = 1024 * 1024;
-    let mut reader = BufReader::new(File::open(path)?);
+    let mut reader = BufReader::with_capacity(128 * 1024, File::open(path)?);
+    read_listing_metadata(&mut reader, file_name)
+}
+
+fn read_listing_metadata(
+    mut reader: impl BufRead,
+    file_name: &str,
+) -> std::io::Result<ListingMetadata> {
     let mut raw = Vec::new();
     let mut bytes = 0_u64;
     let mut line_number = 0;
@@ -518,8 +524,21 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
     let mut has_responses = false;
     let mut name = None;
     loop {
+        const MAX_LISTING_BYTES: u64 = 1024 * 1024;
+        let needs_header = line_number < 5 && header.is_none();
+        let looking_for_messages = !prompts.has_own_or_task() || !has_responses;
+        if !needs_header && (!looking_for_messages || bytes >= MAX_LISTING_BYTES) {
+            break;
+        }
+        // Header detection needs complete lines. Otherwise one extra byte distinguishes
+        // an oversized record from a final record without a newline at the limit.
         raw.clear();
-        if reader.read_until(b'\n', &mut raw)? == 0 {
+        let limit = if needs_header {
+            u64::MAX
+        } else {
+            MAX_LISTING_BYTES - bytes + 1
+        };
+        if reader.by_ref().take(limit).read_until(b'\n', &mut raw)? == 0 {
             break;
         }
         bytes = bytes.saturating_add(raw.len() as u64);
@@ -530,14 +549,9 @@ fn session_listing_metadata(path: &Path, file_name: &str) -> std::io::Result<Lis
         if line_number == 1 {
             first_line = Some(line.trim_end_matches(['\n', '\r']).to_owned());
         }
-        let needs_header = line_number <= 5 && header.is_none();
-        let needs_messages =
-            bytes <= MAX_LISTING_BYTES && (!prompts.has_own_or_task() || !has_responses);
-        // Names can occur anywhere, so search beyond the message scan budget without parsing
-        // unrelated records.
-        let needs_name = line.contains("\"session_info\"");
-        if !needs_header && !needs_messages && !needs_name {
-            continue;
+        let needs_messages = bytes <= MAX_LISTING_BYTES && looking_for_messages;
+        if !needs_header && !needs_messages {
+            break;
         }
         let Ok(value) = serde_json::from_str::<Value>(line) else {
             continue;

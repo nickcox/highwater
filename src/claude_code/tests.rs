@@ -1264,6 +1264,12 @@ fn listing_branches_follow_record_order_and_leave_out_head() {
     );
     assert_eq!(listing.git_branch.as_deref(), Some("first"));
     assert_eq!(listing.git_branches, ["first", "second"]);
+    let split = format!(
+        "{}{{\"gitBranch\":\"across\"}}\n",
+        " ".repeat(128 * 1024 - 5)
+    );
+    let listing = activity_listing(split.as_bytes());
+    assert_eq!(listing.git_branch.as_deref(), Some("across"));
     let listing = activity_listing(b"{\"gitBranch\":\"HEAD\"}\n{}\n");
     assert_eq!(listing.git_branch, None);
     assert!(listing.git_branches.is_empty());

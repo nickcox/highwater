@@ -337,11 +337,10 @@ fn pi_session_names_clear_or_ignore_invalid_records() {
 }
 
 #[test]
-fn pi_names_can_change_and_clear_beyond_message_budget() {
+fn pi_names_can_change_and_clear_during_message_search() {
     let temp = TempRoot::new();
     let path = temp.0.join("session_12345678.jsonl");
-    let mut bytes = b"{\"type\":\"session\",\"id\":\"named\",\"cwd\":\"/tmp/project\"}\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n{\"type\":\"message\",\"message\":{\"role\":\"assistant\"}}\n{\"type\":\"session_info\",\"name\":\"First name\"}\n".to_vec();
-    bytes.extend_from_slice(&vec![b' '; 1024 * 1024]);
+    let mut bytes = b"{\"type\":\"session\",\"id\":\"named\",\"cwd\":\"/tmp/project\"}\n{\"type\":\"message\",\"message\":{\"role\":\"user\",\"content\":\"Hello\"}}\n{\"type\":\"session_info\",\"name\":\"First name\"}\n".to_vec();
     bytes.extend_from_slice(b"\n{\"type\" : \"session_info\", \"name\": \"  Latest name  \"}\n{\"type\":\"session_info\",\"name\":\"   \"}\n{\"type\":\"title\",\"title\":\"Ignored\"}\n");
     fs::write(&path, &bytes).unwrap();
     let cleared = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
@@ -353,15 +352,39 @@ fn pi_names_can_change_and_clear_beyond_message_budget() {
     assert_eq!(named.display_name, cleared.display_name);
     assert_eq!(named.fallback_id, None);
     bytes.extend_from_slice(b"{\"type\" : \"session_info\", \"name\": \"  Renamed  \"}\n");
-    fs::write(&path, bytes).unwrap();
-    let listing = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
+    bytes.extend_from_slice(b"{\"type\":\"message\",\"message\":{\"role\":\"assistant\"}}\n");
+    let end = bytes.len();
+    bytes.extend_from_slice(b"{\"type\":\"session_info\",\"name\":null}\n");
+    bytes.resize(end + 2 * 1024 * 1024, b' ');
+    let mut reader = std::io::Cursor::new(bytes);
+    let listing = read_listing_metadata(&mut reader, "session_12345678.jsonl").unwrap();
+    assert_eq!(reader.position(), end as u64);
     assert_eq!(listing.display_name, "Renamed");
     assert_eq!(listing.first_prompt.as_deref(), Some("Hello"));
     assert!(listing.has_responses);
     fs::write(&path, format!("{{\"type\":\"session\",\"id\":\"late\"}}\n{}\n{{\"type\":\"message\",\"message\":{{\"role\":\"assistant\"}}}}\n{{\"type\":\"session_info\",\"name\":\"Late name\"}}\n", " ".repeat(1024 * 1024))).unwrap();
     let late = session_listing_metadata(&path, "session_12345678.jsonl").unwrap();
     assert!(!late.has_responses);
-    assert_eq!(late.display_name, "Late name");
+    assert_eq!(late.display_name, "session_12345678");
+}
+
+#[test]
+fn pi_message_limit_counts_complete_records_but_does_not_limit_headers() {
+    let header = "{\"type\":\"session\",\"cwd\":\"/tmp/project\"}\n";
+    let response = r#"{"type":"message","message":{"role":"assistant"}}"#;
+    for extra in [0, 1] {
+        let padding = " ".repeat(1024 * 1024 - header.len() - response.len() + extra);
+        let text = format!("{header}{padding}{response}");
+        let listing = read_listing_metadata(text.as_bytes(), "test").unwrap();
+        assert_eq!(listing.has_responses, extra == 0);
+    }
+    let text = format!(
+        "{}\ninvalid\n\n\n{header}{response}",
+        " ".repeat(1024 * 1024)
+    );
+    let listing = read_listing_metadata(text.as_bytes(), "test").unwrap();
+    assert_eq!(listing.display_name, "project");
+    assert!(!listing.has_responses);
 }
 
 #[path = "prompt_tests.rs"]
