@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.0 – 2026-12-31
+
+- Highwater starts faster by scanning session sources in parallel. If you set, change or clear a Pi session’s name after the first reply, the session list may show an earlier name or a default title instead.
+
+- In bb, Highwater looks up the current thread on demand without reading unrelated transcripts. The `--lazy-discovery` option for `highwater serve` lets local clients look up individual Pi, Claude Code or Codex threads without loading the full session list.
+
+- In the River and the lifespans list, tooltips now show the item’s estimated token count at the call you hover over. They no longer show its serialised size.
+
+- Updated model prices, including OpenCode’s free Crux Alpha model.
+
 ## 1.2.3 – 2026-12-30
 
 - The viewer now uses a compact H logo with a transparent background. The bb plugin has a matching icon and logo.
