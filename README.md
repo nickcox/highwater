@@ -69,25 +69,39 @@ Use `--no-prompt-search` to stop storing and searching typed prompts. To delete 
 
 Each location option can be repeated and replaces only that agent's default locations. If no sessions are found, the terminal and viewer list the locations checked and the options for changing them.
 
-| Option | Environment variable | What it does | Default |
-| --- | --- | --- | --- |
-| `--pi-root <dir>` | | Read Pi sessions from this folder. | [Pi's configured and default folders, including bb's Pi sessions](docs/sources/pi.md#where-sessions-are). |
-| `--no-default-sources` | | Read only locations given on the command line. | Search default locations for agents without an explicit location. |
-| `--opencode-db <file>` | | Read this OpenCode database. | `opencode.db` and `opencode-stable.db` in `$XDG_DATA_HOME/opencode` (otherwise `~/.local/share/opencode`). |
-| `--claude-root <dir>` | | Read Claude Code projects from this folder. | `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`. |
-| `--vscode-user-dir <dir>` | | Read VS Code Copilot Chat sessions. Give a `User` folder or its parent. | The [VS Code and VS Code Insiders `User` folders](docs/sources/vscode-copilot.md#where-sessions-are). |
-| `--codex-home <dir>` | | Use this Codex home folder, which contains `sessions` and `archived_sessions`. | `$CODEX_HOME` or `~/.codex`. |
-| `--copilot-home <dir>` | | Use this Copilot app and CLI home folder, which contains `session-state`. | `$COPILOT_HOME` or `~/.copilot`. |
-| `--latest` | `HIGHWATER_LATEST` | Open the most recently changed session when there is no [view link](docs/user-guide.md#view-links). | Open Home. |
-| `--projects-file <path>` | `HIGHWATER_PROJECTS_FILE` | Read [project mappings](docs/user-guide.md#project-grouping) from this JSON file. | [`highwater/projects.json` in your settings folder](docs/user-guide.md#project-grouping), if it exists. |
-| `--port <port>` | | Choose the viewer's local port. Use `0` to choose a free one. | `43123` |
-| `--tokenization <mode>` | | Choose how to estimate token counts: `auto`, `strict`, `heuristic` or `off`. | `auto` |
-| `--no-session-figures` | `HIGHWATER_NO_SESSION_FIGURES` | Turn off Home statistics, session list figures, prompt search and the cache. | All on. |
-| `--session-cache <path>` | `HIGHWATER_SESSION_CACHE` | Choose the SQLite file for figures and typed prompts. | [The location above](#what-is-stored-locally). |
-| `--no-session-cache` | `HIGHWATER_NO_SESSION_CACHE` | Compute figures without a cache file. Keep the prompt index in memory if search is enabled. | Use the cache file. |
-| `--no-prompt-search` | `HIGHWATER_NO_PROMPT_SEARCH` | Turn off typed prompt indexing and search. | Prompt search on. |
-| `-h`, `--help` | | Print help. Use `highwater serve --help` for viewer options. | |
-| `-V`, `--version` | | Print the version. | |
+| Option | What it does | Default |
+| --- | --- | --- |
+| `--pi-root <dir>` | Read Pi sessions from this folder. | [Pi's configured and default folders, including bb's Pi sessions](docs/sources/pi.md#where-sessions-are). |
+| `--no-default-sources` | Read only locations given on the command line. | Search default locations for agents without an explicit location. |
+| `--opencode-db <file>` | Read this OpenCode database. | `opencode.db` and `opencode-stable.db` in `$XDG_DATA_HOME/opencode` (otherwise `~/.local/share/opencode`). |
+| `--claude-root <dir>` | Read Claude Code projects from this folder. | `$CLAUDE_CONFIG_DIR/projects` or `~/.claude/projects`. |
+| `--vscode-user-dir <dir>` | Read VS Code Copilot Chat sessions. Give a `User` folder or its parent. | The [VS Code and VS Code Insiders `User` folders](docs/sources/vscode-copilot.md#where-sessions-are). |
+| `--codex-home <dir>` | Use this Codex home folder, which contains `sessions` and `archived_sessions`. | `$CODEX_HOME` or `~/.codex`. |
+| `--copilot-home <dir>` | Use this Copilot app and CLI home folder, which contains `session-state`. | `$COPILOT_HOME` or `~/.copilot`. |
+| `--latest` | Open the most recently changed session when there is no [view link](docs/user-guide.md#view-links). | Open Home. |
+| `--projects-file <path>` | Read [project mappings](docs/user-guide.md#project-grouping) from this JSON file. | [`highwater/projects.json` in your settings folder](docs/user-guide.md#project-grouping), if it exists. |
+| `--port <port>` | Choose the viewer's local port. Use `0` to choose a free one. | `43123` |
+| `--tokenization <mode>` | Choose how to estimate token counts: `auto`, `strict`, `heuristic` or `off`. | `auto` |
+| `--no-session-figures` | Turn off Home statistics, session list figures, prompt search and the cache. | All on. |
+| `--session-cache <path>` | Choose the SQLite file for figures and typed prompts. | [The location above](#what-is-stored-locally). |
+| `--no-session-cache` | Compute figures without a cache file. Keep the prompt index in memory if search is enabled. | Use the cache file. |
+| `--no-prompt-search` | Turn off typed prompt indexing and search. | Prompt search on. |
+| `-h`, `--help` | Print help. Use `highwater serve --help` for viewer options. | |
+| `-V`, `--version` | Print the version. | |
+
+<details>
+<summary>Environment variables</summary>
+
+| Environment variable | Equivalent option |
+| --- | --- |
+| `HIGHWATER_LATEST` | `--latest` |
+| `HIGHWATER_PROJECTS_FILE` | `--projects-file <path>` |
+| `HIGHWATER_NO_SESSION_FIGURES` | `--no-session-figures` |
+| `HIGHWATER_SESSION_CACHE` | `--session-cache <path>` |
+| `HIGHWATER_NO_SESSION_CACHE` | `--no-session-cache` |
+| `HIGHWATER_NO_PROMPT_SEARCH` | `--no-prompt-search` |
+
+</details>
 
 **Upgrading from before 1.0.** Highwater no longer accepts `--session-root A`. Use `--pi-root A --no-default-sources` instead, repeating `--pi-root` for each folder, and keep any other location options. For a command that names a single session from an agent other than Pi, or uses `--harness` with one, you only need to remove `--session-root A`.
 
